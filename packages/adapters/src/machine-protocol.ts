@@ -1782,7 +1782,8 @@ export type AccountRequest =
       email?: string;
       provider?: string;
       shared?: boolean;
-      method?: ClaudeLoginMethod;
+      /** Protocol 101: Pi's key sign-in, pasted like a code (`pi auth login <provider> --api-key`). */
+      method?: AuthMethod;
     }
   | { action: "code"; loginId: string; aad: string; box: WireSecretBox }
   | { action: "status"; loginId: string }

@@ -225,7 +225,8 @@ const LOGIN_ARGS: Record<AccountKind, string[]> = {
   antigravity: ["acp", "--login"],
   // Devin's sign-in by a pasted code (it reads it only from a terminal), the agent in this process alone.
   devin: ["auth", "login", "--force-manual-token-flow", "--process-model", "in-process"],
-  // The Pi CLI's sign-in in the terminal, no browser (the CLI reads the code from its terminal only).
+  // The Pi CLI's sign-in is by provider (`pi auth login <provider>`): OAuth in the browser, or a pasted API
+  // key with --api-key. The provider rides along (LOGIN_ARGS.pi + it, at its spawn).
   pi: ["auth", "login", "--no-browser"],
 };
 const STATUS_ARGS: Record<AccountKind, string[]> = {
@@ -1960,10 +1961,14 @@ export class AccountManager {
       throw new RunnerError("bad_request", "That email can't name the account to sign in to");
     }
     if (method !== undefined) {
-      if (!isClaudeLoginMethod(method) || kind !== "claude_code" || provider !== undefined) {
+      if (kind === "pi") {
+        // Protocol 101: its key sign-in, one provider's (`pi auth login <provider> --api-key`).
+        if (method !== "api_key" || provider === undefined) {
+          throw new RunnerError("bad_request", "A Pi key sign-in is one provider's");
+        }
+      } else if (!isClaudeLoginMethod(method) || kind !== "claude_code" || provider !== undefined) {
         throw new RunnerError("bad_request", "That sign-in method isn't one for this account");
-      }
-      if (method === "setup_token" && (!this.opts.lending || !shared)) {
+      } else if (method === "setup_token" && (!this.opts.lending || !shared)) {
         throw new RunnerError("bad_request", "A Claude token signs in here only for all agents of a shared computer");
       }
     }
@@ -2086,6 +2091,13 @@ export class AccountManager {
     if (cliKey && pair) return this.beginKey(kind, loginId, dir, cliKey, pair, again, false);
     if (provider && pair && !enterprise)
       return this.beginKey(kind, loginId, dir, provider as PlanId, pair, again, forAll);
+    // The Pi CLI signs in one provider at a time (`pi auth login <provider>`), or takes that provider's API
+    // key pasted like a code (`--api-key`): a provider is the one thing a sign-in always names.
+    if (kind === "pi") {
+      if (provider === undefined || !/^[a-z][a-z0-9-]{0,29}$/.test(provider)) {
+        throw new RunnerError("bad_request", "A Pi sign-in is one provider's (anthropic, opencode-go, …)");
+      }
+    }
     // Which Google sign-in the CLI asks for: a personal account's, or Gemini Enterprise's.
     if (kind === "antigravity") writeAgySettings(dir, enterprise ? "oauth-business" : "oauth-personal");
     // No shell setup, no daemon, no updates of its own, from the sign-in on.
@@ -2114,7 +2126,12 @@ export class AccountManager {
       if (forAll && kind === "claude_code" && !cliShared) this.spawnInTerminal(login, ["setup-token"]);
       else if (kind === "antigravity") this.spawnInTerminal(login, LOGIN_ARGS.antigravity);
       else if (kind === "devin") this.spawnInTerminal(login, LOGIN_ARGS.devin);
-      else if (kind === "pi") this.spawnInTerminal(login, LOGIN_ARGS.pi);
+      else if (kind === "pi")
+        this.spawnInTerminal(login, [
+          ...LOGIN_ARGS.pi,
+          ...(provider !== undefined ? [provider] : []),
+          ...(method === "api_key" ? ["--api-key"] : []),
+        ]);
       else this.spawnLogin(login, email);
     } catch (err) {
       if (!again) await this.discard(kind, loginId);
