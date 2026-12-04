@@ -217,7 +217,8 @@ export function accountOf(req: MachineRequest): { kind: AccountKind; account: st
       cli === "opencode" ||
       cli === "grok" ||
       cli === "antigravity" ||
-      cli === "devin"
+      cli === "devin" ||
+      cli === "pi"
         ? cli
         : "claude_code",
     account: req.account,

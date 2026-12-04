@@ -4187,6 +4187,7 @@ export const en = {
       grok: "Grok isn't signed in on this computer. Connect a Grok account on {{name}}'s\u00a0page.",
       antigravity: "Gemini isn't signed in on this computer. Connect a Gemini account on {{name}}'s\u00a0page.",
       devin: "Devin isn't signed in on this computer. Connect a Devin account on {{name}}'s\u00a0page.",
+      pi: "Pi isn't signed in on this computer. Connect a Pi account on {{name}}'s\u00a0page.",
       opencode: "OpenCode can't think on this computer. Connect an OpenCode key on {{name}}'s\u00a0page.",
     },
     /** The same, naming the computer it isn't signed in on (`NoAiCard.computer`). */
@@ -4197,6 +4198,7 @@ export const en = {
       grok: "Grok isn't signed in on {{computer}}. Connect a Grok account on {{name}}'s\u00a0page.",
       antigravity: "Gemini isn't signed in on {{computer}}. Connect a Gemini account on {{name}}'s\u00a0page.",
       devin: "Devin isn't signed in on {{computer}}. Connect a Devin account on {{name}}'s\u00a0page.",
+      pi: "Pi isn't signed in on {{computer}}. Connect a Pi account on {{name}}'s\u00a0page.",
       opencode: "OpenCode can't think on {{computer}}. Connect an OpenCode key on {{name}}'s\u00a0page.",
     },
     card: {
@@ -4279,6 +4281,7 @@ export const en = {
       grok: "Connect your Grok plan",
       gemini: "Connect your Gemini plan",
       devin: "Connect your Devin plan",
+      pi: "Connect your Pi account",
       zen: "Connect OpenCode",
       api_key: "Add an API key",
     },
@@ -4461,6 +4464,8 @@ export const en = {
       },
       /** A Devin plan (ADR 0253): its own sign-in, the plan its account has. */
       devin: { title: "Your Devin plan", tiers: "Free, Pro, Max or Teams" },
+      /** A Pi account (ADR 0269): its CLI's sign-in, whatever it thinks with. */
+      pi: { title: "Your Pi account", tiers: "A subscription or your API key" },
       /** OpenCode's CLI (ADR 0132): its free models with no sign-in, or a key from OpenCode's console. */
       zen: { title: "OpenCode", tiers: "Free models, or your OpenCode key" },
       zai: { tiers: "Lite, Pro or Max" },
@@ -4571,6 +4576,7 @@ export const en = {
       grok: "Grok signed in as {{email}}, not {{account}}. Sign out on Grok's page and try again.",
       antigravity: "Gemini signed in as {{email}}, not {{account}}. Sign out on Google's page and try again.",
       devin: "Devin signed in as {{email}}, not {{account}}. Sign out on Devin's page and try again.",
+      pi: "Pi signed in as {{email}}, not {{account}}. Sign out on Pi's page and try again.",
       opencode: "OpenCode signed in as {{email}}, not {{account}}. Try again with the right key.",
     },
     useAnyway: "Use {{email}}",
@@ -7151,6 +7157,7 @@ export const en = {
             grok: "Add a Grok account",
             antigravity: "Add a Gemini account",
             devin: "Add a Devin account",
+            pi: "Add a Pi account",
             opencode: "Add an OpenCode key",
           },
           stepOne: {
@@ -7159,6 +7166,7 @@ export const en = {
             cursor: "The account with your plan",
             grok: "The account with your plan",
             devin: "The account with your plan",
+            pi: "The account Pi thinks with",
             antigravity: "The Google account with your plan",
             antigravityEnterprise: "Your Gemini Enterprise account",
           },
@@ -7171,6 +7179,7 @@ export const en = {
             grok: "Sign in with Grok",
             antigravity: "Sign in with Google",
             devin: "Sign in with Devin",
+            pi: "Sign in with Pi",
           },
           /** OpenCode thinks with its free models without any key: the key is for its paid models. */
           opencodeFree: "No key needed for OpenCode's free models. A key from OpenCode's console adds its paid ones.",
@@ -7241,6 +7250,8 @@ export const en = {
               "Gemini signed in as {{account}}, an account you already connected. To use another, sign out on Google's page and try again.",
             devin:
               "Devin signed in as {{account}}, an account you already connected. To use another, sign out on Devin's page and try again.",
+            pi:
+              "Pi signed in as {{account}}, an account you already connected. To use another, sign out on Pi's page and try again.",
             opencode: "That OpenCode key is already connected as {{account}}.",
           },
           startFailed: "No answer from {{computer}}. Try again in a moment.",
@@ -12416,6 +12427,7 @@ export const en = {
       grok: "Grok",
       antigravity: "Gemini",
       devin: "Devin",
+      pi: "Pi",
       opencode: "OpenCode",
       needs: {
         keys: "Update agentes on the computer to use a plan's key",
@@ -14039,6 +14051,7 @@ export const en = {
       grok: "{{model}} on the Grok plan",
       gemini: "{{model}} on the Gemini plan",
       devin: "{{model}} on the Devin plan",
+      pi: "{{model}} on your Pi account",
       zen: "{{model}} on OpenCode",
       coding: "{{model}} on {{plan}}",
       claudeOf: "{{model}} on {{owner}}'s Claude plan",
@@ -14047,6 +14060,7 @@ export const en = {
       grokOf: "{{model}} on {{owner}}'s Grok plan",
       geminiOf: "{{model}} on {{owner}}'s Gemini plan",
       devinOf: "{{model}} on {{owner}}'s Devin plan",
+      piOf: "{{model}} on {{owner}}'s Pi account",
       zenOf: "{{model}} on {{owner}}'s OpenCode",
       codingOf: "{{model}} on {{owner}}'s {{plan}}",
       claudeAuto: "Claude plan",
@@ -14055,6 +14069,7 @@ export const en = {
       grokAuto: "Grok plan",
       geminiAuto: "Gemini plan",
       devinAuto: "Devin plan",
+      piAuto: "Pi account",
       zenAuto: "OpenCode",
       codingAuto: "{{plan}}",
       claudeAutoOf: "{{owner}}'s Claude plan",
@@ -14063,6 +14078,7 @@ export const en = {
       grokAutoOf: "{{owner}}'s Grok plan",
       geminiAutoOf: "{{owner}}'s Gemini plan",
       devinAutoOf: "{{owner}}'s Devin plan",
+      piAutoOf: "{{owner}}'s Pi account",
       zenAutoOf: "{{owner}}'s OpenCode",
       codingAutoOf: "{{owner}}'s {{plan}}",
       on: "{{line}} on {{computer}}",
@@ -14078,6 +14094,7 @@ export const en = {
       grok: "Grok Build",
       antigravity: "Antigravity CLI",
       devin: "Devin CLI",
+      pi: "Pi CLI",
     },
     foot: {
       api: "Through the API",
@@ -14091,6 +14108,7 @@ export const en = {
     grokText: "Uses the Grok plan of whoever connected the computer.",
     antigravityText: "Uses the Gemini plan of whoever connected the computer.",
     devinText: "Uses the Devin plan of whoever connected the computer.",
+    piText: "Uses the Pi account of whoever connected the computer.",
     opencodeText: "OpenCode's free models, or the OpenCode key of whoever connected the computer.",
     /** Cursor's models (ADR 0114), where its CLI said which the plan includes. */
     cursorModel: { inPlan: "In your Cursor plan", apiPrice: "Billed by Cursor at API prices" },
@@ -14179,6 +14197,7 @@ export const en = {
       grok: "Grok Build · {{model}}",
       antigravity: "Antigravity CLI · {{model}}",
       devin: "Devin CLI · {{model}}",
+      pi: "Pi CLI · {{model}}",
       opencode: "OpenCode · {{model}}",
     },
     mission: {
@@ -18182,6 +18201,7 @@ export const en = {
         grok: "Grok Build",
         antigravity: "Antigravity CLI",
         devin: "Devin CLI",
+        pi: "Pi CLI",
         commands: "commands",
         browser: "the browser",
         desktop: "the screen",
@@ -18365,6 +18385,7 @@ export const en = {
         grok: "Grok Build",
         antigravity: "Antigravity CLI",
         devin: "Devin CLI",
+        pi: "Pi CLI",
         opencode: "OpenCode",
         commands: "Commands",
         browser: "Browser",
@@ -18376,6 +18397,7 @@ export const en = {
         grok: "Like Claude Code, with a Grok account. Only in the allowed folders.",
         antigravity: "Like Claude Code, with a Gemini account. Only in the allowed folders.",
         devin: "Like Claude Code, with a Devin account. Only in the allowed folders.",
+        pi: "Like Claude Code, with your Pi account. Only in the allowed folders.",
         opencode: "Like Claude Code, with OpenCode's free models or an OpenCode key. Only in the allowed folders.",
         commands: "Runs Terminal commands, like tests and builds.",
       },

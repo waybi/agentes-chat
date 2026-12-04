@@ -58,6 +58,7 @@ export const TOOL_LABELS: Record<keyof RunnerTools, string> = {
   opencode: "OpenCode",
   grok: "Grok Build",
   antigravity: "Antigravity CLI (Gemini)",
+  pi: "Pi CLI",
   devin: "Devin CLI",
   commands: "Commands",
   browser: "Browser",

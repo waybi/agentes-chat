@@ -88,10 +88,12 @@ import {
   GROK_BIN,
   isExecutable,
   OPENCODE_BIN,
+  PI_BIN,
   parseAgyModels,
   parseCursorModels,
   parseDevinModels,
   parseGrokModels,
+  parsePiModels,
   resolveCommand,
 } from "./executors";
 import { readSmallJson, writeJson } from "./json-file";
@@ -192,6 +194,7 @@ const LABEL: Record<AccountKind, string> = {
   grok: "Grok Build",
   antigravity: "The Antigravity CLI",
   devin: "The Devin CLI",
+  pi: "The Pi CLI",
 };
 /** Cursor's CLI keeps its config in `CURSOR_CONFIG_DIR` (cursor.com/docs/cli/reference/configuration). */
 const ENV_VAR: Record<AccountKind, string> = {
@@ -207,6 +210,8 @@ const ENV_VAR: Record<AccountKind, string> = {
   // The account's folder is the Devin CLI's whole home too (ADR 0253): its sign-in, settings and sessions all live
   // under the XDG folders `accountEnv` puts in it.
   devin: "HOME",
+  // The account's folder is the Pi CLI's whole home (ADR 0269): `PI_CODING_AGENT_DIR` at `<home>/.pi/agent`.
+  pi: "HOME",
 };
 const LOGIN_ARGS: Record<AccountKind, string[]> = {
   claude_code: ["auth", "login"],
@@ -220,6 +225,8 @@ const LOGIN_ARGS: Record<AccountKind, string[]> = {
   antigravity: ["acp", "--login"],
   // Devin's sign-in by a pasted code (it reads it only from a terminal), the agent in this process alone.
   devin: ["auth", "login", "--force-manual-token-flow", "--process-model", "in-process"],
+  // The Pi CLI's sign-in in the terminal, no browser (the CLI reads the code from its terminal only).
+  pi: ["auth", "login", "--no-browser"],
 };
 const STATUS_ARGS: Record<AccountKind, string[]> = {
   claude_code: ["auth", "status", "--json"],
@@ -232,6 +239,8 @@ const STATUS_ARGS: Record<AccountKind, string[]> = {
   antigravity: ["models"],
   // Its models answer for its sign-in: "Not logged in." and exit 1 when signed out, the families as JSON when signed in.
   devin: ["models", "list", "--format", "json", "--process-model", "in-process"],
+  // Its models answer for its sign-in: `ready` when signed in, `not_ready` when not.
+  pi: ["auth", "check", "--json"],
 };
 const LOGOUT_ARGS: Record<AccountKind, string[]> = {
   claude_code: ["auth", "logout"],
@@ -242,6 +251,7 @@ const LOGOUT_ARGS: Record<AccountKind, string[]> = {
   // `/logout`, answered by the CLI itself in print mode; deleting the folder ends the sign-in anyway.
   antigravity: ["-p", "/logout"],
   devin: ["auth", "logout", "--process-model", "in-process"],
+  pi: ["auth", "logout"],
 };
 /** Each CLI's executable (Cursor's was `cursor-agent` before it was renamed). */
 const COMMAND: Record<AccountKind, string> = {
@@ -252,6 +262,7 @@ const COMMAND: Record<AccountKind, string> = {
   grok: GROK_BIN,
   antigravity: AGY_BIN,
   devin: DEVIN_BIN,
+  pi: PI_BIN,
 };
 
 /** What a brain turn says when its account folder is gone (people read it). */
@@ -269,6 +280,7 @@ export const ACCOUNT_MISSING_MESSAGE: Record<AccountKind, string> = {
     "The Gemini account chosen for this agent isn't on this computer anymore. Choose another account in the agent's settings, or add it again.",
   devin:
     "The Devin account chosen for this agent isn't on this computer anymore. Choose another account in the agent's settings, or add it again.",
+  pi: "The Pi account chosen for this agent isn't on this computer anymore. Choose another account in the agent's settings, or add it again.",
 };
 
 /**
@@ -279,7 +291,7 @@ export const ACCOUNT_MISSING_MESSAGE: Record<AccountKind, string> = {
  * token, another API server, a model or a sandbox the runner didn't choose (ADR 0253).
  */
 const STRAY_SIGN_IN =
-  /^(ANTHROPIC_(API_KEY|AUTH_TOKEN|BASE_URL)|CLAUDE_CODE_(OAUTH_TOKEN|USE_\w+|\w+_FILE_DESCRIPTOR)|OPENAI_API_KEY|CODEX_API_KEY|CURSOR_API_KEY|OPENCODE_API_KEY|OPENCODE_AUTH_CONTENT|XAI_API_KEY|GROK_\w+|GEMINI_API_KEY|GOOGLE_API_KEY|GOOGLE_GEMINI_BASE_URL|GOOGLE_GENAI_\w+|AGY_\w+|DEVIN_\w+|WINDSURF_\w+)$/;
+  /^(ANTHROPIC_(API_KEY|AUTH_TOKEN|BASE_URL)|CLAUDE_CODE_(OAUTH_TOKEN|USE_\w+|\w+_FILE_DESCRIPTOR)|OPENAI_API_KEY|CODEX_API_KEY|CURSOR_API_KEY|OPENCODE_API_KEY|OPENCODE_AUTH_CONTENT|XAI_API_KEY|GROK_\w+|GEMINI_API_KEY|GOOGLE_API_KEY|GOOGLE_GEMINI_BASE_URL|GOOGLE_GENAI_\w+|AGY_\w+|DEVIN_\w+|WINDSURF_\w+|PI_\w+)$/;
 /**
  * Google Cloud's own sign-ins (Application Default Credentials, gcloud's config, Vertex's project): kept out of the
  * Antigravity CLI only, since an agent on another CLI may deploy to Google Cloud with them.
@@ -357,6 +369,12 @@ export function accountEnv(
     // With a display to reach, its sign-in waits on it and never prints its link (CLI 3000.14.30821, 2026-11-23).
     delete env.DISPLAY;
     delete env.WAYLAND_DISPLAY;
+  }
+  if (kind === "pi") {
+    // The CLI's agent directory (its settings, `mcp.json`, sign-in and, with `--session-dir`, its sessions) in the
+    // account's folder (ADR 0269); its sessions beside it.
+    env.PI_CODING_AGENT_DIR = path.join(dir, ".pi", "agent");
+    env.PI_CODING_AGENT_SESSION_DIR = path.join(dir, ".pi", "sessions");
   }
   return env;
 }
@@ -625,7 +643,7 @@ export function watchCodexAuth(home: string, granted: string, send: (auth: strin
  * The CLIs whose models are what an account signed in here lists (`AccountManager.listedModels`): the computer's own
  * `grok models`, `agy models` and `agent models` are signed out, so its look finds none.
  */
-export type ListingKind = "grok" | "antigravity" | "cursor" | "devin";
+export type ListingKind = "grok" | "antigravity" | "cursor" | "devin" | "pi";
 
 /** Beside the account folders: what each account signed in here listed, by its id (`AccountManager.listedModels`). */
 const LISTED_MODELS_FILE: Record<ListingKind, string> = {
@@ -633,17 +651,20 @@ const LISTED_MODELS_FILE: Record<ListingKind, string> = {
   antigravity: "agy-models.json",
   cursor: "cursor-models.json",
   devin: "devin-models.json",
+  pi: "pi-models.json",
 };
 
 /** The CLIs whose status look is their models' listing: its output read as the models it lists to that account. */
-const LISTED_BY: Record<"grok" | "antigravity" | "devin", (stdout: string) => CursorModelInfo[]> = {
+const LISTED_BY: Record<"grok" | "antigravity" | "devin" | "pi", (stdout: string) => CursorModelInfo[]> = {
   grok: parseGrokModels,
   antigravity: parseAgyModels,
   devin: parseDevinModels,
+  // `pi --list-models --json`: its providers' models as the sign-in sees them (one JSON per line).
+  pi: parsePiModels,
 };
 
-const listsInStatus = (kind: AccountKind): kind is "grok" | "antigravity" | "devin" =>
-  kind === "grok" || kind === "antigravity" || kind === "devin";
+const listsInStatus = (kind: AccountKind): kind is "grok" | "antigravity" | "devin" | "pi" =>
+  kind === "grok" || kind === "antigravity" || kind === "devin" || kind === "pi";
 
 /** Cursor's `agent status` names no model: `agent models` is asked on its own, at most this often per account. */
 const CURSOR_LISTING_EVERY_MS = 60 * 60_000;
@@ -1431,6 +1452,25 @@ export function parseDevinStatus(status: number | null, output: string): Omit<Ru
   return { loggedIn: status === 0 && parseDevinModels(output).length > 0 };
 }
 
+/**
+ * `pi auth login --no-browser`: its link (a provider's or a device-code page's) and, where the provider shows one,
+ * the code beside it; the first complete https URL is the link. `pi auth check --json` (`{"status":"ready"}` or
+ * `not_ready`): signed in when it says `ready`.
+ */
+export function parsePiStatus(status: number | null, output: string): Omit<RunnerAccountInfo, "id" | "kind"> {
+  try {
+    const v = JSON.parse(stripAnsi(output)) as { status?: unknown };
+    return { loggedIn: status === 0 && v?.status === "ready" };
+  } catch {
+    return { loggedIn: false };
+  }
+}
+
+/** The Pi CLI's sign-in (`pi auth login --no-browser`): the first complete https URL it printed. */
+export function parsePiLoginUrl(output: string, final = false): string | null {
+  return urlsIn(stripAnsi(output), () => true, final)[0]?.url ?? null;
+}
+
 /** Cursor's sign-in link (`agent login` with `NO_OPEN_BROWSER`): the first complete https URL on cursor.com. */
 export function parseCursorLoginUrl(output: string, final = false): string | null {
   return urlsIn(stripAnsi(output), (h) => hostIs(h, "cursor.com") || hostIs(h, "cursor.sh"), final)[0]?.url ?? null;
@@ -2027,11 +2067,11 @@ export class AccountManager {
       }
     }
     // The CLI it signs in with, before anything is written: the runner may bring the Antigravity or Devin CLI itself.
-    if (kind === "antigravity" || kind === "devin") await this.opts.prepare?.(kind);
+    if (kind === "antigravity" || kind === "devin" || kind === "pi") await this.opts.prepare?.(kind);
     // Claude Code and the Antigravity CLI: the key the browser seals the pasted code (or a plan's key) to; the private
     // half stays in memory.
     const pair =
-      kind === "claude_code" || kind === "antigravity" || kind === "devin" || cliKey
+      kind === "claude_code" || kind === "antigravity" || kind === "devin" || kind === "pi" || cliKey
         ? await generateSecretKeyPair()
         : undefined;
     if (!again) {
@@ -2089,6 +2129,7 @@ export class AccountManager {
       if (forAll && kind === "claude_code" && !cliShared) this.spawnInTerminal(login, ["setup-token"]);
       else if (kind === "antigravity") this.spawnInTerminal(login, LOGIN_ARGS.antigravity);
       else if (kind === "devin") this.spawnInTerminal(login, LOGIN_ARGS.devin);
+      else if (kind === "pi") this.spawnInTerminal(login, LOGIN_ARGS.pi);
       else this.spawnLogin(login, email);
     } catch (err) {
       if (!again) await this.discard(kind, loginId);
@@ -2114,7 +2155,9 @@ export class AccountManager {
               ? toUrl(parseAgyLoginUrl(login.output, final))
               : kind === "devin"
                 ? toUrl(parseDevinLoginUrl(login.output, final))
-                : kind === "cursor"
+                : kind === "pi"
+                  ? toUrl(parsePiLoginUrl(login.output, final))
+                  : kind === "cursor"
                   ? toUrl(parseCursorLoginUrl(login.output, final))
                   : toUrl(parseClaudeLoginUrl(this.shown(login), final));
       let done = false;
@@ -2311,7 +2354,7 @@ export class AccountManager {
     const login = this.waiting(loginId);
     const cliKey = login.provider === CURSOR_KEY_PROVIDER || login.provider === OPENCODE_KEY_PROVIDER;
     if (
-      (login.kind !== "claude_code" && login.kind !== "antigravity" && login.kind !== "devin" && !cliKey) ||
+      (login.kind !== "claude_code" && login.kind !== "antigravity" && login.kind !== "devin" && login.kind !== "pi" && !cliKey) ||
       !login.privateKey
     ) {
       throw new RunnerError("bad_request", "This sign-in doesn't take a code");
@@ -2830,7 +2873,9 @@ export class AccountManager {
               ? parseAgyStatus(r.status, `${r.stdout}\n${r.stderr}`, agyAuthOf(dir))
               : kind === "devin"
                 ? parseDevinStatus(r.status, r.stdout)
-                : parseCodexStatus(r.status, `${r.stdout}\n${r.stderr}`);
+                : kind === "pi"
+                  ? parsePiStatus(r.status, r.stdout)
+                  : parseCodexStatus(r.status, `${r.stdout}\n${r.stderr}`);
     if (listsInStatus(kind) && status.loggedIn) this.keepListed(kind, id, LISTED_BY[kind](r.stdout));
     if (kind === "cursor" && status.loggedIn) await this.listCursorModels(id, dir);
     // Devin's models say nothing of whose they are: its status names the account and its plan.

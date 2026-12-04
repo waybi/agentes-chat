@@ -16,6 +16,7 @@ import {
   LOCKED_BRAIN_PROTOCOL,
   OPENCODE_ACP_PROTOCOL,
   OPENCODE_PROTOCOL,
+  PI_PROTOCOL,
   type PubSub,
   parseBrainEvent,
   STEER_PROTOCOL,
@@ -97,6 +98,7 @@ export interface ComputerBrainLink {
       grok?: { version: string };
       antigravity?: { version: string };
       devin?: { version: string };
+      pi?: { version: string };
       /** Every agent as its own user (`runnerUpdateWay`). */
       mode?: "system";
     };
@@ -117,6 +119,7 @@ export interface ComputerBrainLink {
         grok?: boolean;
         antigravity?: boolean;
         devin?: boolean;
+        pi?: boolean;
         commands: boolean;
       };
     } | null;
@@ -185,7 +188,7 @@ function channel<T>() {
  * protocol 36, no version gate, no live steering). Everything else, from the request to the events, is shared.
  */
 interface CliBrainSpec {
-  kind: "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin";
+  kind: "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi";
   name: string;
   /** The runner protocol it needs. */
   protocol: number;
@@ -199,6 +202,7 @@ interface CliBrainSpec {
     grok?: { version: string };
     antigravity?: { version: string };
     devin?: { version: string };
+    pi?: { version: string };
   }): BrainEvent | null;
 }
 
@@ -299,8 +303,23 @@ const DEVIN_CLI: CliBrainSpec = {
           retryable: true,
         },
 };
+
+const PI_CLI: CliBrainSpec = {
+  kind: "pi",
+  name: "Pi CLI",
+  protocol: PI_PROTOCOL,
+  check: ({ pi }) =>
+    pi
+      ? null
+      : {
+          type: "error",
+          code: "pi_missing",
+          message: "The Pi coding agent CLI is not installed on the computer.",
+          retryable: true,
+        },
+};
 export class CodexBrain implements Brain {
-  readonly kind: "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin";
+  readonly kind: "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi";
 
   constructor(
     private readonly deps: CodexBrainDeps,
@@ -653,5 +672,16 @@ export function hubBrainLink(deps: {
 export class DevinBrain extends CodexBrain {
   constructor(deps: CodexBrainDeps) {
     super(deps, DEVIN_CLI);
+  }
+}
+
+/**
+ * The Pi brain (ADR 0269): the Pi coding agent CLI (`pi --mode json`) on the agent's computer with a person's Pi
+ * sign-in (a subscription or an API key), through the same `brain.turn` as Codex (`kind: "pi"`, runner protocol 101,
+ * `brain-pi.ts` there). A person's messages wait for the turn's end.
+ */
+export class PiBrain extends CodexBrain {
+  constructor(deps: CodexBrainDeps) {
+    super(deps, PI_CLI);
   }
 }

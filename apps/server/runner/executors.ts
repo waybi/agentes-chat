@@ -571,6 +571,24 @@ export function parseGrokModels(output: string): CursorModelInfo[] {
   return out;
 }
 
+/** The Pi coding agent CLI's models (`pi --list-models --json`): one JSON object per line, `provider/model`. */
+export function parsePiModels(output: string): CursorModelInfo[] {
+  const out: CursorModelInfo[] = [];
+  for (const raw of output.split("\n")) {
+    const line = raw.trim();
+    if (!line) continue;
+    try {
+      const v = JSON.parse(line) as { id?: unknown; modelId?: unknown };
+      const id = typeof v.id === "string" ? v.id : typeof v.modelId === "string" ? v.modelId : null;
+      if (id && /^[\w.:/-]{1,80}$/.test(id) && !out.some((x) => x.id === id)) out.push({ id });
+    } catch {
+      // not a JSON line: the CLI's own words
+    }
+    if (out.length >= 60) break;
+  }
+  return out;
+}
+
 /** Grok Build's version line: `grok 1.0.34 (3736acbc8658) [stable]`; a `grok` that says anything else is skipped. */
 const GROK_VERSION = /^grok \d+\.\d+\.\d+\b/;
 
@@ -627,6 +645,23 @@ async function detectDevin(run: Run): Promise<Probe> {
 const DEVIN_MAX_FAMILIES = CURSOR_MODEL_LIMITS.models;
 /** The most variants kept for one family. */
 const DEVIN_MAX_VARIANTS = 24;
+
+/** The Pi coding agent CLI (ADR 0269). */
+export const PI_BIN = "pi";
+
+/** The Pi coding agent CLI's version line (`pi 1.2.3` or `1.2.3`); anything else is skipped. */
+const PI_VERSION = /^(?:pi\s+)?\d+\.\d+\.\d+\b/;
+
+/**
+ * Protocol 101 (ADR 0269): the Pi coding agent CLI, by its version alone. Its models are what the accounts signed in
+ * here list (`AccountManager.listedModels`, `pi --list-models`): the computer's own CLI thinks for no agent.
+ */
+async function detectPi(run: Run): Promise<Probe> {
+  const r = await run(PI_BIN, ["--version"]);
+  if (r.error || r.status !== 0) return versionFailed(r);
+  const version = firstLine(r);
+  return PI_VERSION.test(version) ? { entry: { version } } : {};
+}
 
 /**
  * `devin models list --format json` (`{ families: [{ family_uid, family_label, variants: [{ model_uid, label,
@@ -878,6 +913,7 @@ const HOME_INSTALLED = {
   grok: GROK_BIN,
   antigravity: AGY_BIN,
   devin: DEVIN_BIN,
+  pi: PI_BIN,
 } as const;
 
 /** `bin` in the install folders under `home` (`~/.local/bin`…), which other users can't reach; null: none there. */
@@ -909,7 +945,7 @@ export async function detectExecutors(
   codexSignIn?: CodexSignInProbe,
 ): Promise<{ found: Executors; unsure: boolean }> {
   const safe = (p: () => Promise<Probe>) => p().catch((): Probe => ({ unsure: true }));
-  const names = ["claude", "codex", "cursor", "opencode", "grok", "antigravity", "devin"] as const;
+  const names = ["claude", "codex", "cursor", "opencode", "grok", "antigravity", "devin", "pi"] as const;
   const codex = async () => {
     const probe = await detectCodex(run, codexBins());
     return codexSignIn ? withCodexSignIn(run, probe, codexSignIn) : probe;
@@ -922,6 +958,7 @@ export async function detectExecutors(
     safe(() => detectGrok(run)),
     safe(() => detectAntigravity(run)),
     safe(() => detectDevin(run)),
+    safe(() => detectPi(run)),
   ]);
   const found: Executors = {};
   const broken: NonNullable<Executors["broken"]> = {};

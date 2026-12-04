@@ -734,7 +734,7 @@ export class RunnerDaemon implements RequestObserver {
       const found: NonNullable<RunnerInfo["executors"]> = { ...exec() };
       const servers = found.claude?.mcpServers;
       if (found.claude && servers) found.claude = { ...found.claude, mcpServers: this.localTools.add(servers) };
-      for (const kind of ["grok", "antigravity", "cursor"] as const) {
+      for (const kind of ["grok", "antigravity", "cursor", "pi"] as const) {
         const models = this.accounts?.listedModels(kind);
         const entry = found[kind];
         if (entry && models) found[kind] = { ...entry, models };
@@ -1416,6 +1416,7 @@ export class RunnerDaemon implements RequestObserver {
       grok: "Grok Build",
       antigravity: "Antigravity CLI",
       devin: "Devin CLI",
+      pi: "Pi CLI",
       commands: "commands",
       browser: "the browser",
       desktop: "the agents' desktops",
@@ -3442,7 +3443,12 @@ export class RunnerDaemon implements RequestObserver {
         };
       }
       case "brain.turn": {
-        const brain = req.kind === "codex" ? "Codex" : "Claude Code";
+        const brain =
+          req.kind === "codex"
+            ? "Codex"
+            : req.kind === "pi"
+              ? "Pi CLI"
+              : "Claude Code";
         return { kind: "brain", summary: `thinking with ${brain}`, said: { key: "thinking", brain } };
       }
       case "git.sync": {

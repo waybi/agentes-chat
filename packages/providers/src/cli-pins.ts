@@ -13,7 +13,7 @@ import { cliVersionAtLeast } from "./plans";
  * The seven coding CLIs, and Git for Windows' portable build (`git`), which Claude Code needs on Windows for its shell
  * (Git Bash) and the runner fetches like a CLI there.
  */
-export type PinCli = "claude" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "git";
+export type PinCli = "claude" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "git";
 
 export const PIN_CLIS: readonly PinCli[] = [
   "claude",
@@ -23,6 +23,7 @@ export const PIN_CLIS: readonly PinCli[] = [
   "grok",
   "antigravity",
   "devin",
+  "pi",
   "git",
 ];
 
@@ -92,6 +93,15 @@ export const CLI_NO_SELF_UPDATE: Readonly<Record<string, string>> = {
 
 const sha256 = (value: string) => ({ algorithm: "sha256" as const, value });
 const sha512 = (value: string) => ({ algorithm: "sha512" as const, value });
+
+/** The Pi CLI's one build: the npm package's registry tarball, unpacked to its `dist/bundle/cli.js`. */
+const PI_NPM_BUILD = {
+  url: "https://registry.npmjs.org/@earendil-works/pi-coding-agent/-/pi-coding-agent-1.8.0.tgz",
+  hash: sha256("32b0ba6dc151a4ca3ef46384e7a62835df5a785f74f81ba0cf11d7be2a5db6bc"),
+  archive: "tar.gz" as const,
+  strip: 1,
+  executable: "dist/bundle/cli.js",
+};
 
 /**
  * Sources: Claude Code's `manifest.json` per version (sha256, what its installer checks); Codex's release
@@ -462,6 +472,22 @@ export const CLI_PINS: CliPins = {
         archive: "tar.gz",
         executable: "bin/devin",
       },
+    },
+  },
+  // The Pi coding agent CLI (ADR 0269): an npm package, one build for every system, run on Node 22.19+ (its
+  // `cli.js` has the shebang; the runner's Node 22 serves it). The hash is the registry tarball's own (sha256, as
+  // hashed when pinned: the registry's `shasum` is sha1, which we don't check).
+  pi: {
+    version: "1.8.0",
+    builds: {
+      "darwin-arm64": PI_NPM_BUILD,
+      "darwin-x64": PI_NPM_BUILD,
+      "linux-x64": PI_NPM_BUILD,
+      "linux-arm64": PI_NPM_BUILD,
+      "linux-x64-musl": PI_NPM_BUILD,
+      "linux-arm64-musl": PI_NPM_BUILD,
+      "win32-x64": PI_NPM_BUILD,
+      "win32-arm64": PI_NPM_BUILD,
     },
   },
   // Git for Windows' portable build (github.com/git-for-windows/git releases, their sha256), on Windows only: Claude

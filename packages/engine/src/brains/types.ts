@@ -13,7 +13,7 @@ import { CLI_PINS, type PinCli } from "@agenteschat/providers/cli-pins";
 import { planOf } from "@agenteschat/providers/plans";
 import type { CodeSetup } from "../git/machine";
 
-export type BrainKind = "model" | "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin";
+export type BrainKind = "model" | "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi";
 
 /** A brain that runs on the agent's computer with a person's plan (ADR 0114 adds Cursor). */
 export type ComputerBrainKind = Exclude<BrainKind, "model">;
@@ -27,6 +27,7 @@ export const BRAIN_NAMES: Readonly<Record<ComputerBrainKind, string>> = {
   grok: "Grok Build",
   antigravity: "Antigravity CLI",
   devin: "Devin CLI",
+  pi: "Pi CLI",
 };
 
 /** The pin list's name for each computer brain's CLI (`CLI_PINS`). */
@@ -38,6 +39,7 @@ const PIN_OF_BRAIN: Readonly<Record<ComputerBrainKind, PinCli>> = {
   grok: "grok",
   antigravity: "antigravity",
   devin: "devin",
+  pi: "pi",
 };
 
 /** `hello.os` as the pin list names systems. */
@@ -68,6 +70,7 @@ export const BRAIN_PLAN_NAMES: Readonly<Record<ComputerBrainKind, string>> = {
   grok: "Grok",
   antigravity: "Gemini",
   devin: "Devin",
+  pi: "Pi",
 };
 
 /**
@@ -91,7 +94,8 @@ export const isComputerBrain = (v: unknown): v is ComputerBrainKind =>
   v === "opencode" ||
   v === "grok" ||
   v === "antigravity" ||
-  v === "devin";
+  v === "devin" ||
+  v === "pi";
 
 /**
  * Brains whose shell runs in a sandbox of the CLI's own (ADR 0053 §3, 0114, 0142, 0143), the limit of what their turns
