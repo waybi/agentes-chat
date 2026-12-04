@@ -239,8 +239,9 @@ const STATUS_ARGS: Record<AccountKind, string[]> = {
   antigravity: ["models"],
   // Its models answer for its sign-in: "Not logged in." and exit 1 when signed out, the families as JSON when signed in.
   devin: ["models", "list", "--format", "json", "--process-model", "in-process"],
-  // Its models answer for its sign-in: `ready` when signed in, `not_ready` when not.
-  pi: ["auth", "check", "--json"],
+  // No status command of its own: `pi --list-models` lists its providers' models when signed in, and exits 1
+  // ("Error: not authenticated") when not (the CLI 1.8.0's own words).
+  pi: ["--list-models"],
 };
 const LOGOUT_ARGS: Record<AccountKind, string[]> = {
   claude_code: ["auth", "logout"],
@@ -659,7 +660,7 @@ const LISTED_BY: Record<"grok" | "antigravity" | "devin" | "pi", (stdout: string
   grok: parseGrokModels,
   antigravity: parseAgyModels,
   devin: parseDevinModels,
-  // `pi --list-models --json`: its providers' models as the sign-in sees them (one JSON per line).
+  // `pi --list-models`: its providers' models as the sign-in sees them (a table, one model a line).
   pi: parsePiModels,
 };
 
@@ -1457,13 +1458,9 @@ export function parseDevinStatus(status: number | null, output: string): Omit<Ru
  * the code beside it; the first complete https URL is the link. `pi auth check --json` (`{"status":"ready"}` or
  * `not_ready`): signed in when it says `ready`.
  */
+/** `pi --list-models`: signed in when it exits 0 and says a model (its table); exit 1 with "not authenticated" when not. */
 export function parsePiStatus(status: number | null, output: string): Omit<RunnerAccountInfo, "id" | "kind"> {
-  try {
-    const v = JSON.parse(stripAnsi(output)) as { status?: unknown };
-    return { loggedIn: status === 0 && v?.status === "ready" };
-  } catch {
-    return { loggedIn: false };
-  }
+  return { loggedIn: status === 0 && parsePiModels(stripAnsi(output)).length > 0 };
 }
 
 /** The Pi CLI's sign-in (`pi auth login --no-browser`): the first complete https URL it printed. */

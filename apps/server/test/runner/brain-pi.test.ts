@@ -52,25 +52,30 @@ test("the arguments: a session, JSON mode, no discovery, the profile's tools, th
 
 // ── The models, the status, the sign-in's link ─────────────────────────────────
 
-test.skipIf(!posix)("`pi --list-models --json`: one JSON object per line, its id", () => {
-  const listing = [
-    JSON.stringify({ id: "claude-sonnet-4-5", label: "Claude Sonnet 4.5" }),
-    JSON.stringify({ modelId: "gpt-5.2" }),
-    "not json",
-    JSON.stringify({ id: "claude-sonnet-4-5" }),
+test.skipIf(!posix)("`pi --list-models`: a table, `provider/model` one id a row; its headers nothing", () => {
+  const table = [
+    "provider           model                                         context  max-out  thinking  images",
+    "deepseek-official  deepseek-flash                                1.0M     65.5K    yes       yes",
+    "galaxy             glm-5.3                                       1.0M     131.1K   yes       yes",
+    "galaxy             glm-5.3                                       1.0M     131.1K   yes       yes",
     "",
+    "Error: not authenticated",
   ].join("\n");
-  expect(parsePiModels(listing)).toEqual([
-    { id: "claude-sonnet-4-5" },
-    { id: "gpt-5.2" },
+  expect(parsePiModels(table)).toEqual([
+    { id: "deepseek-official/deepseek-flash" },
+    { id: "galaxy/glm-5.3" },
   ]);
   expect(parsePiModels("")).toEqual([]);
+  expect(parsePiModels("Error: not authenticated")).toEqual([]);
 });
 
-test("the sign-in: `ready` when it is, its link the first complete https URL", () => {
-  expect(parsePiStatus(0, '{"status":"ready"}')).toEqual({ loggedIn: true });
-  expect(parsePiStatus(1, '{"status":"not_ready"}')).toEqual({ loggedIn: false });
-  expect(parsePiStatus(0, "not json")).toEqual({ loggedIn: false });
+test("the sign-in: signed in when its models list, out when it doesn't; its link the first https URL", () => {
+  const table =
+    "provider           model                                         context  max-out  thinking  images\n" +
+    "galaxy             glm-5.3                                       1.0M     131.1K   yes       yes\n";
+  expect(parsePiStatus(0, table)).toEqual({ loggedIn: true });
+  expect(parsePiStatus(1, "Error: not authenticated")).toEqual({ loggedIn: false });
+  expect(parsePiStatus(0, "Error: not authenticated")).toEqual({ loggedIn: false });
   const said =
     "\u001b[1mSign in at \u001b]8;;https://pi.dev/auth/activate?code=ABCD1234\u001b\\https://pi.dev/auth/activate?code=ABCD1234\u001b]8;;\u001b\\ then paste the code.\n";
   expect(parsePiLoginUrl(said, true)).toBe("https://pi.dev/auth/activate?code=ABCD1234");
