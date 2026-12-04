@@ -4452,7 +4452,7 @@ export const en = {
       /** A Devin plan (ADR 0253): its own sign-in, the plan its account has. */
       devin: { title: "Your Devin plan", tiers: "Free, Pro, Max or Teams" },
       /** A Pi account (ADR 0269): its CLI's sign-in, whatever it thinks with. */
-      pi: { title: "Your Pi account", tiers: "A subscription or your API key" },
+      pi: { title: "PI", tiers: "A subscription or your API key" },
       /** OpenCode's CLI (ADR 0132): its free models with no sign-in, or a key from OpenCode's console. */
       zen: { title: "OpenCode", tiers: "Free models, or your OpenCode key" },
       zai: { tiers: "Lite, Pro or Max" },

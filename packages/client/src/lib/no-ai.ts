@@ -497,7 +497,7 @@ const PLAN_SEARCH_NAMES: Partial<Record<PlanChoice, string>> = {
   gemini: "Gemini CLI Antigravity",
   grok: "Grok Build",
   devin: "Devin CLI Cognition Windsurf",
-  pi: "Pi earendil",
+  pi: "PI",
   zen: "OpenCode Zen",
 };
 export const planSearchNames = (choice: PlanChoice) => PLAN_SEARCH_NAMES[choice] ?? "";
