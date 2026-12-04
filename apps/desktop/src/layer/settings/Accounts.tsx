@@ -42,7 +42,7 @@ import { useToast } from "../../ui/Toast";
  * (ADR 0114), OpenCode's keys (ADR 0132), Grok's accounts (ADR 0142), Gemini's (ADR 0143) and Devin's (ADR 0253) are added
  * from the web app, not here yet.
  */
-type DesktopKind = Exclude<AccountKind, "cursor" | "opencode" | "grok" | "antigravity" | "devin">;
+type DesktopKind = Exclude<AccountKind, "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi">;
 const KINDS: Record<
   DesktopKind,
   { title: string; tool: string; product: string; signIn: string; signInLead: string; site: string }
@@ -247,7 +247,8 @@ export function ToolAccounts({ homes, executors }: { homes: Home[]; executors: C
             removing.kind !== "opencode" &&
             removing.kind !== "grok" &&
             removing.kind !== "antigravity" &&
-            removing.kind !== "devin"
+            removing.kind !== "devin" &&
+            removing.kind !== "pi"
               ? KINDS[removing.kind].site
               : "",
         })}

@@ -7,7 +7,7 @@ import type { MergeDone } from "./command-policy";
  */
 
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
-export const MACHINE_PROTOCOL_VERSION = 100;
+export const MACHINE_PROTOCOL_VERSION = 101;
 export const MIN_RUNNER_PROTOCOL = 1;
 /** From this protocol on, requests carry `agent` and each agent works in its own folder. */
 export const AGENT_FOLDERS_PROTOCOL = 2;
@@ -784,6 +784,15 @@ export const TERMINAL_KEEP_PROTOCOL = 77;
  */
 export const DEVIN_PROTOCOL = 89;
 /**
+ * From this protocol on: the Pi brain. `brain.turn` takes `kind: "pi"` (the Pi coding agent CLI,
+ * `pi --mode json --print`, one process per turn, its JSONL session events turned into brain events), `account`
+ * takes `kind: "pi"` (a sign-in in the account's own `HOME` as the CLI's agent directory, `PI_CODING_AGENT_DIR`
+ * pointing at the account's `~/.pi/agent`), `hello.executors.pi` reports the CLI with the models its accounts list
+ * (`pi --list-models`), and `access.tools.pi` turns it on or off. The server never sends any of these to an older
+ * runner.
+ */
+export const PI_PROTOCOL = 101;
+/**
  * `phone.power`: an iOS simulator or an Android emulator this computer runs started (`on`) or shut down, from the
  * apps or by an agent. A Mac boots a simulator with `simctl` and shows it in Simulator; an emulator starts detached
  * from the Android SDK's `emulator`, its AVD found by the model it showed (`model`). The server asks no older runner.
@@ -1509,7 +1518,7 @@ export interface ExecVault {
 }
 
 /** Which CLI an account signs in. */
-export type AccountKind = "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin";
+export type AccountKind = "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi";
 export const ACCOUNT_KINDS: readonly AccountKind[] = [
   "claude_code",
   "codex",
@@ -1518,6 +1527,7 @@ export const ACCOUNT_KINDS: readonly AccountKind[] = [
   "grok",
   "antigravity",
   "devin",
+  "pi",
 ];
 export const isAccountKind = (v: unknown): v is AccountKind => ACCOUNT_KINDS.some((k) => k === v);
 /**
@@ -1701,6 +1711,7 @@ export const OWN_USAGE_ID: Record<AccountKind, string> = {
   grok: "own:grok",
   antigravity: "own:antigravity",
   devin: "own:devin",
+  pi: "own:pi",
 };
 
 export const PLAN_USAGE_LIMITS = { windows: 8, label: 40 } as const;
@@ -2563,7 +2574,7 @@ export interface TaskStart {
 }
 
 /** The coding CLIs `hello.executors` reports. */
-export const CLI_NAMES = ["claude", "codex", "cursor", "opencode", "grok", "antigravity", "devin"] as const;
+export const CLI_NAMES = ["claude", "codex", "cursor", "opencode", "grok", "antigravity", "devin", "pi"] as const;
 export type CliName = (typeof CLI_NAMES)[number];
 
 /**
@@ -2912,9 +2923,10 @@ export interface BrainTurnRequest {
   runId: string;
   /**
    * `cursor`: protocol 36 (`CURSOR_PROTOCOL`); `opencode`: protocol 39 (`OPENCODE_PROTOCOL`); `grok`: 43
-   * (`GROK_PROTOCOL`); `antigravity`: 44 (`ANTIGRAVITY_PROTOCOL`); `devin`: 89 (`DEVIN_PROTOCOL`).
+   * (`GROK_PROTOCOL`); `antigravity`: 44 (`ANTIGRAVITY_PROTOCOL`); `devin`: 89 (`DEVIN_PROTOCOL`); `pi`: 99
+   * (`PI_PROTOCOL`).
    */
-  kind: "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin";
+  kind: "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi";
   /** The executor's session (a UUID, stable per thread); `resume`: the server knows it ran before (a hint). */
   session: { id: string; resume: boolean };
   /** Relative to the agent's folder ("" = the folder). */
@@ -3359,6 +3371,8 @@ export interface RunnerTools {
   antigravity?: boolean;
   /** Protocol 89: Cognition's Devin CLI (ADR 0253). Absent = off (older runners). */
   devin?: boolean;
+  /** Protocol 101: the Pi coding agent CLI. Absent = off (older runners). */
+  pi?: boolean;
   /** Shell commands (`exec`, `shell` tasks). The same as `exec` in `hello` once protocol 10 is in use. */
   commands: boolean;
   /** Protocol 12: the agent browser (ADR 0040). Absent = off (older runners). */
@@ -3428,6 +3442,7 @@ export interface RunnerInfo {
     grok?: RunnerExecutorInfo;
     antigravity?: RunnerExecutorInfo;
     devin?: RunnerExecutorInfo;
+    pi?: RunnerExecutorInfo;
     /**
      * `CLI_INSTALL_PROTOCOL`: a CLI that is there and whose `--version` keeps failing, with its own last line of
      * error. It is not listed above: it can't run turns, and it isn't missing either.
@@ -5624,6 +5639,8 @@ export function parseAccess(v: unknown): RunnerAccess | undefined {
       ...(typeof t.antigravity === "boolean" ? { antigravity: t.antigravity } : {}),
       // Absent: a runner before the Devin CLI's switch (protocol 89), where it is off.
       ...(typeof t.devin === "boolean" ? { devin: t.devin } : {}),
+      // Absent: a runner before the Pi CLI's switch (protocol 101), where it is off.
+      ...(typeof t.pi === "boolean" ? { pi: t.pi } : {}),
       commands: t.commands === true,
       ...(t.browser === true ? { browser: true } : {}),
       ...(t.desktop === true ? { desktop: true } : {}),

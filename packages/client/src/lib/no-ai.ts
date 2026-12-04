@@ -151,7 +151,8 @@ export function noAiCardOf(meta: Record<string, unknown> | null | undefined): No
       o.own === "opencode" ||
       o.own === "grok" ||
       o.own === "antigravity" ||
-      o.own === "devin")
+      o.own === "devin" ||
+      o.own === "pi")
       ? o.own
       : null;
   return {
@@ -365,7 +366,7 @@ export const opensByItself = (x: { intent?: string; autoOpen?: boolean }) =>
  * 0143), a Devin plan through the Devin CLI (ADR 0253).
  */
 export const PLAN_BRAIN: Record<
-  "claude" | "chatgpt" | "cursor" | "zen" | "grok" | "gemini" | "devin",
+  "claude" | "chatgpt" | "cursor" | "zen" | "grok" | "gemini" | "devin" | "pi",
   MachineAccountKind
 > = {
   claude: "claude_code",
@@ -375,11 +376,12 @@ export const PLAN_BRAIN: Record<
   grok: "grok",
   gemini: "antigravity",
   devin: "devin",
+  pi: "pi",
 };
 /** The plan a CLI signs in to by itself (`PLAN_BRAIN` the other way): ChatGPT's for Codex, Claude's for Claude Code. */
 export const planOfKind = (
   kind: MachineAccountKind,
-): "claude" | "chatgpt" | "cursor" | "zen" | "grok" | "gemini" | "devin" =>
+): "claude" | "chatgpt" | "cursor" | "zen" | "grok" | "gemini" | "devin" | "pi" =>
   kind === "codex"
     ? "chatgpt"
     : kind === "cursor"
@@ -392,7 +394,9 @@ export const planOfKind = (
             ? "gemini"
             : kind === "devin"
               ? "devin"
-              : "claude";
+              : kind === "pi"
+                ? "pi"
+                : "claude";
 
 type AiState = AiStatus["agents"][number]["state"];
 
@@ -404,7 +408,7 @@ export const aiStateOf = (status: AiStatus | undefined, agentId: string): AiStat
  * A plan a person signs in with, on the agent's computer: Claude's, ChatGPT's, Cursor's (a sign-in or its API key,
  * ADR 0114), OpenCode's (`zen`, its free tier or an OpenCode key, ADR 0132), or a coding plan's key.
  */
-export type PlanChoice = "claude" | "chatgpt" | "cursor" | "zen" | "grok" | "gemini" | "devin" | PlanId;
+export type PlanChoice = "claude" | "chatgpt" | "cursor" | "zen" | "grok" | "gemini" | "devin" | "pi" | PlanId;
 /** What the picker offers: a plan, or the workspace's API key. */
 export type AiChoice = PlanChoice | "key";
 /**
@@ -418,6 +422,7 @@ export const PLAN_CHOICES: readonly PlanChoice[] = [
   "grok",
   "cursor",
   "devin",
+  "pi",
   "zen",
   ...PLAN_IDS,
 ];
@@ -430,7 +435,8 @@ export const kindOf = (choice: PlanChoice): MachineAccountKind =>
   choice === "zen" ||
   choice === "grok" ||
   choice === "gemini" ||
-  choice === "devin"
+  choice === "devin" ||
+  choice === "pi"
     ? PLAN_BRAIN[choice]
     : PLAN_BRAIN.claude;
 /** The plan an account signs in with: a coding plan's key, ChatGPT's through Codex, Cursor's, else Claude's. */
@@ -491,6 +497,7 @@ const PLAN_SEARCH_NAMES: Partial<Record<PlanChoice, string>> = {
   gemini: "Gemini CLI Antigravity",
   grok: "Grok Build",
   devin: "Devin CLI Cognition Windsurf",
+  pi: "Pi earendil",
   zen: "OpenCode Zen",
 };
 export const planSearchNames = (choice: PlanChoice) => PLAN_SEARCH_NAMES[choice] ?? "";

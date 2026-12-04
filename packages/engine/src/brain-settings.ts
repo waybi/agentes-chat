@@ -19,6 +19,7 @@ import {
   OPENCODE_ACP_PROTOCOL,
   OPENCODE_PROTOCOL,
   type OwnPlanUsage,
+  PI_PROTOCOL,
   PLAN_KEYS_PROTOCOL,
   type PlanUsage,
   type PubSub,
@@ -147,6 +148,7 @@ export const BRAIN_KINDS: readonly BrainKind[] = [
   "grok",
   "antigravity",
   "devin",
+  "pi",
 ];
 export const isBrainKind = (v: unknown): v is BrainKind =>
   typeof v === "string" && (BRAIN_KINDS as readonly string[]).includes(v);
@@ -257,6 +259,14 @@ export const grokModels = (listed: readonly { id: string; label?: string }[] = [
     ...(catalogModelOf(m.id) ? { modelId: m.id } : {}),
   }));
 
+/** The Pi CLI's models (ADR 0269): what it listed on the agent's computer (`pi --list-models`); with none listed the CLI's own default runs. */
+export const piModels = (listed: readonly { id: string; label?: string }[] = []): BrainModelOption[] =>
+  listed.map((m) => ({
+    value: m.id,
+    label: m.label || m.id,
+    ...(catalogModelOf(m.id) ? { modelId: m.id } : {}),
+  }));
+
 /** The newest Gemini the plan offers: the picker says why when it isn't among an Antigravity computer's models. */
 const ANTIGRAVITY_NEON = "gemini-4-neon";
 
@@ -355,6 +365,7 @@ function modelChoices(kind: BrainKind, machine?: { executors?: schema.MachineExe
   if (kind === "antigravity")
     return antigravityModels(machine?.executors?.antigravity?.models, machine?.executors?.antigravity?.version);
   if (kind === "devin") return devinModels(machine?.executors?.devin?.models);
+  if (kind === "pi") return piModels(machine?.executors?.pi?.models);
   return [];
 }
 
@@ -366,7 +377,8 @@ export function defaultBrainModel(kind: BrainKind): string | null {
     kind === "opencode" ||
     kind === "grok" ||
     kind === "antigravity" ||
-    kind === "devin"
+    kind === "devin" ||
+    kind === "pi"
   )
     return null;
   const options = brainModelOptions(kind);
@@ -514,6 +526,7 @@ type MachineLike = Parameters<typeof machineExecutors>[0] & {
       grok?: boolean;
       antigravity?: boolean;
       devin?: boolean;
+      pi?: boolean;
     };
   } | null;
 } & Parameters<typeof machineOnline>[0];
@@ -588,6 +601,7 @@ export function brainOptions(machine: MachineLike | null, { chat = false } = {})
     cliOption(machine, "grok"),
     cliOption(machine, "antigravity"),
     cliOption(machine, "devin"),
+    cliOption(machine, "pi"),
   ];
 }
 
@@ -597,7 +611,7 @@ export function brainOptions(machine: MachineLike | null, { chat = false } = {})
  */
 function cliOption(
   machine: MachineLike | null,
-  kind: "cursor" | "opencode" | "grok" | "antigravity" | "devin",
+  kind: "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi",
 ): BrainOption {
   const tools = machine?.access?.tools;
   let reason: BrainUnavailable | undefined;
@@ -611,6 +625,7 @@ function cliOption(
       grok: GROK_PROTOCOL,
       antigravity: ANTIGRAVITY_PROTOCOL,
       devin: DEVIN_PROTOCOL,
+      pi: PI_PROTOCOL,
     }[kind]
   )
     reason = "runner_old";

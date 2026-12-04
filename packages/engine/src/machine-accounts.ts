@@ -17,6 +17,7 @@ import {
   CURSOR_PROTOCOL,
   claudeLoginMethodsOf,
   DEVIN_PROTOCOL,
+  PI_PROTOCOL,
   GROK_PROTOCOL,
   GROK_WINDOWS_PROTOCOL,
   isAccountId,
@@ -1344,12 +1345,12 @@ const sharedSignInProtocol = (kind: string) =>
  */
 export function sharesSignIns(
   machine: Pick<MachineRow, "protocol" | "executors">,
-  which: "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "key",
+  which: "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "key",
 ): boolean {
   if (machine.protocol < SHARED_ACCOUNTS_PROTOCOL) return false;
   if (machine.executors?.mode !== "system") return true;
-  // Devin's (ADR 0253): one login per agent there, as Cursor's and OpenCode's.
-  if (which === "cursor" || which === "opencode" || which === "devin") return false;
+  // Devin's (ADR 0253) and Pi's (ADR 0269): one login per agent there, as Cursor's and OpenCode's.
+  if (which === "cursor" || which === "opencode" || which === "devin" || which === "pi") return false;
   return machine.protocol >= sharedSignInProtocol(which) && SHARED_SIGN_INS[which];
 }
 
@@ -1631,7 +1632,9 @@ export async function beginAccountLogin(
             : GROK_PROTOCOL
           : kind === "devin"
             ? DEVIN_PROTOCOL
-            : kind === "opencode"
+            : kind === "pi"
+              ? PI_PROTOCOL
+              : kind === "opencode"
               ? OPENCODE_PROTOCOL
               : plan
                 ? PLAN_KEYS_PROTOCOL

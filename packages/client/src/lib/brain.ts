@@ -18,7 +18,12 @@ export function engineOfBrain(brain: BrainKind | string | null | undefined): Eng
   // ponytail: Cursor, OpenCode, Grok, Antigravity and Devin draw Codex's terminal until they have a portrait of their own (`portrait.js`).
   return brain === "claude_code" || brain === "codex"
     ? brain
-    : brain === "cursor" || brain === "opencode" || brain === "grok" || brain === "antigravity" || brain === "devin"
+    : brain === "cursor" ||
+      brain === "opencode" ||
+      brain === "grok" ||
+      brain === "antigravity" ||
+      brain === "devin" ||
+      brain === "pi"
       ? "codex"
       : "agent";
 }
@@ -61,7 +66,8 @@ export function thinksWith(t: TFunction, plan: PlanChoice, model: string | null,
     plan === "zen" ||
     plan === "grok" ||
     plan === "gemini" ||
-    plan === "devin"
+    plan === "devin" ||
+    plan === "pi"
       ? plan
       : "coding";
   const line = model ? kind : (`${kind}Auto` as const);

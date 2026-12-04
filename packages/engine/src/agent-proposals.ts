@@ -74,7 +74,7 @@ export const AGENT_PROPOSAL_CARD = "agent_proposal";
 export type SuggestedAi =
   | {
       kind: "account";
-      brain: "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin";
+      brain: "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi";
       machineId: string;
       accountId: string;
       label: string;
@@ -597,7 +597,16 @@ export async function suggestAgentAi(
           eq(machineAccounts.orgId, orgId),
           eq(machineAccounts.createdBy, userId),
           eq(machineAccounts.status, "active"),
-          inArray(machineAccounts.kind, ["claude_code", "codex", "cursor", "opencode", "grok", "antigravity", "devin"]),
+          inArray(machineAccounts.kind, [
+            "claude_code",
+            "codex",
+            "cursor",
+            "opencode",
+            "grok",
+            "antigravity",
+            "devin",
+            "pi",
+          ]),
           notInArray(machineAccounts.id, used),
         ),
       )
