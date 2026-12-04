@@ -23,20 +23,20 @@ if (argv[0] === "--version") {
   process.stdout.write("pi 1.8.0\n");
   process.exit(0);
 }
-if (argv[0] === "--list-models" && argv.includes("--json")) {
+if (argv[0] === "--list-models") {
   log({ models: true, argv });
   if (!existsSync(authFile)) {
     process.stderr.write("Error: not authenticated\n");
     process.exit(1);
   }
-  for (const id of ["claude-sonnet-4-5", "gpt-5.2", "glm-5.3", "pi-pro"])
-    process.stdout.write(`${JSON.stringify({ id, modelId: id, label: id })}\n`);
+  // The CLI 1.8.0's table: `provider model context max-out thinking images`.
+  process.stdout.write(
+    "provider           model                                         context  max-out  thinking  images\n" +
+      "deepseek-official  deepseek-flash                                1.0M     65.5K    yes       yes\n" +
+      "galaxy             glm-5.3                                       1.0M     131.1K   yes       yes\n" +
+      "opencode-go        kimi-k3.1-pro                                 200K     65.5K    yes       no\n",
+  );
   process.exit(0);
-}
-if (argv[0] === "auth" && argv[1] === "check" && argv.includes("--json")) {
-  log({ check: true, argv });
-  process.stdout.write(existsSync(authFile) ? `{"status":"ready"}\n` : `{"status":"not_ready"}\n`);
-  process.exit(existsSync(authFile) ? 0 : 1);
 }
 if (argv[0] === "auth" && argv[1] === "logout") {
   rmSync(authFile, { force: true });

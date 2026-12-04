@@ -571,19 +571,22 @@ export function parseGrokModels(output: string): CursorModelInfo[] {
   return out;
 }
 
-/** The Pi coding agent CLI's models (`pi --list-models --json`): one JSON object per line, `provider/model`. */
+/**
+ * The Pi coding agent CLI's models (`pi --list-models`, a table): `provider model …` a line, its columns spaced
+ * apart (the CLI 1.8.0's own words; `provider/model` as one id, the way its `--model` takes them). Anything that
+ * doesn't read as a row — its headers, its error when signed out — lists nothing.
+ */
 export function parsePiModels(output: string): CursorModelInfo[] {
   const out: CursorModelInfo[] = [];
-  for (const raw of output.split("\n")) {
+  for (const raw of output.replace(/\u001b\[[0-9;]*m/g, "").split("\n")) {
     const line = raw.trim();
-    if (!line) continue;
-    try {
-      const v = JSON.parse(line) as { id?: unknown; modelId?: unknown };
-      const id = typeof v.id === "string" ? v.id : typeof v.modelId === "string" ? v.modelId : null;
-      if (id && /^[\w.:/-]{1,80}$/.test(id) && !out.some((x) => x.id === id)) out.push({ id });
-    } catch {
-      // not a JSON line: the CLI's own words
-    }
+    // A row: a provider word, then the model's id (spaces inside neither).
+    // A row: a provider word, the model's id, then its numbers (context, max-out; `1.0M`, `65.5K`). Its header
+    // and its error words ("Error: not authenticated") have no number third.
+    const row = /^(\S+)\s+([\w.:/-]{1,80})\s+\d[\d.]*[KM]?\s/i.exec(line);
+    if (!row) continue;
+    const id = `${row[1]}/${row[2]}`;
+    if (!out.some((x) => x.id === id)) out.push({ id });
     if (out.length >= 60) break;
   }
   return out;

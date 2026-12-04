@@ -295,6 +295,7 @@ export async function runPiTurn(input: PiTurnInput, opts: PiTurnOptions): Promis
     let breach: string | null = null;
     let settled = false;
     let answered = "";
+    let turnError: string | null = null;
     let model = input.model;
     const used = { input: 0, output: 0, cacheRead: 0 };
     const lines = createInterface({ input: child.stdout as NonNullable<ChildProcess["stdout"]> });
@@ -334,6 +335,12 @@ export async function runPiTurn(input: PiTurnInput, opts: PiTurnOptions): Promis
       if (ev.type === "message_end" && isRecord(ev.message)) {
         if (ev.message.role === "assistant") {
           if (typeof ev.message.model === "string") model = ev.message.model;
+          // The provider refused (a 429, a bad key): the CLI exits 0 all the same, its `agent_settled` still
+          // comes — the turn's error is the message's own (`stopReason: "error"`), not a silent empty answer.
+          if (ev.message.stopReason === "error" && typeof ev.message.errorMessage === "string") {
+            turnError = ev.message.errorMessage;
+            return;
+          }
           // The authoritative final text: replace what was streamed.
           replace(textOf(ev.message));
         }
@@ -359,7 +366,7 @@ export async function runPiTurn(input: PiTurnInput, opts: PiTurnOptions): Promis
         return;
       }
       if (ev.type === "agent_settled") {
-        settled = true;
+        settled = ev.aborted !== true;
         return;
       }
     });
@@ -414,8 +421,16 @@ export async function runPiTurn(input: PiTurnInput, opts: PiTurnOptions): Promis
         ...(used.cacheRead ? { cacheRead: used.cacheRead } : {}),
       });
     }
-    if (settled && exit.code === 0) {
+    if (settled && exit.code === 0 && turnError === null) {
       opts.emit({ type: "done", text: clean(answered), session: { id: input.sessionId } });
+      return;
+    }
+    if (turnError !== null) {
+      for (const event of piProblem(clean(turnError), {
+        worked: worked || streamed,
+        ...(opts.now ? { now: opts.now() } : {}),
+      }))
+        opts.emit(event);
       return;
     }
     const why =
