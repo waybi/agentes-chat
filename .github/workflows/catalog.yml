@@ -3,7 +3,8 @@ name: Catalog
 # Builds the catalog (Storybook, tools/catalog) of every kit part and screen state, pictures every story in a fixed
 # Chrome (four jobs, a quarter of the stories each), and compares the pictures with main's by hash. Advisory: no branch
 # rule requires it, and a changed picture never fails it. It fails when the catalog does not build, a story file is
-# missing from its index, a script crashes, or a story file the pull request touched has a broken story.
+# missing from its index, a script crashes, or a story is broken that is in a file the pull request touched or whole
+# on main.
 #
 # Pictures are private: the built catalog and the pictures never leave the runner as they are, not even to another job
 # of the run. Text (ids, hashes, counts) goes to the job summaries and the "shard-<n>" and "picture-manifest" artifacts;
@@ -35,6 +36,12 @@ on:
     branches: [main]
     paths: *paths
   workflow_dispatch:
+    inputs:
+      only:
+        # A partial run on main is never reported as main's: the conditions that pick main's token also want it empty.
+        description: "Picture only the stories whose id or title matches this glob, such as Web/Settings/**"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -94,7 +101,7 @@ jobs:
     # Main's token lives in an environment only main may use; no pull request's run names it. Its secret only: no
     # deployment is filed.
     environment:
-      name: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.PICTURES_URL != '' && 'catalog-main' || '' }}
+      name: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && inputs.only == '' && vars.PICTURES_URL != '' && 'catalog-main' || '' }}
       deployment: false
     env:
       SHARD: ${{ matrix.shard }}
@@ -172,11 +179,14 @@ jobs:
         run: bun test scripts/catalog
 
       - name: Picture every story
+        env:
+          # A run started by hand may ask for some stories only: a quick look at one area.
+          ONLY: ${{ inputs.only }}
         run: |
           mkdir -p catalog-out
           start=$SECONDS
           bun scripts/catalog/capture.ts --site tools/catalog/dist --out catalog-out/head --shard "$SHARD/4" \
-            --browsers "$(nproc)" | tee catalog-out/capture.txt
+            --browsers "$(nproc)" ${ONLY:+--only "$ONLY"} | tee catalog-out/capture.txt
           shots=$(jq '[.stories[].shots[]] | length' catalog-out/head/manifest.json)
           took=$((SECONDS - start))
           echo "Pictured (quarter $SHARD of 4): $(cat catalog-out/capture.txt) ($(nproc) browsers, $((took * 1000 / (shots > 0 ? shots : 1))) ms a picture)" \
@@ -264,7 +274,7 @@ jobs:
         if: >-
           vars.PICTURES_URL != '' && (
             (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
-            (github.event_name != 'pull_request' && github.ref == 'refs/heads/main'))
+            (github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && inputs.only == ''))
         env:
           PICTURES_URL: ${{ vars.PICTURES_URL }}
           PICTURES_TOKEN: ${{ github.event_name == 'pull_request' && secrets.PICTURES_TOKEN || github.event_name != 'pull_request' && secrets.PICTURES_MAIN_TOKEN || '' }}
@@ -309,7 +319,7 @@ jobs:
       # The quarters' artifacts, the jobs' results, and the "picture-manifest" of main's run to compare with.
       actions: read
     environment:
-      name: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.PICTURES_URL != '' && 'catalog-main' || '' }}
+      name: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && inputs.only == '' && vars.PICTURES_URL != '' && 'catalog-main' || '' }}
       deployment: false
     outputs:
       kit: ${{ steps.changes.outputs.kit }}
@@ -417,7 +427,7 @@ jobs:
         if: >-
           vars.PICTURES_URL != '' && (
             (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
-            (github.event_name != 'pull_request' && github.ref == 'refs/heads/main'))
+            (github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && inputs.only == ''))
         env:
           PICTURES_URL: ${{ vars.PICTURES_URL }}
           PICTURES_TOKEN: ${{ github.event_name == 'pull_request' && secrets.PICTURES_TOKEN || github.event_name != 'pull_request' && secrets.PICTURES_MAIN_TOKEN || '' }}
@@ -430,16 +440,20 @@ jobs:
             bun scripts/catalog/report.ts --part run --manifest "$r/manifest.json" --coverage "$r/coverage.json"
           fi
 
-      # Broken stories elsewhere are listed in the summary and fail nothing.
-      - name: No broken story in a story file the pull request touched
+      # Also a story main pictures whole: the pull request broke it, often by renaming a word its play looks for. Other
+      # broken stories are listed in the summary and fail nothing.
+      - name: No broken story in a story file the pull request touched, nor one whole on main
         if: github.event_name == 'pull_request'
         run: |
-          jq -r --rawfile changed catalog-out/changed.txt '
+          base=catalog-out/base/manifest.json
+          if [ ! -f "$base" ]; then base=catalog-out/no-base.json; echo '{"stories":[]}' > "$base"; fi
+          jq -r --rawfile changed catalog-out/changed.txt --slurpfile base "$base" '
             ($changed | split("\n") | map(select(. != ""))) as $paths
+            | ([$base[0].stories[] | select(all(.shots[]; has("hash"))) | .id]) as $whole
             | .stories[]
             | select(any(.shots[]; has("error")))
             | . as $s
-            | select(any($paths[]; . as $p | $s.file | endswith($p)))
+            | select(any($paths[]; . as $p | $s.file | endswith($p)) or any($whole[]; . == $s.id))
             | "\($s.file | sub("^(\\./|\\.\\./)+"; ""))\t\($s.title)/\($s.name): \([.shots[] | .error? // empty][0] | split("\n")[0])"
           ' catalog-out/result/manifest.json > catalog-out/broken.txt
           while IFS=$'\t' read -r file message; do

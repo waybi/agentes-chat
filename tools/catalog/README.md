@@ -1,7 +1,7 @@
 # The catalog
 
-Every part of the kit in each of its states, as a story: one place to see the interface, and the pictures CI compares
-on every pull request that touches it.
+Every part of the kit and every screen of the web app, in each of its states, as a story: one place to see the
+interface, and the pictures CI compares on every pull request that touches it.
 
 It is a Storybook (React and Vite). It is not a workspace of the monorepo: it has its own `bun.lock`, so the app's
 install and build never pay for it.
@@ -12,6 +12,8 @@ install and build never pay for it.
 | --- | --- |
 | Storybook's settings | `tools/catalog/.storybook` |
 | Kit stories | `packages/ui/stories/<Component>.stories.tsx`, title `Kit/<Group>/<Name>` |
+| Screen stories | `apps/web/stories/<area>/<Screen>.stories.tsx`, title `Web/<Area>/<Screen>` |
+| The harness screens mount in | `apps/web/stories/app.tsx` (`screen()`), `apps/web/stories/english.ts` |
 | Picture, compare, coverage, seal, report | `scripts/catalog/*.ts` (each file starts with its usage) |
 | Web and phone twins | `scripts/catalog/parity.ts`, `scripts/catalog/twins.json` |
 | CI | `.github/workflows/catalog.yml`, `.github/workflows/catalog-decisions.yml` |
@@ -61,6 +63,44 @@ export const Loading: Story = { args: { loading: true } };
 - Words that can run long: tag the story `long-text` and it is also pictured in German on a phone.
 - A state that draws nothing on purpose (a closed palette, an empty list): tag the story `renders-nothing`.
 
+## A screen story
+
+```tsx
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { ENG_ID, ORG_ID, screen } from "../app";
+
+const meta = {
+  title: "Web/Chat/Channel",
+  parameters: { covers: { route: "/org/$orgId/c/$channelId", files: ["pages/ChannelPage.tsx"] } },
+} satisfies Meta;
+export default meta;
+
+export const Messages: StoryObj = screen(`/org/${ORG_ID}/c/${ENG_ID}`);
+```
+
+`screen(path, { state, prepare, play, locale, notice })` mounts the real router at `path` on the tests' fake server
+(`apps/web/test/fake-api.ts`), signed in as the made-up workspace's owner, with a fresh fake server for every story
+and the browser's local and session storage cleared (Storybook's own keys stay). The clock is frozen and randomness is
+seeded, so the same story gives the same picture.
+
+- `state` changes the fake workspace before the app starts (an empty channel, a member without a permission, a failed
+  run). `prepare` talks to the fake server once it exists. `play` runs once the app has settled: click to open a
+  dialog or a menu, and end on a `findBy…`. The harness waits for the app to settle again after it.
+- The fake workspace's sample text is Portuguese. `english.ts` holds its English, applied by the harness to the seeded
+  state and to every answer of the fake server. Sample text you add goes there too, never as Portuguese in a picture.
+- `covers` names the route (as in `apps/web/src/routeTree.gen.ts`) and the files whose dialogs, menus and sheets the
+  story really opens. Coverage reads it, and fails on a route or a file that does not exist.
+- A story that lands on the app's crash or not-found screen fails, unless it is the story of that screen
+  (`notice: true`).
+- LOOK at the picture before you call a story done: the screen and the state its name says, in English, nothing blank.
+  A story that renders the wrong thing is as broken as one that throws.
+
+To picture one area while you write its stories, start the workflow by hand with a glob over titles:
+
+```
+gh workflow run catalog.yml --ref <your branch> -f only='Web/Settings/**'
+```
+
 ## The pictures
 
 `scripts/catalog/capture.ts` opens every story in a pinned Chrome in four modes: light and dark, 1280 wide and 390
@@ -85,10 +125,13 @@ they did not. With that line (or the repository variable `PICTURES_COMMENTS` set
 this repository's own branches also gets the status `Pictures` and one comment, edited in place on each push. Editing
 the line in the description is read without a new push.
 
-Nothing here blocks a merge. The Catalog check fails only when an install does not match its lockfile, the catalog
-does not build or type-check, a story file is missing from its index, a picture script crashes or its tests fail, or a
-story file the pull request touched has a broken story. When a part's props change, fix its stories in the same pull
-request: the check's log names the story and the error.
+Nothing here blocks a merge. The Catalog check fails when an install does not match its lockfile, the catalog does
+not build or type-check, a story file is missing from its index, a story's `covers` names a route or a file that does
+not exist, a picture script crashes or its tests fail, a quarter of the stories could not be pictured, main's pictures
+to compare with could not be fetched, or the pull request has a broken story: in a story file it touched, or a story
+that main pictures whole (the pull request broke it, often by renaming a word its `play` looks for). A changed picture
+never fails it. When a part's props or a screen's words change, fix their stories in the same pull request: the
+check's log names the story and the error.
 
 ## Pictures stay private
 

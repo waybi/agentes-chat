@@ -31,8 +31,12 @@ after a fix, never raise one. [advisory]: nothing fails yet.
   `errorText(t, error)`, never `error.message`. [`test/i18n-guard.test.ts`] New keys in `packages/i18n/src/en.ts`,
   `pt-BR.ts` and every ready language (`bun run i18n:missing`). [`packages/i18n/test/locales.test.ts`]
 - No semicolon, no em dash, no label ending in "…". [`packages/i18n/test/plain-marks.test.ts`, `no-ellipsis-labels.test.ts`]
-- A new state gets a story in `stories/<area>/<Screen>.stories.tsx` (title `Web/<Area>/<Screen>`), and the pull request
-  a `Pictures:` line naming the pictures it means to change. [advisory: the Catalog workflow reports, never blocks yet]
+- A new screen, dialog, menu or state gets a story in `stories/<area>/<Screen>.stories.tsx` (title
+  `Web/<Area>/<Screen>`): `screen()` in `stories/app.tsx` mounts the real router on the tests' fake server, and `covers`
+  names the route and the files whose dialogs and menus the story opens. Look at its picture before calling it done.
+  The pull request gets a `Pictures:` line naming the pictures it means to change. How: `tools/catalog/README.md`.
+  [the Catalog check fails on a story that no longer compiles, and on one this pull request broke; a changed picture
+  is reported, never blocks yet]
 - Change the phone twin (`apps/mobile/src/features`) too, or say why with a `Phone:` line. [advisory]
 
 `bun scripts/ui-check.ts <files>` prints what a change adds against these rules. To run it after each edit, put this in

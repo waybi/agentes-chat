@@ -530,6 +530,7 @@ export {
   randomPerson,
   recipeOfUrl,
   renderPerson,
+  rng as seededRandom,
   swatchOf as personSwatchOf,
 } from "./person/engine.js";
 export { PersonPortrait } from "./person/PersonPortrait";

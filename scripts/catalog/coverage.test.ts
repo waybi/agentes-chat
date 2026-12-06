@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { coverage, newlyUncovered } from "./coverage";
+import { coverage, newlyUncovered, unknownCovers } from "./coverage";
 
 const roots: string[] = [];
 function tree(files: Record<string, string>) {
@@ -92,4 +92,15 @@ describe("coverage", () => {
     const grown = { ...c, routes: { ...c.routes, uncovered: [...c.routes.uncovered, "/new"] } };
     expect(newlyUncovered(grown, c)).toEqual(["routes: /new"]);
   });
+});
+
+test("a story's covers naming a route or a file that does not exist", () => {
+  const root = tree({
+    ...base,
+    "apps/web/stories/Rename.stories.tsx": `const meta = {
+  parameters: { covers: { route: "/settings/", files: ["components/Rename.tsx", "components/Gone.tsx"] } },
+};`,
+  });
+  expect(unknownCovers(root)).toEqual(["route: /settings/", "file: apps/web/src/components/Gone.tsx"]);
+  expect(unknownCovers(tree(base))).toEqual([]);
 });

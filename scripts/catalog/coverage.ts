@@ -6,7 +6,8 @@
  *
  * Kit stories cover what their meta names in `component` and `subcomponents`; screen stories what their meta names in
  * `parameters.covers: { route?: string; files?: string[] }` (paths from the repository's root or from apps/web/src).
- * With `--base` it prints what is uncovered here and wasn't there, and with `--enforce` fails on it.
+ * With `--base` it prints what is uncovered here and wasn't there, and with `--enforce` fails on it. It fails when a
+ * story's `covers` names a route or a file that does not exist.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -107,6 +108,16 @@ export function coverage(root: string): Coverage {
   };
 }
 
+/** What the stories' `covers` name that does not exist: a route not in the route tree, a file not in the repository. */
+export function unknownCovers(root: string) {
+  const have = covered(root);
+  const known = new Set(routes(root));
+  return [
+    ...[...have.routes].filter((r) => !known.has(r)).map((r) => `route: ${r}`),
+    ...[...have.files].filter((f) => !existsSync(join(root, f))).map((f) => `file: ${f}`),
+  ];
+}
+
 /** What is uncovered now and wasn't before: new code with no story. */
 export function newlyUncovered(now: Coverage, base: Coverage) {
   return (["kit", "routes", "overlays"] as const).flatMap((k) => {
@@ -127,6 +138,9 @@ if (import.meta.main) {
   console.log(
     `Stories cover kit components ${count("kit")}, routes ${count("routes")}, overlay files ${count("overlays")}`,
   );
+  const unknown = unknownCovers(join(import.meta.dir, "../.."));
+  for (const line of unknown) console.log(`  a story covers what does not exist, ${line}`);
+  if (unknown.length) process.exitCode = 1;
   if (values.base) {
     const fresh = newlyUncovered(now, JSON.parse(readFileSync(values.base, "utf8")));
     for (const line of fresh) console.log(`  new with no story: ${line}`);
