@@ -79,6 +79,8 @@ app, a package or the Docker files also boots the image with `docker-compose.yml
 - **User-facing text** goes through `packages/i18n` (`en.ts` and `pt-BR.ts`); the phone app keeps
   its own keys in `apps/mobile/src/i18n`.
 - **Decisions** that shape the code are recorded in [docs/adr](docs/adr).
+- **Where things live:** [docs/architecture/README.md](docs/architecture/README.md) is the short map (runtime shape, the
+  two paths, where to change what); `CLAUDE.md` § Map is the detail.
 
 ## Changing the UI
 

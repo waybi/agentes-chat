@@ -20,6 +20,9 @@ CI runs the whole suite and is the verdict.
 - The non-negotiables (one required dependency, the edition boundary, `org_id` everywhere, the Model Gateway, env vars,
   immutable migrations) and the map of where every backend piece lives: `CLAUDE.md`, sections "Non-negotiables" and
   "Map". Read them before changing the server, the engine or a package.
+- The short index: `docs/architecture/README.md` (the runtime shape, the two request paths, where to change what, the
+  reading order). It points into the "Map" for detail.
+- Backend folders' own rules: `apps/server/AGENTS.md`, `packages/engine/AGENTS.md`, `packages/db/AGENTS.md`.
 - Architecture decisions: `docs/adr/`. A new decision, or a change to one, gets an ADR.
 - Every file is public: no internal planning ids or private docs (`bun run check:boundaries`), and no real people's
   data. Fixtures use made-up names and `example.com` addresses.
