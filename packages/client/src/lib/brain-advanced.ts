@@ -47,8 +47,9 @@ export function effortLevelsFor(
   const option = options.find((o) => o.kind === kind);
   const value = model ?? option?.defaultModel;
   const found = option?.models.find((m) => m.value === value);
-  // A Devin family's own levels, as its account listed them (ADR 0253).
+  // A Devin or Pi model's own levels, as its computer listed them (ADR 0253, ADR 0269).
   if (found?.efforts?.length) return EFFORT_LEVELS.filter((l) => found.efforts?.includes(l));
+  if (kind === "antigravity" && value && ANTIGRAVITY_LEVEL.test(value)) return [];
   return effortLevelsOf(kind, found?.modelId ?? value ?? null);
 }
 

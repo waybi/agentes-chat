@@ -9390,6 +9390,9 @@
   "noAi.notSignedIn.devin": {
     "value": "Devin isn't signed in on this computer. Connect a Devin account on {{name}}'s page."
   },
+  "noAi.notSignedIn.pi": {
+    "value": "Pi isn't signed in on this computer. Connect a Pi account on {{name}}'s page."
+  },
   "noAi.notSignedIn.opencode": {
     "value": "OpenCode can't think on this computer. Connect an OpenCode key on {{name}}'s page."
   },
@@ -9410,6 +9413,9 @@
   },
   "noAi.notSignedInOn.devin": {
     "value": "Devin isn't signed in on {{computer}}. Connect a Devin account on {{name}}'s page."
+  },
+  "noAi.notSignedInOn.pi": {
+    "value": "Pi isn't signed in on {{computer}}. Connect a Pi account on {{name}}'s page."
   },
   "noAi.notSignedInOn.opencode": {
     "value": "OpenCode can't think on {{computer}}. Connect an OpenCode key on {{name}}'s page."
@@ -9548,6 +9554,9 @@
   },
   "connectAi.title.devin": {
     "value": "Connect your Devin plan"
+  },
+  "connectAi.title.pi": {
+    "value": "Connect your Pi account"
   },
   "connectAi.title.zen": {
     "value": "Connect OpenCode"
@@ -9897,6 +9906,12 @@
   "connectAi.plan.devin.tiers": {
     "value": "Free, Pro, Max or Teams"
   },
+  "connectAi.plan.pi.title": {
+    "value": "PI"
+  },
+  "connectAi.plan.pi.tiers": {
+    "value": "A subscription or your API key"
+  },
   "connectAi.plan.zen.title": {
     "value": "OpenCode"
   },
@@ -10122,6 +10137,9 @@
   },
   "connectAi.otherAccount.devin": {
     "value": "Devin signed in as {{email}}, not {{account}}. Sign out on Devin's page and try again."
+  },
+  "connectAi.otherAccount.pi": {
+    "value": "Pi signed in as {{email}}, not {{account}}. Sign out on Pi's page and try again."
   },
   "connectAi.otherAccount.opencode": {
     "value": "OpenCode signed in as {{email}}, not {{account}}. Try again with the right key."
@@ -16020,6 +16038,9 @@
   "agentPage.work.brain.add.title.devin": {
     "value": "Add a Devin account"
   },
+  "agentPage.work.brain.add.title.pi": {
+    "value": "Add a Pi account"
+  },
   "agentPage.work.brain.add.title.opencode": {
     "value": "Add an OpenCode key"
   },
@@ -16037,6 +16058,9 @@
   },
   "agentPage.work.brain.add.stepOne.devin": {
     "value": "The account with your plan"
+  },
+  "agentPage.work.brain.add.stepOne.pi": {
+    "value": "The account Pi thinks with"
   },
   "agentPage.work.brain.add.stepOne.antigravity": {
     "value": "The Google account with your plan"
@@ -16064,6 +16088,9 @@
   },
   "agentPage.work.brain.add.open.devin": {
     "value": "Sign in with Devin"
+  },
+  "agentPage.work.brain.add.open.pi": {
+    "value": "Sign in with Pi"
   },
   "agentPage.work.brain.add.opencodeFree": {
     "value": "No key needed for OpenCode's free models. A key from OpenCode's console adds its paid ones."
@@ -16112,6 +16139,12 @@
   },
   "agentPage.work.brain.add.codeLabelDevin": {
     "value": "Devin's code"
+  },
+  "agentPage.work.brain.add.stepTwoPi": {
+    "value": "Paste the code Pi shows"
+  },
+  "agentPage.work.brain.add.codeLabelPi": {
+    "value": "Pi's code"
   },
   "agentPage.work.brain.add.codeHintGoogle": {
     "value": "Paste the code Google's page shows, not the page's address."
@@ -16205,6 +16238,9 @@
   },
   "agentPage.work.brain.add.duplicate.devin": {
     "value": "Devin signed in as {{account}}, an account you already connected. To use another, sign out on Devin's page and try again."
+  },
+  "agentPage.work.brain.add.duplicate.pi": {
+    "value": "Pi signed in as {{account}}, an account you already connected. To use another, sign out on Pi's page and try again."
   },
   "agentPage.work.brain.add.duplicate.opencode": {
     "value": "That OpenCode key is already connected as {{account}}."
@@ -28493,6 +28529,9 @@
   "aiAccounts.connect.devin": {
     "value": "Devin"
   },
+  "aiAccounts.connect.pi": {
+    "value": "Pi"
+  },
   "aiAccounts.connect.opencode": {
     "value": "OpenCode"
   },
@@ -32438,6 +32477,9 @@
   "brain.line.devin": {
     "value": "{{model}} on the Devin plan"
   },
+  "brain.line.pi": {
+    "value": "{{model}} on your Pi account"
+  },
   "brain.line.zen": {
     "value": "{{model}} on OpenCode"
   },
@@ -32461,6 +32503,9 @@
   },
   "brain.line.devinOf": {
     "value": "{{model}} on {{owner}}'s Devin plan"
+  },
+  "brain.line.piOf": {
+    "value": "{{model}} on {{owner}}'s Pi account"
   },
   "brain.line.zenOf": {
     "value": "{{model}} on {{owner}}'s OpenCode"
@@ -32486,6 +32531,9 @@
   "brain.line.devinAuto": {
     "value": "Devin plan"
   },
+  "brain.line.piAuto": {
+    "value": "Pi account"
+  },
   "brain.line.zenAuto": {
     "value": "OpenCode"
   },
@@ -32509,6 +32557,9 @@
   },
   "brain.line.devinAutoOf": {
     "value": "{{owner}}'s Devin plan"
+  },
+  "brain.line.piAutoOf": {
+    "value": "{{owner}}'s Pi account"
   },
   "brain.line.zenAutoOf": {
     "value": "{{owner}}'s OpenCode"
@@ -32549,6 +32600,9 @@
   "brain.card.devin": {
     "value": "Devin CLI"
   },
+  "brain.card.pi": {
+    "value": "Pi CLI"
+  },
   "brain.foot.api": {
     "value": "Through the API"
   },
@@ -32578,6 +32632,9 @@
   },
   "brain.devinText": {
     "value": "Uses the Devin plan of whoever connected the computer."
+  },
+  "brain.piText": {
+    "value": "Uses the Pi account of whoever connected the computer."
   },
   "brain.opencodeText": {
     "value": "OpenCode's free models, or the OpenCode key of whoever connected the computer."
@@ -32731,6 +32788,9 @@
   },
   "brain.summary.devin": {
     "value": "Devin CLI · {{model}}"
+  },
+  "brain.summary.pi": {
+    "value": "Pi CLI · {{model}}"
   },
   "brain.summary.opencode": {
     "value": "OpenCode · {{model}}"
@@ -42741,6 +42801,9 @@
   "machines.oneClick.tools.devin": {
     "value": "Devin CLI"
   },
+  "machines.oneClick.tools.pi": {
+    "value": "Pi CLI"
+  },
   "machines.oneClick.tools.commands": {
     "value": "commands"
   },
@@ -43184,6 +43247,9 @@
   "machines.access.tool.devin": {
     "value": "Devin CLI"
   },
+  "machines.access.tool.pi": {
+    "value": "Pi CLI"
+  },
   "machines.access.tool.opencode": {
     "value": "OpenCode"
   },
@@ -43210,6 +43276,9 @@
   },
   "machines.access.toolText.devin": {
     "value": "Like Claude Code, with a Devin account. Only in the allowed folders."
+  },
+  "machines.access.toolText.pi": {
+    "value": "Like Claude Code, with your Pi account. Only in the allowed folders."
   },
   "machines.access.toolText.opencode": {
     "value": "Like Claude Code, with OpenCode's free models or an OpenCode key. Only in the allowed folders."

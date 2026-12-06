@@ -3615,6 +3615,7 @@
       "grok": "这台电脑上的 Grok 未登录。请在 {{name}} 的页面上连接 Grok 账号。",
       "antigravity": "这台电脑上的 Gemini 未登录。请在 {{name}} 的页面上连接 Gemini 账号。",
       "devin": "这台电脑上的 Devin 未登录。请在 {{name}} 的页面上连接 Devin 账号。",
+      "pi": "Pi 尚未在这台电脑上登录。请在 {{name}} 的页面连接一个 Pi 账号。",
       "opencode": "OpenCode 无法在这台电脑上思考。请在 {{name}} 的页面连接一个 OpenCode 密钥。"
     },
     "notSignedInOn": {
@@ -3624,6 +3625,7 @@
       "grok": "{{computer}}上的 Grok 未登录。请在 {{name}} 的页面上连接 Grok 账号。",
       "antigravity": "{{computer}}上的 Gemini 未登录。请在 {{name}} 的页面上连接 Gemini 账号。",
       "devin": "{{computer}}上的 Devin 未登录。请在 {{name}} 的页面上连接 Devin 账号。",
+      "pi": "Pi 尚未在 {{computer}} 上登录。请在 {{name}} 的页面连接一个 Pi 账号。",
       "opencode": "OpenCode 无法在{{computer}}上思考。请在 {{name}} 的页面连接一个 OpenCode 密钥。"
     },
     "card": {
@@ -3684,6 +3686,7 @@
       "grok": "连接你的 Grok 套餐",
       "gemini": "连接你的 Gemini 套餐",
       "devin": "连接你的 Devin 套餐",
+      "pi": "连接你的 Pi 账号",
       "zen": "连接 OpenCode",
       "api_key": "添加 API 密钥"
     },
@@ -3829,6 +3832,10 @@
         "title": "你的 Devin 套餐",
         "tiers": "Free、Pro、Max 或 Teams"
       },
+      "pi": {
+        "title": "PI",
+        "tiers": "订阅，或你的 API 密钥"
+      },
       "zen": {
         "title": "OpenCode",
         "tiers": "免费模型，或你的 OpenCode 密钥"
@@ -3937,6 +3944,7 @@
       "grok": "Grok 登录的是 {{email}}，而不是 {{account}}。请在 Grok 页面退出登录后重试。",
       "antigravity": "Gemini 登录的是 {{email}}，而不是 {{account}}。请在 Google 页面退出登录后重试。",
       "devin": "Devin 登录的是 {{email}}，而不是 {{account}}。请在 Devin 页面退出登录后重试。",
+      "pi": "Pi 登录的是 {{email}}，不是 {{account}}。请在 Pi 的页面退出登录后重试。",
       "opencode": "OpenCode 登录的是 {{email}}，不是 {{account}}。请用正确的密钥重试。"
     },
     "useAnyway": "使用 {{email}}",
@@ -6257,6 +6265,7 @@
             "grok": "添加 Grok 账号",
             "antigravity": "添加 Gemini 账号",
             "devin": "添加 Devin 账号",
+            "pi": "添加 Pi 账号",
             "opencode": "添加 OpenCode 密钥"
           },
           "stepOne": {
@@ -6265,6 +6274,7 @@
             "cursor": "有你套餐的那个账号",
             "grok": "有你套餐的那个账号",
             "devin": "有你套餐的那个账号",
+            "pi": "Pi 使用的账号",
             "antigravity": "有你套餐的 Google 账号",
             "antigravityEnterprise": "你的 Gemini Enterprise 账号"
           },
@@ -6275,7 +6285,8 @@
             "cursor": "使用 Cursor 登录",
             "grok": "使用 Grok 登录",
             "antigravity": "使用 Google 登录",
-            "devin": "使用 Devin 登录"
+            "devin": "使用 Devin 登录",
+            "pi": "用 Pi 登录"
           },
           "opencodeFree": "OpenCode 的免费模型无需密钥。用 OpenCode 控制台的密钥还能使用付费模型。",
           "cursorFinish": "在 Cursor 的页面上登录后，{{computer}} 上的登录会自动完成。",
@@ -6293,6 +6304,8 @@
           "stepTwoDevin": "粘贴 Devin 显示的代码",
           "codeHintDevin": "请粘贴 Devin 页面显示的代码，不要粘贴页面地址。",
           "codeLabelDevin": "Devin 代码",
+          "stepTwoPi": "粘贴 Pi 显示的代码",
+          "codeLabelPi": "Pi 的代码",
           "codeHintGoogle": "请粘贴 Google 页面显示的代码，不要粘贴页面地址。",
           "notCodeGoogle": "这是一个不含代码的地址。请粘贴 Google 页面显示的代码。",
           "send": "发送到 {{computer}}",
@@ -6327,6 +6340,7 @@
             "grok": "Grok 已登录为 {{account}}，这个账号你已经连接过了。要使用其他账号，请在 Grok 的页面上退出登录后重试。",
             "antigravity": "Gemini 已登录为 {{account}}，这个账号你已经连接过了。要使用其他账号，请在 Google 的页面上退出登录后重试。",
             "devin": "Devin 已登录为 {{account}}，这个账号你已经连接过了。要使用其他账号，请在 Devin 的页面上退出登录后重试。",
+            "pi": "Pi 登录的是 {{account}}，一个你已连接的账号。要使用另一个账号，请在 Pi 的页面退出登录后重试。",
             "opencode": "这个 OpenCode 密钥已作为 {{account}} 连接。"
           },
           "startFailed": "{{computer}} 没有响应，请稍后重试。",
@@ -11292,6 +11306,7 @@
       "grok": "Grok",
       "antigravity": "Gemini",
       "devin": "Devin",
+      "pi": "Pi",
       "opencode": "OpenCode",
       "needs": {
         "keys": "在电脑上更新 agentes，即可使用套餐密钥"
@@ -12814,6 +12829,7 @@
       "grok": "Grok 套餐上的 {{model}}",
       "gemini": "Gemini 套餐上的 {{model}}",
       "devin": "Devin 套餐上的 {{model}}",
+      "pi": "{{model}}（你的 Pi 账号）",
       "zen": "通过 OpenCode 使用 {{model}}",
       "coding": "{{plan}} 上的 {{model}}",
       "claudeOf": "{{owner}} 的 Claude 套餐上的 {{model}}",
@@ -12822,6 +12838,7 @@
       "grokOf": "{{owner}} 的 Grok 套餐上的 {{model}}",
       "geminiOf": "{{owner}} 的 Gemini 套餐上的 {{model}}",
       "devinOf": "{{owner}} 的 Devin 套餐上的 {{model}}",
+      "piOf": "{{model}}（{{owner}} 的 Pi 账号）",
       "zenOf": "通过 {{owner}} 的 OpenCode 使用 {{model}}",
       "codingOf": "{{owner}} 的 {{plan}} 上的 {{model}}",
       "claudeAuto": "Claude 套餐",
@@ -12830,6 +12847,7 @@
       "grokAuto": "Grok 套餐",
       "geminiAuto": "Gemini 套餐",
       "devinAuto": "Devin 套餐",
+      "piAuto": "Pi 账号",
       "zenAuto": "OpenCode",
       "codingAuto": "{{plan}}",
       "claudeAutoOf": "{{owner}} 的 Claude 套餐",
@@ -12838,6 +12856,7 @@
       "grokAutoOf": "{{owner}} 的 Grok 套餐",
       "geminiAutoOf": "{{owner}} 的 Gemini 套餐",
       "devinAutoOf": "{{owner}} 的 Devin 套餐",
+      "piAutoOf": "{{owner}} 的 Pi 账号",
       "zenAutoOf": "{{owner}} 的 OpenCode",
       "codingAutoOf": "{{owner}} 的 {{plan}}",
       "on": "{{computer}} 上的{{line}}"
@@ -12853,7 +12872,8 @@
       "opencode": "OpenCode",
       "grok": "Grok Build",
       "antigravity": "Antigravity CLI",
-      "devin": "Devin CLI"
+      "devin": "Devin CLI",
+      "pi": "Pi CLI"
     },
     "foot": {
       "api": "通过 API",
@@ -12867,6 +12887,7 @@
     "grokText": "使用连接这台电脑的人的 Grok 套餐。",
     "antigravityText": "使用连接这台电脑的人的 Gemini 套餐。",
     "devinText": "使用连接这台电脑的人的 Devin 套餐。",
+    "piText": "使用连接这台电脑的人的 Pi 账号。",
     "opencodeText": "使用 OpenCode 的免费模型，或连接这台电脑的人的 OpenCode 密钥。",
     "cursorModel": {
       "inPlan": "包含在你的 Cursor 套餐中",
@@ -12931,6 +12952,7 @@
       "grok": "Grok Build · {{model}}",
       "antigravity": "Antigravity CLI · {{model}}",
       "devin": "Devin CLI · {{model}}",
+      "pi": "Pi CLI · {{model}}",
       "opencode": "OpenCode · {{model}}"
     },
     "mission": {
@@ -16855,6 +16877,7 @@
         "grok": "Grok Build",
         "antigravity": "Antigravity CLI",
         "devin": "Devin CLI",
+        "pi": "Pi CLI",
         "commands": "命令",
         "browser": "浏览器",
         "desktop": "屏幕",
@@ -17031,6 +17054,7 @@
         "grok": "Grok Build",
         "antigravity": "Antigravity CLI",
         "devin": "Devin CLI",
+        "pi": "Pi CLI",
         "opencode": "OpenCode",
         "commands": "命令",
         "browser": "浏览器"
@@ -17042,6 +17066,7 @@
         "grok": "类似 Claude Code，使用 Grok 账号。仅限允许的文件夹。",
         "antigravity": "类似 Claude Code，使用 Gemini 账号。仅限允许的文件夹。",
         "devin": "类似 Claude Code，使用 Devin 账号。仅限允许的文件夹。",
+        "pi": "像 Claude Code 一样，使用你的 Pi 账号。仅在允许的文件夹中。",
         "opencode": "类似 Claude Code，使用 OpenCode 的免费模型或 OpenCode 密钥。仅限允许的文件夹。",
         "commands": "运行终端命令，比如测试和构建。"
       },

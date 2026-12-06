@@ -54,6 +54,7 @@ import {
   ANTIGRAVITY_NEON_CLI,
   ANTIGRAVITY_NEW_MODEL,
   ANTIGRAVITY_PAID_MODEL,
+  ANTIGRAVITY_THIRD_PARTY_MODELS,
   accountOnlyBrain,
   antigravityBaseModel,
   claudeCodeModel,
@@ -260,22 +261,37 @@ export const grokModels = (listed: readonly { id: string; label?: string }[] = [
   }));
 
 /** The Pi CLI's models (ADR 0269): what it listed on the agent's computer (`pi --list-models`); with none listed the CLI's own default runs. */
-export const piModels = (listed: readonly { id: string; label?: string }[] = []): BrainModelOption[] =>
-  listed.map((m) => ({
-    value: m.id,
-    label: m.label || m.id,
-    ...(catalogModelOf(m.id) ? { modelId: m.id } : {}),
-  }));
+export const piModels = (
+  listed: readonly { id: string; label?: string; efforts?: string[] }[] = [],
+): BrainModelOption[] =>
+  listed.map((m) => {
+    const efforts = Array.isArray(m.efforts) ? m.efforts.filter(isBrainEffort) : [];
+    return {
+      value: m.id,
+      label: m.label || m.id,
+      ...(catalogModelOf(m.id) ? { modelId: m.id } : {}),
+      ...(efforts.length ? { efforts } : {}),
+    };
+  });
 
 /** The newest Gemini the plan offers: the picker says why when it isn't among an Antigravity computer's models. */
 const ANTIGRAVITY_NEON = "gemini-4-neon";
 
 /**
- * The Antigravity CLI's Gemini models (ADR 0143): what it listed on the agent's computer (`agy models`), its other
- * makers' models left out, else `ANTIGRAVITY_MODELS`. A listing an older CLI took (a folder lent to an agent is never
- * looked at again) shows a paid plan by its Argon and has no Neon or Hydrogen: with a CLI that runs them now
- * (`version`, its `--version` line) they come first. A CLI known to predate them gets no reserve row it can't run. A
- * slug is a model at one thinking level (`gemini-4-argon-high`): its catalog model is the base.
+ * Whether this fork also offers the CLI's other makers (Claude, GPT-OSS) under the Gemini plan: `agy models` lists
+ * them, and ADR 0143 §6 keeps them out unless the server sets `AGENTES_ANTIGRAVITY_THIRD_PARTY=1`. They come after
+ * Gemini's own models, each with the CLI's own label.
+ */
+const showsAgyThirdParty = () => typeof process !== "undefined" && process.env?.AGENTES_ANTIGRAVITY_THIRD_PARTY === "1";
+
+/**
+ * The Antigravity CLI's models (ADR 0143): what it listed on the agent's computer (`agy models`), its other makers'
+ * models left out unless `AGENTES_ANTIGRAVITY_THIRD_PARTY=1` (then after Gemini's own: the listing's, or
+ * `ANTIGRAVITY_THIRD_PARTY_MODELS` where none was read), else `ANTIGRAVITY_MODELS`. A
+ * listing an older CLI took (a folder lent to an agent is never looked at again) shows a paid plan by its Argon and
+ * has no Neon or Hydrogen: with a CLI that runs them now (`version`, its `--version` line) they come first. A CLI
+ * known to predate them gets no reserve row it can't run. A slug is a model at one thinking level
+ * (`gemini-4-argon-high`): its catalog model is the base.
  */
 export function antigravityModels(
   listed: readonly { id: string; label?: string }[] = [],
@@ -284,15 +300,21 @@ export function antigravityModels(
   const knowsNew = cliVersionAtLeast(version, ANTIGRAVITY_NEON_CLI) !== false;
   const reserve = ANTIGRAVITY_MODELS.filter((m) => knowsNew || !ANTIGRAVITY_NEW_MODEL.test(m.id));
   const gemini = listed.filter((m) => isAntigravityGemini(m.id));
+  const listedThird = showsAgyThirdParty() ? listed.filter((m) => !isAntigravityGemini(m.id)) : [];
+  // A listing that named none of them (a new agent, or one taken before the CLI did) gets the hand-copied reserve,
+  // as the Gemini reserve does; one that named any is trusted as it stands.
+  const thirdParty = showsAgyThirdParty() ? (listedThird.length ? listedThird : ANTIGRAVITY_THIRD_PARTY_MODELS) : [];
   const olderListing =
     knowsNew &&
     gemini.some((m) => ANTIGRAVITY_PAID_MODEL.test(m.id)) &&
     !gemini.some((m) => ANTIGRAVITY_NEW_MODEL.test(m.id));
-  const list = !gemini.length
+  const own = !gemini.length
     ? reserve
     : olderListing
       ? [...reserve.filter((r) => ANTIGRAVITY_NEW_MODEL.test(r.id)), ...gemini]
       : gemini;
+  // A CLI that listed other makers but no Gemini shows those alone: what it can run, not the reserve.
+  const list = !gemini.length && listedThird.length ? thirdParty : [...own, ...thirdParty];
   return list.map((m) => {
     const base = antigravityBaseModel(m.id);
     return { value: m.id, label: m.label || m.id, ...(catalogModelOf(base) ? { modelId: base } : {}) };
@@ -444,7 +466,8 @@ export function normalizeBrainModel(kind: BrainKind, value: unknown, stored?: st
   } else if (!FREE_MODEL.test(v))
     throw new ValidationError("That isn't a model name", "brain.invalid_model", { brain: kind });
   const maker = makerOfModel(v);
-  const runs = ONE_MAKER[kind];
+  // A fork that offers the CLI's other makers (`showsAgyThirdParty`) runs them too: no maker of its own to hold to.
+  const runs = kind === "antigravity" && showsAgyThirdParty() ? undefined : ONE_MAKER[kind];
   if (runs && maker && maker !== runs) {
     const label = MODEL_CATALOG[catalogModelOf(v) ?? ""]?.label ?? v;
     throw new ValidationError(
@@ -2263,6 +2286,7 @@ export interface AiComputer {
     grok: boolean;
     antigravity: boolean;
     devin: boolean;
+    pi: boolean;
     key: boolean;
   };
   /** Why a CLI of `brains` can't think there, as `brainOptions` says it. */
@@ -2276,6 +2300,7 @@ export interface AiComputer {
     grok: boolean;
     antigravity: boolean;
     devin: boolean;
+    pi: boolean;
   };
   /**
    * "Conta deste computador": each CLI's own sign-in there, on a computer the caller connected (it is theirs, and
@@ -2338,6 +2363,7 @@ export async function listAiAccounts(deps: BrainDeps, userId: string, orgId: str
           grok: sharesSignIns(m, "grok"),
           antigravity: sharesSignIns(m, "antigravity"),
           devin: sharesSignIns(m, "devin"),
+          pi: sharesSignIns(m, "pi"),
           key: sharesSignIns(m, "key"),
         },
         off: Object.fromEntries(options.flatMap((o) => (o.reason ? [[o.kind, o.reason]] : []))),
@@ -2349,6 +2375,7 @@ export async function listAiAccounts(deps: BrainDeps, userId: string, orgId: str
           grok: can("grok"),
           antigravity: can("antigravity"),
           devin: can("devin"),
+          pi: can("pi"),
         },
         own: m.pairedByUserId === userId ? ownSignIns(m.executors, can) : {},
       };
@@ -2379,6 +2406,9 @@ function ownSignIns(
       ...(codex?.plan ? { plan: codex.plan } : {}),
       ...(usage.codex ? { usage: usage.codex } : {}),
     };
+  // Pi's own: the computer user's `~/.pi/agent` providers (`models.json`) or sign-ins (`auth.json`), which its
+  // `--list-models` lists (`loggedIn`). No plan, no usage: a provider's key is the person's, not a subscription here.
+  if (can("pi") && executors?.pi?.loggedIn === true) out.pi = {};
   return out;
 }
 

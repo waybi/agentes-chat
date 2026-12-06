@@ -7203,6 +7203,9 @@ export const en = {
           stepTwoDevin: "Paste the code Devin shows",
           codeHintDevin: "Paste the code Devin's page shows, not the page's address.",
           codeLabelDevin: "Devin's code",
+          /** The Pi sign-in's second step: Pi's page shows a code to paste back (ADR 0269). */
+          stepTwoPi: "Paste the code Pi shows",
+          codeLabelPi: "Pi's code",
           codeHintGoogle: "Paste the code Google's page shows, not the page's address.",
           notCodeGoogle: "That's an address with no code in it. Paste the code Google's page shows.",
           send: "Send to {{computer}}",

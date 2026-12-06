@@ -426,6 +426,7 @@ async function pair(p: Parsed): Promise<number> {
       opencode: exec,
       grok: exec,
       antigravity: exec,
+      pi: exec,
       devin: exec,
       commands: exec,
     },

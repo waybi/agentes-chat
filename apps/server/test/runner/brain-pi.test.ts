@@ -1,12 +1,14 @@
 import { afterEach, expect, test } from "bun:test";
-import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { CURSOR_MODEL_LIMITS } from "@agenteschat/adapters/machine-protocol";
 import { accountEnv, parsePiLoginUrl, parsePiStatus } from "../../runner/accounts";
-import { type CodexBrainEvent, CodexThreads } from "../../runner/brain-codex";
+import { type CodexBrainEvent, CodexThreads, codexThreadKey } from "../../runner/brain-codex";
 import { isOurPiTool, piChatBreach, piProblem, piTurnArgs, runPiTurn } from "../../runner/brain-pi";
+import { mergePiModels } from "../../runner/daemon";
+import { parsePiModels, withPiModelEfforts } from "../../runner/executors";
 import { PI_PLANTED, piMcpConfig, preparePiHome } from "../../runner/pi-home";
-import { parsePiModels } from "../../runner/executors";
 import type { Spawn } from "../../runner/scope-gate";
 import { removeDirs, tempDir } from "./helpers";
 
@@ -46,8 +48,30 @@ test("the arguments: a session, JSON mode, no discovery, the profile's tools, th
     "--print",
     "hi",
   ]);
-  // An effort with no matching level (auto, xhigh, max): the CLI's default.
-  expect(piTurnArgs({ prompt: "hi", effort: "xhigh", profile: "work" })).not.toContain("--thinking");
+  // xhigh and max pass straight through to `--thinking`; auto / omitted use the CLI's default.
+  expect(piTurnArgs({ prompt: "hi", effort: "xhigh", profile: "work" })).toEqual([
+    "--mode",
+    "json",
+    "-nc",
+    "--tools",
+    "read,bash,edit,write,grep,find,ls",
+    "--thinking",
+    "xhigh",
+    "--print",
+    "hi",
+  ]);
+  expect(piTurnArgs({ prompt: "hi", effort: "max", profile: "work" })).toEqual([
+    "--mode",
+    "json",
+    "-nc",
+    "--tools",
+    "read,bash,edit,write,grep,find,ls",
+    "--thinking",
+    "max",
+    "--print",
+    "hi",
+  ]);
+  expect(piTurnArgs({ prompt: "hi", effort: "auto" as never, profile: "work" })).not.toContain("--thinking");
 });
 
 // ── The models, the status, the sign-in's link ─────────────────────────────────
@@ -61,10 +85,7 @@ test.skipIf(!posix)("`pi --list-models`: a table, `provider/model` one id a row;
     "",
     "Error: not authenticated",
   ].join("\n");
-  expect(parsePiModels(table)).toEqual([
-    { id: "deepseek-official/deepseek-flash" },
-    { id: "galaxy/glm-5.3" },
-  ]);
+  expect(parsePiModels(table)).toEqual([{ id: "deepseek-official/deepseek-flash" }, { id: "galaxy/glm-5.3" }]);
   expect(parsePiModels("")).toEqual([]);
   expect(parsePiModels("Error: not authenticated")).toEqual([]);
 });
@@ -155,7 +176,12 @@ test("a turn that went wrong: the plan's quota is a limit, a refused sign-in sig
     { type: "error", code: "plan_limit", worked: true },
   ]);
   expect(piProblem("Error: not authenticated. Run `pi auth login`.")).toEqual([
-    { type: "error", code: "not_logged_in", message: "Error: not authenticated. Run `pi auth login`.", retryable: true },
+    {
+      type: "error",
+      code: "not_logged_in",
+      message: "Error: not authenticated. Run `pi auth login`.",
+      retryable: true,
+    },
   ]);
   expect(piProblem("Error: something broke")).toEqual([
     { type: "error", code: "pi_failed", message: "Error: something broke", retryable: true },
@@ -243,11 +269,10 @@ test.skipIf(!posix)(
       mcpServers: { agenteschat_agentes: { env: { AGENTES_MCP_RUN: "${AGENTES_MCP_RUN}" } } },
     });
     expect(start?.settings).toMatchObject({ enableAnalytics: false, packages: [] });
-    // What was streamed, then the message_end's authoritative text replacing it.
+    // Streamed deltas are not duplicated by `message_end`; `done.text` still carries the authoritative final text.
     expect(t.events.filter((e) => e.type === "text_delta").map((e) => e.text)).toEqual([
       "Working. ",
       "All done. The file says hello.",
-      "Working. All done. The file says hello.",
     ]);
     const tool = t.events.find((e) => e.type === "tool_call");
     expect(tool).toMatchObject({
@@ -258,7 +283,14 @@ test.skipIf(!posix)(
     expect((tool as { id?: string })?.id ?? "").toEndWith("call_bash");
     // Our bridge's call: the engine ran it, never a tool_call of ours.
     expect(t.events.filter((e) => e.type === "tool_call")).toHaveLength(1);
-    expect(t.events.at(-2)).toMatchObject({ type: "usage", input: 500, output: 20, source: "plan", model: "glm-5.3", cacheRead: 100 });
+    expect(t.events.at(-2)).toMatchObject({
+      type: "usage",
+      input: 500,
+      output: 20,
+      source: "plan",
+      model: "glm-5.3",
+      cacheRead: 100,
+    });
     expect(t.events.at(-1)).toMatchObject({
       type: "done",
       text: "Working. All done. The file says hello.",
@@ -269,7 +301,9 @@ test.skipIf(!posix)(
     // The next turn resumes the session: no context again, the session id passed.
     t.events.length = 0;
     await runPiTurn({ ...t.input, prompt: "and now?" }, t.opts);
-    const again = logOf(t.log).filter((l) => l.start).at(-1);
+    const again = logOf(t.log)
+      .filter((l) => l.start)
+      .at(-1);
     expect(again?.argv?.[0]).toBe("--session");
     expect(/^sess-[a-z0-9]+$/.test(again?.argv?.[1] ?? "")).toBe(true);
     expect(again?.argv?.at(-1)).toBe("and now?");
@@ -282,15 +316,16 @@ test.skipIf(!posix)(
   "a chat turn: read-only tools, its own .pi gone from its folder, and a tool of its own stops it",
   async () => {
     const t = turnSetup();
-    await runPiTurn(
-      { ...t.input, sessionId: SESSION.replace(/1$/, "2"), chat: true },
-      { ...t.opts, env: undefined },
-    );
-    const start = logOf(t.log).filter((l) => l.start).at(-1);
+    await runPiTurn({ ...t.input, sessionId: SESSION.replace(/1$/, "2"), chat: true }, { ...t.opts, env: undefined });
+    const start = logOf(t.log)
+      .filter((l) => l.start)
+      .at(-1);
     expect(start?.argv?.[start.argv.indexOf("--tools") + 1]).toEqual("read,grep,find,ls");
     // A plan turn's too.
     await runPiTurn({ ...t.input, sessionId: SESSION.replace(/1$/, "3"), profile: "plan" }, t.opts);
-    const planStart = logOf(t.log).filter((l) => l.start).at(-1);
+    const planStart = logOf(t.log)
+      .filter((l) => l.start)
+      .at(-1);
     expect(planStart?.argv?.[planStart.argv.indexOf("--tools") + 1]).toEqual("read,grep,find,ls");
 
     t.events.length = 0;
@@ -329,3 +364,205 @@ test.skipIf(!posix)(
   },
   20_000,
 );
+
+test.skipIf(!posix)(
+  "message_end without text_delta emits once; redactHold flushes tail on message_end without duplicating",
+  async () => {
+    const t = turnSetup();
+    await runPiTurn({ ...t.input, sessionId: SESSION.replace(/1$/, "6"), prompt: "NO_DELTA" }, t.opts);
+    expect(t.events.filter((e) => e.type === "text_delta").map((e) => e.text)).toEqual([
+      "All done. The file says hello.",
+    ]);
+    expect(t.events.at(-1)).toMatchObject({ type: "done", text: "All done. The file says hello." });
+
+    // Partial tail held back by `redactHold > 0`: flushed on `message_end`, no duplicate text_delta.
+    t.events.length = 0;
+    await runPiTurn(
+      { ...t.input, sessionId: SESSION.replace(/1$/, "7") },
+      { ...t.opts, redact: (s) => s.replaceAll("hello", "[redacted]"), redactHold: 10 },
+    );
+    const partialDeltas = t.events.filter((e) => e.type === "text_delta").map((e) => e.text);
+    expect(partialDeltas.length).toBeGreaterThanOrEqual(2);
+    expect(partialDeltas.join("")).toBe("Working. All done. The file says [redacted].");
+    expect(t.events.at(-1)).toMatchObject({ type: "done", text: "Working. All done. The file says [redacted]." });
+
+    // `redactHold` larger than the whole reply: entire text sits in `tail` until `message_end`, emitted once.
+    t.events.length = 0;
+    await runPiTurn(
+      { ...t.input, sessionId: SESSION.replace(/1$/, "8") },
+      { ...t.opts, redact: (s) => s.replaceAll("hello", "[redacted]"), redactHold: 200 },
+    );
+    expect(t.events.filter((e) => e.type === "text_delta").map((e) => e.text)).toEqual([
+      "Working. All done. The file says [redacted].",
+    ]);
+    expect(t.events.at(-1)).toMatchObject({ type: "done", text: "Working. All done. The file says [redacted]." });
+  },
+  20_000,
+);
+
+test.skipIf(!posix)(
+  "when a resumed session comes back with a different id, the runner kills it and retries with full context",
+  async () => {
+    const t = turnSetup();
+    const sid = SESSION.replace(/1$/, "9");
+    await runPiTurn({ ...t.input, sessionId: sid, prompt: "first" }, t.opts);
+    const key = codexThreadKey(sid, ACCOUNT);
+    const firstId = t.sessions.get(key);
+    expect(firstId).toBeTruthy();
+
+    t.events.length = 0;
+    await runPiTurn({ ...t.input, sessionId: sid, prompt: "NEW_SESSION" }, t.opts);
+    const starts = logOf(t.log).filter((l) => l.start);
+    expect(starts).toHaveLength(3);
+    // Attempt 0 tried to resume `firstId` without repeating the system prompt.
+    expect(starts[1]?.argv?.slice(0, 2)).toEqual(["--session", firstId as string]);
+    expect(starts[1]?.prompt).toBe("NEW_SESSION");
+    // Attempt 1 dropped `--session` and re-sent the system context.
+    expect(starts[2]?.argv).not.toContain("--session");
+    expect(starts[2]?.prompt).toBe("You are Pia.\n\nNEW_SESSION");
+    expect(t.events.at(-1)).toMatchObject({ type: "done", text: "Working. All done. The file says hello." });
+    const nextId = t.sessions.get(key);
+    expect(nextId).toBeTruthy();
+    expect(nextId).not.toBe(firstId);
+  },
+  20_000,
+);
+
+test.skipIf(!posix)("preparePiHome syncs seedFrom auth.json when missing or newer by mtime (mode 0o600)", () => {
+  const root = tempDir("pi-seed-");
+  dirs.push(root);
+  const home = path.join(root, "home");
+  const seed = path.join(root, "seed");
+  mkdirSync(seed, { recursive: true });
+  const seedAuth = path.join(seed, "auth.json");
+  const mineAuth = path.join(home, ".pi", "agent", "auth.json");
+
+  writeFileSync(seedAuth, '{"v":1}\n', { mode: 0o644 });
+  preparePiHome(home, undefined, seed);
+  expect(readFileSync(mineAuth, "utf8")).toBe('{"v":1}\n');
+  expect(statSync(mineAuth).mode & 0o777).toBe(0o600);
+
+  // Older seed does not overwrite a newer account auth.json.
+  writeFileSync(mineAuth, '{"v":"mine"}\n', { mode: 0o600 });
+  const nowSec = Math.floor(Date.now() / 1000);
+  utimesSync(seedAuth, nowSec - 60, nowSec - 60);
+  utimesSync(mineAuth, nowSec, nowSec);
+  preparePiHome(home, undefined, seed);
+  expect(readFileSync(mineAuth, "utf8")).toBe('{"v":"mine"}\n');
+
+  // Newer seed replaces mine with mode 0o600.
+  writeFileSync(seedAuth, '{"v":2}\n', { mode: 0o644 });
+  utimesSync(seedAuth, nowSec + 60, nowSec + 60);
+  preparePiHome(home, undefined, seed);
+  expect(readFileSync(mineAuth, "utf8")).toBe('{"v":2}\n');
+  expect(statSync(mineAuth).mode & 0o777).toBe(0o600);
+});
+
+test("withPiModelEfforts reads reasoning & thinkingLevelMap from models[] and modelOverrides", () => {
+  const dir = tempDir("pi-efforts-");
+  dirs.push(dir);
+  const input = [
+    { id: "galaxy/zai-org/glm-5.3" },
+    { id: "galaxy/no-reason" },
+    { id: "galaxy/bad-map" },
+    { id: "galaxy/overridden" },
+    { id: "galaxy/disabled-by-override" },
+    { id: "galaxy/all-empty" },
+    { id: "other/unlisted" },
+  ];
+
+  // Missing models.json -> unchanged.
+  expect(withPiModelEfforts(input, dir)).toEqual(input);
+
+  // Bad JSON -> ignored.
+  writeFileSync(path.join(dir, "models.json"), "{not json");
+  expect(withPiModelEfforts(input, dir)).toEqual(input);
+
+  writeFileSync(
+    path.join(dir, "models.json"),
+    JSON.stringify({
+      providers: {
+        galaxy: {
+          apiKey: "should-never-be-read",
+          headers: { Authorization: "Bearer secret" },
+          models: [
+            {
+              id: "zai-org/glm-5.3",
+              reasoning: true,
+              thinkingLevelMap: { low: "low", medium: null, high: "high", xhigh: "  ", max: "max" },
+            },
+            {
+              id: "no-reason",
+              reasoning: false,
+              thinkingLevelMap: { low: "low", max: "max" },
+            },
+            {
+              id: "bad-map",
+              reasoning: true,
+              thinkingLevelMap: "not-an-object",
+            },
+            {
+              id: "overridden",
+              reasoning: true,
+              thinkingLevelMap: { low: "low", medium: "med", high: "high" },
+            },
+            {
+              id: "disabled-by-override",
+              reasoning: true,
+              thinkingLevelMap: { low: "low", max: "max" },
+            },
+            {
+              id: "all-empty",
+              reasoning: true,
+              thinkingLevelMap: { low: null, medium: "", high: "   " },
+            },
+          ],
+          modelOverrides: {
+            overridden: {
+              thinkingLevelMap: { medium: "", xhigh: " xhigh " },
+            },
+            "disabled-by-override": {
+              reasoning: false,
+            },
+          },
+        },
+      },
+    }),
+  );
+
+  expect(withPiModelEfforts(input, dir)).toEqual([
+    { id: "galaxy/zai-org/glm-5.3", efforts: ["low", "high", "max"] },
+    { id: "galaxy/no-reason" },
+    { id: "galaxy/bad-map" },
+    { id: "galaxy/overridden", efforts: ["low", "high", "xhigh"] },
+    { id: "galaxy/disabled-by-override" },
+    { id: "galaxy/all-empty" },
+    { id: "other/unlisted" },
+  ]);
+});
+
+test("mergePiModels dedupes by id, prefers entries with efforts, and caps at CURSOR_MODEL_LIMITS.models", () => {
+  expect(
+    mergePiModels(
+      [{ id: "galaxy/zai-org/glm-5.3" }, { id: "deepseek/r1", efforts: ["low", "high"] }],
+      [
+        { id: "galaxy/zai-org/glm-5.3", efforts: ["low", "high", "max"] },
+        { id: "deepseek/r1" },
+        { id: "openai/gpt-5", efforts: ["low", "medium", "high"] },
+      ],
+    ),
+  ).toEqual([
+    { id: "galaxy/zai-org/glm-5.3", efforts: ["low", "high", "max"] },
+    { id: "deepseek/r1", efforts: ["low", "high"] },
+    { id: "openai/gpt-5", efforts: ["low", "medium", "high"] },
+  ]);
+
+  const manyOwn = Array.from({ length: CURSOR_MODEL_LIMITS.models }, (_, i) => ({ id: `p/m${i}` }));
+  const merged = mergePiModels(manyOwn, [
+    { id: "p/m0", efforts: ["low", "max"] },
+    { id: "p/overflow", efforts: ["high"] },
+  ]);
+  expect(merged).toHaveLength(CURSOR_MODEL_LIMITS.models);
+  expect(merged[0]).toEqual({ id: "p/m0", efforts: ["low", "max"] });
+  expect(merged.some((m) => m.id === "p/overflow")).toBe(false);
+});

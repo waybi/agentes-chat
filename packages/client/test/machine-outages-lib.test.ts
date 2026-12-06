@@ -213,6 +213,16 @@ describe("the switch an agent's message needs (its one-click card)", () => {
       brainUnavailable: { brain: "codex", code: "tool_off", machineId: "m1" },
     };
     expect(messageToolOff(wait)).toEqual({ machineId: "m1", tools: ["codex"] });
+    expect(
+      messageToolOff({
+        bodyCode: "brain_unavailable",
+        brainUnavailable: { brain: "pi", code: "tool_off", machineId: "m1" },
+      }),
+    ).toEqual({ machineId: "m1", tools: ["pi"] });
+    expect(messageToolOff({ toolOff: { machineId: "m1", tool: "pi" } })).toEqual({
+      machineId: "m1",
+      tools: ["pi"],
+    });
     expect(messageToolOff({ toolOff: { machineId: "m1", tool: "browser" } })).toEqual({
       machineId: "m1",
       tools: ["browser"],

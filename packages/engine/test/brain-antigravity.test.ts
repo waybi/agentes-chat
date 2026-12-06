@@ -11,7 +11,13 @@ import {
   sharedSignIn,
   signInProviderOf,
 } from "@agenteschat/providers/plans";
-import { antigravityModels, brainOptions, defaultBrainModel, isBrainKind } from "../src/brain-settings";
+import {
+  antigravityModels,
+  brainOptions,
+  defaultBrainModel,
+  isBrainKind,
+  normalizeBrainModel,
+} from "../src/brain-settings";
 import { AntigravityBrain, type BrainTurnRequest, type ComputerBrainLink } from "../src/brains/codex";
 import {
   bindingReset,
@@ -297,4 +303,47 @@ test("the right hand's reply never carries a Google token, refresh token, key or
   const out = scrubSignIns(`token ${access} refresh ${refresh} key ${key} secret ${secret}`, "[removed]");
   for (const v of [access, refresh, key, secret]) expect(out.text).not.toContain(v);
   expect(out.found).toBe(4);
+});
+
+test("a fork that asks for them: the CLI's other makers come after Gemini's own", () => {
+  const listed = [
+    { id: "gemini-4-neon-high", label: "Gemini 4 Neon (High)" },
+    { id: "claude-opus-5-5-high", label: "Claude Opus 5.5 (High)" },
+    { id: "claude-sonnet-5-5-medium", label: "Claude Sonnet 5.5 (Medium)" },
+    { id: "gpt-oss-120b-medium", label: "GPT-OSS 120B (Medium)" },
+  ];
+  const values = () => antigravityModels(listed, "1.5.16").map((m) => m.value);
+  // Off unless the server asks (ADR 0143 §6): the Gemini plan stays Gemini's.
+  expect(values()).toEqual(["gemini-4-neon-high"]);
+  expect(() => normalizeBrainModel("antigravity", "claude-opus-5-5-high")).toThrow();
+  process.env.AGENTES_ANTIGRAVITY_THIRD_PARTY = "1";
+  try {
+    expect(values()).toEqual([
+      "gemini-4-neon-high",
+      "claude-opus-5-5-high",
+      "claude-sonnet-5-5-medium",
+      "gpt-oss-120b-medium",
+    ]);
+    // A model of another maker is a choice this fork runs, not one its Gemini account can't.
+    expect(normalizeBrainModel("antigravity", "claude-opus-5-5-high")).toBe("claude-opus-5-5-high");
+    // A picker that read no computer's listing (a new agent) shows the Gemini reserve, then the hand-copied Claude one.
+    expect(
+      antigravityModels([], "1.5.16")
+        .map((m) => m.value)
+        .slice(-6),
+    ).toEqual([
+      "claude-opus-5-5-high",
+      "claude-opus-5-5-medium",
+      "claude-opus-5-5-low",
+      "claude-sonnet-5-5-high",
+      "claude-sonnet-5-5-medium",
+      "claude-sonnet-5-5-low",
+    ]);
+    // A listing with other makers only shows them, not a Gemini reserve it never offered.
+    expect(antigravityModels([{ id: "claude-opus-5-5-high" }], "1.5.16").map((m) => m.value)).toEqual([
+      "claude-opus-5-5-high",
+    ]);
+  } finally {
+    delete process.env.AGENTES_ANTIGRAVITY_THIRD_PARTY;
+  }
 });

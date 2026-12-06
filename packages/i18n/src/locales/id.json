@@ -3622,6 +3622,7 @@
       "antigravity_female": "Gemini belum masuk di komputer ini. Hubungkan akun Gemini di halaman {{name}}.",
       "devin": "Devin belum masuk di komputer ini. Hubungkan akun Devin di halaman {{name}}.",
       "devin_female": "Devin belum masuk di komputer ini. Hubungkan akun Devin di halaman {{name}}.",
+      "pi": "Pi belum masuk di komputer ini. Hubungkan akun Pi di halaman {{name}}.",
       "opencode": "OpenCode tidak bisa berpikir di komputer ini. Hubungkan kunci OpenCode di halaman {{name}}.",
       "opencode_female": "OpenCode tidak bisa berpikir di komputer ini. Hubungkan kunci OpenCode di halaman {{name}}."
     },
@@ -3638,6 +3639,7 @@
       "antigravity_female": "Gemini belum masuk di {{computer}}. Hubungkan akun Gemini di halaman {{name}}.",
       "devin": "Devin belum masuk di {{computer}}. Hubungkan akun Devin di halaman {{name}}.",
       "devin_female": "Devin belum masuk di {{computer}}. Hubungkan akun Devin di halaman {{name}}.",
+      "pi": "Pi belum masuk di {{computer}}. Hubungkan akun Pi di halaman {{name}}.",
       "opencode": "OpenCode tidak bisa berpikir di {{computer}}. Hubungkan kunci OpenCode di halaman {{name}}.",
       "opencode_female": "OpenCode tidak bisa berpikir di {{computer}}. Hubungkan kunci OpenCode di halaman {{name}}."
     },
@@ -3699,6 +3701,7 @@
       "grok": "Hubungkan paket Grok-mu",
       "gemini": "Hubungkan paket Gemini-mu",
       "devin": "Hubungkan paket Devin-mu",
+      "pi": "Hubungkan akun Pi Anda",
       "zen": "Hubungkan OpenCode",
       "api_key": "Tambahkan kunci API"
     },
@@ -3844,6 +3847,10 @@
         "title": "Paket Devin-mu",
         "tiers": "Free, Pro, Max, atau Teams"
       },
+      "pi": {
+        "title": "PI",
+        "tiers": "Langganan atau kunci API Anda"
+      },
       "zen": {
         "title": "OpenCode",
         "tiers": "Model gratis, atau kunci OpenCode-mu"
@@ -3952,6 +3959,7 @@
       "grok": "Grok masuk sebagai {{email}}, bukan {{account}}. Keluar di halaman Grok lalu coba lagi.",
       "antigravity": "Gemini masuk sebagai {{email}}, bukan {{account}}. Keluar di halaman Google lalu coba lagi.",
       "devin": "Devin masuk sebagai {{email}}, bukan {{account}}. Keluar di halaman Devin lalu coba lagi.",
+      "pi": "Pi masuk sebagai {{email}}, bukan {{account}}. Keluar dari halaman Pi dan coba lagi.",
       "opencode": "OpenCode masuk sebagai {{email}}, bukan {{account}}. Coba lagi dengan kunci yang benar."
     },
     "useAnyway": "Pakai {{email}}",
@@ -6258,6 +6266,7 @@
             "grok": "Tambah akun Grok",
             "antigravity": "Tambah akun Gemini",
             "devin": "Tambah akun Devin",
+            "pi": "Tambahkan akun Pi",
             "opencode": "Tambah kunci OpenCode"
           },
           "stepOne": {
@@ -6266,6 +6275,7 @@
             "cursor": "Akun dengan paketmu",
             "grok": "Akun dengan paketmu",
             "devin": "Akun dengan paketmu",
+            "pi": "Akun yang dipakai Pi",
             "antigravity": "Akun Google dengan paketmu",
             "antigravityEnterprise": "Akun Gemini Enterprise-mu"
           },
@@ -6276,7 +6286,8 @@
             "cursor": "Masuk dengan Cursor",
             "grok": "Masuk dengan Grok",
             "antigravity": "Masuk dengan Google",
-            "devin": "Masuk dengan Devin"
+            "devin": "Masuk dengan Devin",
+            "pi": "Masuk dengan Pi"
           },
           "opencodeFree": "Model gratis OpenCode tidak perlu kunci. Kunci dari konsol OpenCode menambahkan model berbayarnya.",
           "cursorFinish": "Masuk di halaman Cursor, dan proses masuk selesai sendiri di {{computer}}.",
@@ -6294,6 +6305,8 @@
           "stepTwoDevin": "Tempel kode yang ditampilkan Devin",
           "codeHintDevin": "Tempel kode yang ditampilkan halaman Devin, bukan alamat halamannya.",
           "codeLabelDevin": "Kode Devin",
+          "stepTwoPi": "Tempel kode yang ditampilkan Pi",
+          "codeLabelPi": "Kode Pi",
           "codeHintGoogle": "Tempel kode yang ditampilkan halaman Google, bukan alamat halamannya.",
           "notCodeGoogle": "Itu alamat tanpa kode. Tempel kode yang ditampilkan halaman Google.",
           "send": "Kirim ke {{computer}}",
@@ -6328,6 +6341,7 @@
             "grok": "Grok masuk sebagai {{account}}, akun yang sudah kamu hubungkan. Untuk memakai akun lain, keluar di halaman Grok lalu coba lagi.",
             "antigravity": "Gemini masuk sebagai {{account}}, akun yang sudah kamu hubungkan. Untuk memakai akun lain, keluar di halaman Google lalu coba lagi.",
             "devin": "Devin masuk sebagai {{account}}, akun yang sudah kamu hubungkan. Untuk memakai akun lain, keluar di halaman Devin lalu coba lagi.",
+            "pi": "Pi masuk sebagai {{account}}, akun yang sudah Anda hubungkan. Untuk memakai akun lain, keluar dari halaman Pi dan coba lagi.",
             "opencode": "Kunci OpenCode itu sudah terhubung sebagai {{account}}."
           },
           "startFailed": "Tidak ada jawaban dari {{computer}}. Coba lagi sebentar lagi.",
@@ -11297,6 +11311,7 @@
       "grok": "Grok",
       "antigravity": "Gemini",
       "devin": "Devin",
+      "pi": "Pi",
       "opencode": "OpenCode",
       "needs": {
         "keys": "Perbarui agentes di komputer untuk memakai kunci paket"
@@ -12802,6 +12817,7 @@
       "grok": "{{model}} dengan paket Grok",
       "gemini": "{{model}} dengan paket Gemini",
       "devin": "{{model}} dengan paket Devin",
+      "pi": "{{model}} di akun Pi Anda",
       "zen": "{{model}} lewat OpenCode",
       "coding": "{{model}} dengan {{plan}}",
       "claudeOf": "{{model}} dengan paket Claude milik {{owner}}",
@@ -12810,6 +12826,7 @@
       "grokOf": "{{model}} dengan paket Grok milik {{owner}}",
       "geminiOf": "{{model}} dengan paket Gemini milik {{owner}}",
       "devinOf": "{{model}} dengan paket Devin milik {{owner}}",
+      "piOf": "{{model}} di akun Pi milik {{owner}}",
       "zenOf": "{{model}} lewat OpenCode milik {{owner}}",
       "codingOf": "{{model}} dengan {{plan}} milik {{owner}}",
       "claudeAuto": "Paket Claude",
@@ -12818,6 +12835,7 @@
       "grokAuto": "Paket Grok",
       "geminiAuto": "Paket Gemini",
       "devinAuto": "Paket Devin",
+      "piAuto": "Akun Pi",
       "zenAuto": "OpenCode",
       "codingAuto": "{{plan}}",
       "claudeAutoOf": "Paket Claude milik {{owner}}",
@@ -12826,6 +12844,7 @@
       "grokAutoOf": "Paket Grok milik {{owner}}",
       "geminiAutoOf": "Paket Gemini milik {{owner}}",
       "devinAutoOf": "Paket Devin milik {{owner}}",
+      "piAutoOf": "Akun Pi milik {{owner}}",
       "zenAutoOf": "OpenCode milik {{owner}}",
       "codingAutoOf": "{{plan}} milik {{owner}}",
       "on": "{{line}} di {{computer}}"
@@ -12840,7 +12859,8 @@
       "opencode": "OpenCode",
       "grok": "Grok Build",
       "antigravity": "Antigravity CLI",
-      "devin": "Devin CLI"
+      "devin": "Devin CLI",
+      "pi": "Pi CLI"
     },
     "foot": {
       "api": "Lewat API",
@@ -12854,6 +12874,7 @@
     "grokText": "Memakai paket Grok milik orang yang menghubungkan komputer.",
     "antigravityText": "Memakai paket Gemini milik orang yang menghubungkan komputer.",
     "devinText": "Memakai paket Devin milik orang yang menghubungkan komputer.",
+    "piText": "Memakai akun Pi orang yang menghubungkan komputer.",
     "opencodeText": "Model gratis OpenCode, atau kunci OpenCode milik orang yang menghubungkan komputer.",
     "cursorModel": {
       "inPlan": "Termasuk dalam paket Cursor-mu",
@@ -12918,6 +12939,7 @@
       "grok": "Grok Build · {{model}}",
       "antigravity": "Antigravity CLI · {{model}}",
       "devin": "Devin CLI · {{model}}",
+      "pi": "Pi CLI · {{model}}",
       "opencode": "OpenCode · {{model}}"
     },
     "mission": {
@@ -16846,6 +16868,7 @@
         "grok": "Grok Build",
         "antigravity": "Antigravity CLI",
         "devin": "Devin CLI",
+        "pi": "Pi CLI",
         "commands": "perintah",
         "browser": "browser",
         "desktop": "layar",
@@ -17022,6 +17045,7 @@
         "grok": "Grok Build",
         "antigravity": "Antigravity CLI",
         "devin": "Devin CLI",
+        "pi": "Pi CLI",
         "opencode": "OpenCode",
         "commands": "Perintah",
         "browser": "Browser"
@@ -17033,6 +17057,7 @@
         "grok": "Seperti Claude Code, dengan akun Grok. Hanya di folder yang diizinkan.",
         "antigravity": "Seperti Claude Code, dengan akun Gemini. Hanya di folder yang diizinkan.",
         "devin": "Seperti Claude Code, dengan akun Devin. Hanya di folder yang diizinkan.",
+        "pi": "Seperti Claude Code, dengan akun Pi Anda. Hanya di folder yang diizinkan.",
         "opencode": "Seperti Claude Code, dengan model gratis OpenCode atau kunci OpenCode. Hanya di folder yang diizinkan.",
         "commands": "Menjalankan perintah Terminal, seperti tes dan build."
       },

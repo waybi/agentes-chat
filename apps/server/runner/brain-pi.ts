@@ -1,6 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import type { EventEmitter } from "node:events";
 import { mkdirSync, rmSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import type { CommandProfile } from "@agenteschat/adapters/command-policy";
@@ -21,10 +22,10 @@ import { cursorPrompt, promptMaxOn } from "./brain-cursor";
 import { ConsoleDecoder } from "./console-text";
 import { RunnerError } from "./errors";
 import { killTree } from "./exec";
-import { PI_BIN, cliSpawn } from "./executors";
+import { cliSpawn, PI_BIN } from "./executors";
 import { CODEX_MCP_ENV, CODEX_MCP_SERVER, redactDeep } from "./mcp";
-import { preparePiHome } from "./pi-home";
 import { resolveForAgent } from "./paths";
+import { preparePiHome } from "./pi-home";
 import { resetFromWords } from "./plan-usage";
 import type { Spawn } from "./scope-gate";
 import { agentSecrets } from "./secrets";
@@ -92,7 +93,9 @@ export const isOurPiTool = (name: unknown) => typeof name === "string" && OURS.t
 
 /** `--thinking`: the level nearest the turn's effort (Pi clamps it to the model's capabilities). */
 const piThinking = (effort?: BrainEffort) =>
-  effort === "low" || effort === "medium" || effort === "high" ? effort : undefined;
+  effort === "low" || effort === "medium" || effort === "high" || effort === "xhigh" || effort === "max"
+    ? effort
+    : undefined;
 
 /** The `pi` arguments for one turn. */
 export function piTurnArgs(input: {
@@ -188,8 +191,11 @@ export interface PiTurnInput {
   system: string;
   prompt: string;
   mcp: { token: string };
-  /** The account: its folder is the CLI's `HOME`, its sessions are its own. */
+  /** The account: its folder is the CLI's `HOME`, its sessions are its own. Absent: the computer user's own Pi
+   *  configuration, copied into the agent's own `brain/pi-own` folder each turn (no login). */
   account: { id: string; home: string };
+  /** The computer user's own agent dir (`~/.pi/agent`), when this turn thinks with it (`account.id` "own"). */
+  seedFrom?: string;
   profile?: CommandProfile;
   /** The team's right hand (`cwd` its empty `chatFolder`): killed at a tool of the CLI's own. */
   chat?: boolean;
@@ -219,7 +225,7 @@ export async function runPiTurn(input: PiTurnInput, opts: PiTurnOptions): Promis
     opts.emit({ type: "error", code, message, ...(retryable ? { retryable } : {}) });
   const platform = opts.platform ?? process.platform;
   try {
-    preparePiHome(input.account.home, opts.mcpCommand);
+    preparePiHome(input.account.home, opts.mcpCommand, input.seedFrom);
     if (input.chat) {
       for (const name of [".pi"]) rmSync(path.join(input.cwd, name), { recursive: true, force: true });
       mkdirSync(input.cwd, { recursive: true });
@@ -283,12 +289,15 @@ export async function runPiTurn(input: PiTurnInput, opts: PiTurnOptions): Promis
         opts.emit({ type: "text_delta", text: out.slice(0, at) });
       }
     };
-    // The authoritative final text (an assistant `message_end`): what was streamed goes, this replaces it.
+    // The authoritative final text (an assistant `message_end`): flush any held tail, record `answered`, and emit once
+    // only when nothing was streamed via `text_delta`.
     const replace = (text: string) => {
-      tail = "";
+      if (tail) flush("", true);
       answered = text;
-      streamed = true;
-      opts.emit({ type: "text_delta", text: clean(text) });
+      if (!streamed && text) {
+        streamed = true;
+        opts.emit({ type: "text_delta", text: clean(text) });
+      }
     };
     let sawHeader = false;
     let lost = false;
@@ -318,6 +327,12 @@ export async function runPiTurn(input: PiTurnInput, opts: PiTurnOptions): Promis
       if (ev.type === "session") {
         sawHeader = true;
         const id = typeof ev.id === "string" ? ev.id : undefined;
+        // A resume the CLI didn't have comes back as a new session, without the context.
+        if (stored && id && id !== stored && attempt === 0) {
+          lost = true;
+          killTree(child, "SIGKILL");
+          return;
+        }
         if (typeof ev.cwd === "string" && id) opts.sessions.set(sessionKey, id);
         return;
       }
@@ -498,43 +513,39 @@ export async function handlePiBrainTurn(
   if (typeof req.session?.id !== "string" || !/^[a-zA-Z0-9-]{8,64}$/.test(req.session.id)) {
     throw new RunnerError("bad_request", "session.id is invalid");
   }
-  if (typeof req.mcp?.token !== "string" || !req.mcp.token) throw new RunnerError("bad_request", "mcp.token is required");
-  // ADR 0041: the account's folder or nothing (the computer's own sign-in would need our bridge in its config).
+  if (typeof req.mcp?.token !== "string" || !req.mcp.token)
+    throw new RunnerError("bad_request", "mcp.token is required");
+  // ADR 0041: the account's folder, or the computer user's own Pi configuration copied into the agent's own folder
+  // (no login: their `~/.pi/agent` providers, `models.json` and `auth.json`, are what their own `pi` already uses).
   const accountId: unknown = req.account;
-  if (accountId === undefined || accountId === null || accountId === "") {
-    scope.emit({
-      type: "error",
-      code: "not_logged_in",
-      message: "Pi thinks only with an account connected for the agent. Connect one on the agent's page.",
-      retryable: false,
-    });
-    return;
-  }
-  if (!isAccountId(accountId)) throw new RunnerError("bad_request", "Invalid account id");
-  let signIn: Awaited<ReturnType<typeof accountSignIn>>;
-  try {
-    signIn = await accountSignIn(ctx.accounts, "pi", accountId, ctx.grant);
-  } catch (err) {
-    scope.emit({
-      type: "error",
-      code: "pi_failed",
-      message: `This computer couldn't hand the agent its Pi sign-in (${(err as Error).message}). Try again.`,
-      retryable: true,
-    });
-    return;
-  }
-  if (signIn === "signed_out") {
-    scope.emit({ type: "error", code: "not_logged_in", message: ACCOUNT_SIGNED_OUT, retryable: true });
-    return;
-  }
-  if (signIn === "missing") {
-    scope.emit({
-      type: "error",
-      code: "account_missing",
-      message: ACCOUNT_MISSING_MESSAGE.pi,
-      retryable: false,
-    });
-    return;
+  const own = accountId === undefined || accountId === null || accountId === "";
+  if (!own && !isAccountId(accountId)) throw new RunnerError("bad_request", "Invalid account id");
+  let signIn: Awaited<ReturnType<typeof accountSignIn>> | null = null;
+  if (!own) {
+    try {
+      signIn = await accountSignIn(ctx.accounts, "pi", accountId, ctx.grant);
+    } catch (err) {
+      scope.emit({
+        type: "error",
+        code: "pi_failed",
+        message: `This computer couldn't hand the agent its Pi sign-in (${(err as Error).message}). Try again.`,
+        retryable: true,
+      });
+      return;
+    }
+    if (signIn === "signed_out") {
+      scope.emit({ type: "error", code: "not_logged_in", message: ACCOUNT_SIGNED_OUT, retryable: true });
+      return;
+    }
+    if (signIn === "missing") {
+      scope.emit({
+        type: "error",
+        code: "account_missing",
+        message: ACCOUNT_MISSING_MESSAGE.pi,
+        retryable: false,
+      });
+      return;
+    }
   }
   try {
     // A `chat` turn starts in an empty folder of its own, whatever the request names.
@@ -560,7 +571,10 @@ export async function handlePiBrainTurn(
         system: typeof req.system === "string" ? req.system : "",
         prompt: typeof req.prompt === "string" ? req.prompt : "",
         mcp: { token: req.mcp.token },
-        account: { id: accountId, home: signIn.home },
+        account: own
+          ? { id: "own", home: path.join(ctx.runnerHome, "brain", "pi-own", String(req.agent.id)) }
+          : { id: accountId as string, home: (signIn as { home: string }).home },
+        ...(own ? { seedFrom: path.join(os.homedir(), ".pi", "agent") } : {}),
         profile: codexProfileOf(req),
         ...(chat ? { chat } : {}),
       },
@@ -578,6 +592,6 @@ export async function handlePiBrainTurn(
       },
     );
   } finally {
-    signIn.release?.();
+    signIn?.release?.();
   }
 }

@@ -578,6 +578,7 @@ export function parseGrokModels(output: string): CursorModelInfo[] {
  */
 export function parsePiModels(output: string): CursorModelInfo[] {
   const out: CursorModelInfo[] = [];
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: the CLI's colors
   for (const raw of output.replace(/\u001b\[[0-9;]*m/g, "").split("\n")) {
     const line = raw.trim();
     // A row: a provider word, then the model's id (spaces inside neither).
@@ -656,14 +657,96 @@ export const PI_BIN = "pi";
 const PI_VERSION = /^(?:pi\s+)?\d+\.\d+\.\d+\b/;
 
 /**
- * Protocol 101 (ADR 0269): the Pi coding agent CLI, by its version alone. Its models are what the accounts signed in
- * here list (`AccountManager.listedModels`, `pi --list-models`): the computer's own CLI thinks for no agent.
+ * Protocol 101 (ADR 0269): the Pi coding agent CLI, its version and the models it lists on the computer's own
+ * config (`~/.pi/agent`): its providers (`models.json`) or sign-ins (`auth.json`), which the apps offer as the
+ * computer's own Pi. Accounts' models are listed per account (`AccountManager.listedModels`).
  */
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/**
+ * Effort levels a Pi model entry or `modelOverrides` entry exposes via its `thinkingLevelMap` (ADR 0269).
+ * Reads only `reasoning` and `thinkingLevelMap`; skips when `reasoning === false` or `thinkingLevelMap` is not a
+ * plain object. Keeps `low`/`medium`/`high` unless mapped to `null` or an empty string; adds `xhigh`/`max` only when
+ * mapped to a non-empty trimmed string.
+ */
+function piEffortsOf(cfg: Record<string, unknown>): string[] | null {
+  if (cfg.reasoning === false) return null;
+  const map = cfg.thinkingLevelMap;
+  if (!isRecord(map)) return null;
+  const out: string[] = [];
+  for (const level of ["low", "medium", "high"] as const) {
+    const v = map[level];
+    if (v === null || (typeof v === "string" && v.trim() === "")) continue;
+    out.push(level);
+  }
+  for (const level of ["xhigh", "max"] as const) {
+    const v = map[level];
+    if (typeof v === "string" && v.trim() !== "") out.push(level);
+  }
+  return out;
+}
+
+/**
+ * Attaches per-model `efforts` read from `<agentDir>/models.json` (`providers[p].models[]` and
+ * `providers[p].modelOverrides[id]`, reading only `reasoning` and `thinkingLevelMap`). Missing or malformed JSON is
+ * ignored.
+ */
+export function withPiModelEfforts(models: CursorModelInfo[], agentDir: string): CursorModelInfo[] {
+  if (!models.length) return models;
+  const raw = readSmallJson(join(agentDir, "models.json"), 1024 * 1024);
+  if (!isRecord(raw) || !isRecord(raw.providers)) return models;
+  const byId = new Map<string, string[]>();
+  for (const [provider, providerCfg] of Object.entries(raw.providers)) {
+    if (!provider || !isRecord(providerCfg)) continue;
+    if (Array.isArray(providerCfg.models)) {
+      for (const item of providerCfg.models) {
+        if (!isRecord(item) || typeof item.id !== "string" || !item.id) continue;
+        const key = `${provider}/${item.id}`;
+        if (item.reasoning === false) {
+          byId.delete(key);
+          continue;
+        }
+        const efforts = piEffortsOf(item);
+        if (efforts === null) continue;
+        if (efforts.length) byId.set(key, efforts);
+        else byId.delete(key);
+      }
+    }
+    if (isRecord(providerCfg.modelOverrides)) {
+      for (const [id, override] of Object.entries(providerCfg.modelOverrides)) {
+        if (!id || !isRecord(override)) continue;
+        const key = `${provider}/${id}`;
+        if (override.reasoning === false) {
+          byId.delete(key);
+          continue;
+        }
+        const efforts = piEffortsOf(override);
+        if (efforts === null) continue;
+        if (efforts.length) byId.set(key, efforts);
+        else byId.delete(key);
+      }
+    }
+  }
+  if (!byId.size) return models;
+  return models.map((m) => {
+    const efforts = byId.get(m.id);
+    return efforts?.length ? { ...m, efforts } : m;
+  });
+}
+
 async function detectPi(run: Run): Promise<Probe> {
-  const r = await run(PI_BIN, ["--version"]);
-  if (r.error || r.status !== 0) return versionFailed(r);
-  const version = firstLine(r);
-  return PI_VERSION.test(version) ? { entry: { version } } : {};
+  const probe = await detectWithModels(run, PI_BIN, PI_VERSION, parsePiModels, () => ["--list-models"]);
+  if (!probe.entry) return probe;
+  const models =
+    run === defaultRun && probe.entry.models?.length
+      ? withPiModelEfforts(probe.entry.models, join(homedir(), ".pi", "agent"))
+      : probe.entry.models;
+  // The computer's own Pi is signed in when `--list-models` lists any model: its `models.json` providers (a key of
+  // its own) or its `auth.json` sign-ins. An empty list is its "not authenticated" (CLI 1.8.0), never unsure.
+  return {
+    ...probe,
+    entry: { ...probe.entry, ...(models ? { models } : {}), loggedIn: (models?.length ?? 0) > 0 },
+  };
 }
 
 /**

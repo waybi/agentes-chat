@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { TFunction } from "i18next";
 import type { OutageTarget } from "../src/api/types";
 import { serverBody } from "../src/lib/message-body";
-import { brainUnavailableOf, isOfflineNotice, outageKey, targetBlock, targetsFor } from "../src/lib/outages";
+import { brainName, brainUnavailableOf, isOfflineNotice, outageKey, targetBlock, targetsFor } from "../src/lib/outages";
 
 describe("offline computers", () => {
   test("a target takes the agents only when it runs their brains", () => {
@@ -46,6 +46,23 @@ describe("offline computers", () => {
     expect(n && isOfflineNotice(n)).toBe(true);
     expect(isOfflineNotice({ ...(n as NonNullable<typeof n>), code: "machine_paused" })).toBe(false);
     expect(outageKey({ machineId: "m", offlineSince: "t" })).toBe("m@t");
+    expect(brainName("pi")).toBe("Pi CLI");
+    expect(
+      brainUnavailableOf({
+        bodyCode: "brain_unavailable",
+        brainUnavailable: { brain: "pi", code: "machine_offline", machineId: "m" },
+      })?.brain,
+    ).toBe("pi");
+    expect(
+      brainUnavailableOf({
+        bodyCode: "brain_unavailable",
+        bodyParams: { brain: "Pi CLI" },
+      })?.brain,
+    ).toBe("pi");
+    const t = ((key: string, o?: Record<string, unknown>) => `${key}:${o?.brain ?? ""}`) as unknown as TFunction;
+    expect(serverBody(t, "…", { bodyCode: "no_ai", noAi: { reason: "not_signed_in", own: "pi" } })).toBe(
+      "chat.body.no_ai_not_signed_in:Pi CLI",
+    );
   });
 
   test("a note waiting for room on a busy computer has its own words, never a card about it coming back", () => {

@@ -67,6 +67,7 @@ import {
 import {
   ACCOUNT_ONLY_BRAINS,
   GEMINI_ENTERPRISE_PROVIDER,
+  isPiProvider,
   isPlanId,
   loginPerAgent,
   NEXT_ACCOUNT_KINDS,
@@ -1576,10 +1577,12 @@ export async function beginAccountLogin(
 ): Promise<AccountLoginView> {
   if (!isAccountKind(kind)) {
     throw new ValidationError(
-      "Choose claude_code, codex, cursor, opencode, grok, antigravity or devin",
+      "Choose claude_code, codex, cursor, opencode, grok, antigravity, devin or pi",
       "account.invalid_kind",
     );
   }
+  // Pi signs in one provider at a time (`pi auth login <provider>`): its provider is not a coding plan's key.
+  const pi = kind === "pi";
   if (email !== undefined && (kind !== "claude_code" || provider !== undefined || !isLoginEmail(email))) {
     throw new ValidationError("Use a plain email address, like ana@example.com", "account.invalid_email");
   }
@@ -1589,8 +1592,14 @@ export async function beginAccountLogin(
     (kind === "opencode" && provider === OPENCODE_KEY_PROVIDER);
   // Not a key: Gemini Enterprise's sign-in (ADR 0143), kept as the account's provider.
   const enterprise = kind === "antigravity" && provider === GEMINI_ENTERPRISE_PROVIDER;
-  if (provider !== undefined && !cliKey && !enterprise && (kind !== "claude_code" || !isPlanId(provider))) {
+  if (provider !== undefined && !cliKey && !enterprise && !pi && (kind !== "claude_code" || !isPlanId(provider))) {
     throw new ValidationError("Choose one of the coding plans", "account.invalid_plan");
+  }
+  if (pi && provider !== undefined && !isPiProvider(provider)) {
+    throw new ValidationError("Choose one of Pi's sign-in providers", "account.invalid_plan");
+  }
+  if (pi && provider === undefined) {
+    throw new ValidationError("A Pi sign-in is one provider's", "account.invalid_plan");
   }
   if (kind === "opencode" && !cliKey) {
     throw new ValidationError("OpenCode signs in with its API key", "account.invalid_plan");
@@ -1709,7 +1718,8 @@ export async function beginAccountLogin(
     }
   }
   // How it signs in, where nothing else can happen: a key, or a CLI's own sign-in.
-  const authMethod: AuthMethod = plan || cliKey ? "api_key" : (method ?? "cli_login");
+  // How it signs in, where nothing else can happen: a key, a CLI's own sign-in, or Pi's (always its provider's page).
+  const authMethod: AuthMethod = pi ? "cli_login" : plan || cliKey ? "api_key" : (method ?? "cli_login");
   const loginId = again ? accountId : crypto.randomUUID();
   const expiresAt = new Date(Date.now() + ACCOUNT_LOGIN_TTL_MS).toISOString();
   if (!again) {
@@ -1721,7 +1731,7 @@ export async function beginAccountLogin(
       label: defaultAccountLabel(kind, [], provider),
       status: "signing_in",
       createdBy: userId,
-      provider: plan || cliKey || enterprise ? provider : null,
+      provider: plan || cliKey || enterprise || pi ? provider : null,
       authMethod,
     });
   }
@@ -1738,7 +1748,7 @@ export async function beginAccountLogin(
       loginId,
       ...(again ? { again: true } : {}),
       ...(email ? { email } : {}),
-      ...(plan || cliKey || enterprise ? { provider } : {}),
+      ...(plan || cliKey || enterprise || pi ? { provider } : {}),
       ...(shared ? { shared: true } : {}),
       ...(method && protocol >= CLAUDE_AUTH_PROTOCOL ? { method } : {}),
     });

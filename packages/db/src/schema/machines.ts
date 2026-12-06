@@ -99,10 +99,15 @@ export interface MachineExecutors {
       contextWindow?: number;
     }[];
   };
-  /** The Pi coding agent CLI (protocol 99, ADR 0269), and the models its accounts list. */
-  pi?: { version: string; models?: { id: string; label?: string }[] };
+  /**
+   * The Pi coding agent CLI (protocol 99, ADR 0269), and the models its accounts list. `loggedIn`: its own
+   * `--list-models` listed any (its `~/.pi/agent` providers or sign-ins), the computer's own Pi.
+   */
+  pi?: { version: string; loggedIn?: boolean; models?: { id: string; label?: string; efforts?: string[] }[] };
   /** A CLI that is there and can't start (`--version` keeps failing), with its own error line; `git_missing`: see `CLI_GIT_MISSING`. */
-  broken?: Partial<Record<"claude" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi", string>>;
+  broken?: Partial<
+    Record<"claude" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi", string>
+  >;
   /** `hello.browser` (ADR 0040): whether the agent browser can run there; absent = not reported. */
   browser?: {
     available: boolean;

@@ -19,6 +19,8 @@ import {
   type AccountKind,
   type AgentScope,
   ALL_AGENTS,
+  CURSOR_MODEL_LIMITS,
+  type CursorModelInfo,
   DISK_PARTS_MS,
   type DiskParts,
   isAccountId,
@@ -734,10 +736,14 @@ export class RunnerDaemon implements RequestObserver {
       const found: NonNullable<RunnerInfo["executors"]> = { ...exec() };
       const servers = found.claude?.mcpServers;
       if (found.claude && servers) found.claude = { ...found.claude, mcpServers: this.localTools.add(servers) };
-      for (const kind of ["grok", "antigravity", "cursor", "pi"] as const) {
+      for (const kind of ["grok", "antigravity", "cursor"] as const) {
         const models = this.accounts?.listedModels(kind);
         const entry = found[kind];
         if (entry && models) found[kind] = { ...entry, models };
+      }
+      const piModels = this.accounts?.listedModels("pi");
+      if (found.pi && piModels) {
+        found.pi = { ...found.pi, models: mergePiModels(found.pi.models ?? [], piModels) };
       }
       // Each family's variants stay here: the turns pick one (`devinTurnModel`).
       const devin = this.accounts?.listedModels("devin")?.map(({ variants: _v, ...m }) => m);
@@ -3443,12 +3449,7 @@ export class RunnerDaemon implements RequestObserver {
         };
       }
       case "brain.turn": {
-        const brain =
-          req.kind === "codex"
-            ? "Codex"
-            : req.kind === "pi"
-              ? "Pi CLI"
-              : "Claude Code";
+        const brain = req.kind === "codex" ? "Codex" : req.kind === "pi" ? "Pi CLI" : "Claude Code";
         return { kind: "brain", summary: `thinking with ${brain}`, said: { key: "thinking", brain } };
       }
       case "git.sync": {
@@ -3755,4 +3756,22 @@ function rootGitCache() {
     },
     grant: (dir, uid) => grantGitCache(dir, uid),
   });
+}
+
+/**
+ * Merges the computer's own Pi models with those its signed-in Pi accounts listed: deduped by id, preferring an
+ * entry that carries `efforts`, capped at `CURSOR_MODEL_LIMITS.models`.
+ */
+export function mergePiModels(own: readonly CursorModelInfo[], account: readonly CursorModelInfo[]): CursorModelInfo[] {
+  const byId = new Map<string, CursorModelInfo>();
+  for (const m of [...own, ...account]) {
+    const prev = byId.get(m.id);
+    if (!prev) {
+      if (byId.size >= CURSOR_MODEL_LIMITS.models) continue;
+      byId.set(m.id, m);
+    } else if (!prev.efforts?.length && m.efforts?.length) {
+      byId.set(m.id, { ...prev, ...m });
+    }
+  }
+  return [...byId.values()];
 }

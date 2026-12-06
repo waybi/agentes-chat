@@ -9,6 +9,7 @@ import {
   parseCliFetchState,
 } from "@agenteschat/adapters";
 import { and, type Database, eq, inArray, schema, sql } from "@agenteschat/db";
+import type { ComputerBrainKind } from "./brains/types";
 import { NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent } from "./events";
 import type { MachineCaller } from "./machine-hub";
@@ -33,7 +34,8 @@ export const CLI_OF_KIND: Readonly<Record<string, CliName>> = {
   grok: "grok",
   antigravity: "antigravity",
   devin: "devin",
-};
+  pi: "pi",
+} satisfies Record<ComputerBrainKind, CliName>;
 
 /** The tool name a run's live line carries while its CLI is being fetched (the apps word it `preparingCli`). */
 export const PREPARE_CLI_TOOL = "prepare_cli";

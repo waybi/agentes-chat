@@ -77,6 +77,7 @@ export const BRAIN_NAME: Record<ComputerBrain, string> = {
   grok: "Grok Build",
   antigravity: "Antigravity CLI",
   devin: "Devin CLI",
+  pi: "Pi CLI",
 };
 
 // ── Words ───────────────────────────────────────────────────────────────────

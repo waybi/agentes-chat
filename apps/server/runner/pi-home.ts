@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { isObject } from "@agenteschat/adapters/machine-protocol";
 import { CODEX_MCP_SERVER } from "./mcp";
@@ -36,9 +36,17 @@ export function piMcpConfig(command: string[] | undefined): string {
   return `${JSON.stringify({ mcpServers: { [CODEX_MCP_SERVER]: server } }, null, 2)}\n`;
 }
 
-/** The account's `settings.json`, the same for every turn: no extensions, no context files, our tools the default. */
-function writePiSettings(home: string) {
+/** The account's `settings.json`, the same for every turn: no extensions, no context files, our tools the default.
+ *  With `seedFrom` (the computer user's own `~/.pi/agent`), its default model and provider too: the CLI then
+ *  thinks with the providers that person already configured, as their own `pi` does. */
+function writePiSettings(home: string, seedFrom?: string) {
+  const own = seedFrom ? readJson(path.join(seedFrom, "settings.json")) : null;
+  const defaultModel = typeof own?.defaultModel === "string" && own.defaultModel ? own.defaultModel : undefined;
+  const defaultProvider =
+    typeof own?.defaultProvider === "string" && own.defaultProvider ? own.defaultProvider : undefined;
   const settings = {
+    ...(defaultModel ? { defaultModel } : {}),
+    ...(defaultProvider ? { defaultProvider } : {}),
     defaultTools: ["read", "bash", "edit", "write"],
     enableAnalytics: false,
     enableSkillCommands: false,
@@ -48,6 +56,34 @@ function writePiSettings(home: string) {
     prompts: [],
   };
   writeIfChanged(path.join(agentDir(home), "settings.json"), `${JSON.stringify(settings, null, 2)}\n`);
+}
+
+/** A small JSON file as an object; null when it isn't there or doesn't read as one. */
+function readJson(file: string): Record<string, unknown> | null {
+  try {
+    const v = JSON.parse(readFileSync(file, "utf8"));
+    return typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The person's own providers (`models.json`) and sign-ins (`auth.json`) into the agent's agent dir (600). The
+ *  account's own `auth.json` stays: only one it hasn't got is taken from the computer's. */
+function seedPiHome(home: string, seedFrom: string) {
+  const dir = agentDir(home);
+  const models = path.join(seedFrom, "models.json");
+  if (existsSync(models)) {
+    const to = path.join(dir, "models.json");
+    copyFileSync(models, to);
+    chmodSync(to, 0o600);
+  }
+  const auth = path.join(seedFrom, "auth.json");
+  const mine = path.join(dir, "auth.json");
+  if (existsSync(auth) && (!existsSync(mine) || statSync(auth).mtimeMs > statSync(mine).mtimeMs)) {
+    copyFileSync(auth, mine);
+    chmodSync(mine, 0o600);
+  }
 }
 
 /**
@@ -73,12 +109,16 @@ export const PI_PLANTED = [
 
 /**
  * Before a turn: what an earlier turn planted dropped, then our settings and our server alone written (each only
- * when it differs). The sign-in (`auth.json`) stays: it is the account's.
+ * when it differs). The sign-in (`auth.json`) stays: it is the account's. `seedFrom` (the computer user's own
+ * `~/.pi/agent`, for a turn that thinks with their own Pi): its `models.json` and, where the account has none, its
+ * `auth.json` are taken first, so the CLI finds the providers that person already configured.
  */
-export function preparePiHome(home: string, command: string[] | undefined) {
+export function preparePiHome(home: string, command: string[] | undefined, seedFrom?: string) {
   const dir = agentDir(home);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
   for (const rel of PI_PLANTED) rmSync(path.join(dir, rel), { recursive: true, force: true });
-  writePiSettings(home);
+  if (seedFrom) seedPiHome(home, seedFrom);
+  writePiSettings(home, seedFrom);
   writeIfChanged(path.join(dir, "mcp.json"), piMcpConfig(command));
 }
 

@@ -4055,6 +4055,7 @@ export const ptBR = {
         "O Gemini está sem login neste computador. Conecte uma conta do Gemini na página da\u00a0{{name}}.",
       devin: "O Devin está sem login neste computador. Conecte uma conta do Devin na página do\u00a0{{name}}.",
       devin_female: "O Devin está sem login neste computador. Conecte uma conta do Devin na página da\u00a0{{name}}.",
+      pi: "O Pi está sem login neste computador. Conecte uma conta do Pi na página do\u00a0{{name}}.",
       opencode:
         "O OpenCode não consegue pensar neste computador. Conecte uma chave do OpenCode na página do\u00a0{{name}}.",
       opencode_female:
@@ -4077,6 +4078,7 @@ export const ptBR = {
         "O Gemini está sem login no {{computer}}. Conecte uma conta do Gemini na página da\u00a0{{name}}.",
       devin: "O Devin está sem login no {{computer}}. Conecte uma conta do Devin na página do\u00a0{{name}}.",
       devin_female: "O Devin está sem login no {{computer}}. Conecte uma conta do Devin na página da\u00a0{{name}}.",
+      pi: "O Pi está sem login no {{computer}}. Conecte uma conta do Pi na página do\u00a0{{name}}.",
       opencode:
         "O OpenCode não consegue pensar no {{computer}}. Conecte uma chave do OpenCode na página do\u00a0{{name}}.",
       opencode_female:
@@ -4157,6 +4159,7 @@ export const ptBR = {
       grok: "Conectar o seu plano do Grok",
       gemini: "Conectar o seu plano do Gemini",
       devin: "Conectar o seu plano do Devin",
+      pi: "Conectar a sua conta do Pi",
       zen: "Conectar o OpenCode",
       api_key: "Adicionar uma chave de API",
     },
@@ -4344,6 +4347,7 @@ export const ptBR = {
         windowsOne: "No Windows, um computador usa uma conta do Gemini por vez.",
       },
       devin: { title: "Seu plano do Devin", tiers: "Free, Pro, Max ou Teams" },
+      pi: { title: "PI", tiers: "Uma assinatura ou a sua chave de API" },
       zen: { title: "OpenCode", tiers: "Modelos grátis, ou a sua chave do OpenCode" },
       zai: { tiers: "Lite, Pro ou Max" },
       kimi: { tiers: "Plus, Pro, Max ou Ultra" },
@@ -4447,6 +4451,7 @@ export const ptBR = {
       grok: "O Grok entrou como {{email}}, não como {{account}}. Saia na página do Grok e tente de novo.",
       antigravity: "O Gemini entrou como {{email}}, não como {{account}}. Saia na página do Google e tente de novo.",
       devin: "O Devin entrou como {{email}}, não como {{account}}. Saia na página do Devin e tente de novo.",
+      pi: "O Pi entrou como {{email}}, não como {{account}}. Saia na página do Pi e tente de novo.",
       opencode: "O OpenCode entrou como {{email}}, não como {{account}}. Tente de novo com a chave certa.",
     },
     useAnyway: "Usar {{email}}",
@@ -7008,6 +7013,7 @@ export const ptBR = {
             grok: "Adicionar conta do Grok",
             antigravity: "Adicionar conta do Gemini",
             devin: "Adicionar conta do Devin",
+            pi: "Adicionar conta do Pi",
             opencode: "Adicionar chave do OpenCode",
           },
           stepOne: {
@@ -7016,6 +7022,7 @@ export const ptBR = {
             cursor: "A conta com o seu plano",
             grok: "A conta com o seu plano",
             devin: "A conta com o seu plano",
+            pi: "A conta com que o Pi pensa",
             antigravity: "A conta do Google com o seu plano",
             antigravityEnterprise: "A sua conta do Gemini Enterprise",
           },
@@ -7029,6 +7036,7 @@ export const ptBR = {
             grok: "Entrar com Grok",
             antigravity: "Entrar com Google",
             devin: "Entrar com Devin",
+            pi: "Entrar com Pi",
           },
           opencodeFree:
             "Os modelos grátis do OpenCode não pedem chave. Uma chave do console do OpenCode libera os pagos.",
@@ -7051,6 +7059,8 @@ export const ptBR = {
           stepTwoDevin: "Cole o código que o Devin mostrar",
           codeHintDevin: "Cole o código que a página do Devin mostra, não o endereço da página.",
           codeLabelDevin: "Código do Devin",
+          stepTwoPi: "Cole o código que o Pi mostrar",
+          codeLabelPi: "Código do Pi",
           /** That step's ⓘ. */
           codeHintGoogle: "Cole o código que a página do Google mostra, não o endereço da página.",
           /** Under the field while it holds an address with no code in it (never sent). */
@@ -7100,6 +7110,7 @@ export const ptBR = {
               "O Gemini entrou como {{account}}, uma conta que você já conectou. Para usar outra, saia na página do Google e tente de novo.",
             devin:
               "O Devin entrou como {{account}}, uma conta que você já conectou. Para usar outra, saia na página do Devin e tente de novo.",
+            pi: "O Pi entrou como {{account}}, uma conta que você já conectou. Para usar outra, saia na página do Pi e tente de novo.",
             opencode: "Essa chave do OpenCode já está conectada como {{account}}.",
           },
           startFailed: "O {{computer}} não respondeu. Tente de novo em instantes.",
@@ -12368,6 +12379,7 @@ export const ptBR = {
       grok: "Grok",
       antigravity: "Gemini",
       devin: "Devin",
+      pi: "Pi",
       opencode: "OpenCode",
       needs: {
         keys: "Atualize o agentes no computador para usar a chave de um plano",
@@ -14018,6 +14030,7 @@ export const ptBR = {
       grok: "{{model}} pelo plano do Grok",
       gemini: "{{model}} pelo plano do Gemini",
       devin: "{{model}} pelo plano do Devin",
+      pi: "{{model}} pela sua conta do Pi",
       zen: "{{model}} pelo OpenCode",
       coding: "{{model}} pelo {{plan}}",
       claudeOf: "{{model}} pelo plano do Claude de {{owner}}",
@@ -14026,6 +14039,7 @@ export const ptBR = {
       grokOf: "{{model}} pelo plano do Grok de {{owner}}",
       geminiOf: "{{model}} pelo plano do Gemini de {{owner}}",
       devinOf: "{{model}} pelo plano do Devin de {{owner}}",
+      piOf: "{{model}} pela conta do Pi de {{owner}}",
       zenOf: "{{model}} pelo OpenCode de {{owner}}",
       codingOf: "{{model}} pelo {{plan}} de {{owner}}",
       claudeAuto: "Plano do Claude",
@@ -14034,6 +14048,7 @@ export const ptBR = {
       grokAuto: "Plano do Grok",
       geminiAuto: "Plano do Gemini",
       devinAuto: "Plano do Devin",
+      piAuto: "Conta do Pi",
       zenAuto: "OpenCode",
       codingAuto: "{{plan}}",
       claudeAutoOf: "Plano do Claude de {{owner}}",
@@ -14042,6 +14057,7 @@ export const ptBR = {
       grokAutoOf: "Plano do Grok de {{owner}}",
       geminiAutoOf: "Plano do Gemini de {{owner}}",
       devinAutoOf: "Plano do Devin de {{owner}}",
+      piAutoOf: "Conta do Pi de {{owner}}",
       zenAutoOf: "OpenCode de {{owner}}",
       codingAutoOf: "{{plan}} de {{owner}}",
       on: "{{line}} no {{computer}}",
@@ -14058,6 +14074,7 @@ export const ptBR = {
       grok: "Grok Build",
       antigravity: "Antigravity CLI",
       devin: "Devin CLI",
+      pi: "Pi CLI",
     },
     foot: {
       api: "Pela API",
@@ -14071,6 +14088,7 @@ export const ptBR = {
     grokText: "Usa o plano do Grok de quem conectou o computador.",
     antigravityText: "Usa o plano do Gemini de quem conectou o computador.",
     devinText: "Usa o plano do Devin de quem conectou o computador.",
+    piText: "Usa a conta do Pi de quem conectou o computador.",
     opencodeText: "Os modelos grátis do OpenCode, ou a chave do OpenCode de quem conectou o computador.",
     /** Cursor's models (ADR 0114), where its CLI said which the plan includes. */
     cursorModel: { inPlan: "No seu plano do Cursor", apiPrice: "O Cursor cobra pelo preço da API" },
@@ -14156,6 +14174,7 @@ export const ptBR = {
       grok: "Grok Build · {{model}}",
       antigravity: "Antigravity CLI · {{model}}",
       devin: "Devin CLI · {{model}}",
+      pi: "Pi CLI · {{model}}",
       opencode: "OpenCode · {{model}}",
     },
     mission: {
@@ -18057,6 +18076,7 @@ export const ptBR = {
         grok: "o Grok Build",
         antigravity: "o Antigravity CLI",
         devin: "o Devin CLI",
+        pi: "o Pi CLI",
         commands: "os comandos",
         browser: "o navegador",
         desktop: "a tela",
@@ -18236,6 +18256,7 @@ export const ptBR = {
         grok: "Grok Build",
         antigravity: "Antigravity CLI",
         devin: "Devin CLI",
+        pi: "Pi CLI",
         opencode: "OpenCode",
         commands: "Comandos",
         browser: "Navegador",
@@ -18248,6 +18269,7 @@ export const ptBR = {
         grok: "Como o Claude Code, com uma conta do Grok. Só nas pastas liberadas.",
         antigravity: "Como o Claude Code, com uma conta do Gemini. Só nas pastas liberadas.",
         devin: "Como o Claude Code, com uma conta do Devin. Só nas pastas liberadas.",
+        pi: "Como o Claude Code, com uma conta do Pi. Só nas pastas liberadas.",
         opencode: "Como o Claude Code, com os modelos grátis do OpenCode ou uma chave dele. Só nas pastas liberadas.",
         commands: "Roda comandos do Terminal, como testes e builds.",
       },

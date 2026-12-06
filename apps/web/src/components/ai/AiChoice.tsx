@@ -11,7 +11,7 @@ import {
   keyChosen,
   reasonText,
 } from "@agenteschat/client/lib/ai-choice";
-import { type EffortLevel, effortOf } from "@agenteschat/client/lib/brain-advanced";
+import { type EffortLevel, effortLevel, effortOf, shownEffort } from "@agenteschat/client/lib/brain-advanced";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { firstName } from "@agenteschat/client/lib/format";
 import { planMeterText } from "@agenteschat/client/lib/plan-usage";
@@ -349,14 +349,16 @@ export function AiChoiceFields({
   ];
   const pickModel = (v: string) => {
     if (!row || !shown || v === model) return;
-    // Automático picks the effort too; a fixed model after it starts on Médio.
-    const effort = isAuto(v) ? AUTO : isAuto(shown.effort) ? "medium" : shown.effort;
+    // Automático picks the effort too; a fixed model after it starts on Médio, clamped to what the model takes.
+    const raw = isAuto(v) ? AUTO : isAuto(shown.effort) ? "medium" : shown.effort;
+    const effort = !isAuto(v) && raw && !isAuto(raw) ? shownEffort(effortLevel(raw), state.efforts(row, v)) : raw;
     commit({ ...shown, model: v, ...(effort !== undefined ? { effort } : {}) }, row);
   };
 
-  const levels = row ? state.efforts(row, isAuto(model) ? null : (shown?.model ?? null)) : [];
+  const levels = row ? state.efforts(row, isAuto(model) ? null : model) : [];
   const autoModel = isAuto(model);
   const effort = row ? effortOf(row.brain, shown?.effort) : null;
+  const shownLevel = effort !== null ? shownEffort(effort, levels) : null;
   const effortOptions: SelectOption<string>[] = autoModel
     ? [{ value: AUTO, label: t("brain.auto.label") }]
     : [
@@ -494,7 +496,7 @@ export function AiChoiceFields({
           {showEffort && (
             <Field label={t("agentPage.work.brain.effort")} id={`${id}-effort`}>
               <Select
-                value={autoModel ? AUTO : (effort ?? (row?.brain === "model" ? "" : undefined))}
+                value={autoModel ? AUTO : (shownLevel ?? (row?.brain === "model" ? "" : undefined))}
                 onValueChange={pickEffort}
                 options={effortOptions}
                 placeholder={t("agentPage.work.brain.efforts.none")}

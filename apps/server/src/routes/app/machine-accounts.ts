@@ -337,6 +337,7 @@ export function machineAccountRoutes(deps: AppDeps) {
                       grok: z.boolean(),
                       antigravity: z.boolean(),
                       devin: z.boolean(),
+                      pi: z.boolean(),
                       key: z.boolean(),
                     })
                     .openapi({
@@ -355,16 +356,18 @@ export function machineAccountRoutes(deps: AppDeps) {
                       grok: z.boolean(),
                       antigravity: z.boolean(),
                       devin: z.boolean(),
+                      pi: z.boolean(),
                     })
                     .openapi({
                       description:
-                        "What it can think with now: Claude Code (Claude, the coding plans), Codex (ChatGPT), Cursor, OpenCode, Grok Build, the Antigravity CLI (Gemini) and the Devin CLI (Devin).",
+                        "What it can think with now: Claude Code (Claude, the coding plans), Codex (ChatGPT), Cursor, OpenCode, Grok Build, the Antigravity CLI (Gemini), the Devin CLI (Devin) and the Pi CLI (Pi).",
                     }),
                   own: z
                     .object({
                       claude_code: z.object({ plan: z.string().optional(), usage: PlanUsage.optional() }).optional(),
                       codex: z.object({ plan: z.string().optional(), usage: PlanUsage.optional() }).optional(),
                       opencode: z.object({}).optional(),
+                      pi: z.object({}).optional(),
                     })
                     .openapi({
                       description:

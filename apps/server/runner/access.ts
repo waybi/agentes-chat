@@ -43,6 +43,7 @@ export const TOOL_NAMES: readonly (keyof RunnerTools)[] = [
   "opencode",
   "grok",
   "antigravity",
+  "pi",
   "devin",
   "commands",
   "browser",

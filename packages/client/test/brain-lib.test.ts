@@ -223,8 +223,36 @@ describe("Velocidade (ADR 0149)", () => {
       },
     ];
     expect(effortLevelsFor("devin", "swe-2", devin)).toEqual(["medium", "high", "max"]);
+    // Pi models keep their own listed efforts (and stay unclamped for catalog models).
+    const pi = [
+      {
+        kind: "pi" as const,
+        models: [
+          {
+            value: "galaxy/zai-org/glm-5.3",
+            label: "GLM-5.3",
+            efforts: ["low" as const, "high" as const, "max" as const],
+          },
+        ],
+        defaultModel: null,
+      },
+    ];
+    expect(effortLevelsFor("pi", "galaxy/zai-org/glm-5.3", pi)).toEqual(["low", "high", "max"]);
+    expect(effortLevelsOf("pi", "claude-opus-5-5")).toEqual(["low", "medium", "high", "xhigh", "max"]);
+    // An Antigravity slug that bakes its level in never offers an effort dropdown, even when `modelId` is its base.
+    const agy = [
+      {
+        kind: "antigravity" as const,
+        models: [{ value: "gemini-4-neon-xhigh", label: "Gemini 4 Neon (XHigh)", modelId: "gemini-4-neon" }],
+        defaultModel: null,
+      },
+    ];
+    expect(effortLevelsOf("antigravity", "gemini-4-neon-xhigh")).toEqual([]);
+    expect(effortLevelsFor("antigravity", "gemini-4-neon-xhigh", agy)).toEqual([]);
     expect(shownEffort("max", ["low", "medium", "high"])).toBe("high");
     expect(shownEffort("xhigh", ["low", "medium", "high", "xhigh", "max"])).toBe("xhigh");
+    expect(shownEffort("medium", ["low", "high", "max"])).toBe("low");
+    expect(shownEffort("xhigh", ["low", "high", "max"])).toBe("high");
     expect([null, "auto", "low", "medium", "high", "xhigh", "max"].map((e) => effortOf("model", e))).toEqual([
       null,
       null,

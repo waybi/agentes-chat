@@ -367,7 +367,13 @@
       "widgets.kinds.rank",
       "routines.github.reposPlaceholder",
       "routines.github.authorsPlaceholder",
-      "routines.github.pathsPlaceholder"
+      "routines.github.pathsPlaceholder",
+      "connectAi.plan.pi.title",
+      "aiAccounts.connect.pi",
+      "brain.card.pi",
+      "brain.summary.pi",
+      "machines.oneClick.tools.pi",
+      "machines.access.tool.pi"
     ],
     "es": [
       "surface.nudge.hours",
@@ -681,7 +687,13 @@
       "composer.add.tipEmoji",
       "routines.github.reposPlaceholder",
       "routines.github.authorsPlaceholder",
-      "routines.github.pathsPlaceholder"
+      "routines.github.pathsPlaceholder",
+      "connectAi.plan.pi.title",
+      "aiAccounts.connect.pi",
+      "brain.card.pi",
+      "brain.summary.pi",
+      "machines.oneClick.tools.pi",
+      "machines.access.tool.pi"
     ],
     "fr": [
       "devices.threads",
@@ -1237,7 +1249,13 @@
       "composer.add.tipAgent",
       "routines.github.reposPlaceholder",
       "routines.github.authorsPlaceholder",
-      "routines.github.pathsPlaceholder"
+      "routines.github.pathsPlaceholder",
+      "connectAi.plan.pi.title",
+      "aiAccounts.connect.pi",
+      "brain.card.pi",
+      "brain.summary.pi",
+      "machines.oneClick.tools.pi",
+      "machines.access.tool.pi"
     ],
     "de": [
       "rightHand.place.online",
@@ -1774,7 +1792,13 @@
       "recents.where.code",
       "routines.github.reposPlaceholder",
       "routines.github.authorsPlaceholder",
-      "routines.github.pathsPlaceholder"
+      "routines.github.pathsPlaceholder",
+      "connectAi.plan.pi.title",
+      "aiAccounts.connect.pi",
+      "brain.card.pi",
+      "brain.summary.pi",
+      "machines.oneClick.tools.pi",
+      "machines.access.tool.pi"
     ],
     "it": [
       "rightHand.place.online",
@@ -2204,7 +2228,13 @@
       "composer.add.tipEmoji",
       "routines.github.reposPlaceholder",
       "routines.github.authorsPlaceholder",
-      "routines.github.pathsPlaceholder"
+      "routines.github.pathsPlaceholder",
+      "connectAi.plan.pi.title",
+      "aiAccounts.connect.pi",
+      "brain.card.pi",
+      "brain.summary.pi",
+      "machines.oneClick.tools.pi",
+      "machines.access.tool.pi"
     ],
     "nl": [
       "rightHand.place.online",
@@ -2920,7 +2950,13 @@
       "composer.add.tipAgent",
       "routines.github.reposPlaceholder",
       "routines.github.authorsPlaceholder",
-      "routines.github.pathsPlaceholder"
+      "routines.github.pathsPlaceholder",
+      "connectAi.plan.pi.title",
+      "aiAccounts.connect.pi",
+      "brain.card.pi",
+      "brain.summary.pi",
+      "machines.oneClick.tools.pi",
+      "machines.access.tool.pi"
     ],
     "ja": [
       "live.sheet.args.k",
@@ -3116,7 +3152,13 @@
       "sidebarDms.agentTag",
       "routines.github.reposPlaceholder",
       "routines.github.authorsPlaceholder",
-      "routines.github.pathsPlaceholder"
+      "routines.github.pathsPlaceholder",
+      "connectAi.plan.pi.title",
+      "aiAccounts.connect.pi",
+      "brain.card.pi",
+      "brain.summary.pi",
+      "machines.oneClick.tools.pi",
+      "machines.access.tool.pi"
     ],
     "ko": [
       "live.sheet.args.k",
@@ -3305,7 +3347,13 @@
       "sidebarDms.agentTag",
       "routines.github.reposPlaceholder",
       "routines.github.authorsPlaceholder",
-      "routines.github.pathsPlaceholder"
+      "routines.github.pathsPlaceholder",
+      "connectAi.plan.pi.title",
+      "aiAccounts.connect.pi",
+      "brain.card.pi",
+      "brain.summary.pi",
+      "machines.oneClick.tools.pi",
+      "machines.access.tool.pi"
     ],
     "zh-Hans": [
       "channel.tooLong.fileName",
@@ -3483,7 +3531,13 @@
       "sidebarDms.agentTag",
       "routines.github.reposPlaceholder",
       "routines.github.authorsPlaceholder",
-      "routines.github.pathsPlaceholder"
+      "routines.github.pathsPlaceholder",
+      "connectAi.plan.pi.title",
+      "aiAccounts.connect.pi",
+      "brain.card.pi",
+      "brain.summary.pi",
+      "machines.oneClick.tools.pi",
+      "machines.access.tool.pi"
     ],
     "id": [
       "rightHand.place.online",
@@ -3849,7 +3903,13 @@
       "composer.add.tipEmoji",
       "routines.github.reposPlaceholder",
       "routines.github.authorsPlaceholder",
-      "routines.github.pathsPlaceholder"
+      "routines.github.pathsPlaceholder",
+      "connectAi.plan.pi.title",
+      "aiAccounts.connect.pi",
+      "brain.card.pi",
+      "brain.summary.pi",
+      "machines.oneClick.tools.pi",
+      "machines.access.tool.pi"
     ],
     "tr": [
       "live.canvas.inspector.model",
@@ -4084,7 +4144,13 @@
       "composer.add.tipEmoji",
       "routines.github.reposPlaceholder",
       "routines.github.authorsPlaceholder",
-      "routines.github.pathsPlaceholder"
+      "routines.github.pathsPlaceholder",
+      "connectAi.plan.pi.title",
+      "aiAccounts.connect.pi",
+      "brain.card.pi",
+      "brain.summary.pi",
+      "machines.oneClick.tools.pi",
+      "machines.access.tool.pi"
     ],
     "pl": [
       "rightHand.place.online",
@@ -4447,7 +4513,13 @@
       "composer.add.tipAgent",
       "routines.github.reposPlaceholder",
       "routines.github.authorsPlaceholder",
-      "routines.github.pathsPlaceholder"
+      "routines.github.pathsPlaceholder",
+      "connectAi.plan.pi.title",
+      "aiAccounts.connect.pi",
+      "brain.card.pi",
+      "brain.summary.pi",
+      "machines.oneClick.tools.pi",
+      "machines.access.tool.pi"
     ],
     "ru": [
       "live.canvas.sizes.short.s",
@@ -4639,15 +4711,42 @@
       "connectors.names.datadog_ap2",
       "routines.github.reposPlaceholder",
       "routines.github.authorsPlaceholder",
-      "routines.github.pathsPlaceholder"
+      "routines.github.pathsPlaceholder",
+      "connectAi.plan.pi.title",
+      "aiAccounts.connect.pi",
+      "brain.card.pi",
+      "brain.summary.pi",
+      "machines.oneClick.tools.pi",
+      "machines.access.tool.pi"
     ]
   },
   "mobile-base": {
-    "pt-BR": ["auth.server.placeholder", "push.ask.minutes"],
-    "es": ["auth.server.placeholder", "push.ask.minutes"],
-    "fr": ["a11y.agent", "a11y.agentPlain", "auth.server.placeholder", "push.ask.minutes"],
-    "de": ["a11y.agentPlain", "auth.connect.on", "auth.server.line", "auth.server.placeholder"],
-    "it": ["auth.connect.on", "auth.server.line", "auth.server.placeholder", "push.ask.minutes"],
+    "pt-BR": [
+      "auth.server.placeholder",
+      "push.ask.minutes"
+    ],
+    "es": [
+      "auth.server.placeholder",
+      "push.ask.minutes"
+    ],
+    "fr": [
+      "a11y.agent",
+      "a11y.agentPlain",
+      "auth.server.placeholder",
+      "push.ask.minutes"
+    ],
+    "de": [
+      "a11y.agentPlain",
+      "auth.connect.on",
+      "auth.server.line",
+      "auth.server.placeholder"
+    ],
+    "it": [
+      "auth.connect.on",
+      "auth.server.line",
+      "auth.server.placeholder",
+      "push.ask.minutes"
+    ],
     "nl": [
       "a11y.agent",
       "a11y.agentPlain",
@@ -4656,13 +4755,32 @@
       "auth.server.placeholder",
       "push.ask.minutes"
     ],
-    "ja": ["auth.server.placeholder"],
-    "ko": ["auth.server.placeholder"],
-    "zh-Hans": ["auth.server.placeholder"],
-    "id": ["auth.connect.on", "auth.server.line", "auth.server.placeholder"],
-    "pl": ["a11y.agent", "a11y.agentPlain", "auth.server.placeholder", "push.ask.minutes"],
-    "ru": ["auth.server.placeholder"],
-    "tr": ["auth.server.placeholder"]
+    "ja": [
+      "auth.server.placeholder"
+    ],
+    "ko": [
+      "auth.server.placeholder"
+    ],
+    "zh-Hans": [
+      "auth.server.placeholder"
+    ],
+    "id": [
+      "auth.connect.on",
+      "auth.server.line",
+      "auth.server.placeholder"
+    ],
+    "pl": [
+      "a11y.agent",
+      "a11y.agentPlain",
+      "auth.server.placeholder",
+      "push.ask.minutes"
+    ],
+    "ru": [
+      "auth.server.placeholder"
+    ],
+    "tr": [
+      "auth.server.placeholder"
+    ]
   },
   "mobile-features": {
     "pt-BR": [

@@ -68,7 +68,14 @@ import {
   signsInOnce,
   signsInPerAgent,
 } from "../src/lib/no-ai";
-import { LOGIN_PER_AGENT, OPENCODE_KEY_PLAN, providerFitsChoice, SHARED_SIGN_INS, signInKey } from "../src/lib/plans";
+import {
+  LOGIN_PER_AGENT,
+  OPENCODE_KEY_PLAN,
+  providerFitsChoice,
+  SHARED_SIGN_INS,
+  signInKey,
+  signInProviderOf,
+} from "../src/lib/plans";
 
 const enI18n = i18next.createInstance();
 void enI18n.init({ lng: "en", resources, initAsync: false });
@@ -579,7 +586,7 @@ describe("the agent a plan starts on, and the order of the plans", () => {
     expect(firstAgent([], () => false)).toBeUndefined();
   });
 
-  test("Claude, ChatGPT, Gemini, Grok, Cursor, Devin, OpenCode, then the coding plans; ChatGPT signs in through Codex, the others through their own CLIs", () => {
+  test("Claude, ChatGPT, Gemini, Grok, Cursor, Devin, Pi, OpenCode, then the coding plans; ChatGPT signs in through Codex, the others through their own CLIs", () => {
     expect(PLAN_CHOICES).toEqual([
       "claude",
       "chatgpt",
@@ -587,6 +594,7 @@ describe("the agent a plan starts on, and the order of the plans", () => {
       "grok",
       "cursor",
       "devin",
+      "pi",
       "zen",
       "zai",
       "kimi",
@@ -600,6 +608,7 @@ describe("the agent a plan starts on, and the order of the plans", () => {
       "grok",
       "cursor",
       "devin",
+      "pi",
       "opencode",
       "claude_code",
       "claude_code",
@@ -754,6 +763,10 @@ describe("All agents: one login per agent, the key pasted once", () => {
     expect(providerFitsChoice(null, "gemini", false)).toBe(true);
     expect(providerFitsChoice("zai", "claude", false)).toBe(false);
     expect(providerFitsChoice("zai", "zai", true)).toBe(true);
+    // Pi's account names the provider it signed in to, where the others name their plan (ADR 0269).
+    expect(providerFitsChoice("openai-codex", "pi", false)).toBe(true);
+    expect(providerFitsChoice("anthropic", "pi", false)).toBe(false);
+    expect(signInProviderOf("openai-codex")).toBe("openai-codex");
     expect(agentAi({ brain: { kind: "model", model: null } }, "no_ai")).toBeNull();
     expect(agentAi(undefined, undefined)).toBeNull();
   });

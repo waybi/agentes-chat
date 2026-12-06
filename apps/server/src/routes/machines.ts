@@ -93,6 +93,7 @@ const MachineTool = z.enum([
   "grok",
   "antigravity",
   "devin",
+  "pi",
   "commands",
   "browser",
   "desktop",
@@ -130,6 +131,10 @@ export const MachineAccess = z
         .boolean()
         .optional()
         .openapi({ description: "Cognition's Devin CLI (protocol 89, ADR 0253); absent = follows `codex`." }),
+      pi: z
+        .boolean()
+        .optional()
+        .openapi({ description: "earendil-works' Pi CLI (protocol 101, ADR 0269); absent = follows `codex`." }),
       commands: z.boolean(),
       browser: z
         .boolean()

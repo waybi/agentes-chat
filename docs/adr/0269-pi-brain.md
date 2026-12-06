@@ -37,3 +37,17 @@ earendil-works' Pi coding agent CLI (`pi`, npm `@earendil-works/pi-coding-agent`
 - A Pi account thinks for its owner's agents on any computer whose runner is 99 or newer with the Pi CLI installed, at the effort each agent has, and for Lodi locked to our server's tools.
 - Everything Pi-specific is behind runner protocol 101 and `kind: "pi"`: older runners and servers never see it.
 - A run at a Pi plan's limit waits for it, as every plan's but Claude's and ChatGPT's does.
+
+## Addendum (2026-12-06): the computer's own Pi, no sign-in
+
+A person's own `~/.pi/agent` is often a working Pi already: third-party providers in `models.json` (an API key
+inline, a local server) and `auth.json` keys, which their terminal `pi` uses without any `pi auth login`. Pi is
+therefore no longer account-only (`ACCOUNT_ONLY_BRAINS` loses `pi`): with no account, a turn copies the computer
+user's agent dir into `<runner home>/brain/pi-own/<agentId>` before every turn — `models.json`, its
+`defaultModel`/`defaultProvider` in our settings, and `auth.json` where the agent has none — then writes our
+`settings.json` and `mcp.json` there and runs the turn with that folder as its `HOME`. The person's providers and
+our tools, none of their extensions, skills or context files.
+
+`hello.executors.pi.loggedIn` says the computer's own `pi --list-models` listed any model (its providers or keys);
+the apps offer it as "this computer's Pi" (`own.pi`), with the models that list names. Accounts (§3–§4) stay for
+people who sign in to a provider through the app.

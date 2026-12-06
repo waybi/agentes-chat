@@ -11577,6 +11577,18 @@ html:not([data-pointer]) .agp-cell:focus-visible {
   flex: 1 1 100%;
   min-width: 0;
 }
+/* Pi: the one provider its CLI signs in to (ADR 0269), picked before the sign-in starts. */
+.agp-addacct__provider {
+  align-self: flex-start;
+  max-width: 100%;
+  margin: 4px 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
 /* "Outro provedor": its models under the field that adds them, each with a way to remove it, prices under its name. */
 .endpoint-models {
   display: flex;

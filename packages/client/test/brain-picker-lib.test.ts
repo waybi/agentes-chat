@@ -97,8 +97,10 @@ describe("Quem pensa as one list (the new agent's step)", () => {
     for (const id of ["zai", "kimi", "minimax", "opencode"] as const)
       expect(groups).toContain(`brain.line.codingAuto${JSON.stringify({ model: "", plan: CODING_PLANS[id].label })}`);
     expect(options.find((o) => o.value === "none:chatgpt")?.disabled).toBe(true);
-    // Cursor and OpenCode show only where a computer runs them.
-    expect(options.some((o) => o.value.startsWith("cursor") || o.value.startsWith("zen"))).toBe(false);
+    // Cursor, OpenCode and Pi show only where a computer runs them.
+    expect(
+      options.some((o) => o.value.startsWith("cursor") || o.value.startsWith("zen") || o.value === "none:pi"),
+    ).toBe(false);
     // A model without the provider's key says so and can't be picked.
     const gpt = options.find((o) => o.value === "gpt-6.1-sol");
     expect(gpt?.disabled).toBe(true);

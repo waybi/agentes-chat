@@ -17,9 +17,11 @@ import {
   approvalsLevelOf,
   asksOf,
   authorizeStream,
+  type BrainFactory,
   type BrainTurn,
   blockSpecAt,
   CodexBrain,
+  type ComputerBrainKind,
   type ContextDeps,
   CursorBrain,
   composioConnectorsOf,
@@ -134,6 +136,7 @@ import {
   officeLiveExporter,
   outboundFetch,
   ownMcpFields,
+  PiBrain,
   platformCapJudge,
   prepareAgentCode,
   probeMcpServer,
@@ -787,7 +790,7 @@ export function buildEngine(o: EngineOptions) {
     );
   };
   // A background run (a routine's) keeps no computer process alive after its turn.
-  const brains: RunExecutorDeps["brains"] = {
+  const brains: Record<ComputerBrainKind, BrainFactory> = {
     claude_code: (_agent, run, setup) =>
       createClaudeCodeBrain({
         hub: machineHub,
@@ -847,6 +850,15 @@ export function buildEngine(o: EngineOptions) {
     // ADR 0253: Cognition's Devin CLI over ACP, one process per turn like OpenCode's.
     devin: (_agent, _run, setup) =>
       new DevinBrain({
+        link: brainLink,
+        mcp: async () => ({ token: setup.mcpToken() }),
+        agent: agentScope,
+        permissions: turnPermissions,
+        prepare: prepareCode,
+      }),
+    // ADR 0269: earendil-works' Pi CLI, one process per turn like Cursor's.
+    pi: (_agent, _run, setup) =>
+      new PiBrain({
         link: brainLink,
         mcp: async () => ({ token: setup.mcpToken() }),
         agent: agentScope,

@@ -568,10 +568,30 @@ export const SHARED_SIGN_INS: Readonly<
 
 /**
  * Computer brains whose CLI never thinks with the computer's own sign-in, only a connected account (ADR 0142, ADR 0143
- * §3, ADR 0253 §3).
+ * §3, ADR 0253 §3). Not Pi: its `~/.pi/agent` is a person's own providers (`models.json`, `auth.json`), and a turn
+ * copies that into the agent's own agent dir (ADR 0269 addendum).
  */
-export const ACCOUNT_ONLY_BRAINS = ["antigravity", "grok", "devin", "pi"] as const;
+export const ACCOUNT_ONLY_BRAINS = ["antigravity", "grok", "devin"] as const;
 export const accountOnlyBrain = (kind: string) => (ACCOUNT_ONLY_BRAINS as readonly string[]).includes(kind);
+
+/**
+ * The Pi CLI's sign-in providers (ADR 0269): `pi auth login <provider>` signs in to one at a time. These are the
+ * subscriptions its own docs list under "Subscriptions", where a plan already paid for signs in on the provider's
+ * page — the ones the connect panel offers when a Pi account is added. (A provider's plain API key is not one of
+ * these: its key belongs to a key account, which a later protocol may add.)
+ */
+export const PI_PROVIDERS = [
+  { id: "openai-codex", label: "ChatGPT (Codex)" },
+  { id: "openai", label: "ChatGPT" },
+  { id: "github-copilot", label: "GitHub Copilot" },
+  { id: "xai", label: "SuperGrok / X Premium" },
+  { id: "kimi-coding", label: "Kimi Code" },
+  { id: "meta", label: "Meta Muse" },
+] as const;
+export type PiProvider = (typeof PI_PROVIDERS)[number];
+/** Whether `id` is one of the Pi CLI's sign-in providers this app offers (`PI_PROVIDERS`). */
+export const isPiProvider = (id: unknown): id is PiProvider["id"] =>
+  typeof id === "string" && PI_PROVIDERS.some((p) => p.id === id);
 
 /**
  * The kinds whose subscriptions a run may go on with at a plan's limit, each within its own kind (ADR 0041 §6). Never
@@ -678,6 +698,21 @@ export const ANTIGRAVITY_MODELS: readonly { id: string; label: string }[] = [
 ];
 
 /**
+ * The Antigravity CLI's other makers (ADR 0143 §6 leaves them out of the Gemini plan; a fork sets
+ * `AGENTES_ANTIGRAVITY_THIRD_PARTY=1` to offer them), hand-copied from `agy models` on a consumer account
+ * (CLI 1.5.25, 2026-12-06). Shown where no computer's listing was read (a new agent) the way `ANTIGRAVITY_MODELS`
+ * is; what a computer lists comes first, and this fills in only the slugs it didn't name.
+ */
+export const ANTIGRAVITY_THIRD_PARTY_MODELS: readonly { id: string; label: string }[] = [
+  { id: "claude-opus-5-5-high", label: "Claude Opus 5.5 (High)" },
+  { id: "claude-opus-5-5-medium", label: "Claude Opus 5.5 (Medium)" },
+  { id: "claude-opus-5-5-low", label: "Claude Opus 5.5 (Low)" },
+  { id: "claude-sonnet-5-5-high", label: "Claude Sonnet 5.5 (High)" },
+  { id: "claude-sonnet-5-5-medium", label: "Claude Sonnet 5.5 (Medium)" },
+  { id: "claude-sonnet-5-5-low", label: "Claude Sonnet 5.5 (Low)" },
+];
+
+/**
  * The Antigravity CLI's own catalog decides which models it lists and runs: 1.5.0 has Gemini 4 Argon and 3.8 Flash
  * only, Gemini 4 Neon and Hydrogen came with 1.5.12 (on a Gemini API key) and 1.5.13 (Google AI Pro and Ultra, with
  * the app's 2.34.0; changelog read 2026-11-21). An older CLI never lists them, whatever the account's plan.
@@ -723,16 +758,21 @@ export function cliVersionAtLeast(line: string | null | undefined, min: string):
  */
 export const GEMINI_ENTERPRISE_PROVIDER = "enterprise";
 
-/** What signs an account in again as it was: a coding plan's key, or Gemini Enterprise. */
+/** What signs an account in again as it was: a coding plan's key, Gemini Enterprise, or Pi's own provider. */
 export const signInProviderOf = (provider: string | null | undefined): string | undefined =>
-  isPlanId(provider) || provider === GEMINI_ENTERPRISE_PROVIDER ? provider : undefined;
+  isPlanId(provider) || provider === GEMINI_ENTERPRISE_PROVIDER || isPiProvider(provider) ? provider : undefined;
 
 /**
  * Whether an account's `provider` is the plan chosen: a coding plan's own key, else a sign-in (none, or Gemini
- * Enterprise's seat, an account of the same plan as a personal Google one).
+ * Enterprise's seat, an account of the same plan as a personal Google one). Pi names its sign-in provider where the
+ * others name their plan.
  */
 export const providerFitsChoice = (provider: string | null | undefined, choice: string, coding: boolean) =>
-  coding ? provider === choice : !provider || provider === GEMINI_ENTERPRISE_PROVIDER;
+  coding
+    ? provider === choice
+    : choice === "pi"
+      ? isPiProvider(provider)
+      : !provider || provider === GEMINI_ENTERPRISE_PROVIDER;
 
 /**
  * An Antigravity model slug's thinking level, the slug's last word (`gemini-4-neon-xhigh` → `xhigh`): a slug that

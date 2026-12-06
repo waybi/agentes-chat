@@ -15,7 +15,7 @@ import {
   loginReadPasses,
   otherThanHint,
 } from "@agenteschat/client/lib/machines";
-import { GEMINI_ENTERPRISE_PROVIDER, planKeyFits, signInKey } from "@agenteschat/client/lib/plans";
+import { GEMINI_ENTERPRISE_PROVIDER, PI_PROVIDERS, planKeyFits, signInKey } from "@agenteschat/client/lib/plans";
 import { accountCodeAad, INSECURE_CONTEXT, sealSecret } from "@agenteschat/client/lib/secret-box";
 import { AffixInput, Button, cx, Icon, InfoHint, Locked, ProviderLogo, SettingNote, SwapLabel } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
@@ -308,7 +308,13 @@ function AddAccountFlow({
   const { plan, provider: keyProvider } = signInKey(provider, kind, cursorKey);
   // Gemini: a personal Google account, or (chosen under it, or the account's own) Gemini Enterprise.
   const [enterprise, setEnterprise] = useState(provider === GEMINI_ENTERPRISE_PROVIDER);
-  const signInProvider = keyProvider ?? (kind === "antigravity" && enterprise ? GEMINI_ENTERPRISE_PROVIDER : undefined);
+  // Pi (ADR 0269): the one provider its CLI signs in to (`pi auth login <provider>`), a subscription's page.
+  const [piProvider, setPiProvider] = useState<string>(
+    kind === "pi" && provider ? provider : PI_PROVIDERS[0].id,
+  );
+  const signInProvider =
+    keyProvider ??
+    (kind === "pi" ? piProvider : kind === "antigravity" && enterprise ? GEMINI_ENTERPRISE_PROVIDER : undefined);
   // On Windows the Antigravity CLI keeps its sign-in in the user's one Credential Manager (ADR 0143).
   const machines = useMachines(org.id, kind === "antigravity");
   const windows = kind === "antigravity" && machines.data?.find((m) => m.id === machineId)?.os === "windows";
@@ -925,6 +931,52 @@ function AddAccountFlow({
           <Button size="sm" variant="ghost" onClick={() => setEnterprise((on) => !on)}>
             {t(enterprise ? "agentPage.work.brain.add.geminiPersonal" : "agentPage.work.brain.add.geminiEnterprise")}
           </Button>
+        )}
+      </>
+    );
+  } else if (kind === "pi") {
+    // ADR 0269: the Pi CLI signs in to one provider at a time (`pi auth login <provider>`), on its page.
+    steps = (
+      <>
+        {firstStep(
+          signInLabel ?? t("agentPage.work.brain.add.open.pi"),
+          <>
+            <StepTitle
+              title={t("agentPage.work.brain.add.stepOne.pi")}
+              hint={t("connectAi.plan.pi.tiers")}
+            />
+            <select
+              className="agp-addacct__provider"
+              aria-label={t("connectAi.plan.pi.tiers")}
+              value={piProvider}
+              disabled={login !== null || starting}
+              onChange={(e) => setPiProvider(e.target.value)}
+            >
+              {PI_PROVIDERS.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+          </>,
+        )}
+        {login && opened && (
+          <Step side={busy && !reads.includes("reconnecting") ? undefined : waiting}>
+            <StepTitle
+              title={t("agentPage.work.brain.add.stepTwoPi")}
+              hint={signInHint}
+              htmlFor={codeId}
+              hintId={keyHintId}
+            />
+            {busy
+              ? busyLine
+              : pasteRow(
+                  t("agentPage.work.brain.add.codeLabelPi"),
+                  t("agentPage.work.brain.add.codeLabelPi"),
+                  false,
+                  key.length > 0,
+                )}
+          </Step>
         )}
       </>
     );

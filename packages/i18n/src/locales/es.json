@@ -3935,6 +3935,7 @@
       "grok": "Grok no tiene la sesión iniciada en esta computadora. Conecta una cuenta de Grok en la página de {{name}}.",
       "antigravity": "Gemini no tiene la sesión iniciada en esta computadora. Conecta una cuenta de Gemini en la página de {{name}}.",
       "devin": "Devin no tiene la sesión iniciada en esta computadora. Conecta una cuenta de Devin en la página de {{name}}.",
+      "pi": "Pi no ha iniciado sesión en este ordenador. Conecta una cuenta de Pi en la página de {{name}}.",
       "opencode": "OpenCode no puede pensar en esta computadora. Conecta una clave de OpenCode en la página de {{name}}."
     },
     "notSignedInOn": {
@@ -3944,6 +3945,7 @@
       "grok": "Grok no tiene la sesión iniciada en {{computer}}. Conecta una cuenta de Grok en la página de {{name}}.",
       "antigravity": "Gemini no tiene la sesión iniciada en {{computer}}. Conecta una cuenta de Gemini en la página de {{name}}.",
       "devin": "Devin no tiene la sesión iniciada en {{computer}}. Conecta una cuenta de Devin en la página de {{name}}.",
+      "pi": "Pi no ha iniciado sesión en {{computer}}. Conecta una cuenta de Pi en la página de {{name}}.",
       "opencode": "OpenCode no puede pensar en {{computer}}. Conecta una clave de OpenCode en la página de {{name}}."
     },
     "card": {
@@ -4004,6 +4006,7 @@
       "grok": "Conecta tu plan de Grok",
       "gemini": "Conecta tu plan de Gemini",
       "devin": "Conecta tu plan de Devin",
+      "pi": "Conecta tu cuenta de Pi",
       "zen": "Conectar OpenCode",
       "api_key": "Agrega una clave de API"
     },
@@ -4161,6 +4164,10 @@
         "title": "Tu plan de Devin",
         "tiers": "Free, Pro, Max o Teams"
       },
+      "pi": {
+        "title": "PI",
+        "tiers": "Una suscripción o tu clave de API"
+      },
       "zen": {
         "title": "OpenCode",
         "tiers": "Modelos gratis, o tu clave de OpenCode"
@@ -4269,6 +4276,7 @@
       "grok": "Grok inició sesión como {{email}}, no como {{account}}. Cierra sesión en la página de Grok e intenta de nuevo.",
       "antigravity": "Gemini inició sesión como {{email}}, no como {{account}}. Cierra sesión en la página de Google e intenta de nuevo.",
       "devin": "Devin inició sesión como {{email}}, no como {{account}}. Cierra sesión en la página de Devin e intenta de nuevo.",
+      "pi": "Pi ha iniciado sesión como {{email}}, no como {{account}}. Cierra la sesión en la página de Pi y vuelve a intentarlo.",
       "opencode": "OpenCode inició sesión como {{email}}, no como {{account}}. Inténtalo de nuevo con la clave correcta."
     },
     "useAnyway": "Usar {{email}}",
@@ -6727,6 +6735,7 @@
             "grok": "Agregar una cuenta de Grok",
             "antigravity": "Agregar una cuenta de Gemini",
             "devin": "Agregar una cuenta de Devin",
+            "pi": "Añadir una cuenta de Pi",
             "opencode": "Agregar una clave de OpenCode"
           },
           "stepOne": {
@@ -6735,6 +6744,7 @@
             "cursor": "La cuenta con tu plan",
             "grok": "La cuenta con tu plan",
             "devin": "La cuenta con tu plan",
+            "pi": "La cuenta con la que piensa Pi",
             "antigravity": "La cuenta de Google con tu plan",
             "antigravityEnterprise": "Tu cuenta de Gemini Enterprise"
           },
@@ -6745,7 +6755,8 @@
             "cursor": "Iniciar sesión con Cursor",
             "grok": "Iniciar sesión con Grok",
             "antigravity": "Iniciar sesión con Google",
-            "devin": "Iniciar sesión con Devin"
+            "devin": "Iniciar sesión con Devin",
+            "pi": "Iniciar sesión con Pi"
           },
           "opencodeFree": "Los modelos gratis de OpenCode no necesitan clave. Una clave de la consola de OpenCode suma los de pago.",
           "cursorFinish": "Inicia sesión en la página de Cursor y el inicio de sesión termina solo en {{computer}}.",
@@ -6763,6 +6774,8 @@
           "stepTwoDevin": "Pega el código que muestra Devin",
           "codeHintDevin": "Pega el código que muestra la página de Devin, no la dirección de la página.",
           "codeLabelDevin": "Código de Devin",
+          "stepTwoPi": "Pega el código que muestra Pi",
+          "codeLabelPi": "Código de Pi",
           "codeHintGoogle": "Pega el código que muestra la página de Google, no la dirección de la página.",
           "notCodeGoogle": "Eso es una dirección sin código. Pega el código que muestra la página de Google.",
           "send": "Enviar a {{computer}}",
@@ -6797,6 +6810,7 @@
             "grok": "Grok inició sesión como {{account}}, una cuenta que ya conectaste. Para usar otra, cierra sesión en la página de Grok e inténtalo de nuevo.",
             "antigravity": "Gemini inició sesión como {{account}}, una cuenta que ya conectaste. Para usar otra, cierra sesión en la página de Google e inténtalo de nuevo.",
             "devin": "Devin inició sesión como {{account}}, una cuenta que ya conectaste. Para usar otra, cierra sesión en la página de Devin e inténtalo de nuevo.",
+            "pi": "Pi ha iniciado sesión como {{account}}, una cuenta que ya conectaste. Para usar otra, cierra la sesión en la página de Pi y vuelve a intentarlo.",
             "opencode": "Esa clave de OpenCode ya está conectada como {{account}}."
           },
           "startFailed": "{{computer}} no respondió. Inténtalo de nuevo en un momento.",
@@ -12107,6 +12121,7 @@
       "grok": "Grok",
       "antigravity": "Gemini",
       "devin": "Devin",
+      "pi": "Pi",
       "opencode": "OpenCode",
       "needs": {
         "keys": "Actualiza agentes en la computadora para usar la clave de un plan"
@@ -13720,6 +13735,7 @@
       "grok": "{{model}} con el plan de Grok",
       "gemini": "{{model}} con el plan de Gemini",
       "devin": "{{model}} con el plan de Devin",
+      "pi": "{{model}} en tu cuenta de Pi",
       "zen": "{{model}} con OpenCode",
       "coding": "{{model}} con {{plan}}",
       "claudeOf": "{{model}} con el plan de Claude de {{owner}}",
@@ -13728,6 +13744,7 @@
       "grokOf": "{{model}} con el plan de Grok de {{owner}}",
       "geminiOf": "{{model}} con el plan de Gemini de {{owner}}",
       "devinOf": "{{model}} con el plan de Devin de {{owner}}",
+      "piOf": "{{model}} en la cuenta de Pi de {{owner}}",
       "zenOf": "{{model}} con el OpenCode de {{owner}}",
       "codingOf": "{{model}} con {{plan}} de {{owner}}",
       "claudeAuto": "Plan de Claude",
@@ -13736,6 +13753,7 @@
       "grokAuto": "Plan de Grok",
       "geminiAuto": "Plan de Gemini",
       "devinAuto": "Plan de Devin",
+      "piAuto": "Cuenta de Pi",
       "zenAuto": "OpenCode",
       "codingAuto": "{{plan}}",
       "claudeAutoOf": "Plan de Claude de {{owner}}",
@@ -13744,6 +13762,7 @@
       "grokAutoOf": "Plan de Grok de {{owner}}",
       "geminiAutoOf": "Plan de Gemini de {{owner}}",
       "devinAutoOf": "Plan de Devin de {{owner}}",
+      "piAutoOf": "Cuenta de Pi de {{owner}}",
       "zenAutoOf": "OpenCode de {{owner}}",
       "codingAutoOf": "{{plan}} de {{owner}}",
       "on": "{{line}} en {{computer}}"
@@ -13758,7 +13777,8 @@
       "opencode": "OpenCode",
       "grok": "Grok Build",
       "antigravity": "Antigravity CLI",
-      "devin": "Devin CLI"
+      "devin": "Devin CLI",
+      "pi": "Pi CLI"
     },
     "foot": {
       "api": "A través de la API",
@@ -13772,6 +13792,7 @@
     "grokText": "Usa el plan de Grok de quien conectó la computadora.",
     "antigravityText": "Usa el plan de Gemini de quien conectó la computadora.",
     "devinText": "Usa el plan de Devin de quien conectó la computadora.",
+    "piText": "Usa la cuenta de Pi de quien conectó el ordenador.",
     "opencodeText": "Los modelos gratis de OpenCode, o la clave de OpenCode de quien conectó la computadora.",
     "cursorModel": {
       "inPlan": "Incluido en tu plan de Cursor",
@@ -13836,6 +13857,7 @@
       "grok": "Grok Build · {{model}}",
       "antigravity": "Antigravity CLI · {{model}}",
       "devin": "Devin CLI · {{model}}",
+      "pi": "Pi CLI · {{model}}",
       "opencode": "OpenCode · {{model}}"
     },
     "mission": {
@@ -17926,6 +17948,7 @@
         "grok": "Grok Build",
         "antigravity": "Antigravity CLI",
         "devin": "Devin CLI",
+        "pi": "Pi CLI",
         "commands": "los comandos",
         "browser": "el navegador",
         "desktop": "la pantalla",
@@ -18106,6 +18129,7 @@
         "grok": "Grok Build",
         "antigravity": "Antigravity CLI",
         "devin": "Devin CLI",
+        "pi": "Pi CLI",
         "opencode": "OpenCode",
         "commands": "Comandos",
         "browser": "Navegador"
@@ -18117,6 +18141,7 @@
         "grok": "Como Claude Code, con una cuenta de Grok. Solo en las carpetas permitidas.",
         "antigravity": "Como Claude Code, con una cuenta de Gemini. Solo en las carpetas permitidas.",
         "devin": "Como Claude Code, con una cuenta de Devin. Solo en las carpetas permitidas.",
+        "pi": "Como Claude Code, con tu cuenta de Pi. Solo en las carpetas permitidas.",
         "opencode": "Como Claude Code, con los modelos gratis de OpenCode o una clave de OpenCode. Solo en las carpetas permitidas.",
         "commands": "Ejecuta comandos en la Terminal, como pruebas y builds."
       },

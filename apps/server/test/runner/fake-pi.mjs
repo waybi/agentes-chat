@@ -93,17 +93,22 @@ log({
 
 const send = (m) => process.stdout.write(`${JSON.stringify(m)}\n`);
 const sessionDir = env.PI_CODING_AGENT_SESSION_DIR ?? path.join(env.HOME ?? ".", ".pi", "sessions");
-const sessionId = `sess-${Math.random().toString(36).slice(2, 10)}`;
 const model = argv.includes("--model") ? argv[argv.indexOf("--model") + 1] : "glm-5.3";
 
 // Its sessions are kept in its session dir, as the CLI's are: one it doesn't have never says its header, and the
-// runner starts over (a new session, with the context).
+// runner starts over (a new session, with the context). "NEW_SESSION" simulates a CLI that silently starts a fresh
+// session id instead of resuming `askedSession`.
 const haveSession = (id) => existsSync(path.join(sessionDir, id));
 const askedSession = argv.includes("--session") ? argv[argv.indexOf("--session") + 1] : undefined;
-if (argv.includes("--session") && askedSession && !haveSession(askedSession)) {
+const forceNewSession = prompt.includes("NEW_SESSION");
+if (argv.includes("--session") && askedSession && !haveSession(askedSession) && !forceNewSession) {
   log({ lostSession: askedSession });
   process.exit(0);
 }
+const sessionId =
+  askedSession && haveSession(askedSession) && !forceNewSession
+    ? askedSession
+    : `sess-${Math.random().toString(36).slice(2, 10)}`;
 
 const reply = "All done. The file says hello.";
 if (prompt.includes("SILENT")) process.exit(0);
@@ -122,36 +127,48 @@ if (prompt.includes("FAIL")) {
 mkdirSync(sessionDir, { recursive: true });
 writeFileSync(path.join(sessionDir, sessionId), "{}\n");
 send({ type: "session", id: sessionId, cwd: process.cwd(), model });
-send({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta: "Working. " } });
-// Our bridge's call: the engine ran it (not repeated as a tool_call).
-send({ type: "tool_execution_start", toolCallId: "call_ours", toolName: "mcp__agenteschat_agentes__post_message" });
-send({ type: "tool_execution_end", toolCallId: "call_ours", toolName: "mcp__agenteschat_agentes__post_message", result: {} });
-// A tool of its own.
-send({ type: "tool_execution_start", toolCallId: "call_bash", toolName: "bash" });
-send({
-  type: "tool_execution_end",
-  toolCallId: "call_bash",
-  toolName: "bash",
-  args: { command: "cat hello.txt" },
-  result: { content: [{ type: "text", text: "hello" }] },
-});
-if (prompt.includes("TOOLERR")) {
+if (prompt.includes("NO_DELTA")) {
+  send({
+    type: "message_end",
+    message: { role: "assistant", model, content: [{ type: "text", text: reply }] },
+  });
+} else {
+  send({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta: "Working. " } });
+  // Our bridge's call: the engine ran it (not repeated as a tool_call).
+  send({ type: "tool_execution_start", toolCallId: "call_ours", toolName: "mcp__agenteschat_agentes__post_message" });
+  send({
+    type: "tool_execution_end",
+    toolCallId: "call_ours",
+    toolName: "mcp__agenteschat_agentes__post_message",
+    result: {},
+  });
+  // A tool of its own.
+  send({ type: "tool_execution_start", toolCallId: "call_bash", toolName: "bash" });
   send({
     type: "tool_execution_end",
     toolCallId: "call_bash",
     toolName: "bash",
-    isError: true,
-    result: { content: [{ type: "text", text: "cat: no such file" }] },
+    args: { command: "cat hello.txt" },
+    result: { content: [{ type: "text", text: "hello" }] },
+  });
+  if (prompt.includes("TOOLERR")) {
+    send({
+      type: "tool_execution_end",
+      toolCallId: "call_bash",
+      toolName: "bash",
+      isError: true,
+      result: { content: [{ type: "text", text: "cat: no such file" }] },
+    });
+  }
+  send({
+    type: "message_update",
+    assistantMessageEvent: { type: "text_delta", delta: reply },
+    usage: { input: 500, output: 20, cacheRead: 100 },
+  });
+  send({
+    type: "message_end",
+    message: { role: "assistant", model, content: [{ type: "text", text: `Working. ${reply}` }] },
   });
 }
-send({
-  type: "message_update",
-  assistantMessageEvent: { type: "text_delta", delta: reply },
-  usage: { input: 500, output: 20, cacheRead: 100 },
-});
-send({
-  type: "message_end",
-  message: { role: "assistant", model, content: [{ type: "text", text: `Working. ${reply}` }] },
-});
 send({ type: "agent_settled" });
 process.exit(0);

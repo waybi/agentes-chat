@@ -3771,6 +3771,7 @@
       "grok": "Grok bu bilgisayarda giriş yapmamış. {{name}} sayfasından bir Grok hesabı bağlayın.",
       "antigravity": "Gemini bu bilgisayarda giriş yapmamış. {{name}} sayfasından bir Gemini hesabı bağlayın.",
       "devin": "Devin bu bilgisayarda giriş yapmamış. {{name}} sayfasından bir Devin hesabı bağlayın.",
+      "pi": "Pi bu bilgisayarda oturum açmamış. {{name}} sayfasından bir Pi hesabı bağlayın.",
       "opencode": "OpenCode bu bilgisayarda düşünemiyor. {{name}} sayfasından bir OpenCode anahtarı bağlayın."
     },
     "notSignedInOn": {
@@ -3780,6 +3781,7 @@
       "grok": "Grok {{computer}} bilgisayarında giriş yapmamış. {{name}} sayfasından bir Grok hesabı bağlayın.",
       "antigravity": "Gemini {{computer}} bilgisayarında giriş yapmamış. {{name}} sayfasından bir Gemini hesabı bağlayın.",
       "devin": "Devin {{computer}} bilgisayarında giriş yapmamış. {{name}} sayfasından bir Devin hesabı bağlayın.",
+      "pi": "Pi {{computer}} üzerinde oturum açmamış. {{name}} sayfasından bir Pi hesabı bağlayın.",
       "opencode": "OpenCode {{computer}} bilgisayarında düşünemiyor. {{name}} sayfasından bir OpenCode anahtarı bağlayın."
     },
     "card": {
@@ -3840,6 +3842,7 @@
       "grok": "Grok planınızı bağlayın",
       "gemini": "Gemini planınızı bağlayın",
       "devin": "Devin planınızı bağlayın",
+      "pi": "Pi hesabınızı bağlayın",
       "zen": "OpenCode'u bağlayın",
       "api_key": "API anahtarı ekleyin"
     },
@@ -3990,6 +3993,10 @@
         "title": "Devin planınız",
         "tiers": "Free, Pro, Max veya Teams"
       },
+      "pi": {
+        "title": "PI",
+        "tiers": "Bir abonelik veya API anahtarınız"
+      },
       "zen": {
         "title": "OpenCode",
         "tiers": "Ücretsiz modeller veya OpenCode anahtarınız"
@@ -4096,6 +4103,7 @@
       "grok": "Grok'ta {{account}} değil, {{email}} ile giriş yapılmış. Grok sayfasında çıkış yapıp tekrar deneyin.",
       "antigravity": "Gemini'de {{account}} değil, {{email}} ile giriş yapılmış. Google sayfasında çıkış yapıp tekrar deneyin.",
       "devin": "Devin'ta {{account}} değil, {{email}} ile giriş yapılmış. Devin sayfasında çıkış yapıp tekrar deneyin.",
+      "pi": "Pi {{account}} yerine {{email}} olarak oturum açtı. Pi sayfasından çıkış yapıp tekrar deneyin.",
       "opencode": "OpenCode {{account}} değil, {{email}} olarak oturum açtı. Doğru anahtarla tekrar deneyin."
     },
     "useAnyway": "{{email}} kullan",
@@ -6480,6 +6488,7 @@
             "grok": "Grok hesabı ekle",
             "antigravity": "Gemini hesabı ekle",
             "devin": "Devin hesabı ekle",
+            "pi": "Pi hesabı ekle",
             "opencode": "OpenCode anahtarı ekleyin"
           },
           "stepOne": {
@@ -6488,6 +6497,7 @@
             "cursor": "Planınızın olduğu hesap",
             "grok": "Planınızın olduğu hesap",
             "devin": "Planınızın olduğu hesap",
+            "pi": "Pi'nin kullandığı hesap",
             "antigravity": "Planınızın olduğu Google hesabı",
             "antigravityEnterprise": "Gemini Enterprise hesabınız"
           },
@@ -6498,7 +6508,8 @@
             "cursor": "Cursor ile giriş yap",
             "grok": "Grok ile giriş yap",
             "antigravity": "Google ile giriş yap",
-            "devin": "Devin ile giriş yap"
+            "devin": "Devin ile giriş yap",
+            "pi": "Pi ile oturum aç"
           },
           "opencodeFree": "OpenCode'un ücretsiz modelleri anahtar istemez. OpenCode konsolundan bir anahtar ücretli modelleri de ekler.",
           "cursorFinish": "Cursor sayfasında giriş yapın, giriş {{computer}} üzerinde kendiliğinden tamamlanır.",
@@ -6516,6 +6527,8 @@
           "stepTwoDevin": "Devin'ın gösterdiği kodu yapıştır",
           "codeHintDevin": "Sayfanın adresini değil, Devin sayfasının gösterdiği kodu yapıştırın.",
           "codeLabelDevin": "Devin kodu",
+          "stepTwoPi": "Pi'nin gösterdiği kodu yapıştırın",
+          "codeLabelPi": "Pi kodu",
           "codeHintGoogle": "Sayfanın adresini değil, Google sayfasının gösterdiği kodu yapıştırın.",
           "notCodeGoogle": "Bu, kod içermeyen bir adres. Google sayfasının gösterdiği kodu yapıştırın.",
           "send": "{{computer}} bilgisayarına gönder",
@@ -6550,6 +6563,7 @@
             "grok": "Grok, zaten bağladığınız {{account}} hesabıyla giriş yaptı. Başka bir hesap kullanmak için Grok sayfasında çıkış yapıp tekrar deneyin.",
             "antigravity": "Gemini, zaten bağladığınız {{account}} hesabıyla giriş yaptı. Başka bir hesap kullanmak için Google sayfasında çıkış yapıp tekrar deneyin.",
             "devin": "Devin, zaten bağladığınız {{account}} hesabıyla giriş yaptı. Başka bir hesap kullanmak için Devin sayfasında çıkış yapıp tekrar deneyin.",
+            "pi": "Pi, zaten bağladığınız {{account}} hesabıyla oturum açtı. Başka bir hesap kullanmak için Pi sayfasından çıkış yapıp tekrar deneyin.",
             "opencode": "Bu OpenCode anahtarı zaten {{account}} olarak bağlı."
           },
           "startFailed": "{{computer}} yanıt vermedi. Birazdan tekrar deneyin.",
@@ -11657,6 +11671,7 @@
       "grok": "Grok",
       "antigravity": "Gemini",
       "devin": "Devin",
+      "pi": "Pi",
       "opencode": "OpenCode",
       "needs": {
         "keys": "Plan anahtarı kullanmak için bilgisayardaki agentes uygulamasını güncelleyin"
@@ -13222,6 +13237,7 @@
       "grok": "Grok planında {{model}}",
       "gemini": "Gemini planında {{model}}",
       "devin": "Devin planında {{model}}",
+      "pi": "{{model}} (Pi hesabınızda)",
       "zen": "OpenCode ile {{model}}",
       "coding": "{{plan}} üzerinde {{model}}",
       "claudeOf": "{{owner}} kişisinin Claude planında {{model}}",
@@ -13230,6 +13246,7 @@
       "grokOf": "{{owner}} kişisinin Grok planında {{model}}",
       "geminiOf": "{{owner}} kişisinin Gemini planında {{model}}",
       "devinOf": "{{owner}} kişisinin Devin planında {{model}}",
+      "piOf": "{{model}} ({{owner}} kişisinin Pi hesabında)",
       "zenOf": "{{owner}} adlı kişinin OpenCode'u ile {{model}}",
       "codingOf": "{{owner}} kişisinin {{plan}} planında {{model}}",
       "claudeAuto": "Claude planı",
@@ -13238,6 +13255,7 @@
       "grokAuto": "Grok planı",
       "geminiAuto": "Gemini planı",
       "devinAuto": "Devin planı",
+      "piAuto": "Pi hesabı",
       "zenAuto": "OpenCode",
       "codingAuto": "{{plan}}",
       "claudeAutoOf": "{{owner}} kişisinin Claude planı",
@@ -13246,6 +13264,7 @@
       "grokAutoOf": "{{owner}} kişisinin Grok planı",
       "geminiAutoOf": "{{owner}} kişisinin Gemini planı",
       "devinAutoOf": "{{owner}} kişisinin Devin planı",
+      "piAutoOf": "{{owner}} kişisinin Pi hesabı",
       "zenAutoOf": "{{owner}} adlı kişinin OpenCode'u",
       "codingAutoOf": "{{owner}} kişisinin {{plan}} planı",
       "on": "{{computer}} üzerinde {{line}}"
@@ -13260,7 +13279,8 @@
       "opencode": "OpenCode",
       "grok": "Grok Build",
       "antigravity": "Antigravity CLI",
-      "devin": "Devin CLI"
+      "devin": "Devin CLI",
+      "pi": "Pi CLI"
     },
     "foot": {
       "api": "API üzerinden",
@@ -13274,6 +13294,7 @@
     "grokText": "Bilgisayarı bağlayan kişinin Grok planını kullanır.",
     "antigravityText": "Bilgisayarı bağlayan kişinin Gemini planını kullanır.",
     "devinText": "Bilgisayarı bağlayan kişinin Devin planını kullanır.",
+    "piText": "Bilgisayarı bağlayan kişinin Pi hesabını kullanır.",
     "opencodeText": "OpenCode'un ücretsiz modelleri veya bilgisayarı bağlayan kişinin OpenCode anahtarı.",
     "cursorModel": {
       "inPlan": "Cursor planınıza dahil",
@@ -13338,6 +13359,7 @@
       "grok": "Grok Build · {{model}}",
       "antigravity": "Antigravity CLI · {{model}}",
       "devin": "Devin CLI · {{model}}",
+      "pi": "Pi CLI · {{model}}",
       "opencode": "OpenCode · {{model}}"
     },
     "mission": {
@@ -17346,6 +17368,7 @@
         "grok": "Grok Build",
         "antigravity": "Antigravity CLI",
         "devin": "Devin CLI",
+        "pi": "Pi CLI",
         "commands": "komutları",
         "browser": "tarayıcıyı",
         "desktop": "ekranı",
@@ -17524,6 +17547,7 @@
         "grok": "Grok Build",
         "antigravity": "Antigravity CLI",
         "devin": "Devin CLI",
+        "pi": "Pi CLI",
         "opencode": "OpenCode",
         "commands": "Komutlar",
         "browser": "Tarayıcı"
@@ -17535,6 +17559,7 @@
         "grok": "Claude Code gibi, bir Grok hesabıyla. Yalnızca izin verilen klasörlerde.",
         "antigravity": "Claude Code gibi, bir Gemini hesabıyla. Yalnızca izin verilen klasörlerde.",
         "devin": "Claude Code gibi, bir Devin hesabıyla. Yalnızca izin verilen klasörlerde.",
+        "pi": "Claude Code gibi, Pi hesabınızla. Yalnızca izin verilen klasörlerde.",
         "opencode": "Claude Code gibi, OpenCode'un ücretsiz modelleri veya bir OpenCode anahtarıyla. Yalnızca izin verilen klasörlerde.",
         "commands": "Test ve derleme gibi Terminal komutları çalıştırır."
       },

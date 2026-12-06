@@ -10,6 +10,7 @@ import {
   isBrainEffort,
   OPENCODE_ACP_PROTOCOL,
   OPENCODE_PROTOCOL,
+  PI_PROTOCOL,
   type PlanUsage,
 } from "@agenteschat/adapters";
 import { and, desc, type Executor, eq, isNotNull, ne, schema, sql } from "@agenteschat/db";
@@ -55,17 +56,19 @@ import {
 } from "./claude-code";
 import { BRAIN_NAMES, BRAIN_PLAN_NAMES, type BrainAccount, type BrainKind, type BrainSession } from "./types";
 
-const KINDS: readonly BrainKind[] = [
-  "model",
-  "claude_code",
-  "codex",
-  "cursor",
-  "opencode",
-  "grok",
-  "antigravity",
-  "devin",
-];
-const kindOf = (v: unknown): BrainKind => (KINDS.includes(v as BrainKind) ? (v as BrainKind) : "model");
+const KIND_MAP: Record<BrainKind, true> = {
+  model: true,
+  claude_code: true,
+  codex: true,
+  cursor: true,
+  opencode: true,
+  grok: true,
+  antigravity: true,
+  devin: true,
+  pi: true,
+};
+const kindOf = (v: unknown): BrainKind =>
+  typeof v === "string" && Object.hasOwn(KIND_MAP, v) ? (v as BrainKind) : "model";
 
 /** A mission's choice for a run in its thread (`missionTurnFor`). */
 export interface MissionTurn {
@@ -460,7 +463,14 @@ export function computerBrainUnavailable(
       ...pausedUntil,
     };
   }
-  if (kind === "cursor" || kind === "opencode" || kind === "grok" || kind === "antigravity" || kind === "devin") {
+  if (
+    kind === "cursor" ||
+    kind === "opencode" ||
+    kind === "grok" ||
+    kind === "antigravity" ||
+    kind === "devin" ||
+    kind === "pi"
+  ) {
     const off = toolOff(status, kind);
     if (off) return off;
     if (
@@ -471,6 +481,7 @@ export function computerBrainUnavailable(
         grok: GROK_PROTOCOL,
         antigravity: ANTIGRAVITY_PROTOCOL,
         devin: DEVIN_PROTOCOL,
+        pi: PI_PROTOCOL,
       }[kind]
     ) {
       return {
@@ -494,6 +505,7 @@ export function computerBrainUnavailable(
     if (old) return old;
     return accountUnavailable(status, account, kind);
   }
+  if (kind !== "codex") return kind satisfies never;
   const off = toolOff(status, "codex");
   if (off) return off;
   // On Windows a runner before `CODEX_WINDOWS_PROTOCOL` refuses every Codex turn.
@@ -536,6 +548,7 @@ export const UNAVAILABLE_CODES: ReadonlySet<string> = new Set([
   "grok_missing",
   "antigravity_missing",
   "devin_missing",
+  "pi_missing",
   // Its CLI at a version agentes.chat holds back (`cliOutdated`): the run waits for it to be updated there.
   "cli_outdated",
   "plan_limit",
@@ -560,6 +573,7 @@ export const NO_AI_CODES: ReadonlySet<string> = new Set([
   "grok_missing",
   "antigravity_missing",
   "devin_missing",
+  "pi_missing",
 ]);
 
 /** `lent_offline` while the computer `orgId`'s agents use only the internet of is offline (`lentOnlyOffline`). */

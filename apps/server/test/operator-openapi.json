@@ -3500,7 +3500,7 @@
               "properties": {
                 "cli": {
                   "type": "string",
-                  "description": "The coding CLI's name: `claude`, `codex`, `cursor`, `opencode`, `grok`, `antigravity`, `devin`."
+                  "description": "The coding CLI's name: `claude`, `codex`, `cursor`, `opencode`, `grok`, `antigravity`, `devin`, `pi`."
                 },
                 "version": {
                   "type": "string",
@@ -3548,7 +3548,7 @@
                 },
                 "brain": {
                   "type": "string",
-                  "description": "The brain by its name (`model`, `claude_code`, `codex`, `cursor`, `opencode`, `grok`, `antigravity`, `devin`, `other`; `model` is a provider's API, `other` no turn yet). `all`: every brain."
+                  "description": "The brain by its name (`model`, `claude_code`, `codex`, `cursor`, `opencode`, `grok`, `antigravity`, `devin`, `pi`, `other`; `model` is a provider's API, `other` no turn yet). `all`: every brain."
                 },
                 "trigger": {
                   "type": "string",
@@ -4038,11 +4038,11 @@
               "properties": {
                 "provider": {
                   "type": "string",
-                  "description": "`anthropic`, `openai`, `xai`, `google`, `cursor`, `opencode`, a coding plan's id, or an API key's provider."
+                  "description": "`anthropic`, `openai`, `xai`, `google`, `cursor`, `opencode`, `pi`, a coding plan's id, or an API key's provider."
                 },
                 "runtime": {
                   "type": "string",
-                  "description": "`claude_code`, `codex`, `grok`, `antigravity`, `cursor`, `opencode`, `devin`, or `api` (an API key)."
+                  "description": "`claude_code`, `codex`, `grok`, `antigravity`, `cursor`, `opencode`, `devin`, `pi`, or `api` (an API key)."
                 },
                 "authMethod": {
                   "$ref": "#/components/schemas/OperatorAiAuthMethod"
@@ -13021,7 +13021,7 @@
           {
             "schema": {
               "type": "string",
-              "enum": ["claude_code", "codex", "cursor", "opencode", "grok", "antigravity", "devin"]
+              "enum": ["claude_code", "codex", "cursor", "opencode", "grok", "antigravity", "devin", "pi"]
             },
             "required": false,
             "name": "kind",

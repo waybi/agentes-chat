@@ -33,6 +33,7 @@ const RUNTIME_PROVIDER: Record<string, string> = {
   devin: "cognition",
   cursor: "cursor",
   opencode: "opencode",
+  pi: "pi",
 };
 
 type Billing = "subscription" | "coding_plan" | "metered_api" | "unknown";

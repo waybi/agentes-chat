@@ -286,7 +286,14 @@ export function brainPickOptions(
     if (on.length === 0) {
       // Cursor (ADR 0114), OpenCode (ADR 0132), Grok (ADR 0142), Gemini (ADR 0143) and Devin (ADR 0253) only where a
       // computer runs them; Claude's and ChatGPT's plans say why they can't.
-      if (choice === "cursor" || choice === "zen" || choice === "grok" || choice === "gemini" || choice === "devin")
+      if (
+        choice === "cursor" ||
+        choice === "zen" ||
+        choice === "grok" ||
+        choice === "gemini" ||
+        choice === "devin" ||
+        choice === "pi"
+      )
         return [];
       return [
         {

@@ -251,6 +251,7 @@ describe("brain settings", () => {
       grok: "runner_old",
       antigravity: "runner_old",
       devin: "runner_old",
+      pi: "runner_old",
     });
     expect(reasons(mac({ os: "windows", protocol: CLI_COPIES_PROTOCOL, executors }))).toEqual({
       cursor: null,
@@ -258,6 +259,7 @@ describe("brain settings", () => {
       grok: null,
       antigravity: null,
       devin: "runner_old",
+      pi: "runner_old",
     });
     // The Devin CLI's pin has no Windows build: there it doesn't run, installed or not (ADR 0253).
     const withDevin = { ...executors, devin: { version: "devin 3000.15.14 (abc)" } };
@@ -277,6 +279,7 @@ describe("brain settings", () => {
       grok: null,
       antigravity: "runner_old",
       devin: "runner_old",
+      pi: "runner_old",
     });
     expect(reasons(mac({ os: "darwin", protocol: ANTIGRAVITY_MAC_PROTOCOL, executors })).antigravity).toBeNull();
     expect(reasons(mac({ os: "linux", protocol: OPENCODE_ACP_PROTOCOL, executors }))).toEqual({
@@ -285,6 +288,7 @@ describe("brain settings", () => {
       grok: null,
       antigravity: null,
       devin: "runner_old",
+      pi: "runner_old",
     });
   });
 
@@ -300,6 +304,7 @@ describe("brain settings", () => {
       ["grok", false, "no_computer"],
       ["antigravity", false, "no_computer"],
       ["devin", false, "no_computer"],
+      ["pi", false, "no_computer"],
     ]);
     expect(reasons(mac())).toEqual([
       ["model", true, null],
@@ -315,6 +320,8 @@ describe("brain settings", () => {
       ["antigravity", false, "runner_old"],
       // The Devin CLI needs runner protocol 89 (`DEVIN_PROTOCOL`).
       ["devin", false, "runner_old"],
+      // The Pi CLI needs runner protocol 101 (`PI_PROTOCOL`).
+      ["pi", false, "runner_old"],
     ]);
     expect(reasons(mac({ execAllowed: false }))[1]).toEqual(["claude_code", false, "exec_off"]);
     expect(reasons(mac({ protocol: MISSION_PROTOCOL - 1 }))[1]).toEqual(["claude_code", false, "runner_old"]);
@@ -357,7 +364,7 @@ describe("brain settings", () => {
     const both = mac({ executors: { claude: { version: "2" }, codex: { version: "0.170.0" }, detectedAt: "x" } });
     expect(
       brainOptions(both).every(
-        (o) => o.available || ["cursor", "opencode", "grok", "antigravity", "devin"].includes(o.kind),
+        (o) => o.available || ["cursor", "opencode", "grok", "antigravity", "devin", "pi"].includes(o.kind),
       ),
     ).toBe(true);
     // Installed but turned off in the app's Tools: says so (not "not installed"); turned on, available.

@@ -95,6 +95,7 @@ import {
   parseGrokModels,
   parsePiModels,
   resolveCommand,
+  withPiModelEfforts,
 } from "./executors";
 import { readSmallJson, writeJson } from "./json-file";
 import {
@@ -1669,6 +1670,8 @@ interface Login {
   token?: string;
   /** The CLI turned bracketed paste on in its terminal: a paste reaches it wrapped in its marks, as a terminal sends one. */
   brackets?: boolean;
+  /** Pi's GitHub Copilot sign-in was answered with the blank enterprise domain (github.com), once. */
+  hostAsked?: boolean;
   /** System mode: made for all agents (`<id>.shared` once it signs in). */
   shared: boolean;
   /** Claude's own login for all agents: its CLI runs as the sign-in's user (`sharedCli`). */
@@ -2093,15 +2096,18 @@ export class AccountManager {
     // The method this sign-in uses; signing in again keeps it, unless an older server's sign-in changes it.
     const signsIn: AuthMethod | typeof CLI_SHARED = cliShared
       ? CLI_SHARED
-      : cliKey || (provider && !enterprise)
-        ? "api_key"
-        : forAll && kind === "claude_code"
-          ? "setup_token"
-          : "cli_login";
+      : kind === "pi"
+        ? "cli_login"
+        : cliKey || (provider && !enterprise)
+          ? "api_key"
+          : forAll && kind === "claude_code"
+            ? "setup_token"
+            : "cli_login";
     await writeFile(this.marker(kind, loginId, "method"), signsIn, { mode: 0o600 });
     // A Cursor key thinks for one agent there; an OpenCode key for all of them, as a plan's.
     if (cliKey && pair) return this.beginKey(kind, loginId, dir, cliKey, pair, again, forAll);
-    if (provider && pair && !enterprise)
+    // A Pi sign-in names its provider, but it is still the CLI's own sign-in: never a coding plan's key account.
+    if (kind !== "pi" && provider && pair && !enterprise)
       return this.beginKey(kind, loginId, dir, provider as PlanId, pair, again, forAll);
     // The Pi CLI signs in one provider at a time (`pi auth login <provider>`), or takes that provider's API
     // key pasted like a code (`--api-key`): a provider is the one thing a sign-in always names.
@@ -2172,8 +2178,8 @@ export class AccountManager {
                 : kind === "pi"
                   ? toUrl(parsePiLoginUrl(login.output, final))
                   : kind === "cursor"
-                  ? toUrl(parseCursorLoginUrl(login.output, final))
-                  : toUrl(parseClaudeLoginUrl(this.shown(login), final));
+                    ? toUrl(parseCursorLoginUrl(login.output, final))
+                    : toUrl(parseClaudeLoginUrl(this.shown(login), final));
       let done = false;
       const finish = (v: { url: string; userCode?: string } | null) => {
         if (done) return;
@@ -2281,6 +2287,11 @@ export class AccountManager {
           const text = decoder.decode(bytes, { stream: true });
           const mode = text.match(PASTE_MODE)?.at(-1);
           if (mode) login.brackets = mode.endsWith("h");
+          // Pi's GitHub Copilot sign-in asks for an enterprise domain before it shows its link; github.com is blank.
+          if (login.kind === "pi" && /Enterprise URL\/domain/.test(text) && !login.hostAsked) {
+            login.hostAsked = true;
+            setTimeout(() => login.term?.write("\r"), 50);
+          }
           const screen = login.screen;
           if (screen) {
             screen.write(text);
@@ -2368,7 +2379,11 @@ export class AccountManager {
     const login = this.waiting(loginId);
     const cliKey = login.provider === CURSOR_KEY_PROVIDER || login.provider === OPENCODE_KEY_PROVIDER;
     if (
-      (login.kind !== "claude_code" && login.kind !== "antigravity" && login.kind !== "devin" && login.kind !== "pi" && !cliKey) ||
+      (login.kind !== "claude_code" &&
+        login.kind !== "antigravity" &&
+        login.kind !== "devin" &&
+        login.kind !== "pi" &&
+        !cliKey) ||
       !login.privateKey
     ) {
       throw new RunnerError("bad_request", "This sign-in doesn't take a code");
@@ -2890,7 +2905,10 @@ export class AccountManager {
                 : kind === "pi"
                   ? parsePiStatus(r.status, r.stdout)
                   : parseCodexStatus(r.status, `${r.stdout}\n${r.stderr}`);
-    if (listsInStatus(kind) && status.loggedIn) this.keepListed(kind, id, LISTED_BY[kind](r.stdout));
+    if (listsInStatus(kind) && status.loggedIn) {
+      const listed = LISTED_BY[kind](r.stdout);
+      this.keepListed(kind, id, kind === "pi" ? withPiModelEfforts(listed, path.join(dir, ".pi", "agent")) : listed);
+    }
     if (kind === "cursor" && status.loggedIn) await this.listCursorModels(id, dir);
     // Devin's models say nothing of whose they are: its status names the account and its plan.
     const who =

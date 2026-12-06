@@ -427,7 +427,7 @@ const CliRuns = z
         z.object({
           cli: z.string().openapi({
             description:
-              "The coding CLI's name: `claude`, `codex`, `cursor`, `opencode`, `grok`, `antigravity`, `devin`.",
+              "The coding CLI's name: `claude`, `codex`, `cursor`, `opencode`, `grok`, `antigravity`, `devin`, `pi`.",
           }),
           version: z.string().openapi({
             description: "Its version, as its `--version` gave it on the run's computer.",
@@ -670,11 +670,11 @@ const AiAccounts = z
         z.object({
           provider: z.string().openapi({
             description:
-              "`anthropic`, `openai`, `xai`, `google`, `cursor`, `opencode`, a coding plan's id, or an API key's provider.",
+              "`anthropic`, `openai`, `xai`, `google`, `cursor`, `opencode`, `pi`, a coding plan's id, or an API key's provider.",
           }),
           runtime: z.string().openapi({
             description:
-              "`claude_code`, `codex`, `grok`, `antigravity`, `cursor`, `opencode`, `devin`, or `api` (an API key).",
+              "`claude_code`, `codex`, `grok`, `antigravity`, `cursor`, `opencode`, `devin`, `pi`, or `api` (an API key).",
           }),
           authMethod: AuthMethodOrUnknown,
           billing: z.enum(["subscription", "coding_plan", "metered_api", "unknown"]).openapi({
