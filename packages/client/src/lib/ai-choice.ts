@@ -1,4 +1,4 @@
-import { compareInOrder } from "@agenteschat/providers/plans";
+import { accountOnlyBrain, compareInOrder } from "@agenteschat/providers/plans";
 import type { TFunction } from "i18next";
 import type { ApiClient } from "../api/client";
 import type {
@@ -89,7 +89,11 @@ export interface AiChoiceContext {
   machineId?: string | null;
   /** The accounts that may think for the target as the server says (an agent's "Quem pensa", `usable`). */
   usable?: ReadonlySet<string>;
-  /** A mission's brains (it picks a brain and a model, never an account). */
+  /** The computer's own sign-ins, by brain kind (`AiComputer.own`): rows that need no account. */
+  own?: Partial<Record<BrainKind, unknown>>;
+  /** The server's word that the computer's own sign-in may think for this agent (`AgentBrain.ownSignIn`). */
+  ownSignIn?: boolean;
+  /** A target's brains, as its computer lists them (`AgentBrain.options`, a mission's): the rows that need no account. */
   brains?: readonly BrainOption[];
 }
 
@@ -182,6 +186,24 @@ export function aiChoiceRows(hub: AiHub | null | undefined, ctx: AiChoiceContext
         usable: why === null,
         ...(why ? { reason: why } : {}),
         selected: !!current?.account && logins.some((l) => l.id === current.account),
+      });
+    }
+  }
+  // A computer's own sign-ins (Pi's `~/.pi/agent` among them): rows of their own, so a picker can switch to one
+  // without an account. Account-only brains never have one; a plan account of the same maker stays its own row.
+  if (target.kind === "agent" && ctx.brains && ctx.own && ctx.ownSignIn !== false) {
+    for (const option of ctx.brains) {
+      if (option.kind === "model" || !option.available || accountOnlyBrain(option.kind)) continue;
+      if (ctx.own[option.kind] === undefined) continue;
+      // A plan account that can think here already gives this maker a row; one that can't leaves the own sign-in.
+      if (rows.some((r) => r.type === "plan" && r.brain === option.kind && r.usable)) continue;
+      rows.push({
+        key: `own:${option.kind}`,
+        type: "brain",
+        group: "yours",
+        brain: option.kind,
+        usable: true,
+        selected: current?.brain === option.kind && !current.account,
       });
     }
   }

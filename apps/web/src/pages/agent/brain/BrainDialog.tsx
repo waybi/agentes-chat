@@ -487,6 +487,13 @@ function BrainFlow({
 
   /** An account picked in the "Conta" select: the way a switch goes here (signing in, undo, the others on it). */
   const pickAccount = (row: AiChoiceRow) => {
+    // The computer's own sign-in comes from the picker as a brain row: switch through its "Quem pensa" row, so the
+    // model and effort stay and the switch keeps its undo and "the others on it".
+    const own = row.type === "brain" ? s.rows.find((r) => r.kind === "own" && r.id === row.key) : undefined;
+    if (own) {
+      if (own.current) return;
+      return confirm(own);
+    }
     const match = s.rows.find((r) =>
       row.type === "plan"
         ? r.kind === "account" && matches(row)(r.account)

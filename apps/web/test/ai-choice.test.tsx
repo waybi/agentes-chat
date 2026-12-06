@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { AiAccounts, AiComputer, BrainOption } from "@agenteschat/client";
+import type { AiChoiceRow } from "@agenteschat/client/lib/ai-choice";
 import { setupDom } from "@agenteschat/ui/testing/dom";
+import { rowOfChoice } from "@/components/ai/AiChoice";
 
 setupDom();
 
@@ -104,6 +106,28 @@ async function agentPage(accounts: Row[]) {
 }
 
 describe("Quem pensa: the one picker", () => {
+  test("a brain row never stands for a plan account on the same maker", () => {
+    const plan = {
+      key: "acct_work",
+      type: "plan",
+      group: "others",
+      brain: "claude_code",
+      usable: false,
+      selected: true,
+      account: { id: "acct_work", sameAs: "acct_work" },
+    } as unknown as AiChoiceRow;
+    const own = {
+      key: "own:claude_code",
+      type: "brain",
+      group: "yours",
+      brain: "claude_code",
+      usable: true,
+      selected: false,
+    } as AiChoiceRow;
+    expect(rowOfChoice([own, plan], { brain: "claude_code", account: "acct_work" })?.key).toBe("acct_work");
+    expect(rowOfChoice([own, plan], { brain: "claude_code", account: null })?.key).toBe("own:claude_code");
+  });
+
   test("Conta lists the viewer's, then the team's, then the workspace's keys; one only its owner uses is dimmed, saying so", async () => {
     await agentPage([WORK, JOAO, MARINA]);
     const d = await brainDialog();

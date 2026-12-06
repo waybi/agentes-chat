@@ -61,7 +61,8 @@ export function rowOfChoice(rows: readonly AiChoiceRow[], c: AiChoice | null | u
       return c.brain !== "model" && !!c.account && (r.account?.id === c.account || r.account?.sameAs === c.account);
     if (r.type === "key") return c.brain === "model" && !!r.apiKey && keyChosen(c, r.apiKey);
     if (r.type === "workspace") return c.brain === "model";
-    return r.brain === c.brain;
+    // A brain row stands for the computer's own sign-in, never for a plan account on the same maker.
+    return r.brain === c.brain && !c.account;
   });
 }
 
@@ -284,6 +285,9 @@ export function AiChoiceFields({
   const shown = value ?? pending ?? state.current;
   const row = rowOfChoice(state.rows, shown) ?? (shown ? undefined : state.selected) ?? undefined;
   const locked = disabled || !state.canEdit || state.saving;
+  // A caller's own row for something the list already has (the brain page's own sign-ins) is the same choice: keep
+  // the list's, not a second copy under it.
+  const extraShown = extra.filter((x) => !state.rows.some((r) => r.key === x.key));
 
   const commit = (next: AiChoice, at: AiChoiceRow) => {
     if (onChange) return onChange(next, at);
@@ -311,7 +315,7 @@ export function AiChoiceFields({
   // The caller's extra rows after the accounts of their group.
   const accountOptions: RowOption[] = AI_CHOICE_GROUPS.flatMap((g) => [
     ...rowOptions.filter((o) => o.row?.group === g),
-    ...extra
+    ...extraShown
       .filter((x) => x.group === g)
       .map((x) => ({
         value: `${EXTRA}${x.key}`,
@@ -323,7 +327,7 @@ export function AiChoiceFields({
       })),
   ]);
   const pickAccount = (key: string) => {
-    const more = extra.find((x) => `${EXTRA}${x.key}` === key);
+    const more = extraShown.find((x) => `${EXTRA}${x.key}` === key);
     if (more) return more.onPick();
     const next = state.rows.find((r) => r.key === key);
     if (next && onAgain && again(next)) return onAgain(next);

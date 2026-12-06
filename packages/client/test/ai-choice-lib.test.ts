@@ -205,6 +205,63 @@ describe("what a row chooses and saves", () => {
     expect(aiChoiceEfforts(k, "claude-opus-5-5", [])).toEqual(["low", "medium", "high", "xhigh", "max"]);
   });
 
+  test("a computer's own sign-ins are rows too, so Pi and Claude Code can be switched to without an account", () => {
+    const option = (kind: BrainOption["kind"], available = true): BrainOption => ({
+      kind,
+      available,
+      models: [],
+      defaultModel: null,
+    });
+    const rows = aiChoiceRows(
+      hub([]),
+      ctx({
+        brains: [option("pi"), option("claude_code"), option("antigravity"), option("devin", false)],
+        own: { pi: {}, claude_code: {}, antigravity: {} },
+        current: { brain: "antigravity", account: "gemini" },
+      }),
+    );
+    // Antigravity only thinks with an account; Devin is unavailable: neither gets a sign-in row.
+    expect(rows.map((r) => [r.key, r.type, r.brain])).toEqual([
+      ["own:pi", "brain", "pi"],
+      ["own:claude_code", "brain", "claude_code"],
+    ]);
+    const pi = rows[0];
+    if (!pi) throw new Error("row");
+    expect(aiChoiceOf(pi, null)).toEqual({ brain: "pi", model: null, effort: null });
+    expect(aiChoiceBrainInput(aiChoiceOf(pi, null))).toEqual({
+      brain: "pi",
+      account: null,
+      model: null,
+      effort: null,
+    });
+  });
+
+  test("a plan row that can't think here doesn't hide the computer's own sign-in; the one in use is marked", () => {
+    const option: BrainOption = { kind: "pi", available: true, models: [], defaultModel: null };
+    const broken = account("p1", {
+      kind: "pi",
+      usable: false,
+      rights: { canManage: false, canSetManage: false, canUse: false, canReplyAll: false },
+    });
+    const rows = aiChoiceRows(
+      hub([broken]),
+      ctx({
+        brains: [option],
+        own: { pi: {} },
+        ownSignIn: true,
+        machineId: "m1",
+        current: { brain: "pi", account: null },
+      }),
+    );
+    expect(rows.filter((r) => r.key === "own:pi").map((r) => [r.selected, r.usable])).toEqual([[true, true]]);
+    // The server says this computer's sign-in may not think for the agent: no own row at all.
+    expect(
+      aiChoiceRows(hub([]), ctx({ brains: [option], own: { pi: {} }, ownSignIn: false })).filter(
+        (r) => r.key === "own:pi",
+      ),
+    ).toEqual([]);
+  });
+
   test("the current choice as each target's own view says it", () => {
     expect(
       currentOf(
