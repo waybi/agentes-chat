@@ -1122,9 +1122,16 @@ export function cachedExecutors(
   let wait = EXECUTORS_TTL_MS;
   let retry = 0;
   let running: Promise<Executors> | null = null;
+  let again = false;
   const strikes: Partial<Record<string, number>> = {};
-  const look = (): Promise<Executors> =>
-    (running ??= Promise.resolve()
+  const look = (): Promise<Executors> => {
+    // A look asked for while one is in flight (a CLI copy just became ready) must not be folded into the older look:
+    // remember it and run once more when this one ends, or its pick would wait for the whole TTL.
+    if (running) {
+      again = true;
+      return running;
+    }
+    running = Promise.resolve()
       .then(() => opts.before?.())
       .catch(() => undefined)
       .then(() =>
@@ -1153,7 +1160,13 @@ export function cachedExecutors(
       })
       .finally(() => {
         running = null;
-      }));
+        if (again) {
+          again = false;
+          void look();
+        }
+      });
+    return running;
+  };
   const get = (() => {
     if (now() - at >= wait) void look();
     return value;
