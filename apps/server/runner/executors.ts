@@ -667,23 +667,30 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
  * Effort levels a Pi model entry or `modelOverrides` entry exposes via its `thinkingLevelMap` (ADR 0269).
  * Reads only `reasoning` and `thinkingLevelMap`; skips when `reasoning === false` or `thinkingLevelMap` is not a
  * plain object. Keeps `low`/`medium`/`high` unless mapped to `null` or an empty string; adds `xhigh`/`max` only when
- * mapped to a non-empty trimmed string.
+ * mapped to a non-empty trimmed string. When several levels map to the same provider word (`medium: "high"`), keeps
+ * one — the level that names it (`high`) — so the picker never offers two choices that run the same effort.
  */
 function piEffortsOf(cfg: Record<string, unknown>): string[] | null {
   if (cfg.reasoning === false) return null;
   const map = cfg.thinkingLevelMap;
   if (!isRecord(map)) return null;
-  const out: string[] = [];
-  for (const level of ["low", "medium", "high"] as const) {
+  // Pi maps each of its thinking levels to the provider's own word for it: `medium: "high"` means picking
+  // Médio sends `reasoning_effort: "high"`. Keep one level per provider word, preferring the level that
+  // names it (`high` over `medium`), so the picker never shows two choices that run the same thing.
+  const byTarget = new Map<string, string>();
+  for (const level of ["low", "medium", "high", "xhigh", "max"] as const) {
     const v = map[level];
-    if (v === null || (typeof v === "string" && v.trim() === "")) continue;
-    out.push(level);
+    // Pi always accepts low/medium/high unless the map turns one off; xhigh/max exist only when it names one.
+    if (level === "low" || level === "medium" || level === "high") {
+      if (v === null || (typeof v === "string" && v.trim() === "")) continue;
+    } else if (typeof v !== "string" || v.trim() === "") {
+      continue;
+    }
+    const target = typeof v === "string" ? v.trim() : level;
+    if (!byTarget.has(target) || level === target) byTarget.set(target, level);
   }
-  for (const level of ["xhigh", "max"] as const) {
-    const v = map[level];
-    if (typeof v === "string" && v.trim() !== "") out.push(level);
-  }
-  return out;
+  const kept = new Set(byTarget.values());
+  return ["low", "medium", "high", "xhigh", "max"].filter((level) => kept.has(level));
 }
 
 /**

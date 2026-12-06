@@ -468,6 +468,7 @@ test("withPiModelEfforts reads reasoning & thinkingLevelMap from models[] and mo
     { id: "galaxy/overridden" },
     { id: "galaxy/disabled-by-override" },
     { id: "galaxy/all-empty" },
+    { id: "galaxy/aliased" },
     { id: "other/unlisted" },
   ];
 
@@ -516,6 +517,11 @@ test("withPiModelEfforts reads reasoning & thinkingLevelMap from models[] and mo
               reasoning: true,
               thinkingLevelMap: { low: null, medium: "", high: "   " },
             },
+            {
+              id: "aliased",
+              reasoning: true,
+              thinkingLevelMap: { low: "low", medium: "high", high: "high", xhigh: "max", max: "max" },
+            },
           ],
           modelOverrides: {
             overridden: {
@@ -537,6 +543,7 @@ test("withPiModelEfforts reads reasoning & thinkingLevelMap from models[] and mo
     { id: "galaxy/overridden", efforts: ["low", "high", "xhigh"] },
     { id: "galaxy/disabled-by-override" },
     { id: "galaxy/all-empty" },
+    { id: "galaxy/aliased", efforts: ["low", "high", "max"] },
     { id: "other/unlisted" },
   ]);
 });
