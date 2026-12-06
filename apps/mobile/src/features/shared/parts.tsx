@@ -866,3 +866,9 @@ export function FocusLive({ children }: { children: ReactNode }) {
   const focused = useIsFocused();
   return <LivePause paused={!focused}>{children}</LivePause>;
 }
+
+/** A row's mark while picking: the system's empty circle, the accent's filled check once picked. */
+export function PickMark({ on }: { on: boolean }) {
+  const c = useColors();
+  return <Icon name={on ? "checkc" : "circle"} filled={on} size={24} color={on ? c.agent : c.label3} />;
+}

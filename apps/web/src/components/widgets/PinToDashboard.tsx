@@ -100,7 +100,7 @@ export function PinToDashboard({
       title={t("widgets.pin.label")}
       description={t("widgets.pin.subtitle")}
       closeLabel={t("common.close")}
-      width={480}
+      size="sm"
       className="wpin"
     >
       <Locked when={pin.isPending}>

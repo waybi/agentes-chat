@@ -17,11 +17,13 @@ import { planMeterText, usageShown } from "@agenteschat/client/lib/plan-usage";
 import {
   AvatarStack,
   Button,
+  CloseButton,
   EventPill,
   EventPillMore,
   Icon,
   Menu,
   MenuItem,
+  MoreMenu,
   Popover,
   planLevel,
   planLine,
@@ -546,14 +548,9 @@ function SessionPeople({ session }: { session: CodeSession }) {
               </Button>
             ) : (
               manages && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon="close"
-                  iconOnly
+                <CloseButton
+                  label={t("codeSessions.who.remove", { name })}
                   className="code-whopop__act"
-                  aria-label={t("codeSessions.who.remove", { name })}
-                  title={t("codeSessions.who.remove", { name })}
                   loading={remove.isPending && remove.variables?.id === p.id}
                   onClick={() => remove.mutate(p)}
                 />
@@ -584,20 +581,7 @@ function CodeHeader({ session }: { session: CodeSession }) {
       </h1>
       <div className="code-head__r">
         <SessionPeople session={session} />
-        <Menu
-          align="end"
-          label={t("codeSessions.view.more")}
-          trigger={
-            <Button
-              size="sm"
-              variant="ghost"
-              icon="more"
-              iconOnly
-              aria-label={t("codeSessions.view.more")}
-              title={t("codeSessions.view.more")}
-            />
-          }
-        >
+        <MoreMenu label={t("codeSessions.view.more")}>
           {session.pr?.url && (
             <MenuItem icon="external" onSelect={() => window.open(session.pr?.url ?? "", "_blank", "noopener")}>
               {t("codeSessions.view.openPr", { number: session.pr.number })}
@@ -616,7 +600,7 @@ function CodeHeader({ session }: { session: CodeSession }) {
           >
             {t("codeSessions.view.close")}
           </MenuItem>
-        </Menu>
+        </MoreMenu>
       </div>
     </header>
   );

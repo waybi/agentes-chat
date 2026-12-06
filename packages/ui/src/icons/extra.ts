@@ -773,4 +773,6 @@ export const extraIcons = {
   corners: [["path", { d: "M4 16V9a5 5 0 0 1 5-5h7" }]],
   /** A comment pinned to a spot: a speech bubble with its tail at the spot. */
   comment: [["path", { d: "M10 3.5a6 6 0 0 1 0 12H4.5V10a6.5 6.5 0 0 1 5.5-6.5z" }]],
+  /** Agora: what the agents are doing now, a line of activity. `pathLength` lets it draw itself (agora.css). */
+  activity: [["path", { d: "M2.5 10h3.5l2-5 4 10 2-5h3.5", pathLength: "1" }]],
 } satisfies Record<string, IconShape[]>;

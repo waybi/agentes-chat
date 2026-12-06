@@ -147,7 +147,7 @@ export function ChartBlock({
         title={spec.title}
         description={spec.subtitle}
         closeLabel={t("common.close")}
-        width={880}
+        size="lg"
         className="chart-viewer"
       >
         <DialogBody className="chart-viewer__body">

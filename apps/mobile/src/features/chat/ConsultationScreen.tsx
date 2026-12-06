@@ -4,6 +4,7 @@ import {
   consultChoiceOf,
   consultChoices,
   consultLineState,
+  consultPivot,
   consultReasonText,
   openableConsultation,
 } from "@agenteschat/client/lib/consult-group";
@@ -105,7 +106,9 @@ function Consultation({
     () => (several ? (listed.data ?? []).filter((x) => group?.includes(x.id)) : []),
     [several, group, listed.data],
   );
-  const choices = consultChoices(items, Date.now(), items[0]?.agentId).filter((ch) => openableConsultation(ch.opens));
+  // Several agents asking one ("Theo and Iris ⇄ Atlas"): one choice per asker, the agent they asked naming the screen.
+  const pivot = consultPivot(items);
+  const choices = consultChoices(items, Date.now(), pivot).filter((ch) => openableConsultation(ch.opens));
   const [pick, setPick] = useState(opened);
   const picked = consultChoiceOf(choices, items, pick) ?? choices[0];
   // On the chosen agent's own exchange as its asker asked it, so the title and "Falar com" stay on the asker.
@@ -116,6 +119,7 @@ function Consultation({
   const q = query.data?.consultation;
   const list = query.data?.messages ?? [];
   const asker = q ? dir.agentById.get(q.agentId) : undefined;
+  const pivotName = pivot && pivot !== q?.agentId && choices.length > 1 ? dir.agentById.get(pivot)?.name : undefined;
   const consulted = q ? dir.agentById.get(q.consultedAgentId) : undefined;
   const from = agentGrammar(asker?.name ?? t("mobile.chat.someone"));
   const to = agentGrammar(consulted?.name ?? t("mobile.chat.someone"));
@@ -129,7 +133,7 @@ function Consultation({
   // the sheet's own color, with its height kept free under the last row. The list is the sheet's scroll view.
   const title = q
     ? t("chat.consultPanel.title", {
-        from: from.name,
+        from: pivotName ?? from.name,
         to:
           choices.length > 1
             ? namesText(

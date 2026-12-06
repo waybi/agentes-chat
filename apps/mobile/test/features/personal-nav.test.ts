@@ -81,6 +81,7 @@ describe("You in a personal workspace", () => {
       "proposals",
       "routines",
       "calendar",
+      "members",
       "connectors",
       "skills",
       "code",
@@ -92,7 +93,9 @@ describe("You in a personal workspace", () => {
     // The Drive is a tab: no row of its own in You.
     expect(me).not.toContain('open("/drive")');
     expect(me).toContain('onPress={() => open("/team")}');
-    // Connectors and Skills in the work too, the screens Settings opens (Skills for who may read the workspace).
+    // Members (a team's: Android has no places menu to list them), Connectors and Skills in the work too, the screens
+    // Settings opens (Skills for who may read the workspace).
+    expect(me).toContain('onPress={() => open("/me/members")}');
     expect(me).toContain('onPress={() => open("/connectors")}');
     expect(me).toContain('skills: can(org.org, "read") ? (');
     expect(me).toContain('onPress={() => open("/settings/skills")}');

@@ -1,3 +1,4 @@
+import type { TrackerSend } from "@agenteschat/analytics";
 import type { AppLocale } from "@agenteschat/i18n/locale";
 import type { PlanModel } from "@agenteschat/providers/plans";
 import type { CodeApi } from "../code/api";
@@ -64,6 +65,7 @@ import type {
   AgentMailboxInput,
   AgentOwnMcp,
   AgentOwnMcpChange,
+  AgentPerformance,
   AgentPlanUsage,
   AgentProposal,
   AgentProxies,
@@ -548,6 +550,13 @@ export interface ApiClient {
     updateMe(input: { locale: AppLocale; auto?: boolean }): Promise<void>;
     /** My own area, asked once during the onboarding, or `skipped` (`PUT /me/work-area`). */
     setWorkArea(area: WorkAreaAnswer): Promise<void>;
+    /** Whether the server sends product analytics about me (`PUT /me/product-analytics`), on every device. */
+    setProductAnalytics(on: boolean): Promise<void>;
+    /**
+     * One call of product analytics' tracker (`POST /t/{call}`, ADR 0274, `@agenteschat/analytics`): sent even as the
+     * page closes. The answer's JSON (`i` reads it), or nothing.
+     */
+    track: TrackerSend;
     /** A one-time sign-in for the phone app, shown as a QR code. */
     phoneSignIn(): Promise<PhoneSignIn>;
     /**
@@ -883,6 +892,8 @@ export interface ApiClient {
     list(orgId: string): Promise<Agent[]>;
     /** Its month by account and day, and the account it thinks with now (ADR 0063). */
     planUsage(orgId: string, agentId: string): Promise<AgentPlanUsage>;
+    /** Its last seven days against its usual week (its owner or an admin). */
+    performance(orgId: string, agentId: string): Promise<AgentPerformance>;
     /** The agents as a team: grouped by person, with who consulted whom in the last day. */
     team(orgId: string): Promise<Team>;
     /**
@@ -1349,6 +1360,8 @@ export interface ApiClient {
     undoLink(token: string): Promise<{ unlinked: boolean; login: string }>;
     /** The server's owner: removes the app made from Settings. */
     removeSettings(): Promise<GitHubAppSetup>;
+    /** The server's owner: this server's callback URL was added in the app's settings on GitHub. */
+    addCallback(): Promise<GitHubAppSetup>;
     /** Repositories the organization's GitHub reaches, by account. */
     repositories(orgId: string): Promise<GitHubRepositories>;
     /** The organizations the GitHub connection reaches now, and GitHub's page to grant more (admins). */
@@ -1537,6 +1550,8 @@ export interface ApiClient {
     moveAccountInOrder(orgId: string, accountId: string, index: number): Promise<AccountOrderGroup>;
     /** Its owner names it (1 to 40 characters). */
     renameAccount(orgId: string, machineId: string, accountId: string, label: string): Promise<MachineAccount>;
+    /** Whoever manages it lifts its provider's hold (`MachineAccount.hold`): the next turn tries it again. */
+    retryAccount(orgId: string, machineId: string, accountId: string): Promise<MachineAccount>;
     /** Its owner (or whoever connected the computer) disconnects it; the computer signs it out and deletes it. */
     removeAccount(orgId: string, machineId: string, accountId: string): Promise<void>;
     /**

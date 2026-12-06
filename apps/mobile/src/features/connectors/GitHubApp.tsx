@@ -1,7 +1,9 @@
 import {
   APP_OAUTH_RETURN,
+  ApiError,
   type ConnectorDef,
   type GitHubAppInstallation,
+  useAddGitHubAppCallback,
   useCompleteGitHubApp,
   useConnections,
   useGitHubApp,
@@ -33,7 +35,7 @@ import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, useToast } from 
 import { openPage } from "../ai/parts";
 import { type ActionChoice, chooseAction, confirmAction } from "../settings/parts";
 import { useOrgId } from "../shared/hooks";
-import { errorHaptic, successHaptic } from "../shared/parts";
+import { copyText, errorHaptic, successHaptic } from "../shared/parts";
 import { ConnectorIcon } from "./ConnectorIcon";
 import { APP_RETURN_URL, authAnswerOf, doneFinishing, markFinishing, stateOf } from "./logic";
 
@@ -105,20 +107,69 @@ function useCreateServerAppHere() {
 }
 
 /**
+ * The app lacks this server's callback URL on GitHub (its address moved), so GitHub wouldn't send anyone back here:
+ * the address to copy, and for the server's owner its settings there and Done, try again (`retry`: the link again).
+ * Anyone else asks the owner, then tries again.
+ */
+function useCallbackFix() {
+  const { t } = useTranslation();
+  const orgId = useOrgId();
+  const toast = useToast();
+  const setup = useGitHubApp(orgId).data?.setup;
+  const add = useAddGitHubAppCallback();
+  return (url: string, retry?: () => void) => {
+    const settingsUrl = setup?.settingsUrl;
+    const done = () =>
+      add.mutate(undefined, {
+        onSuccess: () => retry?.(),
+        onError: (error) => {
+          errorHaptic();
+          toast({ title: knownErrorText(t, error) ?? t("mobile.app.failed"), icon: "x" });
+        },
+      });
+    chooseAction(
+      `${t(setup ? "githubApp.callback.text" : "githubApp.callback.askOwner")}\n${url}`,
+      [
+        {
+          icon: "copy",
+          label: t("githubApp.callback.copy"),
+          onPress: () => void copyText(url, { confirm: () => toast({ title: t("common.copied") }) }),
+        },
+        ...(settingsUrl
+          ? [{ icon: "out" as const, label: t("githubApp.callback.open"), onPress: () => openPage(settingsUrl) }]
+          : []),
+        ...(setup
+          ? [{ icon: "check" as const, label: t("githubApp.callback.done"), onPress: done }]
+          : retry
+            ? [{ icon: "replay" as const, label: t("common.retry"), onPress: retry }]
+            : []),
+      ],
+      t("common.cancel"),
+    );
+  };
+}
+
+/**
  * Linking the person's GitHub account through the server's GitHub App (so their comments on GitHub wake agents):
- * GitHub's page in the system browser, with a one-time sign-in of the app's; it finishes on the web.
+ * GitHub's page in the system browser, with a one-time sign-in of the app's; it finishes on the web. Refused because
+ * GitHub lacks this server's callback URL: what to add there, instead of a page GitHub would refuse.
  */
 export function useLinkGitHubHere(page: "connectors" | "account" = "connectors") {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const toast = useToast();
   const start = useStartGitHubLink();
+  const fix = useCallbackFix();
   const run = () =>
     start.mutate(
       { returnTo: `/org/${orgId}/settings/${page}`, handover: true },
       {
         onSuccess: openPage,
         onError: (error) => {
+          const url = error instanceof ApiError ? error.params?.url : undefined;
+          if (error instanceof ApiError && error.code === "github_app.callback_missing" && typeof url === "string") {
+            return fix(url, run);
+          }
           errorHaptic();
           toast({ title: knownErrorText(t, error) ?? t("mobile.app.failed"), icon: "x" });
         },
@@ -140,6 +191,7 @@ export function ServerAppStep({ def }: { def: ConnectorDef | null }) {
   const create = useCreateServerAppHere();
   const installer = useInstallGitHubAppHere();
   const remove = useRemoveGitHubAppSettings();
+  const fix = useCallbackFix();
   const setup = info.data?.setup;
   if (!setup || !serverAppToSetUp(info.data)) return null;
   const name = t("githubApp.server.title");
@@ -171,7 +223,11 @@ export function ServerAppStep({ def }: { def: ConnectorDef | null }) {
     });
   const eventsUrl = setup.events?.url;
   const htmlUrl = setup.htmlUrl;
+  const callback = setup.callback;
   const actions: ActionChoice[] = [
+    ...(callback
+      ? [{ icon: "link" as const, label: t("githubApp.callback.title"), onPress: () => fix(callback.url) }]
+      : []),
     ...(info.data?.installable && !info.data.installations.length
       ? [{ icon: "plus" as const, label: t("githubApp.install"), onPress: () => void install() }]
       : []),
@@ -208,11 +264,7 @@ export function ServerAppStep({ def }: { def: ConnectorDef | null }) {
           />
         ) : null}
       </GroupedList>
-      {setup.canCreate ? (
-        <GroupedFooter>
-          {t("common.joinSentences", { a: t("githubApp.server.lead"), b: t("githubApp.server.permissions") })}
-        </GroupedFooter>
-      ) : null}
+      {setup.canCreate ? <GroupedFooter>{t("githubApp.server.permissions")}</GroupedFooter> : null}
     </>
   );
 }
@@ -235,6 +287,7 @@ export function GitHubAppGroup({ onConnectAccount }: { onConnectAccount: () => v
   const installer = useInstallGitHubAppHere();
   const createApp = useCreateServerAppHere();
   const link = useLinkGitHubHere();
+  const fix = useCallbackFix();
   const github = connections.data?.find((c) => c.connector === "github" && !c.revokedAt);
   const panel = githubAppPanel(info.data, admin, github);
   const setup = info.data?.setup;
@@ -375,6 +428,16 @@ export function GitHubAppGroup({ onConnectAccount }: { onConnectAccount: () => v
                 label={t("mobile.connectors.githubApp.createInBrowser")}
                 disabled={createApp.busy}
                 onPress={createApp.run}
+              />
+            ) : null}
+            {setup.callback ? (
+              <GroupedRow
+                icon="link"
+                label={t("githubApp.callback.title")}
+                sub={t("githubApp.callback.need")}
+                subTone="amber"
+                subLines={0}
+                onPress={() => fix(setup.callback?.url ?? "")}
               />
             ) : null}
             {eventsUrl ? (

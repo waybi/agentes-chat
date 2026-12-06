@@ -315,5 +315,9 @@ test("a row's, a pinned face's and a sector's long press is felt as it takes, be
   const row = src("chats/ConversationRowView.tsx");
   expect(row).toMatch(/onLongPress: \(\) => \{\s*haptics\.medium\(\);\s*onHold\(r\);\s*\}/);
   const section = src("chats/HomeSection.tsx");
-  expect(section).toMatch(/onLongPress: \(\) => \{\s*haptics\.medium\(\);\s*menu\.onPress\(\);\s*\}/);
+  expect(section).toMatch(/onLongPress: \(\) => \{\s*haptics\.medium\(\);\s*held\.onPress\(\);\s*\}/);
+  // A part of Conversas held: on iOS the system's menu over the lifted header, as a message's; elsewhere our sheet.
+  expect(section).toContain("const system = hold && !menu && HAS_SYSTEM_MENU ? hold : null;");
+  expect(section).toContain("onPress: () => void showActionSheet(title, hold.actions)");
+  expect(section).toMatch(/\{system \? \([\s\S]*?<SystemMenu[\s\S]*?\{head\}\s*<\/SystemMenu>/);
 });

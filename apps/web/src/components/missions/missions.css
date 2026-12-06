@@ -983,10 +983,6 @@ a.mi-pr:hover {
   color: var(--faint);
 }
 
-/* ── Files (the details dialog; a full-screen sheet on a phone) ───────────── */
-.mi-files .ac-details__body {
-  gap: 12px;
-}
 /* The tabs and the file's line make one block, one divider under it. Where the tabs scroll, they slide under the
    dialog's edges (its room, `--bleed`). */
 .mi-files__tabs {
@@ -1656,7 +1652,7 @@ html:not([data-pointer]) .mi-quiet:focus-visible {
 .mi-cfg__body {
   padding-bottom: 8px;
 }
-.mi-cfg__body .ac-setsec > .ac-field,
+.mi-cfg__body .ac-section > .ac-field,
 .mi-cfg__computer {
   margin-top: var(--form-gap);
 }

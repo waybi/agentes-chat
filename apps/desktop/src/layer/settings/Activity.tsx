@@ -20,7 +20,7 @@ import { desktopStrings, systemLocale } from "../../i18n";
 import { mountReportPanel } from "../../report/panel";
 import { computerReport } from "../../report/report";
 import { AgentFace, OrgTile } from "../../ui/bits";
-import { PrefHead } from "../../ui/settings";
+import { PageHead } from "../../ui/settings";
 import { useToast } from "../../ui/Toast";
 import { clock, dayLabel } from "../../ui/time";
 
@@ -124,12 +124,10 @@ export function Activity() {
 
   return (
     <>
-      <PrefHead
-        title={t("desktop.prefs.activity.title")}
-        lead={t("desktop.prefs.activity.lead")}
+      <PageHead
         action={
           <>
-            <Button size="sm" icon="copy" onClick={() => void copyDiagnostics()} disabled={scope.length === 0}>
+            <Button size="sm" onClick={() => void copyDiagnostics()} disabled={scope.length === 0}>
               {t("desktop.prefs.activity.copyDiag")}
             </Button>
             <Button size="sm" onClick={() => setReporting(true)} disabled={scope.length === 0}>
@@ -149,7 +147,7 @@ export function Activity() {
           />
         </div>
       )}
-      <div className="dk-card" data-padded>
+      <div>
         {entries.length === 0 && !loading && <p className="dk-help">{t("desktop.prefs.activity.empty")}</p>}
         <Refreshing busy={kept} label={t("common.loading")}>
           <div className="dk-act">

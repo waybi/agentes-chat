@@ -139,7 +139,7 @@ export function UsageQueueDialog({
         </OpensAgent>
       }
       closeLabel={t("common.close")}
-      width={440}
+      size="sm"
       className="cq-dialog uq-dialog"
     >
       <DialogBody>

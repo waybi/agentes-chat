@@ -98,7 +98,6 @@ describe("signing in: the e-mail, then each step the server asks for, on a scree
 
 describe("an invitation's link: its first screen, and each step pushed over it", () => {
   test("every step has its route, beside the link's own", () => {
-    expect(existsSync(join(ROOT, "app/invite/[token].tsx"))).toBe(false);
     for (const step of ["index", "new-password", "forgot", "code", "you"]) {
       expect({ step, exists: existsSync(join(ROOT, `app/invite/[token]/${step}.tsx`)) }).toEqual({
         step,

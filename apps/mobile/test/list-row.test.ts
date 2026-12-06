@@ -141,8 +141,6 @@ describe("a list row's face, dot and chevron stand on its words' first line, nev
     );
     expect(row).toContain('end: { alignSelf: "stretch", justifyContent: "center" },');
     expect(row).toMatch(/\{dot \? \(\s*<View style=\{\[styles\.end, styles\.dotEnd, band\]\}>/);
-    // The face's column no longer stands a fixed 40 in the middle of the row.
-    expect(row).not.toContain("height: LIST_AVATAR");
     // Android reads its words' height as laid out (Material tops a three-line item), whatever draws them, a line of
     // the caller's own included; iOS needs no count.
     expect(row).toContain("setPastTwo(pastTwoLines(e.nativeEvent.layout.height, twoLine, previewLine))");

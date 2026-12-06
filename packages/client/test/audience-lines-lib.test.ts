@@ -14,6 +14,8 @@ import {
   hiddenAgentIds,
   opensDetails,
   opensOthersPlan,
+  planKeepsOut,
+  planOwnerOnlyText,
   setupPlanOpens,
   setupPlanQuestion,
   startsDm,
@@ -248,6 +250,26 @@ describe("unavailableNotice (an agent I named won't answer me)", () => {
     expect(knownErrorText(t, new ApiError(403, "audience.no_talk", "Your roles…", {}))).toBe("audience.notice.noTalk");
     const noDm = new ApiError(403, "audience.no_dm", "Your roles don't include…", { agentName: "Theo" });
     expect(knownErrorText(t, noDm)).toBe('audience.notice.noDm{"name":"Theo"}');
+  });
+
+  test("its plan's refusal names the owner whose plan it is, the server's name or the directory's", () => {
+    const named = { code: "audience.plan_owner_only", params: { agentName: "Theo", ownerName: "Bruno Lima" } };
+    expect(unavailableNotice(t, named, undefined, nobody)).toBe('audience.plan.only{"name":"Theo","owner":"Bruno"}');
+    const plan = { ownerUserId: "u-bruno", canOpen: false };
+    const theo = {
+      name: "Theo",
+      ownerUserId: "u-bruno",
+      canTalk: true,
+      brain: { kind: "claude_code", model: null, planOwnerOnly: plan },
+    } as unknown as Agent;
+    const names = (id: string) => (id === "u-bruno" ? "Bruno Lima" : undefined);
+    expect(planOwnerOnlyText(t, theo, names)).toBe('audience.plan.only{"name":"Theo","owner":"Bruno"}');
+    // Someone else's plan given to it: who may change it, never a name that isn't whom it answers.
+    expect(planOwnerOnlyText(t, { ...theo, ownerUserId: "u-other" }, names)).toBe(
+      'audience.notice.planOwnerOnly{"name":"Theo"}',
+    );
+    expect(planOwnerOnlyText(t, { ...theo, canTalk: false }, names)).toBe("");
+    expect(planKeepsOut({ ...theo, brain: { kind: "claude_code", model: null } })).toBeNull();
   });
 });
 

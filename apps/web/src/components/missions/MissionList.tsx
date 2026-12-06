@@ -3,7 +3,7 @@ import { useChannels, useMissionList } from "@agenteschat/client";
 import { formatShortDate, relativeTime } from "@agenteschat/client/lib/format";
 import { isOpenMission, missionCells, missionCellTitles, waitingText } from "@agenteschat/client/lib/missions";
 import { can } from "@agenteschat/client/lib/permissions";
-import { Button, EmptyState, GroupHeading, Icon, Menu, Refreshing } from "@agenteschat/ui";
+import { Button, EmptyState, GroupHeading, Icon, MoreMenu, Refreshing } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -169,13 +169,9 @@ function MissionCard({ mission: m }: { mission: Mission }) {
         right={
           <>
             <MissionStatusChip mission={m} />
-            <Menu
-              align="end"
-              label={more}
-              trigger={<Button size="sm" variant="ghost" iconOnly icon="more" aria-label={more} />}
-            >
+            <MoreMenu label={more}>
               <MenuEntries entries={entries} />
-            </Menu>
+            </MoreMenu>
           </>
         }
       />

@@ -36,7 +36,7 @@ test("Settings → Aprovações: the workspace's level for owners and administra
   expect(general).toMatch(/can\(org, "administrator"\) \? \(\s*<>\s*<WorkspaceApprovalsRow \/>/);
 });
 
-test("when an agent asks for approval: a row of the request's Next time, with the choice now; never on the conversation's card", () => {
+test("when an agent asks for approval: a row of the request's Next time, with the choice now; in the card's ⋯", () => {
   const when = read("features/approvals/when-asks.tsx");
   // Only for who decides it and manages its agent (who may set its level); the switch for every agent only for owners
   // and administrators, as the workspace's level.
@@ -63,10 +63,11 @@ test("when an agent asks for approval: a row of the request's Next time, with th
   const inbox = read("features/activity/ActivityScreen.tsx");
   expect(inbox).not.toContain("WhenAsksLink");
   expect(inbox).not.toContain("useDecideApproval");
-  // The conversation's cards, one request or several, offer it no more: each opens the request's screen.
+  // The conversation's cards, one request or several, hold it in their ⋯ (`useApprovalEntries`), as the web's card:
+  // never a link of its own on the card.
   const cards = read("features/chat/cards.tsx");
   expect(cards).not.toContain("WhenAsksLink");
-  expect(cards).not.toContain("useWhenAsks");
+  expect(read("features/approvals/ApprovalDecision.tsx")).toContain("const when = useWhenAsks(a);");
   // The right hand's routine group, when one agent asked them all.
   expect(read("features/ai/OfferApprovals.tsx")).toContain("{oneAgent ? <WhenAsksLink approval={oneAgent} /> : null}");
   // The picker's switch starts off on every ask and tells the caller each change.

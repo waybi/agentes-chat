@@ -92,12 +92,13 @@ describe("settings found by name (Você's magnifier, the Buscar tab)", () => {
     expect(names("conta")).toContain("Apagar conta");
     // Accents and case aside, and every word must be somewhere.
     expect(names("NOTIFICACOES")).toEqual(["Notificações"]);
-    expect(names("tema escuro")).toEqual(["Aparência"]);
+    // The theme is a row of Aparência now: found by its own name.
+    expect(names("tema escuro")).toEqual(["Tema"]);
     expect(names("senhas")[0]).toBe("Cofre");
     expect(names("")).toEqual([]);
     expect(names("zzz")).toEqual([]);
-    // Sons and Aparência change in their menu: no screen to push.
-    const look = findSettings("aparência", index, t)[0]?.entry;
+    // Sons and the theme change in their menu: no screen to push.
+    const look = findSettings("tema", index, t)[0]?.entry;
     expect(look?.pick).toBe("appearance");
     expect(look?.href).toBeUndefined();
   });

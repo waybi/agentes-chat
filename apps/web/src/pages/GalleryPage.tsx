@@ -182,7 +182,7 @@ export function GalleryPage() {
           onOpenChange={setHintDialog}
           title="Novo agente"
           closeLabel={t("common.close")}
-          width={440}
+          size="sm"
         >
           <DialogBody>
             <Field

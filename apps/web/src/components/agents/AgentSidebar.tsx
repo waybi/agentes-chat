@@ -33,7 +33,16 @@ import { agentFaceWord } from "@agenteschat/client/lib/presence";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { siteHost } from "@agenteschat/client/lib/secret-requests";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
-import { Button, ComputerPortrait, GroupHeading, Icon, InfoHint, PresenceBadge, Switch } from "@agenteschat/ui";
+import {
+  Button,
+  CloseButton,
+  ComputerPortrait,
+  GroupHeading,
+  Icon,
+  InfoHint,
+  PresenceBadge,
+  Switch,
+} from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -133,15 +142,7 @@ function FloatingSide({ onClose, children }: { onClose: () => void; children: Re
   useEscClose(onClose);
   return (
     <SidePanel className="dm-side dm-side--float" label={t("agentSide.label")} onClose={onClose}>
-      <Button
-        size="sm"
-        iconOnly
-        icon="close"
-        className="agp-glass dm-side__close"
-        aria-label={t("common.close")}
-        title={t("common.close")}
-        onClick={onClose}
-      />
+      <CloseButton className="agp-glass dm-side__close" onClick={onClose} />
       <div className="dm-side__scroll">{children}</div>
     </SidePanel>
   );

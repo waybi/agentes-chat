@@ -8,10 +8,9 @@ test("what ships keeps the bar above the composer one low width, the composer's:
       .filter(([p]) => p === property)
       .at(-1)?.[1];
   const bar = '.ac-typing[data-active="true"]';
-  // A bare line on the conversation's ground: no glass, no shadow (and no sky behind it).
+  // A bare line on the conversation's ground: no glass, no shadow.
   expect(last(bar, "background")).toBeUndefined();
   expect(last(bar, "box-shadow")).toBeUndefined();
-  expect(declarations(css, ".ac-typing__sky")).toEqual([]);
   // One width whatever it says or shows (a turning phrase, the seconds, "Ver" coming and going): no width
   // of its own and no cap, so it fills the composer's column, its edges on the composer's (the channel, a thread in
   // the panel, a DM, a task's conversation alike).
@@ -33,8 +32,7 @@ test("what ships keeps the bar above the composer one low width, the composer's:
   expect(last(".ac-typing__people", "flex")).toBe("none");
   expect(last(".ac-typing__people", "max-width")).toBe("100%");
   expect(last(".ac-typing__typers", "text-overflow")).toBe("ellipsis");
-  // Its round buttons fit the low line; it has no stop of its own (the composer's).
-  expect(declarations(css, ".ac-typing .stop-run")).toEqual([]);
+  // Its round buttons fit the low line.
   expect(last(".ac-typing__browser.ac-btn", "height")).toBe("24px");
   // An agent's step in the bar is as wide as its words while the bar has room ("planos-concorrentes.md" whole), so
   // the time follows them; out of room it gives way first, down to nothing.

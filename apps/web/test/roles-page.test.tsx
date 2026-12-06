@@ -128,7 +128,7 @@ const grip = (name: string) => row(name).querySelector<HTMLButtonElement>(".role
 const reach = (name: string) => [...row(name).querySelectorAll(".roles-reach__item")].map((i) => i.textContent?.trim());
 const permRow = (title: string) =>
   [...document.querySelectorAll<HTMLElement>(".roles-perm")].find(
-    (r) => r.querySelector(".settings-row__label")?.textContent === title,
+    (r) => r.querySelector(".ac-setrow__title")?.textContent === title,
   ) as HTMLElement;
 
 /**

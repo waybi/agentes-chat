@@ -25,12 +25,12 @@ const MARK = 12;
  * A task's mark: the clock in ink while it works (the agent's face beside it, in its aura, says it works: ADR 0084
  * §26), the waiting mark (amber: it waits on you), the faint clock while queued or held, stopping.
  */
-export function TaskMark({ state, size = MARK }: { state: RowState; size?: number }) {
+export function TaskMark({ state, size = MARK, tone }: { state: RowState; size?: number; tone?: string }) {
   const c = useColors();
   return (
     <View style={[styles.mark, { width: size + 4, height: size + 4 }]}>
       {state === "working" ? (
-        <Icon name="clock" size={size + 1} color={c.ink2} />
+        <Icon name="clock" size={size + 1} color={tone ?? c.ink2} />
       ) : state === "stopping" ? (
         <PixelStopped size={size} />
       ) : state === "queued" || isHeld(state) ? (

@@ -13,7 +13,7 @@ import {
   taskTitle,
 } from "@agenteschat/client/lib/task-manager";
 import { formatDuration } from "@agenteschat/client/lib/work";
-import { Button, Chip, GroupHeading, PixelStop } from "@agenteschat/ui";
+import { Button, Chip, CloseButton, GroupHeading, PixelStop } from "@agenteschat/ui";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -141,7 +141,7 @@ export function TaskPanel({
               .join(" · ")}
           />
         </div>
-        <Button size="sm" variant="ghost" iconOnly icon="close" aria-label={t("common.close")} onClick={onClose} />
+        <CloseButton label={t("threads.side.close")} onClick={onClose} />
       </header>
 
       <div className="thread-panel__page tm-panel__body">

@@ -6,8 +6,9 @@ import { sha256 } from "../crypto";
 import { emailLocale, queueEmail } from "../email";
 import { ConflictError, NotFoundError } from "../errors";
 import { recordGitHubLinked } from "../notification-producers";
-import { type GitHubHttp, githubAppCallbackUri } from "./github-app";
+import { appRegistration, type GitHubHttp, githubAppCallbackUri } from "./github-app";
 import { type GitHubAppInstallDeps, githubAppUserToken, githubUserOf } from "./github-app-installs";
+import type { GitHubAppSettings } from "./github-app-settings";
 import { githubLogin, rememberGitHubLogin } from "./signature";
 
 /**
@@ -34,13 +35,58 @@ export interface GitHubLinkNotice {
   pubsub?: PubSub;
 }
 
-/** GitHub's page where the person lets the app know who they are; it comes back to the app's callback. */
-export function githubLinkAuthorizeUrl(clientId: string, publicUrl: string, state: string) {
+/** GitHub's page where the person lets the app know who they are; it comes back to `redirectUri` (`linkRedirectUri`). */
+export function githubLinkAuthorizeUrl(clientId: string, redirectUri: string, state: string) {
   const url = new URL("https://github.com/login/oauth/authorize");
   url.searchParams.set("client_id", clientId);
-  url.searchParams.set("redirect_uri", githubAppCallbackUri(publicUrl));
+  url.searchParams.set("redirect_uri", redirectUri);
   url.searchParams.set("state", state);
   return url.toString();
+}
+
+/**
+ * The callback URLs the server's app has on GitHub (`GitHubAppConfig.callbackUrls`); null: unknown (`GITHUB_APP_*`,
+ * or GitHub didn't answer). An app made before they were kept gets its manifest's, from its homepage on GitHub (the
+ * manifest set it to the same `PUBLIC_URL`), kept from then on.
+ */
+export async function githubAppCallbacks(holder: GitHubAppSettings | undefined, http: GitHubHttp) {
+  const app = holder?.current();
+  if (!holder || !app) return null;
+  if (app.callbackUrls) return app.callbackUrls;
+  if ((await holder.view()).source !== "settings") return null;
+  const homepage = (await appRegistration(app, http))?.externalUrl;
+  if (!homepage?.startsWith("http")) return null;
+  const urls = [githubAppCallbackUri(homepage)];
+  await holder.addCallbacks(urls, null);
+  return urls;
+}
+
+/**
+ * Where GitHub sends a person back from linking: this server's callback when the app has it (or nobody knows), else,
+ * on a native server (`otherPortsLeadHere`), one it has on this host name at another https port, which its old port
+ * sends here (`native-hosts.ts`); elsewhere another port may be another service, which would get the code. Null when
+ * GitHub would refuse every address it could use (its owner adds this one in the app's settings).
+ */
+export function linkRedirectUri(publicUrl: string, registered: string[] | null, otherPortsLeadHere: boolean) {
+  const current = githubAppCallbackUri(publicUrl);
+  if (!registered || registered.includes(current)) return current;
+  if (!otherPortsLeadHere) return null;
+  const here = new URL(current);
+  const otherPort = (url: string) => {
+    try {
+      const there = new URL(url);
+      return (
+        here.protocol === "https:" &&
+        there.protocol === "https:" &&
+        there.hostname === here.hostname &&
+        there.port !== here.port &&
+        there.pathname === here.pathname
+      );
+    } catch {
+      return false;
+    }
+  };
+  return registered.find(otherPort) ?? null;
 }
 
 /**

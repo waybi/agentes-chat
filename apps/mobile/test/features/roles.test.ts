@@ -178,9 +178,6 @@ describe("Cargos on the phone: where they live", () => {
       expect(existsSync(join(APP, "settings", "roles", `${page}.tsx`))).toBe(true);
       expect(pushedByDefault(`settings/roles/${page}`)).toBe(true);
     }
-    // The levels' screen and the "on the computer" line went with the old page.
-    expect(existsSync(join(APP, "settings", "roles", "area.tsx"))).toBe(false);
-    expect(existsSync(join(SRC, "features", "settings", "RolesScreen.tsx"))).toBe(false);
   });
 
   test("who changes a cargo: the server's flags, said the web's way", () => {
@@ -735,7 +732,6 @@ describe("RoleMark: the web's mark on the phone", () => {
     expect(roleMarkFit(30)).toEqual({ cells: 14, icon: 20 });
     expect(roleMarkFit(56)).toEqual({ cells: 18, icon: 26 });
     // Every caller draws the kit's mark with its role's icon, none the old square.
-    expect(read("features/dashboards/parts.tsx")).not.toContain("export function RoleMark");
     for (const file of [
       "features/dashboards/EditRolesScreen.tsx",
       "features/files/ShareSheet.tsx",

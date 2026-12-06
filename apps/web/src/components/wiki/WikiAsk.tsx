@@ -67,7 +67,7 @@ export function WikiAskDialog({
       description={t("wiki.ask.text")}
       closeLabel={t("common.close")}
       unsaved={text.trim() !== ""}
-      width={480}
+      size="sm"
     >
       <Locked when={sending}>
         <DialogBody className="wiki-ask">

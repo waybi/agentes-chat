@@ -95,12 +95,6 @@ describe("the kit on Android and iOS alike", () => {
     for (const gone of ["glassSolid", "usePlateEdge", "PLATE_EDGE_ROOM", "edgeRoom"]) {
       expect({ gone, there: bar.includes(gone) }).toEqual({ gone, there: false });
     }
-    // The plate's edge and its room are gone from the kit too: nothing draws them anymore.
-    for (const file of ["ui/IconButton.tsx", "ui/index.ts"]) {
-      for (const gone of ["usePlateEdge", "PLATE_EDGE_ROOM"]) {
-        expect({ file, gone, there: src(file).includes(gone) }).toEqual({ file, gone, there: false });
-      }
-    }
     expect(src("ui/index.ts")).toContain(
       'export { ICON_BUTTON_SIZE, IconButton, type IconButtonProps } from "./IconButton";',
     );

@@ -176,9 +176,23 @@ jobs:
       - name: Geometry check's own test
         if: success() || failure()
         run: bun test scripts/geometry/check.test.ts
+      # The geometry baseline only shrinks (scripts/geometry/baseline-shrinks.ts): a pull request adds no entry under a
+      # rule that already existed, unless one of its commits accepts it (`geometry-accept:`).
+      - name: Geometry baseline only shrinks
+        if: (success() || failure()) && github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.base_ref }}
+        # The checked-out merge commit's own history (its pull request's commits) and the base branch's, nothing else.
+        run: |
+          git fetch --no-tags --deepen=500
+          git fetch --no-tags --depth=500 origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"
+          bun scripts/geometry/baseline-shrinks.ts "origin/$BASE" HEAD
       - name: Bundle budget's own test
         if: success() || failure()
         run: bun test scripts/bundle-budget.test.ts
+      - name: UI check's own test
+        if: success() || failure()
+        run: bun test scripts/ui-check.test.ts
       - name: Dependency licenses (no GPL, AGPL, source-available or unlicensed packages)
         if: success() || failure()
         run: |
@@ -231,7 +245,7 @@ jobs:
       # the wrong size, a card growing when its data comes, a thread jumping to its end (scripts/geometry/shifts.ts).
       - name: Layout shifts (conversations opening, cards loading)
         if: (success() || failure()) && steps.build.outcome == 'success'
-        timeout-minutes: 8
+        timeout-minutes: 12
         run: bun run check:shifts --report shifts-report.md --shots shifts-shots
       # A schema change without its migration fails here (drizzle-kit only diffs, no database). The
       # timeout covers drizzle-kit asking whether a column was renamed, which it can't in CI.
@@ -292,7 +306,7 @@ jobs:
     env:
       # The engine's own folder only: the suites in its subfolders are not part of this job.
       PATHS: >-
-        packages/engine/test/*.test.ts packages/adapters packages/config packages/db packages/modules
+        packages/engine/test/*.test.ts packages/adapters packages/analytics packages/config packages/db packages/modules
         packages/providers packages/client packages/i18n packages/tokens packages/setup packages/live apps/server
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -561,11 +575,17 @@ jobs:
       # What the agents' users run in the bind check, built as the image builds it.
       - name: The runner bundle
         run: bun build apps/server/runner/main.ts --target=node --banner '#!/usr/bin/env node' --outfile "$RUNNER_TEMP/agentes-runner.mjs"
+      # The guest's image, Gradle, and the Kotlin plugin's read-only dependency cache, which isolation-vm.sh fetches
+      # here with this JDK once per key: the guest's builds run offline.
       - name: The guest's image
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/isolation-image
           key: isolation-image-${{ matrix.leg }}-${{ hashFiles('scripts/isolation-vm.sh') }}
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: 21
       - name: Test as root (in QEMU)
         timeout-minutes: 45
         run: |
@@ -668,7 +688,8 @@ jobs:
 
   # Images publish only from a green run on a push to main or a version tag, never from a pull
   # request, so a tag a deployment tracks can never point at a build the tests rejected. main → :edge
-  # (moving head); version tags → :1.2.3, :1.2 and :latest (metadata-action adds :latest to semver
+  # (moving head) and :sha-<full commit> (that commit's image, for a deploy of exactly that commit,
+  # deploy/deploy.sh); version tags → :1.2.3, :1.2 and :latest (metadata-action adds :latest to semver
   # tags by itself). A private copy of the repository publishes tags only (an edge image costs about
   # 10 runner minutes there; public repositories run them free). The backup and speech services' images
   # ship on the same tags, so the standalone compose file needs no build context. The speech image has no
@@ -796,6 +817,7 @@ jobs:
           images: ${{ env.APP_IMAGE }}
           tags: |
             type=edge,branch=main
+            type=sha,format=long
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
       - name: Create the multi-arch manifests

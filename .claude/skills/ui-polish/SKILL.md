@@ -7,6 +7,9 @@ description: agentes.chat UI rules and routine. Use before any UI, CSS, layout, 
 
 Measure, don't eyeball. Vision misses 1 to 2 px errors, source review can't see pixels, and a screenshot diff shows what changed, not what's wrong. Check the rendered screen.
 
+First read the AGENTS.md of each folder you touch (`packages/ui`, `apps/web`, `apps/mobile`, `apps/desktop`): the rules every tool reads, each naming the check that enforces it. `bun scripts/ui-check.ts <files>` reports what a web change adds against them.
+Every new state gets a story (`packages/ui/stories`, `apps/web/stories`), and the pull request names the pictures it means to change with a `Pictures:` line.
+
 ## The kit's numbers (packages/ui tokens)
 
 - Three control heights: 32 (toolbars, list filters, in-row actions, composer), 40 (forms, page and dialog buttons, search, selects, sidebar items), 48 (only the main action of a full screen). Radius is 30% of the height. Pills only for labels you don't press.

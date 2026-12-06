@@ -35,6 +35,7 @@ import {
   PHONES_PROTOCOL,
   type PubSub,
   parseRunnerFrame,
+  RIGHT_HAND_FOLDER_PROTOCOL,
   type RunnerAccess,
   type RunnerFrame,
   type RunnerPause,
@@ -109,8 +110,11 @@ import {
   publishMachineAgentsChanged,
   publishMachineStatus,
   publishMachineUpdated,
+  reconnectEnds,
+  SERVER_STOP_CLOSE,
   type ShownMaintenance,
   shownMaintenance,
+  shownMoving,
   shownStandby,
   usesOnlyLent,
   withTaskLimit,
@@ -249,8 +253,8 @@ export const WAKING_LOOK_MS = 200;
 export const WAKING_FAST_MS = 15_000;
 
 /**
- * Waits for a computer to come back: one gone less than the outage grace (`TASK_OFFLINE_GRACE_MS`: its runner dialing
- * again, our own restart) up to `waitMs`, unless `justGone` is false; one in standby, asked to wake, up to `wakeWaitMs`
+ * Waits for a computer to come back: one still reconnecting (`reconnectEnds`: its runner dialing again, our own
+ * restart) up to `waitMs`, unless `justGone` is false; one in standby, asked to wake, up to `wakeWaitMs`
  * however long it has slept. The run stays `running` meanwhile (its heartbeat and its job's lease go on) and nothing is
  * posted or stored. True: it is back. Null: `canceled` said so.
  */
@@ -278,8 +282,8 @@ export async function computerBackSoon(
       until = Date.now() + (options.wakeWaitMs ?? COMPUTER_WAKE_WAIT_MS);
       void machines?.wake?.(machineId, options.why ?? "run").catch(() => {});
     }
-    const gone = status?.lastSeenAt ? Date.now() - Date.parse(status.lastSeenAt) : Number.POSITIVE_INFINITY;
-    if (!waking && (options.justGone === false || gone >= TASK_OFFLINE_GRACE_MS)) return false;
+    const justGone = status ? Date.now() < reconnectEnds(status) : false;
+    if (!waking && (options.justGone === false || !justGone)) return false;
     if (Date.now() >= until) return false;
     const every = waking && Date.now() - wokeAt < WAKING_FAST_MS ? WAKING_LOOK_MS : 1_000;
     await sleep(Math.min(every, until - Date.now()), undefined, { signal: options.signal }).catch(() => {});
@@ -506,6 +510,9 @@ export function isNewWork(request: MachineRequest) {
   }
 }
 
+/** What the operator says is done to a computer that its next hello ends: a move or a conversion ends by its word. */
+const ENDS_AT_HELLO: ReadonlySet<string> = new Set(["restarting", "updating", "host_maintenance"]);
+
 /** A computer whose app predates phones gets no `phone.*` op: it would answer an unknown op. */
 const phonesTooOld = (name: string) =>
   new MachineRequestError("unsupported", `The computer ${name} needs an update before agents can use its phones.`);
@@ -725,7 +732,7 @@ export function createMachineHub(deps: MachineHubDeps) {
     (input) => {
       const call: TaskCall = async (_machineId, request) => {
         if (conn.orgId) await assertCanWork(db, conn.orgId, input.agent.id);
-        return callLocal(conn, await outgoing(conn.orgId, request, conn.protocol));
+        return callLocal(conn, await outgoing(conn.orgId, request, conn.protocol, conn.machineId));
       };
       return startMachineTask({ db, pubsub, call }, input);
     };
@@ -872,8 +879,8 @@ export function createMachineHub(deps: MachineHubDeps) {
         // Awake: whatever put it in standby is over (ADR 0161).
         standbyAt: null,
         wakeWantedAt: null,
-        // Back from a restart or an update: it is over, whatever the operator says next (ADR 0257).
-        ...(machine.maintenance?.kind === "restarting" || machine.maintenance?.kind === "updating"
+        // Back from a restart, an update or its server's trouble: it is over, whatever the operator says next (ADR 0257).
+        ...(machine.maintenance && ENDS_AT_HELLO.has(machine.maintenance.kind)
           ? { movingAt: null, maintenance: null }
           : {}),
         ...(nextHostName && nextHostName !== machine.name ? { name: nextHostName } : {}),
@@ -1152,9 +1159,15 @@ export function createMachineHub(deps: MachineHubDeps) {
    * a computer each person has a seat with its own id, so anything else under the agent's id would put every member
    * in one home, and is refused. Also fills `agent.name` (protocol 9, for the machine's activity log) when a caller
    * left it out, and on what runs the agent's programs the agent's own line its commits end with (`coAuthors`,
-   * ADR 0156), unless the workspace turned it off.
+   * ADR 0156), unless the workspace turned it off. A seat of the right hand gets the folder it works in there
+   * (`seatFolder`, protocol 105).
    */
-  async function outgoing<R extends MachineRequest>(orgId: string | null, request: R, protocol: number): Promise<R> {
+  async function outgoing<R extends MachineRequest>(
+    orgId: string | null,
+    request: R,
+    protocol: number,
+    machineId: string | null,
+  ): Promise<R> {
     const scope = request.agent;
     if (!scope || !orgId) return request;
     // A read that fails sends nothing: who the id is must be known before it goes out. An id that is no row's
@@ -1163,7 +1176,11 @@ export function createMachineHub(deps: MachineHubDeps) {
     if (isRightHand(agent) && !isLockedTurn(request)) {
       throw new MachineRequestError("not_allowed", RIGHT_HAND_OWN_ID_MESSAGE);
     }
-    if (!agent) return request;
+    if (!agent) {
+      if (!machineId || protocol < RIGHT_HAND_FOLDER_PROTOCOL) return request;
+      const folder = await (await import("./right-hand-seats")).seatFolder(db, orgId, machineId, scope.id);
+      return folder ? { ...request, agent: { ...scope, ...folder } } : request;
+    }
     // A warm start carries what its turn will: the runner starts a new process for a turn whose agent differs.
     const brain = request.op === "brain.turn" || request.op === "brain.warm";
     const runs = brain || request.op === "exec" || request.op === "task.start";
@@ -1653,7 +1670,7 @@ export function createMachineHub(deps: MachineHubDeps) {
       // Its kept row says this replica holds it: a runner back on another replica a moment later reads as offline.
       statusRows.delete(conn.machineId);
       browserHooks.closed?.(conn.machineId);
-      const how = serverStop ? { code: 1001, reason: "server stopping" } : (close ?? { code: 1005, reason: "" });
+      const how = serverStop ? SERVER_STOP_CLOSE : (close ?? { code: 1005, reason: "" });
       await markOffline(conn, serverStop, how).catch(() => undefined);
     }
   }
@@ -1911,7 +1928,7 @@ export function createMachineHub(deps: MachineHubDeps) {
             if (row) await assertNotPaused(db, row);
           }
         }
-        return callLocal(conn, await outgoing(conn.orgId, request, conn.protocol), options);
+        return callLocal(conn, await outgoing(conn.orgId, request, conn.protocol, conn.machineId), options);
       }
       const row = await getMachineById(db, machineId);
       if (!row || row.deletedAt) throw new MachineOfflineError(row?.name ?? "computer", row?.kind);
@@ -1926,7 +1943,7 @@ export function createMachineHub(deps: MachineHubDeps) {
         await assertCanWork(db, row.orgId, request.agent?.id);
         await assertNotPaused(db, row);
       }
-      const named = await outgoing(row.orgId, request, row.protocol);
+      const named = await outgoing(row.orgId, request, row.protocol, row.id);
       return callRemote({ ...row, connectedReplica: row.connectedReplica }, named, options);
     },
 
@@ -1956,7 +1973,7 @@ export function createMachineHub(deps: MachineHubDeps) {
         access: row.access ?? null,
         // Still starting after its standby ended counts too: what waits for it waits on (`shownStandby`).
         standby: inStandby(row) || shownStandby(row),
-        ...(maintenance ? { maintenance, ...(maintenance.away ? { moving: true } : {}) } : {}),
+        ...(maintenance ? { maintenance, ...(shownMoving(row) ? { moving: true } : {}) } : {}),
         ...(row.executors?.mode === "system" ? { mode: "system" as const } : {}),
       };
     },
@@ -2010,7 +2027,7 @@ export function createMachineHub(deps: MachineHubDeps) {
         // before the database closes.
         const closed = closeConn(conn);
         try {
-          conn.socket.close(1001, "server stopping");
+          conn.socket.close(SERVER_STOP_CLOSE.code, SERVER_STOP_CLOSE.reason);
         } catch {}
         await closed;
       }

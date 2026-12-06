@@ -132,7 +132,7 @@ export function PreviewSearch() {
 }
 
 /** How many stand-in rows each section's sheet lists, as its tab root does. */
-const SECTION_ROWS: Record<SheetSection, number> = { drive: 6, agents: 30, activity: 12, connectors: 14 };
+const SECTION_ROWS: Record<SheetSection, number> = { drive: 6, agents: 30, activity: 12, members: 10, connectors: 14 };
 
 /**
  * Measuring builds only: a section's first screen in its sheet, as the app's (`section/[name]`): its tab root's

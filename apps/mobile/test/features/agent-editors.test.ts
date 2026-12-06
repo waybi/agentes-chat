@@ -47,7 +47,7 @@ describe("Who can edit on the phone", () => {
     const row = flat(ROW);
     expect(row).toContain('icon="pen" label={t("editors.section")}');
     // A list of names goes under the label, where it is never cut at the row's end.
-    expect(row).toContain("sub={summary(agent)} subLines={2}");
+    expect(row).toContain("status={summary(agent)} subLines={2}");
     expect(row).toContain('name: t("common.about", { label: t("editors.section") }), text: t("editors.note"');
     // Who holds the role that answers for it too (ADR 0085, addendum of 2026-11-21).
     expect(row).toContain('const changes = canEditAudience(org ?? undefined, agent, meId ?? "", myRoleIds);');

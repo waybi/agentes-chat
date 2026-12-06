@@ -7,8 +7,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { Button } from "../components/Button";
 import { CardMore, useCardCut } from "../components/CardMore";
+import { CloseButton } from "../components/CloseButton";
 import { cx } from "../cx";
 import { useDarkTheme } from "../hooks/useDarkTheme";
 import { Icon } from "../icons/Icon";
@@ -179,15 +179,7 @@ export function WidgetCard({
             >
               {organize.sizeText}
             </button>
-            <Button
-              variant="ghost"
-              size="sm"
-              iconOnly
-              icon="close"
-              aria-label={organize.removeLabel}
-              title={organize.removeLabel}
-              onClick={organize.onRemove}
-            />
+            <CloseButton label={organize.removeLabel} onClick={organize.onRemove} />
             {organize.onMove || organize.grip ? (
               <button
                 type="button"

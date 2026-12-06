@@ -95,13 +95,16 @@ describe("choosing: pushed pickers and the app's short menu, never a list grown 
     expect(existsSync(route("settings/skills/change.tsx"))).toBe(true);
   });
 
-  test("Idioma is a pushed list; the dead Sons and Aparência screens are gone", () => {
+  test("Idioma is a pushed list; Sons and the theme change in their row's menu on Aparência, with no screen of their own", () => {
     expect(flat("features/me/MeScreen.tsx")).toContain('chevron onPress={() => open("/me/language")}');
     expect(existsSync(route("me/sounds.tsx"))).toBe(false);
-    expect(existsSync(route("me/appearance.tsx"))).toBe(false);
     const pages = src("features/me/PreferencePages.tsx");
     expect(pages).not.toContain("export function SoundsPage(");
     expect(pages).not.toContain("export function AppearancePage(");
+    // Aparência is the page that groups them: the theme and the sounds are menus there.
+    const appearance = flat("features/me/AppearanceScreen.tsx");
+    expect(appearance).toContain("menu onPress={pickTheme}");
+    expect(appearance).toContain("menu onPress={pickSound}");
   });
 
   test("a row that opens a sheet of actions shows the three dots, one that changes its value the up-down mark", () => {

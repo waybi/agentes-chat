@@ -100,6 +100,7 @@ import {
   MenuRadioGroup,
   MenuSeparator,
   MenuSub,
+  MoreMenu,
   modKey,
   OPEN_LAYER,
   Popover,
@@ -232,10 +233,10 @@ export function channelInitials(name: string) {
 }
 
 /**
- * The workspace sidebar. A team's (ADR 0260) is a tool column at its left edge (Ir para…, Início, the tools in sight,
+ * The workspace sidebar. A team's (ADR 0260) is a tool column at its left edge (Ir para, Início, the tools in sight,
  * Mais; Agora and the collapse at its foot) and the list beside it: Inbox, Favoritos, Canais with the
  * person's own sections, Mensagens diretas with people and agents together. A personal workspace (ADR 0159) has the
- * person on top (their menu, the bell and the collapse beside it), Go to… as the list's first row and no foot; what
+ * person on top (their menu, the bell and the collapse beside it), Go to as the list's first row and no foot; what
  * sits in sight changes, never what can be reached.
  */
 export function Sidebar() {
@@ -748,13 +749,7 @@ export function Sidebar() {
   );
   // Its one choice, "Mostrar", filters agents and people alike (apart, the Agentes part has it too).
   const listMenu = (label: string) => (
-    <Menu
-      align="end"
-      label={label}
-      trigger={
-        <Button variant="ghost" size="sm" iconOnly icon="more" className="sidebar__section-add" aria-label={label} />
-      }
-    >
+    <MoreMenu label={label} className="sidebar__section-add">
       <MenuRadioGroup
         label={t("sidebarDms.show")}
         value={view.dms ?? "all"}
@@ -764,7 +759,7 @@ export function Sidebar() {
           label: t(`sidebarDms.shows.${value}`),
         }))}
       />
-    </Menu>
+    </MoreMenu>
   );
   // Apart (`agentsApart`): the agents in no sector, the right hand first, then each sector's, as Mensagens diretas
   // orders them; Novo agente closes Agentes.
@@ -834,7 +829,7 @@ export function Sidebar() {
           action={
             <>
               {listMenu(t("sidebarDms.options"))}
-              {/* "Nova mensagem" is Ir para…, which finds anyone (people and agents). */}
+              {/* "Nova mensagem" is Ir para, which finds anyone (people and agents). */}
               <Button
                 variant="ghost"
                 size="sm"
@@ -924,7 +919,7 @@ export function Sidebar() {
           </div>
         )}
       </div>
-      {/* A personal workspace's search, over the list; the rail keeps ⌘K and More's Go to…. */}
+      {/* A personal workspace's search, over the list; the rail keeps ⌘K and More's Go to. */}
       {personal && !rail && <SidebarFind />}
 
       {/* A right click on the space between the rows (not on a row or a header, which have their own) opens the
@@ -945,7 +940,7 @@ export function Sidebar() {
           : teamList}
       </div>
 
-      {/* A personal workspace's end (ADR 0159): one More, holding Início, Go to… and every tool not in sight. */}
+      {/* A personal workspace's end (ADR 0159): one More, holding Início, Go to and every tool not in sight. */}
       {personal && (
         <div className="sidebar__end">
           <MoreTools items={inMore} row={toolRow} countOf={countOf} onCustomize={() => setCustomizing(true)} home />
@@ -1725,7 +1720,7 @@ function MoreTools({
   row: (id: SidebarItem) => ReactNode;
   countOf: (id: SidebarItem) => ReactNode;
   onCustomize: () => void;
-  /** At a personal workspace's end (ADR 0159): Início and Go to… open its list, and it opens upward. */
+  /** At a personal workspace's end (ADR 0159): Início and Go to open its list, and it opens upward. */
   home?: boolean;
   /** A tile of a team's tool column (ADR 0260). */
   tile?: boolean;
@@ -2710,17 +2705,14 @@ function WorkspaceMenu({ summary }: { summary: string | null }) {
         <OrgMark logo={org.logo} className="sidebar__org-mark" />
         <span className="sidebar__org-text">
           <span className="sidebar__org-name">{org.name}</span>
-          {(place || summary) && (
-            <span className="sidebar__org-line">
-              {/* Where it lives, before its counts: the Cloud, this computer or one's own server. */}
-              {place && (
-                <span className="sidebar__org-where">
-                  <Icon name={SERVER_PLACE_ICON[place]} size={14} />
-                  {t(`hosting.badge.${place}`)}
-                </span>
-              )}
-              {summary && <span className="sidebar__org-meta">{summary}</span>}
+          {/* One fact, whole: where it lives (the Cloud, this computer or one's own server), else its counts. */}
+          {place ? (
+            <span className="sidebar__org-line sidebar__org-where">
+              <Icon name={SERVER_PLACE_ICON[place]} size={14} />
+              {t(`hosting.badge.${place}`)}
             </span>
+          ) : (
+            summary && <span className="sidebar__org-line sidebar__org-meta">{summary}</span>
           )}
         </span>
         <Icon name="chevronDown" size={16} />
@@ -3050,7 +3042,7 @@ function SettingsEntry({ inline = false }: { inline?: boolean }) {
 
 /**
  * A personal workspace's search (ADR 0159), under the person and over the list (the inbox first): the kit's search
- * field, quiet on the sidebar, opening Go to… (⌘K), which finds conversations, agents and pages and searches the
+ * field, quiet on the sidebar, opening Go to (⌘K), which finds conversations, agents and pages and searches the
  * workspace. A button, so the typing happens in the palette's own field.
  */
 function SidebarFind() {

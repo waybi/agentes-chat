@@ -23,6 +23,7 @@ import {
   canEditAudience,
   canTalk,
   modeOf,
+  planKeepsOut,
   seesDetails,
   writesDm,
 } from "@agenteschat/client/lib/audience";
@@ -44,8 +45,8 @@ import {
   EmojiPickerPopover,
   Icon,
   Locked,
-  Menu,
   Meter,
+  MoreMenu,
   PlanMeter,
   Popover,
   ProviderLogo,
@@ -67,6 +68,7 @@ import { MenuEntries } from "@/components/DesktopMenus";
 import { NoAiChip } from "@/components/NoAi";
 import { OpensAgent } from "@/components/OpensAgent";
 import { useOrg } from "@/components/org-context";
+import { PlanOwnerOnlyNote } from "@/components/PlanOwnerOnly";
 import { LetMeTalkButton, NoDmNote, useWidenAsk } from "@/components/ReachLines";
 import { useEmojiLabels } from "@/components/Reactions";
 import { RolesPicker } from "@/components/roles/RolesPicker";
@@ -229,23 +231,9 @@ function CardShell({
         <div className="mcard__acts">
           {act}
           {entries.length > 0 && (
-            <Menu
-              label={t("profile.more")}
-              side="right"
-              align="start"
-              trigger={
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  iconOnly
-                  icon="more"
-                  className="mcard__act"
-                  aria-label={t("profile.more")}
-                />
-              }
-            >
+            <MoreMenu label={t("profile.more")} className="mcard__act" side="right">
               <MenuEntries entries={entries} onRun={onDone} />
-            </Menu>
+            </MoreMenu>
           )}
         </div>
       )}
@@ -787,6 +775,8 @@ function AgentCardBody({ agent, onDone }: { agent: Agent; onDone: () => void }) 
       )}
       {canTalk(agent) && !writesDm(org, agent) ? (
         <NoDmNote agent={agent} />
+      ) : planKeepsOut(agent) ? (
+        <PlanOwnerOnlyNote agent={agent} />
       ) : canTalk(agent) ? (
         <MessageBox target={{ agentId: agent.id }} label={t("home.ask.label", g)} onSent={onDone} />
       ) : (

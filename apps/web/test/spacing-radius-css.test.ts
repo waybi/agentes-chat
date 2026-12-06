@@ -187,11 +187,9 @@ test("every hairline between a card's rows, and over its foot, has one step of r
   expect(last(tokens, ":root", "--row-py")).toBe("var(--space-2)");
   expect(last(kit, ".ac-card", "gap")).toBe("var(--space-3)");
   expect(last(kit, ".ac-card__foot", "padding")).toBe("var(--row-py) var(--card-pad, 16px)");
-  const layout = topLevel(await read(join(SRC, "layout.css")));
-  expect(last(layout, ".settings-row", "padding")).toBe("var(--row-py) var(--card-pad)");
-  expect(last(layout, ".voice-engine__body", "padding")).toBe("var(--row-py) var(--card-pad)");
+  expect(last(kit, ".ac-setrows>.ac-setrow", "padding")).toBe("var(--row-py) var(--card-pad)");
   // Over a foot, the rows give back the card's gap: the last row's padding is all that's over the foot's hairline.
-  expect(last(layout, ".settings-rows:has(+.ac-card__foot)", "margin-bottom")).toBe("calc(-1 * var(--space-3))");
+  expect(last(kit, ".ac-setrows:has(+.ac-card__foot)", "margin-bottom")).toBe("calc(-1 * var(--space-3))");
   const roles = topLevel(await read(join(SRC, "components/roles/roles.css")));
   // The cargos' list keeps 12 above and below its words (a list row's), each row's words past its grip's slot.
   expect(last(roles, ".roles-row__open", "padding")).toBe(
@@ -199,7 +197,6 @@ test("every hairline between a card's rows, and over its foot, has one step of r
   );
   // Limites are settings rows: every select on one right edge.
   const people = topLevel(await read(join(SRC, "components/people-usage.css")));
-  expect(declarations(people, ".pu-limits__row")).toEqual([]);
   expect(last(people, ".pu-pick__select", "width")).toBe("200px");
   const plan = topLevel(await read(join(SRC, "components/plan-usage.css")));
   // An account's row: one step above and below its words, the list's 16 at its sides, what it folds on the same sides.

@@ -9,6 +9,7 @@ import { InSectionSheet } from "@/ui/inSectionSheet";
 import { router } from "@/ui/navigation";
 import { usePane } from "@/ui/pane";
 import { rippleOf } from "@/ui/ripple";
+import { playYouSky } from "../you-sky/opener";
 import { useColors, useDirectory, useMeId } from "./hooks";
 import { OrgAvatar } from "./OrgAvatar";
 import { usePersonPhoto } from "./photo";
@@ -23,12 +24,14 @@ export const FAB_HERE = ANDROID;
 
 /**
  * The workspace's logo in the bar, and your photo on its corner. Android's is Material 3's bar avatar
- * (AppBarTokens.AvatarSize 32), with a 16 photo.
+ * (AppBarTokens.AvatarSize 32), with a 16 photo. The swipe to You forms the same mark in its sky (`features/you-sky`).
  */
-const ORG = ANDROID ? 32 : 34;
-const ME = ANDROID ? 16 : 18;
+export const ORG = ANDROID ? 32 : 34;
+export const ME = ANDROID ? 16 : 18;
 /** The ring around your photo, in the page's color, lifting it off the logo. */
-const RING = 2;
+export const RING = 2;
+/** The mark's box past the logo: room for the photo on its corner. */
+export const MARK_ROOM = 6;
 /** Android: the mark centred in Material's 48 target, pressed with an icon button's 40 ripple (its 20 radius). */
 const TARGET = 48;
 const RIPPLE_RADIUS = 20;
@@ -83,7 +86,10 @@ export function useTabHeader(): { left: ReactNode; trail: ReactNode; actions: He
   );
   const button = (
     <Pressable
-      onPress={() => router.push("/me")}
+      // On Chats the swipe's sky plays (`playYouSky`, ADR 0035); anywhere else, or with reduced motion, the push.
+      onPress={() => {
+        if (!playYouSky()) router.push("/me");
+      }}
       // Holding the mark opens the workspaces as a sheet (ADR 0154), felt as it commits (a light tap on iOS, the
       // system's long-press feedback on Android); the sheet is the system's form sheet. A tap still opens Você.
       onLongPress={() => {
@@ -116,7 +122,7 @@ export function useTabHeader(): { left: ReactNode; trail: ReactNode; actions: He
 
 const styles = StyleSheet.create({
   // Room for the photo on the logo's corner.
-  box: { width: ORG + 6, height: ORG + 6 },
+  box: { width: ORG + MARK_ROOM, height: ORG + MARK_ROOM },
   // A personal workspace: your photo alone.
   solo: { width: ORG, height: ORG },
   target: { width: TARGET, height: TARGET, alignItems: "center", justifyContent: "center" },

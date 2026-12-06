@@ -18,9 +18,9 @@ import {
   Dialog,
   DialogBody,
   Icon,
-  Menu,
   MenuItem,
   MenuSeparator,
+  MoreMenu,
   useCardCut,
   WidgetCard,
 } from "@agenteschat/ui";
@@ -311,20 +311,7 @@ function BoardWidget({
               onClick={update}
             />
           )}
-          <Menu
-            align="end"
-            label={t("widgets.menu.label")}
-            trigger={
-              <Button
-                variant="ghost"
-                size="sm"
-                iconOnly
-                icon="more"
-                aria-label={t("widgets.menu.label")}
-                title={t("widgets.menu.label")}
-              />
-            }
-          >
+          <MoreMenu label={t("widgets.menu.label")}>
             <MenuItem icon="expand" onSelect={onOpen}>
               {t("widgets.menu.open")}
             </MenuItem>
@@ -349,7 +336,7 @@ function BoardWidget({
                 {removeLabel}
               </MenuItem>
             )}
-          </Menu>
+          </MoreMenu>
         </>
       }
       organize={

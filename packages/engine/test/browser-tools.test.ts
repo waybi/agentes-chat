@@ -450,16 +450,33 @@ test("a hidden file field is reached by a CSS selector", async () => {
   expect(sent()).toMatchObject([{ command: "upload", args: ["input[type=file]", "reports/q3.pdf"] }]);
 });
 
-test("a scroll step that names a target scrolls the page as before: the target isn't looked for", async () => {
-  const judge = createFakeJudge();
-  const b = await browserSetup({ judge });
+test("a scroll over a list wheels over it (a list inside the page doesn't move with the window); without one the page scrolls", async () => {
+  const b = await browserSetup();
   await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "browser:use" }]);
-  b.s.respond = () => page('- heading "Shop"');
+  b.s.respond = () => page('- grid "Chats" [ref=e5]');
   const sent = b.since();
-  const out = await b.call("browser_do", { steps: [{ do: "scroll", target: "the results list", direction: "down" }] });
+  const out = await b.call("browser_do", {
+    steps: [
+      { do: "scroll", target: "e5", direction: "down", pixels: 1500 },
+      { do: "scroll", direction: "up" },
+    ],
+  });
   expect(out.isError).toBeUndefined();
-  expect(sent()[0]).toMatchObject({ command: "scroll", args: ["down", "800"] });
-  expect(judge.calls).toHaveLength(0);
+  const ran = sent().map((c) => [c.command, ...c.args]);
+  expect(ran).toContainEqual(["hover", "@e5"]);
+  expect(ran).toContainEqual(["mouse", "wheel", "1500", "0"]);
+  expect(ran).toContainEqual(["scroll", "up", "800"]);
+  expect(ran.findIndex((c) => c[0] === "hover")).toBeLessThan(ran.findIndex((c) => c[1] === "wheel"));
+
+  const again = b.since();
+  await b.call("browser_scroll", { direction: "left", pixels: 300, target: "e5" });
+  expect(again().map((c) => [c.command, ...c.args])).toContainEqual(["mouse", "wheel", "0", "-300"]);
+  expect(
+    actionCommands({ kind: "scroll", direction: "up", pixels: 200, at: { x: 40.4, y: 90 } }, () => null),
+  ).toMatchObject([
+    { command: "mouse", args: ["move", "40", "90"] },
+    { command: "mouse", args: ["wheel", "-200", "0"] },
+  ]);
 });
 
 test("a box found only on the image isn't ticked by a click there (a click would only flip it)", () => {
@@ -1018,6 +1035,14 @@ test("browser_screenshot with share: sent to the Drive and attached to the reply
     "Saved shots/kept.png in your folder. To show a screenshot in this conversation, take it with share: true.",
   );
   expect(b.calls.filter((c) => c.op === "push")).toEqual([]);
+  // A computer brain (through the bridge) looks at it with its own Read.
+  const bridged = await (f.tools as NonNullable<Fixture["tools"]>).invoke(
+    { ...b.ctx, bridge: { machineId: b.machineId } },
+    { toolUseId: "tu_bridged", name: "browser_screenshot", input: { path: "shots/own.png" } },
+  );
+  expect(bridged.type === "result" && bridged.output.content).toBe(
+    "Saved shots/own.png in your folder. Open it with your own Read tool to look at it. To show a screenshot in this conversation, take it with share: true.",
+  );
 
   const sent = b.since();
   const out = await b.call("browser_screenshot", { share: true });

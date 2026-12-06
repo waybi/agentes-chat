@@ -44,7 +44,7 @@ describe("a switch moves as it is tapped", () => {
 
   test("a computer whose tasks start on room: Automatic with what fits, and its owner's Push harder switch", () => {
     const computer = flat("features/devices/ComputerSection.tsx");
-    expect(computer).toContain("sub={tasksAutoText(t, d) ?? undefined}");
+    expect(computer).toContain("status={tasksAutoText(t, d) ?? undefined}");
     expect(computer).toContain(
       "const pushing = (push.isPending ? push.variables : undefined) ?? d.taskRoom?.pushHarder ?? false;",
     );
@@ -126,8 +126,6 @@ describe("who approves for me: one row and the app's picker", () => {
     );
     expect(page).toContain('{ key: NOBODY, label: t("approvalCover.nobody"), leading: { kind: "icon", name: "x" } }');
     expect(page).toContain('leading: { kind: "person" as const, userId: m.userId }');
-    // No longer every member as a row of the page.
-    expect(page).not.toContain("{people.map((m) => ( <GroupedRow");
   });
 });
 

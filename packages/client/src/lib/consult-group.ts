@@ -446,6 +446,19 @@ export function consultChoices(group: readonly ConsultPairItem[], now: number, a
   return [...out.values()];
 }
 
+/**
+ * The agent every question of a row shares: their asker, or, for a line of several agents asking one ("Theo and Iris
+ * ⇄ Atlas"), the one they asked, so its dialog offers one choice per asker (`consultChoices`).
+ */
+export function consultPivot(
+  items: readonly Pick<ConsultPairItem, "agentId" | "consultedAgentId">[],
+): string | undefined {
+  const first = items[0];
+  if (!first) return undefined;
+  if (items.every((i) => i.agentId === first.agentId)) return first.agentId;
+  return items.every((i) => i.consultedAgentId === first.consultedAgentId) ? first.consultedAgentId : first.agentId;
+}
+
 /** The choice a question of the group belongs to: the agent it was asked of, or that asked it back. */
 export function consultChoiceOf(choices: readonly ConsultChoice[], group: readonly ConsultPairItem[], id: string) {
   const c = group.find((x) => x.id === id);

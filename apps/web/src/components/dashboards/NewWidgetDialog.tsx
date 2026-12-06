@@ -103,7 +103,6 @@ export function NewWidgetDialog({ orgId, open, onClose, dashboardId, tab = "ask"
       title={mode === "pin" ? t("dashboards.newWidget.pinTitle") : t("dashboards.newWidget.title")}
       description={mode === "pin" ? t("dashboards.newWidget.pinSubtitle") : t("dashboards.newWidget.cardSubtitle")}
       closeLabel={t("common.close")}
-      width={620}
       className="db-dialog nw"
     >
       {open && (

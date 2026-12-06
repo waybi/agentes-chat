@@ -54,6 +54,7 @@ import {
   Button,
   Checkbox,
   Chip,
+  CloseButton,
   EventPill,
   EventPillAction,
   EventPillMore,
@@ -1472,7 +1473,7 @@ export function MissionEphemeral({
       <div className="mi-ephemeral__head">
         <Icon name={kind === "summary" ? "layers" : "document"} size={16} />
         <b>{t(`missions.ephemeral.${kind}`)}</b>
-        <Button size="sm" variant="ghost" iconOnly icon="close" aria-label={t("common.close")} onClick={onClose} />
+        <CloseButton onClick={onClose} />
       </div>
       {kind === "summary" ? (
         summary.data ? (

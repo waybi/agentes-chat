@@ -1255,7 +1255,8 @@
       "brain.card.pi",
       "brain.summary.pi",
       "machines.oneClick.tools.pi",
-      "machines.access.tool.pi"
+      "machines.access.tool.pi",
+      "channel.routineKind"
     ],
     "de": [
       "rightHand.place.online",
@@ -1798,7 +1799,8 @@
       "brain.card.pi",
       "brain.summary.pi",
       "machines.oneClick.tools.pi",
-      "machines.access.tool.pi"
+      "machines.access.tool.pi",
+      "channel.routineKind"
     ],
     "it": [
       "rightHand.place.online",
@@ -2234,7 +2236,8 @@
       "brain.card.pi",
       "brain.summary.pi",
       "machines.oneClick.tools.pi",
-      "machines.access.tool.pi"
+      "machines.access.tool.pi",
+      "channel.routineKind"
     ],
     "nl": [
       "rightHand.place.online",
@@ -2290,7 +2293,6 @@
       "agentComputer.state.offline",
       "agentPage.access.filter",
       "agentPage.activity.filters.routines",
-      "agentPage.activity.inMonth",
       "agentPage.activity.routine",
       "agentPage.activity.runs",
       "agentPage.activity.title",
@@ -2299,12 +2301,10 @@
       "agentPage.fields.machine",
       "agentPage.fields.model",
       "agentPage.fields.skills",
-      "agentPage.numbers.runs",
       "agentPage.overview.routines",
       "agentPage.settings.budget",
       "agentPage.ficha.computer",
       "agentPage.settings.computer",
-      "agentPage.stats.runs",
       "agentPage.work.brain.account",
       "agentPage.work.brain.advanced.context",
       "agentPage.work.brain.off",
@@ -2956,7 +2956,8 @@
       "brain.card.pi",
       "brain.summary.pi",
       "machines.oneClick.tools.pi",
-      "machines.access.tool.pi"
+      "machines.access.tool.pi",
+      "channel.routineKind"
     ],
     "ja": [
       "live.sheet.args.k",
@@ -4721,32 +4722,11 @@
     ]
   },
   "mobile-base": {
-    "pt-BR": [
-      "auth.server.placeholder",
-      "push.ask.minutes"
-    ],
-    "es": [
-      "auth.server.placeholder",
-      "push.ask.minutes"
-    ],
-    "fr": [
-      "a11y.agent",
-      "a11y.agentPlain",
-      "auth.server.placeholder",
-      "push.ask.minutes"
-    ],
-    "de": [
-      "a11y.agentPlain",
-      "auth.connect.on",
-      "auth.server.line",
-      "auth.server.placeholder"
-    ],
-    "it": [
-      "auth.connect.on",
-      "auth.server.line",
-      "auth.server.placeholder",
-      "push.ask.minutes"
-    ],
+    "pt-BR": ["auth.server.placeholder", "push.ask.minutes"],
+    "es": ["auth.server.placeholder", "push.ask.minutes"],
+    "fr": ["a11y.agent", "a11y.agentPlain", "auth.server.placeholder", "push.ask.minutes"],
+    "de": ["a11y.agentPlain", "auth.connect.on", "auth.server.line", "auth.server.placeholder"],
+    "it": ["auth.connect.on", "auth.server.line", "auth.server.placeholder", "push.ask.minutes"],
     "nl": [
       "a11y.agent",
       "a11y.agentPlain",
@@ -4755,32 +4735,13 @@
       "auth.server.placeholder",
       "push.ask.minutes"
     ],
-    "ja": [
-      "auth.server.placeholder"
-    ],
-    "ko": [
-      "auth.server.placeholder"
-    ],
-    "zh-Hans": [
-      "auth.server.placeholder"
-    ],
-    "id": [
-      "auth.connect.on",
-      "auth.server.line",
-      "auth.server.placeholder"
-    ],
-    "pl": [
-      "a11y.agent",
-      "a11y.agentPlain",
-      "auth.server.placeholder",
-      "push.ask.minutes"
-    ],
-    "ru": [
-      "auth.server.placeholder"
-    ],
-    "tr": [
-      "auth.server.placeholder"
-    ]
+    "ja": ["auth.server.placeholder"],
+    "ko": ["auth.server.placeholder"],
+    "zh-Hans": ["auth.server.placeholder"],
+    "id": ["auth.connect.on", "auth.server.line", "auth.server.placeholder"],
+    "pl": ["a11y.agent", "a11y.agentPlain", "auth.server.placeholder", "push.ask.minutes"],
+    "ru": ["auth.server.placeholder"],
+    "tr": ["auth.server.placeholder"]
   },
   "mobile-features": {
     "pt-BR": [

@@ -1,7 +1,7 @@
 import { useAgentDetail } from "@agenteschat/client";
 import { startsDm } from "@agenteschat/client/lib/audience";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
-import { type AgentColor, Button, Icon, Menu, MenuItem } from "@agenteschat/ui";
+import { type AgentColor, Button, Icon, MenuItem, MoreMenu } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -89,13 +89,7 @@ export function AgentHero({
                 </Link>
               </Button>
             )}
-            <Menu
-              align="end"
-              label={t("agent.moreActions")}
-              trigger={
-                <Button size="sm" iconOnly icon="more" className="agp-glass" aria-label={t("agent.moreActions")} />
-              }
-            >
+            <MoreMenu label={t("agent.moreActions")} className="agp-glass">
               {home && (
                 <MenuItem
                   icon="channel"
@@ -139,7 +133,7 @@ export function AgentHero({
                   {t("agentPage.archive.action", g)}
                 </MenuItem>
               )}
-            </Menu>
+            </MoreMenu>
             {onExpand && (
               <Button
                 size="sm"

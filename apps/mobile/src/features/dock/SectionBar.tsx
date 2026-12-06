@@ -1,9 +1,11 @@
+import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { type ImageSource, useImage } from "expo-image";
 import { Stack, useFocusEffect } from "expo-router";
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { SearchBarCommands } from "react-native-screens";
 import { PERF_BENCH } from "@/lib/perf-bench";
+import { useOrg } from "@/providers/org";
 import type { SFSymbolName } from "@/ui/icons.sf";
 import { SearchSlot, type SearchSlotBar } from "@/ui/searchSlot";
 import { tabGlyphSvg } from "@/ui/tabGlyphs";
@@ -13,7 +15,15 @@ import { type SearchWords, useSearchModel, useSearchPull } from "../search/model
 import { SearchBody } from "../search/SearchBody";
 import { useLatest } from "../shared/parts";
 import { useDocked } from "./here";
-import { DOCK_LABEL, type DockPlace, MENU_SECTIONS, type MenuSection, PLACES_SYMBOL, type SheetSection } from "./logic";
+import {
+  DOCK_LABEL,
+  type DockPlace,
+  MENU_SECTIONS,
+  type MenuSection,
+  PLACES_SYMBOL,
+  SECTION_TITLE,
+  type SheetSection,
+} from "./logic";
 import { openSectionSheet, useDockedRoot } from "./SectionSheet";
 
 /** What the bar says besides the places: what waits on you (under Inbox's name in its menu, and with its button). */
@@ -48,10 +58,11 @@ const AGENT_GLYPH_PT = 24;
 /**
  * A tab root, and on the iPhone where the system has Liquid Glass (`useDocked`, compact width) the system's own bottom
  * toolbar at its foot (expo-router's `Stack.Toolbar`): a button for the places whose menu lists the sections (what
- * waits on you under Inbox's name) and Connectors, each opening in a sheet over Chats, and the system's search
- * field beside it (`Stack.SearchBar` in the toolbar's slot). The search answers in the root's own list (`SearchSlot`):
- * while it is on, the root's content gives way to the search's (`SearchBody`) under the folded title, and leaving it
- * gives the root back. Elsewhere (a wide window, Android, iOS before 26) the system's tab bar holds the tabs and the
+ * waits on you under Inbox's name), then the workspace's members (a team's: a personal workspace has its people in
+ * Settings) and Connectors, each opening in a sheet over Chats, and the system's search field beside it
+ * (`Stack.SearchBar` in the toolbar's slot). The search answers in the root's own list (`SearchSlot`): while it is on,
+ * the root's content gives way to the search's (`SearchBody`) under the folded title, and leaving it gives the root
+ * back. Elsewhere (a wide window, Android, iOS before 26) the system's tab bar holds the tabs and the
  * root is as it is. The toolbar comes after the root's screen: the list stays the screen's first view (the large title
  * folds with it).
  */
@@ -64,6 +75,8 @@ function Docked({ section, children }: { section: DockPlace; children: ReactNode
   const counts = useContext(DockCounts);
   const base = useContext(DockBase);
   const agent = useAgentGlyph();
+  // A personal workspace keeps its people in Settings (ADR 0159 §3): no Members in its menu.
+  const personal = isPersonal(useOrg().org);
   // The sections' tabs are hidden here: one of their roots in focus lands on Chats with its sheet up.
   useDockedRoot(section, base);
 
@@ -204,6 +217,11 @@ function Docked({ section, children }: { section: DockPlace; children: ReactNode
             </Stack.Toolbar.MenuAction>
           ))}
           <Stack.Toolbar.Menu inline>
+            {personal ? null : (
+              <Stack.Toolbar.MenuAction icon="person.2" onPress={() => open("members")}>
+                {t(SECTION_TITLE.members)}
+              </Stack.Toolbar.MenuAction>
+            )}
             <Stack.Toolbar.MenuAction icon="powerplug" onPress={() => open("connectors")}>
               {t("mobile.connectors.title")}
             </Stack.Toolbar.MenuAction>

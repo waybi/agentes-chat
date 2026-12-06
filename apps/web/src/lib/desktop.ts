@@ -44,6 +44,17 @@ export function desktopVersion(): string | null {
   return inDesktopApp() && typeof version === "string" && version ? version : null;
 }
 
+/**
+ * The system's version (`15.1`, on a Mac only) and the chip the desktop app runs on (`aarch64`), for the error
+ * reports; apps from before say neither.
+ */
+export function desktopMachine(): { osVersion?: string; arch?: string } {
+  if (!inDesktopApp()) return {};
+  const app = (window as { __agentesDesktop?: { osVersion?: unknown; arch?: unknown } }).__agentesDesktop;
+  const text = (value: unknown) => (typeof value === "string" && value ? value : undefined);
+  return { osVersion: text(app?.osVersion), arch: text(app?.arch) };
+}
+
 /** How the desktop app draws on this computer, for the error reports' tags (`desktop_*`); nothing outside the app. */
 export function desktopReportTags(): Record<string, string> {
   const renderer = desktopRenderer();

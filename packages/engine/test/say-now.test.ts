@@ -462,7 +462,7 @@ describe("the tool", () => {
     expect((await linesSaid(f.db, working)).map((l) => l.text).at(-1)).toBe("Certo, sem o anexo.");
   });
 
-  test("in a channel: the line and the run stay there; a second line opens the thread under the first", async () => {
+  test("in a channel: the line, a later line and the run all stay in the main timeline", async () => {
     f = await setup({ sayNow: true });
     const run = await runOver(f.general.id);
     const before = new Date(Date.now() - 600_000);
@@ -474,15 +474,15 @@ describe("the tool", () => {
     const [line] = await lines();
     if (!line) throw new Error("no line");
     expect(line.threadId).toBeNull();
-    expect(result.data).toEqual({ saidNow: { text: LINE, messageId: line.id, main: true } });
+    expect(result.data).toEqual({ saidNow: { text: LINE, messageId: line.id } });
     expect(await runById(run.id)).toMatchObject({ replyInThread: false, threadRootId: run.triggerMessageId });
     await f.db
       .update(schema.messages)
       .set({ createdAt: new Date(line.createdAt.getTime() - PROGRESS_GAP_MS - 1000) })
       .where(eq(schema.messages.id, line.id));
     expect((await sayNow(await runById(run.id), "Já li os e-mails, agora a planilha.")).data).toBeDefined();
-    expect((await lines()).map((m) => m.threadId)).toEqual([null, line.id]);
-    expect(await runById(run.id)).toMatchObject({ replyInThread: true, threadRootId: line.id });
+    expect((await lines()).map((m) => m.threadId)).toEqual([null, null]);
+    expect(await runById(run.id)).toMatchObject({ replyInThread: false, threadRootId: run.triggerMessageId });
   });
 
   test("progressDue: long work only, a gap after the last line, three at most", () => {
@@ -926,7 +926,7 @@ describe("in a run", () => {
     expect(run.status).toBe("done");
     expect(await agentSaid(f.general.id)).toEqual([LINE, BUILT]);
     // The engine heard it from the bridge: its line, never its reply.
-    expect(saidNowOf(run)).toEqual([{ text: LINE, messageId: line.id, main: true }]);
+    expect(saidNowOf(run)).toEqual([{ text: LINE, messageId: line.id }]);
   });
 });
 

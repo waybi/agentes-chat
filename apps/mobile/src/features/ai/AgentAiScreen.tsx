@@ -5,6 +5,7 @@ import { ownsAgentMe } from "@agenteschat/client/lib/agent-owner";
 import {
   accountChoices,
   accountInLine,
+  accountTitle,
   offersSignInAgain,
   ownSignInListed,
   ownSignInName,
@@ -63,15 +64,14 @@ import { Gap } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useDirectory, useMeId, usePullRefresh } from "../shared/hooks";
-import { agentLook } from "../shared/logic";
 import { PushedHeader } from "../shared/parts";
 import { PlanMeter, PlanModels } from "../usage/parts";
 import { openAgentAddAccount } from "./AgentAddAccountScreen";
-import { advancedOf, openAgentAdvanced } from "./AgentAdvancedScreen";
+import { openAgentAdvanced } from "./AgentAdvancedScreen";
 import { openAgentSetup } from "./AgentSetupScreen";
 import { AiChoiceFields, AskLine } from "./AiChoice";
 import { CliFetchNote } from "./CliFetchNote";
-import { EffortRamp, useEffortChoice } from "./EffortRamp";
+import { EffortRow, useEffortChoice } from "./EffortRow";
 import {
   accountInput,
   accountKindOf,
@@ -544,8 +544,8 @@ export function AgentAiScreen({ agentId }: { agentId: string }) {
                       leading={<ProviderLogo id={a.provider ?? a.kind} size="sm" />}
                       label={
                         used === null
-                          ? t("aiAccounts.usage.offer.useUnknown", { label: a.label })
-                          : t("aiAccounts.usage.offer.use", { label: a.label, pct: used })
+                          ? t("aiAccounts.usage.offer.useUnknown", { label: accountTitle(t, a) })
+                          : t("aiAccounts.usage.offer.use", { label: accountTitle(t, a), pct: used })
                       }
                       checked={a.id === account}
                       onPress={() => void choose(a)}
@@ -657,7 +657,7 @@ const DOCK_CLEAR = 16;
 /**
  * The effort, floating over the model list in the thumb's reach, whatever is scrolled under it (on Android docked in
  * the bottom bar across the screen's foot, `DOCKED`). It slides away with "Automático", which picks the effort too.
- * Folded like a book, the ramp keeps to the half past the fold, so its thumb never slides through the curve (ADR 0212).
+ * Folded like a book, it keeps to the half past the fold, so it never sits across the curve (ADR 0212).
  */
 function EffortDock({
   agentId,
@@ -677,7 +677,7 @@ function EffortDock({
   const dir = useDirectory();
   const { orgId } = useOrg();
   const view = useAgentBrain(orgId, agentId, true, false, scope).data;
-  const effort = useEffortChoice(agentId, view ? advancedOf(view).effort : undefined, scope);
+  const effort = useEffortChoice(agentId, view?.effort, scope);
   const out = useSharedValue(shown ? 0 : 1);
   const height = useSharedValue(0);
   // A drawer's slide (`motion.sheet`); with reduced motion it is simply there or gone.
@@ -687,8 +687,8 @@ function EffortDock({
   const slid = useAnimatedStyle(() => ({
     transform: [{ translateY: out.get() * (height.get() + insets.bottom + DOCK_OUT) }],
   }));
-  const ramp = (
-    <EffortRamp
+  const row = (
+    <EffortRow
       value={effort.value}
       onChange={effort.change}
       levels={
@@ -701,7 +701,6 @@ function EffortDock({
           : []
       }
       kind={view?.brain}
-      color={agentLook(dir.agentById.get(agentId)).color}
       disabled={view?.canEdit !== true}
     />
   );
@@ -730,10 +729,10 @@ function EffortDock({
       ]}
     >
       {DOCKED ? (
-        ramp
+        row
       ) : (
         <Glass liquid intensity={70} style={[styles.dockGlass, { borderColor: colors.line2 }]}>
-          {ramp}
+          {row}
         </Glass>
       )}
     </Animated.View>
@@ -802,7 +801,7 @@ export function AgentModelScreen({ agentId, scope }: { agentId: string; scope?: 
                     <GroupedRow
                       key={r.value}
                       label={r.label}
-                      {...(r.sub ? { sub: r.sub } : {})}
+                      {...(r.sub ? { status: r.sub } : {})}
                       {...(r.note ? { hint: { name: t("common.about", { label: r.label }), text: r.note } } : {})}
                       {...(isAuto(r.value)
                         ? { icon: "sparkle" as const }

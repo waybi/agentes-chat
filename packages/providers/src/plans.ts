@@ -270,6 +270,16 @@ export type PlanId = keyof typeof CODING_PLANS;
 export const PLAN_IDS = Object.keys(CODING_PLANS) as PlanId[];
 export const isPlanId = (v: unknown): v is PlanId => typeof v === "string" && Object.hasOwn(CODING_PLANS, v);
 
+/** A subscription plan as people read it: "max" → "Max". */
+export const planName = (plan: string) => plan.charAt(0).toUpperCase() + plan.slice(1);
+
+/**
+ * An AI account's name with its plan once, as every app and the server's own lines show it ("ana@example.com · Team",
+ * "Trabalho · Max"). A name that already says its plan stays as it is: older automatic names did ("Claude Max 2").
+ */
+export const withPlan = (name: string, plan: string | null | undefined) =>
+  plan && !name.toLowerCase().split(/\s+/).includes(plan.toLowerCase()) ? `${name} · ${planName(plan)}` : name;
+
 /** Each plan as its `modelsUrl` last said: per process, and empty until the list is read (always on a computer). */
 const learned = new Map<PlanId, CodingPlan>();
 

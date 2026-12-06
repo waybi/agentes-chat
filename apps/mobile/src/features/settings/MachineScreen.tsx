@@ -99,6 +99,7 @@ import {
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { openPage } from "../ai/parts";
+import { SignedOutRows } from "../ai/SignedOutRows";
 import { openComputer } from "../computer/AgentComputerRow";
 import { ComputerSection } from "../devices/ComputerSection";
 import { findDevice } from "../devices/logic";
@@ -479,6 +480,7 @@ function MachinePage({ machineId }: { machineId: string }) {
               />
             ) : null}
           </GroupedList>
+          <SignedOutRows agentIds={m.agents.map((a) => a.id)} />
         </>
       ) : null}
       {/* Nobody in the workspace changes what its own computer allows, admins included. */}
@@ -700,7 +702,7 @@ function ToolsSection({ machine: m, onReduce }: { machine: Machine; onReduce: (r
                 : { leading: <ProviderLogo id={tool} size="sm" off={!on} /> })}
               label={label}
               {...(note ? { hint: { name: t("common.about", { label }), text: note } } : {})}
-              sub={sub}
+              status={sub}
               subLines={3}
               media
               value={on ? t("machines.access.on") : t("machines.access.off")}

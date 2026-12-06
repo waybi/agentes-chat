@@ -44,8 +44,9 @@ describe("swiping a message to answer it", () => {
     expect(chat).not.toContain("NATIVE_MENU && !m.local");
     // Its menu then holds what works before the server has it: no reactions, no empty palette.
     const menu = src("features/chat/MessageMenu.tsx");
-    expect(menu).toContain("reactions={context.message.local ? NO_REACTIONS : QUICK_REACTIONS}");
-    expect(menu).toContain("{reactions.length > 0 ? (");
+    expect(menu).toContain("items: context.message.local ? NO_REACTIONS : QUICK_REACTIONS,");
+    const system = src("ui/SystemMenu.tsx");
+    expect(system).toContain("{palette && palette.items.length > 0 ? (");
     // Built once a finger lands on the row (or with a screen reader on), never for every row a scroll mounts: until
     // then the row has the menu's frame and none of its views, nor what they read.
     expect(menu).toContain("onArm={armed ? undefined : arm}");
@@ -55,8 +56,9 @@ describe("swiping a message to answer it", () => {
       expect({ read, beforeTouch: shell.includes(read) }).toEqual({ read, beforeTouch: false });
     // A plain box around the row, never expo-router's Link: its native view takes `display: contents`, and in there the
     // row's frames went stale as its words changed size (a long message's bubble drew empty space under its words).
-    expect(menu).toContain("<NativeLinkPreview previewActivationPath={undefined}>");
-    expect(menu).not.toMatch(/<Link[\s.>]/);
+    expect(menu).toContain("<SystemMenu actions=");
+    expect(system).toContain("<NativeLinkPreview previewActivationPath={undefined}>");
+    for (const file of [menu, system]) expect(file).not.toMatch(/<Link[\s.>]/);
   });
 });
 
@@ -295,10 +297,10 @@ describe("the working line", () => {
     expect(aura).toContain('} from "@agenteschat/ui/agent/aura";');
     expect(aura).toContain("const clock = useAuraClock(on && !reduced && !paused);");
     expect(aura).not.toMatch(/requestAnimationFrame|setInterval/);
-    // Paced: a step 30 times a second, not at the display's rate, and held on the UI thread while a list moves (or a
-    // screen slides in, or the app is away), carrying on from where it was.
+    // Paced: a step 30 times a second, not at the display's rate, and held on the UI thread while a screen slides in or
+    // the app is away (never while a list moves: the sign of work keeps going), carrying on from where it was.
     expect(aura).toContain("const AURA_FPS = 30;");
-    expect(aura).toContain("if (livingStill.value) return;");
+    expect(aura).toContain("if (workStill.value) return;");
     expect(aura).toContain("const next = Math.floor(exact.value / AURA_STEP_MS) * AURA_STEP_MS;");
     // One value for the aura, recorded in one picture, what it is drawn with made once on the JS thread.
     expect(aura.match(/useDerivedValue\(/g)).toHaveLength(1);

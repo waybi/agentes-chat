@@ -20,7 +20,7 @@ import { isConnected, sheetGroups } from "@agenteschat/client/lib/member-groups"
 import { can, leavesChannel, makesAgents, managesChannel, setsAutoReply } from "@agenteschat/client/lib/permissions";
 import { agentMemberLine, agentStatusShort, agentWhyKey, isAgentOff, liveLine } from "@agenteschat/client/lib/presence";
 import { joinsChannels } from "@agenteschat/client/lib/right-hand";
-import { picksForMe, replyAloneKey } from "@agenteschat/client/lib/routing";
+import { leadTakesRoom, picksForMe, replyAloneKey } from "@agenteschat/client/lib/routing";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -98,7 +98,7 @@ const lineOf = (
       : t("channelMembers.aloneLine", agentGrammar(w.name));
   if (!lead) return line;
   const responsible = t("channelMembers.lead");
-  return w.autoReply && picksForMe(routing) ? responsible : [responsible, line].join(" · ");
+  return w.autoReply && leadTakesRoom(routing) ? responsible : [responsible, line].join(" · ");
 };
 
 /**

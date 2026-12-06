@@ -306,9 +306,10 @@ export interface FakeState {
   connections: Connection[];
   /**
    * GitHub App installations bound to the org and the server's app (`githubApp.info`); undefined = none, app not
-   * installable. `uninstallRefused`: GitHub doesn't confirm a removal's uninstall.
+   * installable. `uninstallRefused`: GitHub doesn't confirm a removal's uninstall. `callbackMissing`: this server's
+   * callback URL, which the app lacks on GitHub, so linking is refused (`github_app.callback_missing`).
    */
-  githubApp?: GitHubAppInfo & { uninstallRefused?: boolean };
+  githubApp?: GitHubAppInfo & { uninstallRefused?: boolean; callbackMissing?: string };
   /** Sua conta › Formas de entrar (`GET /me/sign-ins`), and the server's refusal to unlink one. */
   signIns?: SignInMethod[];
   signInRefusal?: Error;
@@ -1750,6 +1751,14 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         log("account.setWorkArea", area);
         if (state.me) state.me.user.workArea = area;
       },
+      setProductAnalytics: async (on) => {
+        log("account.setProductAnalytics", on);
+        if (state.me) state.me.user.productAnalytics = on;
+      },
+      track: async (call, body) => {
+        log("account.track", { call, body });
+        return null;
+      },
       addPassword: async (password) => {
         log("account.addPassword", { password });
         if (state.me) state.me.user.hasPassword = true;
@@ -2610,6 +2619,22 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       },
     },
     agents: {
+      performance: async () => ({
+        week: {
+          runs: 23,
+          failed: 1,
+          replySeconds: 95,
+          approvalsAsked: 4,
+          approvalsRefused: 0,
+          setbacks: 0,
+          redoAsks: 7,
+          costNanoUsd: seesCost() ? 9_000_000_000 : 0,
+          tasksClosed: 6,
+        },
+        now: { redo: 7, failed: 4, slow: 95, refused: 0, setbacks: 0, cost: seesCost() ? 1_500_000_000 : null },
+        usual: { redo: 1, failed: 5, slow: 80, refused: 0, setbacks: 0, cost: seesCost() ? 1_200_000_000 : null },
+        flag: { measure: "redo", now: 7, usual: 1, fix: "instructions" },
+      }),
       planUsage: async (_orgId, agentId) => {
         const money = seesCost();
         const account = fakePlanAccount(money);
@@ -4246,7 +4271,11 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           },
         ),
       info: async () => {
-        const { uninstallRefused: _, ...info } = state.githubApp ?? { installable: false, installations: [] };
+        const {
+          uninstallRefused: _,
+          callbackMissing: __,
+          ...info
+        } = state.githubApp ?? { installable: false, installations: [] };
         return structuredClone(info);
       },
       install: async (orgId, returnTo) => {
@@ -4265,6 +4294,8 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       },
       startLink: async (returnTo, handover) => {
         log("githubApp.startLink", returnTo, handover);
+        const url = state.githubApp?.callbackMissing;
+        if (url) throw new ApiError(409, "github_app.callback_missing", "Add the callback URL first", { url });
         return "https://chat.example.com/api/app/github-app/link/start?state=l";
       },
       undoLink: async (token) => {
@@ -4279,6 +4310,14 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         log("githubApp.removeSettings");
         const setup = { source: null, slug: null, htmlUrl: null, state: "off" as const, canCreate: true };
         if (state.githubApp) state.githubApp = { ...state.githubApp, installable: false, setup };
+        return setup;
+      },
+      addCallback: async () => {
+        log("githubApp.addCallback");
+        const app = state.githubApp;
+        if (!app?.setup) throw new ApiError(404, "not_found", "Not found");
+        const { callback: _, ...setup } = app.setup;
+        state.githubApp = { ...app, setup, callbackMissing: undefined };
         return setup;
       },
       repositories: async () =>

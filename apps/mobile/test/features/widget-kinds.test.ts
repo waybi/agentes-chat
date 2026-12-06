@@ -196,8 +196,6 @@ describe("the card's new parts", () => {
     };
     const balloon = fn("SayBalloon");
     const rest = fn("RestFoot");
-    // No foot of one height under a hairline any more.
-    expect(view).not.toMatch(/FOOT_HEIGHT|TREND_GAP|function AgentFoot|FOOT_TINT|FOOT_WELL/);
     expect(style("rest")).not.toContain("borderTop");
     expect(style("balloon")).not.toContain("borderTop");
     // What it says, the note or the call it is in while it works, in the balloon; nothing while it waits or failed.
@@ -232,15 +230,20 @@ describe("the card's new parts", () => {
     expect(view).toContain(
       "compact ? (kept ? styles.bodyCompactKept : styles.bodyCompact) : kept ? styles.bodyKept : styles.body",
     );
-    // The balloon, then the trend edge to edge to the card's bottom (12 under the balloon, 6 over the edge), then the
-    // agent at rest only when it has nothing to say; the card's gap cancelled, each spaced by its own margins.
+    // The balloon, then the trend edge to edge, 12 under the balloon and into the card's bottom edge when it closes the
+    // card (6 over the agent at rest, only when the agent has nothing to say); the card's gap cancelled, each spaced by
+    // its own margins.
     const balloonAt = view.indexOf("<SayBalloon");
     const trendAt = view.indexOf("{trend}", balloonAt);
     expect(balloonAt).toBeGreaterThan(0);
     expect(trendAt).toBeGreaterThan(balloonAt);
     expect(view.indexOf("{said ? null : (\n            <RestFoot", trendAt)).toBeGreaterThan(trendAt);
     expect(view).toContain("{ marginHorizontal: -padX, marginTop: -gap }");
-    expect(view).toContain("trendGrows: { flexGrow: 1, marginTop: TREND_TOP, marginBottom: TREND_BOTTOM },");
+    expect(view).toContain("trendGrows: { flexGrow: 1, marginTop: TREND_TOP },");
+    expect(view).toContain("trendOverRest: { marginBottom: TREND_BOTTOM },");
+    expect(view).toContain("const trendLast = !agentFoot || Boolean(said);");
+    expect(view).toContain("height={grows && trendLast ? bleedHeight + TREND_BOTTOM : bleedHeight}");
+    expect(view).toContain("edge={trendLast}");
     expect(view).toContain("const TREND_TOP = 12;");
     expect(view).toContain("const TREND_BOTTOM = 6;");
     // The trend takes the free height on a board and fits the strip's fixed height.

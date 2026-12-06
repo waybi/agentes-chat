@@ -247,7 +247,7 @@ function RightHandLearning({ agentId }: { agentId: string }) {
           label={fromYou}
           labelLines={2}
           hint={{ name: t("common.about", { label: fromYou }), text: t("agentPage.memory.learning.fromYouHint") }}
-          {...(!workspaceOn ? { sub: t("agentPage.memory.learning.workspaceOff") } : {})}
+          {...(!workspaceOn ? { status: t("agentPage.memory.learning.workspaceOff") } : {})}
           toggle={workspaceOn && !prefs?.learnOff}
           disabled={!prefs || !workspaceOn}
           onPress={() => setPrefs.mutate({ learnOff: !prefs?.learnOff }, { onError: failed })}

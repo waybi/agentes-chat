@@ -80,8 +80,8 @@ const GAP = 10;
 const GAP_COMPACT = 8;
 /**
  * The agent's word on a card (ADR 0135 §22): its balloon this far under the data; a trend this far under the balloon
- * (or the data) and this far over the card's bottom edge, its dither faded out by then; the agent at rest, with
- * nothing to say, this far under what is over it.
+ * (or the data), running into the card's bottom edge when it closes the card, else ending this far over the agent at
+ * rest under it, its dither faded out by then; the agent at rest, with nothing to say, this far under what is over it.
  */
 const BALLOON_TOP = 6;
 const TREND_TOP = 12;
@@ -720,16 +720,19 @@ function Note({ text }: { text?: string | undefined }) {
 
 /**
  * A trend along the card's bottom, edge to edge (the card's rounded corners clip it): the chat's clean stroke in the
- * agent's deep tone over its dither, which starts on the curve and fades out toward the bottom, and a square on the
- * last point. `fill` makes it as tall as its room (`height` at least), as it takes a card's free height. Given `tip`
- * (the widget's own screen, where the card is no button), a tap marks the nearest point with a crosshair and its
- * square and says its value above it; a screen reader steps through the points (swipe up or down).
+ * agent's deep tone over its dither, which starts on the curve and thins out going down, and a square on the last
+ * point. `fill` makes it as tall as its room (`height` at least), as it takes a card's free height. `edge`: its box
+ * ends at the card's bottom edge, so its dither runs into that edge (still there, cut by the card) instead of thinning
+ * out to none inside the box, which would leave a band of bare card under it. Given `tip` (the widget's own screen,
+ * where the card is no button), a tap marks the nearest point with a crosshair and its square and says its value
+ * above it; a screen reader steps through the points (swipe up or down).
  */
 function BleedLine({
   values,
   color,
   height: least,
   fill = false,
+  edge = false,
   tip,
   label,
 }: {
@@ -737,6 +740,7 @@ function BleedLine({
   color: AgentColorName;
   height: number;
   fill?: boolean;
+  edge?: boolean;
   tip?: ((i: number) => string) | null;
   label?: string;
 }) {
@@ -753,10 +757,18 @@ function BleedLine({
   // The dither as one image (ADR 0135 §22): 1-point cells, a pixel each.
   const cols = Math.ceil(width / CHART_CELL);
   const rows = Math.ceil(height / CHART_CELL);
-  const area = useMemo(
-    () => (points.length > 1 ? areaCells(cols, rows, lineTops(points, cols)) : new Uint8Array(0)),
-    [points, cols, rows],
-  );
+  // Running into the card's edge, the cells are counted over twice the box's height and only its top drawn (the image
+  // reads the first `rows` rows): the dither still thins going down but hasn't run out by the edge, as the web paints
+  // a chart that runs into a bottom edge (`paintLineArea`'s depth). Else it thins out to none inside the box.
+  const depth = edge ? 2 : 1;
+  const area = useMemo(() => {
+    if (points.length < 2) return new Uint8Array(0);
+    const tops = lineTops(points, cols);
+    // The columns past the last point (kept short of the right edge for its square) take its height, so the area
+    // reaches the card's right side as it does its left.
+    for (let x = 1; x < cols; x++) if (Number.isNaN(tops[x] as number)) tops[x] = tops[x - 1] as number;
+    return areaCells(cols, rows * depth, tops);
+  }, [points, cols, rows, depth]);
   // The dither cut on the curve itself, so it meets the stroke with no gap and no steps.
   const clip = useMemo(
     () => (points.length > 1 ? Skia.Path.MakeFromSVGString(areaClip(points, width, height)) : null),
@@ -1165,14 +1177,21 @@ export function WidgetCard({
   const [dataHeight, setDataHeight] = useState(0);
   // From where the data ends to the card's bottom edge, its padding included (as the web measures it).
   const room = frame.height + PAD_Y - (bodyTop + dataHeight);
-  const trendBox = grows ? styles.trendGrows : [styles.bleedBox, compact ? styles.bleedBoxCompact : null];
+  // The trend closes the card (under the agent's word, or on a card with no foot of the agent's) and runs into its
+  // bottom edge; only over the agent at rest does it end short of it, its dither thinned out by then. Closing the card,
+  // a growing trend's least height takes in that margin too, so no card changes size.
+  const trendLast = !agentFoot || Boolean(said);
+  const trendBox = grows
+    ? [styles.trendGrows, trendLast ? null : styles.trendOverRest]
+    : [styles.bleedBox, compact ? styles.bleedBoxCompact : null];
   const trend = bleed ? (
     <View style={trendBox}>
       <BleedLine
         values={bleed}
         color={look.color}
-        height={bleedHeight}
+        height={grows && trendLast ? bleedHeight + TREND_BOTTOM : bleedHeight}
         fill={grows}
+        edge={trendLast}
         tip={onPress ? null : bleedTip(w.spec, i18n.language)}
         label={title}
       />
@@ -1521,7 +1540,9 @@ const styles = StyleSheet.create({
   // The agent's word, the trend and the agent at rest, out to the card's sides and bottom edge (its padding cancelled).
   bottom: { marginBottom: -PAD_Y },
   bottomGrows: { flexGrow: 1 },
-  trendGrows: { flexGrow: 1, marginTop: TREND_TOP, marginBottom: TREND_BOTTOM },
+  trendGrows: { flexGrow: 1, marginTop: TREND_TOP },
+  // Over the agent at rest the trend ends this far over it; closing the card it runs into the card's bottom edge.
+  trendOverRest: { marginBottom: TREND_BOTTOM },
   // The chat's bubble on the card, as wide as its words (the face's side a little tighter than the words' end).
   balloon: {
     flexDirection: "row",

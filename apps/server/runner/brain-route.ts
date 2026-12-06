@@ -250,7 +250,7 @@ const OUTPUT_MAX = 1 << 20;
  * One `brain.route`; `busy` at once while that sign-in has a process open or another route. A route a person waits on
  * (`yieldIdle`: writing a skill) first closes the processes kept idle on that sign-in between turns, so only a turn, a
  * task or another route makes it busy. A turn or a task starting on that sign-in meanwhile stops it (`yieldRoute`), so
- * the route fails and the server's rules decide.
+ * the route fails with `no_slot` (a wait, not a broken sign-in) and the server's rules decide.
  */
 export async function routeWithPlan(req: BrainRouteRequest, deps: RouteDeps): Promise<BrainRouteReply> {
   if (process.platform === "win32") throw new RunnerError("not_allowed", "Plans don't pick who answers on Windows yet");
@@ -343,7 +343,8 @@ async function claudeRoute(req: BrainRouteRequest, o: RouteDeps & { dir: string;
     platform: o.platform,
   });
   const answer = claudeRouteAnswer(run.stdout);
-  if (!answer) throw new RunnerError("internal", `Claude Code didn't answer${run.why(started)}`);
+  if (!answer)
+    throw new RunnerError(run.canceled ? "no_slot" : "internal", `Claude Code didn't answer${run.why(started)}`);
   return { ...answer, durationMs: answer.durationMs || Date.now() - started };
 }
 
@@ -370,7 +371,8 @@ async function codexRoute(req: BrainRouteRequest, o: RouteDeps & { dir: string; 
   } catch {
     json = null;
   }
-  if (!isRecord(json)) throw new RunnerError("internal", `Codex didn't answer${run.why(started)}`);
+  if (!isRecord(json))
+    throw new RunnerError(run.canceled ? "no_slot" : "internal", `Codex didn't answer${run.why(started)}`);
   return { json, model, usage: codexRouteUsage(run.stdout), durationMs: Date.now() - started };
 }
 
@@ -414,7 +416,7 @@ function runCli(
     spawn?: typeof spawn;
     platform?: NodeJS.Platform;
   },
-): Promise<{ stdout: string; why(started: number): string }> {
+): Promise<{ stdout: string; canceled: boolean; why(started: number): string }> {
   return new Promise((resolve) => {
     let stdout = "";
     let stderr = "";
@@ -439,6 +441,7 @@ function runCli(
       const tail = (error?.message ?? stderr).trim().split("\n").slice(-2).join(" ").slice(0, 300);
       resolve({
         stdout,
+        canceled: ended === "canceled",
         why: (started) =>
           ended === "timeout"
             ? ` in ${Math.round((Date.now() - started) / 1000)} s`

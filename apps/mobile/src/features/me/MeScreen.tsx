@@ -1,6 +1,5 @@
 import { useApi, useArchivedChannels, useAuthConfig, useIssues, useMe, useOverview } from "@agenteschat/client";
 import { showsAbout } from "@agenteschat/client/lib/about";
-import { PHONE_APP_ICON } from "@agenteschat/client/lib/app-icons";
 import { can } from "@agenteschat/client/lib/permissions";
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { isAppLocale, localeInfo } from "@agenteschat/i18n/locale";
@@ -45,16 +44,14 @@ import { PageSplitScreen, type SplitPages, useLitPage, useOpenPage } from "../sh
 import { useMyPerson, usePresenceOf } from "../status/hooks";
 import { personLine } from "../status/logic";
 import { StatusScreen } from "../status/StatusScreen";
+import { YouSkyCover } from "../you-sky/YouSkyCover";
 import { AboutPage } from "./AboutPage";
 import { AccountPage } from "./AccountPage";
-import { AppIconPage, AppIconPicture, useAppIconName } from "./AppIconPage";
+import { AppearancePage } from "./AppearanceScreen";
 import { ApprovalsPage } from "./ApprovalsPage";
-import { useAppIcon } from "./app-icon";
-import { ChatLookPage } from "./ChatLookPage";
 import { offersReferrals, openIssuesWithMe, workspacesBeyond } from "./logic";
 import {
   ActivityPage,
-  AgentStylePage,
   LanguagePage,
   NotificationsPage,
   StartPage,
@@ -72,6 +69,7 @@ type WorkRow =
   | "proposals"
   | "routines"
   | "calendar"
+  | "members"
   | "connectors"
   | "skills"
   | "code"
@@ -83,9 +81,10 @@ type WorkRow =
   | "archived";
 /**
  * A team's workspace: Threads first, with the count the tab bar's badge had (the Drive took its tab: ADR 0035,
- * addendum of 2026-11-29); the Drive is a tab and Team a row of Agents. Connectors and Skills sit with the work too, as
- * the web's workspace menu and sidebar keep them a click away (Settings still lists them). Archived channels last,
- * only while there are some (no longer a link at the end of Conversas).
+ * addendum of 2026-11-29); the Drive is a tab and Team a row of Agents. Members, Connectors and Skills sit with the
+ * work too, as the web's workspace menu and sidebar keep them a click away (Settings still lists them; on the iPhone's
+ * bottom toolbar the places menu has Members and Connectors as well, Android has no such menu). Archived channels
+ * last, only while there are some (no longer a link at the end of Conversas).
  */
 const TEAM_WORK: WorkRow[] = [
   "threads",
@@ -93,6 +92,7 @@ const TEAM_WORK: WorkRow[] = [
   "proposals",
   "routines",
   "calendar",
+  "members",
   "connectors",
   "skills",
   "code",
@@ -136,10 +136,8 @@ const ME_PAGE_VIEWS = {
   "/me/notifications": () => <NotificationsPage />,
   "/me/approvals": () => <ApprovalsPage />,
   "/me/start": () => <StartPage />,
+  "/me/appearance": () => <AppearancePage />,
   "/me/activity": () => <ActivityPage />,
-  "/me/chat-look": () => <ChatLookPage />,
-  "/me/agent-style": () => <AgentStylePage />,
-  "/me/app-icon": () => <AppIconPage />,
   "/me/language": () => <LanguagePage />,
   "/me/about": () => <AboutPage />,
   "/me/account": () => <AccountPage />,
@@ -214,8 +212,6 @@ function MePage() {
   const personal = isPersonal(org.org);
   const { groups, elsewhere } = useWorkspacesAcross();
   const theme = useTheme();
-  const appIcon = useAppIcon();
-  const appIconName = useAppIconName(appIcon.icon ?? PHONE_APP_ICON);
   const dir = useDirectory();
   const owns = useOwnsAgent();
   const c = useColors();
@@ -319,6 +315,9 @@ function MePage() {
       />
     ),
     // The same screens Settings opens, with Settings' icons.
+    members: (
+      <GroupedRow key="members" icon="members" label={t("members.title")} chevron onPress={() => open("/me/members")} />
+    ),
     connectors: (
       <GroupedRow
         key="connectors"
@@ -392,7 +391,7 @@ function MePage() {
   };
   // Sons and Aparência, a few fixed choices, change in their row through the app's picker (the one in use checked);
   // Idioma, one of many, is a pushed list of its own.
-  const { pickSound, pickTheme, soundValue, themeValue } = useMePickers();
+  const { themeValue } = useMePickers();
   const confirmSignOut = () =>
     confirmAction({
       title: t("mobile.me.signOutConfirm"),
@@ -589,61 +588,17 @@ function MePage() {
                 onPress={() => open("/me/activity")}
               />
             ) : null}
-            {/* Likewise: a server from before the choice sends no `chatPrefs`. */}
-            {org.org?.chatPrefs !== undefined ? (
-              <GroupedRow
-                key="chat"
-                icon="text"
-                label={t("settings.account.chat.title")}
-                {...lit("/me/chat-look")}
-                chevron
-                onPress={() => open("/me/chat-look")}
-              />
-            ) : null}
-            {/* Likewise: a server from before the choice sends no `agentStyle` (ADR 0147). */}
-            {org.org?.agentStyle !== undefined ? (
-              <GroupedRow
-                key="agentStyle"
-                icon="agent"
-                label={t("mobile.me.agentStyle")}
-                value={
-                  org.org.agentStyle === "technical"
-                    ? t("settings.account.agentStyleTechnical")
-                    : t("settings.account.agentStyleSimple")
-                }
-                {...lit("/me/agent-style")}
-                chevron
-                onPress={() => open("/me/agent-style")}
-              />
-            ) : null}
-            <GroupedRow
-              key="sounds"
-              icon="sound"
-              label={t("mobile.me.sounds")}
-              value={soundValue}
-              menu
-              onPress={pickSound}
-            />
+            {/* How the app looks and sounds, and how conversations read: one page (theme, icon, chat and agent style,
+                Conversas' layout, sounds). */}
             <GroupedRow
               key="appearance"
               icon={theme.scheme === "dark" ? "moon" : "sun"}
               label={t("mobile.me.appearance")}
               value={themeValue}
-              menu
-              onPress={pickTheme}
+              {...lit("/me/appearance")}
+              chevron
+              onPress={() => open("/me/appearance")}
             />
-            {/* The app icon (ADR 0179): only where this build carries the others. */}
-            {appIcon.supported && appIcon.icon ? (
-              <GroupedRow
-                key="appIcon"
-                leading={<AppIconPicture icon={appIcon.icon} />}
-                label={t("appIcon.title")}
-                value={appIconName}
-                {...lit("/me/app-icon")}
-                chevron
-                onPress={() => open("/me/app-icon")}
-              />
-            ) : null}
             <GroupedRow
               key="language"
               icon="globe"
@@ -685,6 +640,8 @@ function MePage() {
       </Animated.ScrollView>
       {/* The bar takes the page's gray only once the sky has gone from under it: over the sky it stays clear. */}
       <CoverBarBackdrop y={y} from={band - headerHeight - 24} to={band - headerHeight} height={headerHeight} />
+      {/* Opened by the swipe on Chats: the sky that covered it lifts into the band above (ADR 0035). */}
+      <YouSkyCover band={band} room={PULL_ROOM} />
     </View>
   );
 }

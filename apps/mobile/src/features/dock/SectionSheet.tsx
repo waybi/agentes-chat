@@ -16,6 +16,7 @@ import { goBack, router, useLargeTitleOptions, usePushedOptions, useSideInsets }
 import { useTheme } from "@/ui/theme";
 import {
   type DockPlace,
+  isGroupedSection,
   isMenuSection,
   isSheetSection,
   SECTION_TITLE,
@@ -87,7 +88,7 @@ export function useSectionOptions(): (params: object | undefined) => NativeStack
         animation,
         ...largeTitle,
         title: section ? t(SECTION_TITLE[section]) : "",
-        contentStyle: { backgroundColor: section === "connectors" ? colors.grouped : colors.bg, ...side },
+        contentStyle: { backgroundColor: isGroupedSection(section) ? colors.grouped : colors.bg, ...side },
       };
     },
     [t, colors, side, largeTitle, headerBackButtonDisplayMode, headerBackTitle, animation],

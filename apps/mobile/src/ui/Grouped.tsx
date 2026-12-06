@@ -360,7 +360,23 @@ export function GroupedFooter({
   );
 }
 
-export interface GroupedRowProps {
+/**
+ * A row says its help once: a `sub` sentence under the label, or an ⓘ (`hint`) beside it, never both. What must stay in
+ * sight beside an ⓘ (who, what is on, why it waits) is its `status`, drawn where `sub` is, as the web's SettingRow.
+ */
+export type GroupedRowProps = RowProps &
+  (
+    | { sub?: string; hint?: never; status?: never }
+    | {
+        /** An ⓘ right after the label: a tap on it shows the note under the row and never presses the row. */
+        hint?: { name: string; text: string };
+        /** The row's state under the label (a list of names, "In use now"), in the small line's place. */
+        status?: string;
+        sub?: never;
+      }
+  );
+
+interface RowProps {
   label: string;
   /**
    * The label in parts, the ones that matched what was typed in semibold (Novo's filter); the same words as `label`,
@@ -369,7 +385,7 @@ export interface GroupedRowProps {
   labelParts?: readonly { text: string; mark?: boolean }[];
   /** Lines the label may take (default 1): a setting's long name beside its switch. 0: as many as it needs. */
   labelLines?: number;
-  /** A small line under the label. */
+  /** A small line under the label: one sentence about the row, when it has no ⓘ. */
   sub?: string;
   /** Lines the small line may take (default 1). 0: as many as it needs. */
   subLines?: number;
@@ -413,6 +429,11 @@ export interface GroupedRowProps {
   selected?: boolean;
   /** Three dots: it opens a sheet of actions. */
   more?: boolean;
+  /**
+   * With no three dots of its own, their room kept at the row's end: in a list where only some rows open a menu, every
+   * row's buttons stay in one column (a row without the dots had its buttons pushed out to where the dots stand).
+   */
+  moreRoom?: boolean;
   /** A checkmark: the chosen option (on Android a radio at the row's start, chosen or not). */
   checked?: boolean;
   /** A switch on the right (the whole row toggles). */
@@ -429,8 +450,6 @@ export interface GroupedRowProps {
   faint?: boolean;
   disabled?: boolean;
   onPress?: () => void;
-  /** An ⓘ right after the label: a tap on it shows the note under the row and never presses the row. */
-  hint?: { name: string; text: string };
   /** An × at the row's end that takes it off the list; VoiceOver merges it into the row, so it is the row's action too. */
   remove?: { label: string; onPress: () => void };
   /**
@@ -462,12 +481,13 @@ export interface RowButton {
 }
 
 /** One row of a group: icon tile, label, the value in faint, a chevron, a check or a switch. */
-export function GroupedRow(props: GroupedRowProps) {
-  return props.hint ? <HintedRow {...props} hint={props.hint} /> : <Row {...props} />;
+export function GroupedRow({ hint, status, ...props }: GroupedRowProps) {
+  const row = status ? { ...props, sub: status } : props;
+  return hint ? <HintedRow {...row} hint={hint} /> : <Row {...row} />;
 }
 
 /** VoiceOver merges a button inside the row's button into it: the row reads the note out with its label. */
-function HintedRow({ hint, ...props }: GroupedRowProps & { hint: { name: string; text: string } }) {
+function HintedRow({ hint, ...props }: RowProps & { hint: { name: string; text: string } }) {
   // On the label's first line, also when the label wraps.
   const info = useInfoHint({ ...hint, variant: "body" });
   return (
@@ -499,6 +519,7 @@ function Row({
   selected,
   menu = false,
   more = false,
+  moreRoom = false,
   checked,
   toggle,
   danger = false,
@@ -515,7 +536,7 @@ function Row({
   onLongPress,
   said,
   labelAfter,
-}: Omit<GroupedRowProps, "hint"> & { said?: string; labelAfter?: ReactNode }) {
+}: RowProps & { said?: string; labelAfter?: ReactNode }) {
   const { colors: c } = useTheme();
   const fontScale = useFontScale();
   // On a sheet (Android): the list lies flat there, and a row's icon is the list's plain one, not a tile.
@@ -812,6 +833,8 @@ function Row({
         <View style={onLine(MORE_GLYPH)}>
           <Icon name="more" size={MORE_GLYPH} color={quiet} />
         </View>
+      ) : moreRoom ? (
+        <View style={[onLine(MORE_GLYPH), styles.moreRoom]} />
       ) : null}
     </>
   );
@@ -903,7 +926,7 @@ function Row({
 }
 
 /** The trunk and the branch beside a nested row: hairlines in the list's divider color. */
-function TreeLines({ tree, color }: { tree: NonNullable<GroupedRowProps["tree"]>; color: string }) {
+function TreeLines({ tree, color }: { tree: NonNullable<RowProps["tree"]>; color: string }) {
   if (tree === "host") return <View pointerEvents="none" style={[styles.trunkHost, { backgroundColor: color }]} />;
   return (
     <>
@@ -1134,6 +1157,8 @@ const styles = StyleSheet.create({
   // The row's own 16 at the end stays: a button's 44 overhangs its glyph by 13 on each side, 2 apart. Into the row's
   // padding it takes 7 above and below, so on the line it is a 30-point mark's height and showing it moves no row.
   buttons: { flexDirection: "row", gap: 2, marginVertical: -GROUPED_ROW.padY + 3, marginRight: -13 },
+  // The three dots' box with nothing in it (`moreRoom`).
+  moreRoom: { width: MORE_GLYPH, height: MORE_GLYPH },
   button: { width: TOUCH, height: TOUCH, borderRadius: TOUCH / 2, alignItems: "center", justifyContent: "center" },
   // The circle around the ×'s glyph overhangs it by 14 on each side: pulled back by as much above, below and at the
   // end (into the row's padding) and by the row's 12 gap before it, the glyph stays where it was (16 from the row's

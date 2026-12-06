@@ -18,8 +18,6 @@ test("the dock grows at the conversation's end (a request out of view, the reply
   expect(chat).toContain("return !!state && (state.isFollowingEnd || state.isAtEnd);");
   // While a send glides, the list's own follow takes the grown dock into the same motion.
   expect(chat).toContain("if (grew && followsEnd() && !gliding.current)");
-  // The second scroll that ran over the list's own shift is gone.
-  expect(chat).not.toContain("boxHeightRef");
 });
 
 test("the dock's height redraws only what is drawn from it, never the whole conversation", () => {

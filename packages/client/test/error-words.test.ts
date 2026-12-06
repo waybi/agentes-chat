@@ -6,6 +6,7 @@ import i18next, { type TFunction } from "i18next";
 import { ApiError, createFileRequester, createRequester, invitationQuery, NetworkError } from "../src/index";
 import {
   authErrorText,
+  deviceFailure,
   errorText,
   hasWordsFor,
   noAnswer,
@@ -47,6 +48,17 @@ describe("a request that got no answer", () => {
       },
     });
     expect(await request("/x").catch((e: unknown) => e)).toBe(stopped);
+  });
+
+  test("deviceFailure: the phone's own throws, never the server's answer, the network or a stop", () => {
+    expect(deviceFailure(new Error("Unsupported FormDataPart implementation"))).toBe(true);
+    expect(deviceFailure(new TypeError("Cannot read properties of undefined (reading 'id')"))).toBe(true);
+    expect(deviceFailure(new TypeError("Network request failed"))).toBe(false);
+    expect(deviceFailure(new Error("fetch failed: The Internet connection appears to be offline."))).toBe(false);
+    expect(deviceFailure(new NetworkError(new Error("no answer in 5000 ms")))).toBe(false);
+    expect(deviceFailure(new ApiError(500, "internal_error", "Something went wrong on our side"))).toBe(false);
+    expect(deviceFailure(new ApiError(413, "file.too_large", "Too large"))).toBe(false);
+    expect(deviceFailure(new DOMException("stopped", "AbortError"))).toBe(false);
   });
 
   test("noAnswer: none at all, or only the proxy's; never the server's own refusal or a bug", () => {

@@ -15,6 +15,7 @@ import {
   Button,
   Card,
   CheckboxPill,
+  CloseButton,
   Disclosure,
   Icon,
   Select,
@@ -160,12 +161,8 @@ function ServerBlock({
   return (
     <div className="stack-4" style={{ gap: 4 }} data-own-mcp-server={server.name}>
       <SettingRow title={<code>{server.name}</code>} status={ownMcpServerStatus(t, server, machine)}>
-        <Button
-          size="sm"
-          variant="ghost"
-          iconOnly
-          icon="close"
-          aria-label={t("agentPage.toolServers.remove", { server: server.name })}
+        <CloseButton
+          label={t("agentPage.toolServers.remove", { server: server.name })}
           disabled={pending}
           onClick={() => onChange({ on: false })}
         />

@@ -119,7 +119,7 @@ export function WidgetPanel({
           : undefined
       }
       closeLabel={t("common.close")}
-      width={480}
+      size="sm"
       className="wd"
       actions={
         widget?.canEdit ? (

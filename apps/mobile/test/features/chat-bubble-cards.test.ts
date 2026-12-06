@@ -54,8 +54,6 @@ test("one frame for every card in a message: the bubble's fill with no outline i
   const framed = [
     "features/chat/Receipts.tsx",
     "features/chat/ToolCalls.tsx",
-    "features/chat/TeamChecks.tsx",
-    "features/chat/ReachLines.tsx",
     "features/chat/FeedbackOffer.tsx",
     "features/chat/WorkLine.tsx",
     "features/right-hand/TeamWeekCard.tsx",
@@ -82,8 +80,8 @@ test("one frame for every card in a message: the bubble's fill with no outline i
   for (const file of ["features/blocks/PollCard.tsx", "features/blocks/LiveBlock.tsx"])
     expect([file, src(file).includes("{card.bubble ? null : (")]).toEqual([file, true]);
   expect(src("features/blocks/ChoicesCard.tsx")).toContain("const sky = card.bubble ? null : (");
-  // The sides: a bubble's own 14, so a card's content starts where the words over it do.
-  expect(src("ui/rhythm.ts")).toContain("export const MESSAGE_CARD_X = 14;");
+  // The sides: a bubble's own 16, so a card's content starts where the words over it do.
+  expect(src("ui/rhythm.ts")).toContain("export const MESSAGE_CARD_X = 16;");
   expect(src("ui/RowAction.tsx")).toContain(
     "export const ROW_CARD_INSET = { paddingLeft: MESSAGE_CARD_X, paddingRight: MESSAGE_CARD_X - FACE_PAD } as const;",
   );
@@ -96,8 +94,8 @@ test("one frame for every card in a message: the bubble's fill with no outline i
     "features/files/MessageFiles.tsx",
   ])
     expect([file, src(file).includes("paddingHorizontal: MESSAGE_CARD_X")]).toEqual([file, true]);
-  // A tool block's head and rows on the same 14 (the lines' 4 and a row's own 10).
-  expect(src("features/chat/ToolCalls.tsx")).toContain("const ROW_PAD = 10;");
+  // A tool block's head and rows on the same 16 (the lines' 4 and a row's own 12).
+  expect(src("features/chat/ToolCalls.tsx")).toContain("const ROW_PAD = 12;");
 });
 
 test("one hierarchy for the words of every card in a message", () => {
@@ -139,8 +137,6 @@ test("one hierarchy for the words of every card in a message", () => {
   // Handed work: its title over its state as a status badge (the lists' and the web's), then its facts.
   const work = src("features/chat/WorkLine.tsx");
   expect(work).toContain("<StatusBadge text={state.state} tone={badgeTone} color={agentColor} />");
-  const quote = src("features/chat/RelayQuote.tsx");
-  expect(quote).toContain('<Text variant="small" numberOfLines={1} style={[quote.name, { color: ink }]}>');
   // The waiting card, a thread's link, the tool block's head and the name line's words take the same roles.
   expect(src("features/shared/WaitingCard.tsx")).toContain('<Text variant="cardTitle" numberOfLines={3}>');
   expect(src("features/chat/ToolCalls.tsx")).toContain('<Text variant="label" tone="ink2" numberOfLines={1}>');

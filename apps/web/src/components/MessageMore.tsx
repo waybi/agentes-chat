@@ -2,7 +2,7 @@ import { type Message, usePinMessage } from "@agenteschat/client";
 import { messagePath } from "@agenteschat/client/lib/message-links";
 import { can } from "@agenteschat/client/lib/permissions";
 import { listedText } from "@agenteschat/client/lib/voice";
-import { Button, EmojiPickerPopover, Menu } from "@agenteschat/ui";
+import { Button, EmojiPickerPopover, MoreMenu } from "@agenteschat/ui";
 import { chartBlocksOf, chartBlockToWidgetSpec } from "@agenteschat/ui/widgets/spec";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -37,13 +37,9 @@ export function MessageMoreMenu({ entries }: { entries: MenuEntry[] }) {
   const { t } = useTranslation();
   if (!entries.length) return null;
   return (
-    <Menu
-      align="end"
-      label={t("channel.more")}
-      trigger={<Button variant="ghost" size="sm" iconOnly icon="more" aria-label={t("channel.more")} />}
-    >
+    <MoreMenu label={t("channel.more")}>
       <MenuEntries entries={entries} />
-    </Menu>
+    </MoreMenu>
   );
 }
 

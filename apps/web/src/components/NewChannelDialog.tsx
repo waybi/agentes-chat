@@ -174,7 +174,7 @@ function ChannelRolesDialog({
       title={t("newChannel.rolesPick")}
       description={t("newChannel.rolesDesc")}
       closeLabel={t("common.close")}
-      width={440}
+      size="sm"
     >
       <DialogBody>
         {/* biome-ignore lint/a11y/useSemanticElements: a scroll region, not a fieldset */}

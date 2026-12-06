@@ -18,22 +18,48 @@ import type { MachineCaller } from "./machine-hub";
 import { requestVaultKey } from "./machine-provider";
 import { routineKeysAllowed, routineKeysLent } from "./routine-keys";
 import { postPauseCards, publishPauseCards } from "./run-tools";
+import { addRunStep } from "./runs";
 import { agentOwnMcp } from "./sandbox";
 import { APPROVAL_DETAIL_CHARS, actionHash } from "./tools/gateway";
 import { canonicalJson } from "./tools/json-schema";
 import { approvalsLevelOf } from "./tools/run-policy";
 import { grantedScopeKeys, isAllowed, toolAccess, VAULT_LIST_TOOL, VAULT_READ_SCOPE } from "./tools/scopes";
-import { recordVaultUse, releaseVaultKeys, type VaultDeps } from "./vault";
+import { recordVaultUse, releaseVaultKeys, type VaultDeps, vaultPersonOfRun } from "./vault";
 
-const { agentRuns, agents, approvals } = schema;
+const { agentRuns, agentRunSteps, agents, approvals } = schema;
+
+/**
+ * One of the agent's own MCP servers a turn was configured with but doesn't load: `why` as the model reads it,
+ * `reason` and `keys` for the line people read on the run's work (`chat.work.leftOut`, `@agenteschat/client`
+ * `workFromSteps`). `every`: no server list to name, the computer owner's every server.
+ */
+export interface OwnMcpWithheld {
+  name: string;
+  why: string;
+  reason: OwnMcpLeftOutReason;
+  keys?: string[];
+  every?: true;
+}
+
+export type OwnMcpLeftOutReason = "app" | "not_lent" | "computer" | "vault_off" | "creator" | "vault";
+
+type Refusal = Pick<OwnMcpWithheld, "why" | "reason">;
+
+/** What a turn's request carries of the owner's servers (`ownMcpFields`), and the ones it leaves out (`withheld`). */
+export type OwnMcpFields = Pick<BrainTurnRequest, "personalMcp" | "localMcp"> & { withheld?: OwnMcpWithheld[] };
+
+const FROM_APP =
+  "a message from outside the workspace (an integration app) started this run, and such a run never drives the owner's servers";
 
 /**
  * The computer owner's MCP servers a Claude Code turn loads (ADR 0032, addendum 2026-12-02), as the turn's request
  * carries them: `personalMcp` for a runner before `LOCAL_MCP_PROTOCOL`, else `localMcp` by name. A server with Vault
  * keys gets them sealed to a one-use key of the computer, each bound to that server and variable (`vaultAad` use
- * `mcp`), released for the person behind the run like a command's (ADR 0144). A server whose picked keys can't be
- * released (not shared, "See the Vault" off, a routine that doesn't lend them) is left out of the turn; one linked by
- * name only (`auto`) loads without the keys it can't have; the others load.
+ * `mcp`), released for the person behind the run like a command's (ADR 0144), or for the routine's creator in any run
+ * a routine feeds, a webhook's too (`vaultPersonOfRun`'s `ownMcp`). A server whose picked keys can't be released (not
+ * shared, "See the Vault" off, a routine that doesn't lend them) is left out of the turn; one linked by name only
+ * (`auto`) loads without the keys it can't have; the others load. What is left out is `withheld`, and kept on the
+ * run's trail (`ownMcpMissing`), so a run never goes without them unsaid.
  * `warm`: nothing is released, and a turn with keys is not warmed (null): its process starts with the keys.
  */
 export async function ownMcpFields(
@@ -48,12 +74,29 @@ export async function ownMcpFields(
   agent: AgentScope,
   warm: boolean,
   signal?: AbortSignal,
-): Promise<Pick<BrainTurnRequest, "personalMcp" | "localMcp"> | null> {
-  // A run an app's message started (ADR 0252) loads none, whatever the approvals level: a person outside the workspace
-  // never drives the owner's servers.
-  if (fromApp(await runAuthorityById(deps.db, turn.orgId, turn.runId))) return {};
+): Promise<OwnMcpFields | null> {
   const own = await agentOwnMcp(deps.db, turn);
   if (!own) return {};
+  const withhold = async (withheld: OwnMcpWithheld[]) => {
+    // Each server once a run: each of its turns asks again, and people read one line per server, not one per turn.
+    const noted = !warm && withheld.length > 0 ? await ownMcpNoted(deps.db, turn.runId) : null;
+    const fresh = noted ? withheld.filter((w) => !noted.has(w.name)) : [];
+    if (fresh.length > 0) {
+      const run = { id: turn.runId, orgId: turn.orgId };
+      await addRunStep(deps.db, run, "context", { ownMcpMissing: fresh }).catch(() => {});
+    }
+    return withheld.length > 0 ? { withheld } : {};
+  };
+  // A run an app's message started (ADR 0252) loads none, whatever the approvals level: a person outside the workspace
+  // never drives the owner's servers. A routine's run is never one, whatever fired it.
+  if (fromApp(await runAuthorityById(deps.db, turn.orgId, turn.runId))) {
+    const app = { why: FROM_APP, reason: "app" as const };
+    return withhold(
+      "personal" in own
+        ? [{ name: "every server of the computer's owner", ...app, every: true }]
+        : own.servers.map((s) => ({ name: s.name, ...app })),
+    );
+  }
   if ("personal" in own) return { personalMcp: true };
   const hiding = (name: string) => {
     const hidden = own.servers.find((s) => s.name === name)?.hidden;
@@ -62,45 +105,117 @@ export async function ownMcpFields(
   const keyed = own.servers.filter((s) => s.keys?.length || s.auto?.length);
   const plain = own.servers.filter((s) => !keyed.includes(s)).map((s) => ({ name: s.name }));
   if (keyed.length && warm) return null;
-  const sealed = keyed.length ? await sealKeys(deps, turn, agent, keyed, signal).catch(() => null) : null;
+  const { sealed, refused } = keyed.length
+    ? await sealKeys(deps, turn, agent, keyed, signal).catch((error: unknown) => ({
+        sealed: null,
+        refused: new Map<string, Refusal>(
+          keyed.map((s) => [s.name, { why: error instanceof Error ? error.message : String(error), reason: "vault" }]),
+        ),
+      }))
+    : { sealed: null, refused: new Map<string, Refusal>() };
   // A server whose keys are only linked by name loads without the ones this turn can't have, as it did before.
   const linkedOnly = keyed
     .filter((s) => !s.keys?.length && !sealed?.servers.some((x) => x.name === s.name))
     .map((s) => ({ name: s.name }));
   const servers = [...plain, ...linkedOnly, ...(sealed?.servers ?? [])].map((s) => ({ ...s, ...hiding(s.name) }));
-  return { localMcp: { servers, ...(sealed ? { keyId: sealed.keyId } : {}) } };
+  const withheld = keyed
+    .filter((s) => s.keys?.length && !servers.some((x) => x.name === s.name))
+    .map((s) => ({
+      name: s.name,
+      ...(refused.get(s.name) ?? {
+        why: `its Vault keys (${s.keys?.join(", ")}) couldn't be released for this run`,
+        reason: "vault" as const,
+      }),
+      keys: s.keys ?? [],
+    }));
+  return { localMcp: { servers, ...(sealed ? { keyId: sealed.keyId } : {}) }, ...(await withhold(withheld)) };
 }
 
+/** The servers the run's trail already says it left out (`ownMcpMissing`). */
+async function ownMcpNoted(db: Database, runId: string) {
+  const rows = await db
+    .select({ missing: sql<{ name?: unknown }[]>`${agentRunSteps.data}->'ownMcpMissing'` })
+    .from(agentRunSteps)
+    .where(
+      and(
+        eq(agentRunSteps.runId, runId),
+        eq(agentRunSteps.kind, "context"),
+        sql`${agentRunSteps.data}->'ownMcpMissing' is not null`,
+      ),
+    );
+  return new Set(rows.flatMap((r) => (Array.isArray(r.missing) ? r.missing.map((m) => m?.name) : [])));
+}
+
+/** The keys of `keyed` sealed for the computer, and why a server's picked keys weren't (`refused`, by server). */
 async function sealKeys(
   deps: { db: Database; vault?: VaultDeps; hub?: MachineCaller },
   turn: { orgId: string; agentId: string; runId: string; session?: { machineId: string } },
   agent: AgentScope,
   keyed: { name: string; keys?: string[]; auto?: string[] }[],
   signal?: AbortSignal,
-): Promise<{ keyId: string; servers: NonNullable<LocalMcpTurn["servers"]> } | null> {
+): Promise<{
+  sealed: { keyId: string; servers: NonNullable<LocalMcpTurn["servers"]> } | null;
+  refused: Map<string, Refusal>;
+}> {
+  const refused = new Map<string, Refusal>();
+  const none = (why: string, reason: Refusal["reason"]) => {
+    for (const s of keyed) refused.set(s.name, { why, reason });
+    return { sealed: null, refused };
+  };
   const { vault, hub } = deps;
   const machineId = turn.session?.machineId;
-  if (!vault || !hub || !machineId) return null;
+  if (!vault || !hub || !machineId) return none("the Vault can't send keys to this computer", "computer");
   const status = await hub.status(machineId);
-  if (!status || status.protocol < Math.max(VAULT_PROTOCOL, LOCAL_MCP_PROTOCOL)) return null;
+  if (!status || status.protocol < Math.max(VAULT_PROTOCOL, LOCAL_MCP_PROTOCOL)) {
+    return none("the agentes.chat program on the computer is offline or too old to take Vault keys", "computer");
+  }
   const granted = await grantedScopeKeys(deps.db, turn.orgId, turn.agentId);
-  if (!isAllowed(toolAccess(granted, { name: VAULT_LIST_TOOL, scope: VAULT_READ_SCOPE }))) return null;
+  if (!isAllowed(toolAccess(granted, { name: VAULT_LIST_TOOL, scope: VAULT_READ_SCOPE }))) {
+    return none('the agent may not use the Vault ("See the Vault" is off)', "vault_off");
+  }
   const run = { orgId: turn.orgId, agentId: turn.agentId, runId: turn.runId };
   const lent = await routineLends(deps.db, run);
+  const release = (names: string[]) => releaseVaultKeys(vault, run, names, { ownMcp: true });
+  // A webhook routine's creator who may no longer manage routines gets no key: said as that, not as a missing key.
+  const refusal = async (error: unknown): Promise<Refusal> =>
+    (await vaultPersonOfRun(deps.db, run, { ownMcp: true })).creatorMayNotManageRoutines
+      ? {
+          why: "the routine's creator may no longer create routines, so its webhook runs get none of their keys",
+          reason: "creator",
+        }
+      : { why: error instanceof Error ? error.message : "its Vault keys couldn't be released", reason: "vault" };
   const released: { server: string; keys: { name: string; value: string; itemId: string }[] }[] = [];
   for (const s of keyed) {
     const names = s.keys ?? [];
-    if (names.length && !(await lent(names))) continue;
-    const keys = names.length ? await releaseVaultKeys(vault, run, names).catch(() => null) : [];
+    if (names.length && !(await lent(names))) {
+      refused.set(s.name, {
+        why: `the routine behind this run doesn't lend its keys (${names.join(", ")})`,
+        reason: "not_lent",
+      });
+      continue;
+    }
+    const keys = names.length
+      ? await release(names).catch(async (error: unknown) => {
+          refused.set(s.name, await refusal(error));
+          return null;
+        })
+      : [];
     if (!keys) continue;
     // A key linked by its name only is the server's if this turn may have it: without it the server loads as before.
     for (const name of s.auto ?? []) {
-      if (await lent([name])) keys.push(...(await releaseVaultKeys(vault, run, [name]).catch(() => [])));
+      if (await lent([name])) keys.push(...(await release([name]).catch(() => [])));
     }
     if (keys.length) released.push({ server: s.name, keys });
   }
-  if (released.length === 0) return null;
-  const key = await requestVaultKey(hub, machineId, agent, "give Vault keys to MCP servers", signal);
+  if (released.length === 0) return { sealed: null, refused };
+  const key = await requestVaultKey(hub, machineId, agent, "give Vault keys to MCP servers", signal).catch(
+    (error: unknown) => {
+      const why = `the computer didn't take the keys: ${error instanceof Error ? error.message : String(error)}`;
+      for (const r of released) refused.set(r.server, { why, reason: "computer" });
+      return null;
+    },
+  );
+  if (!key) return { sealed: null, refused };
   const servers = await Promise.all(
     released.map(async (r) => ({
       name: r.server,
@@ -118,7 +233,7 @@ async function sealKeys(
   );
   const items = new Set(released.flatMap((r) => r.keys.map((k) => k.itemId)));
   await Promise.all([...items].map((itemId) => recordVaultUse(vault, run, itemId, { action: "key" }).catch(() => {})));
-  return { keyId: key.keyId, servers };
+  return { sealed: { keyId: key.keyId, servers }, refused };
 }
 
 /**

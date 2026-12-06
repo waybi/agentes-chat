@@ -31,13 +31,12 @@ import { nextLabel } from "@agenteschat/client/lib/format";
 import { connectorName } from "@agenteschat/client/lib/scopes";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import type { TFunction } from "i18next";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Alert, Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useOrg } from "@/providers/org";
-import { Button, Chip, HoldButton, haptics, type IconName, LineIcon, Text, useReducedMotion, useToast } from "@/ui";
-import { useInfoHint } from "@/ui/InfoHint";
+import { Button, Chip, haptics, type IconName, LineIcon, Text, useReducedMotion, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { REVEAL } from "../chat/ClippedMessage";
 import { parseInline } from "../chat/logic";
@@ -49,16 +48,8 @@ import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory, useOrgId } from "../shared/hooks";
 import { genderOf } from "../shared/logic";
 import { successHaptic } from "../shared/parts";
-import {
-  approvalRisk,
-  approvalSaid,
-  approvalTable,
-  approvalTraits,
-  approveAlwaysHint,
-  approveAlwaysLabel,
-  approveAlwaysOffered,
-  approveAlwaysToast,
-} from "./logic";
+import { ApprovalDecision } from "./ApprovalDecision";
+import { approvalRisk, approvalSaid, approvalTable, approvalTraits, approveAlwaysToast } from "./logic";
 
 /**
  * The exact request, in reading order: the action in words, the action itself (an email as it will be,
@@ -701,42 +692,28 @@ export function HeldLine({ approval: a, waitsOn }: { approval: Approval; waitsOn
           }}
         />
       </Text>
-      {decidable || freeable ? (
+      {decidable ? (
+        <ApprovalDecision
+          high={high}
+          label={high ? t("mobile.approval.hold") : t("mobile.approval.approve")}
+          refuseLabel={t("mobile.approval.refuse")}
+          onApprove={() => approve()}
+          onRefuse={refuse}
+          disabled={busy}
+        />
+      ) : null}
+      {freeable ? (
         <View style={styles.heldActs}>
-          {decidable ? (
-            high ? (
-              <HoldButton size="card" label={t("mobile.approval.hold")} disabled={busy} onConfirm={() => approve()} />
-            ) : (
-              <Button
-                variant="primary"
-                size="card"
-                label={t("mobile.approval.approve")}
-                disabled={busy}
-                onPress={() => approve()}
-              />
-            )
-          ) : null}
-          {decidable ? (
-            <Button
-              variant="secondary"
-              size="card"
-              label={t("mobile.approval.refuse")}
-              disabled={busy}
-              onPress={refuse}
-            />
-          ) : null}
-          {freeable ? (
-            <Button
-              variant="secondary"
-              size="card"
-              label={t("approval.held.runNow")}
-              disabled={busy}
-              loading={runNow.isPending}
-              onPress={() =>
-                runNow.mutate({ id: a.id }, { onError: () => toast({ title: t("mobile.app.failed"), icon: "x" }) })
-              }
-            />
-          ) : null}
+          <Button
+            variant="secondary"
+            size="card"
+            label={t("approval.held.runNow")}
+            disabled={busy}
+            loading={runNow.isPending}
+            onPress={() =>
+              runNow.mutate({ id: a.id }, { onError: () => toast({ title: t("mobile.app.failed"), icon: "x" }) })
+            }
+          />
         </View>
       ) : null}
     </View>
@@ -786,31 +763,14 @@ export function ApproveAllByAgent() {
                 {t("approval.byAgent.head", { count: g.ids.length, name })}
               </Text>
             </View>
-            <View style={styles.heldActs}>
-              {high ? (
-                <HoldButton
-                  size="card"
-                  label={t("approval.byAgent.approve")}
-                  disabled={decide.isPending}
-                  onConfirm={() => go(g.ids, "approve")}
-                />
-              ) : (
-                <Button
-                  variant="primary"
-                  size="card"
-                  label={t("approval.byAgent.approve")}
-                  disabled={decide.isPending}
-                  onPress={() => go(g.ids, "approve")}
-                />
-              )}
-              <Button
-                variant="secondary"
-                size="card"
-                label={t("approval.byAgent.refuse")}
-                disabled={decide.isPending}
-                onPress={() => go(g.ids, "refuse")}
-              />
-            </View>
+            <ApprovalDecision
+              high={high}
+              label={t("approval.byAgent.approve")}
+              refuseLabel={t("approval.byAgent.refuse")}
+              onApprove={() => go(g.ids, "approve")}
+              onRefuse={() => go(g.ids, "refuse")}
+              disabled={decide.isPending}
+            />
           </View>
         );
       })}
@@ -845,50 +805,6 @@ export function useCancelAhead() {
         },
       ]),
   };
-}
-
-/** "Aprovar sempre" in a request card's row of buttons, the same size as the others (its ⓘ: `ApproveAlwaysInfo`). */
-export function ApproveAlwaysButton({
-  approval: a,
-  disabled,
-  onPress,
-}: {
-  approval: Approval;
-  disabled: boolean;
-  onPress: () => void;
-}) {
-  const { t } = useTranslation();
-  if (!approveAlwaysOffered(a)) return null;
-  return (
-    <Button variant="secondary" size="card" label={approveAlwaysLabel(t, a)} disabled={disabled} onPress={onPress} />
-  );
-}
-
-/**
- * What "Aprovar sempre" covers and where to undo it, behind an ⓘ (a touch screen has no tooltip): `children` puts the
- * ⓘ after the button, in the row that holds only buttons, and its words under the row (null while closed, so the row
- * keeps no room for them). Both null where the request doesn't offer it.
- */
-export function ApproveAlwaysInfo({
-  approval: a,
-  name,
-  children,
-}: {
-  approval: Approval | undefined;
-  name: string;
-  children: (info: { button: ReactNode; text: ReactNode }) => ReactNode;
-}) {
-  const { t } = useTranslation();
-  const offered = a ? approveAlwaysOffered(a) : false;
-  const info = useInfoHint({
-    name: t("common.about", { label: a ? approveAlwaysLabel(t, a) : "" }),
-    text: a && offered ? approveAlwaysHint(t, a, name || t("channel.unknownAgent")) : "",
-  });
-  return (
-    <>
-      {children(offered ? { button: info.button, text: info.open ? info.text : null } : { button: null, text: null })}
-    </>
-  );
 }
 
 const styles = StyleSheet.create({

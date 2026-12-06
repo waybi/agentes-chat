@@ -19,6 +19,9 @@ import { agentLook } from "./logic";
 import { usePersonPhoto } from "./photo";
 import { useSheetIfAny } from "./SheetHost";
 
+/** Whether a tile with this corner is a circle (its corner half its side): its aura and its badge follow the curve. */
+const isRound = (size: number, radius: number | undefined) => radius !== undefined && radius * 2 >= size;
+
 /**
  * A person's or an agent's face. Agents are living bodies; long lists pass
  * `live={false}` (a still frame). `presence`: its badge on the corner (ADR 0084), ringed in `ring` (the surface
@@ -64,7 +67,7 @@ export function Face({
   const face = <PersonAvatar name={dir.nameOf(who) || "?"} size={size} photo={photo} radius={radius} />;
   if (!presence || !who?.id) return face;
   return (
-    <PresentPersonFace userId={who.id} size={size} ring={ring}>
+    <PresentPersonFace userId={who.id} size={size} ring={ring} round={isRound(size, radius)}>
       {face}
     </PresentPersonFace>
   );
@@ -75,16 +78,18 @@ function PresentPersonFace({
   userId,
   size,
   ring,
+  round,
   children,
 }: {
   userId: string;
   size: number;
   ring: string | undefined;
+  round: boolean;
   children: ReactNode;
 }) {
   const presence = usePersonPresence(userId)?.presence;
   return (
-    <Badged presence={presence} size={size} ring={ring} inset={0}>
+    <Badged presence={presence} size={size} ring={ring} inset={0} round={round}>
       {children}
     </Badged>
   );
@@ -117,13 +122,21 @@ export function OpensAgent({ agentId, children }: { agentId: string; children: R
 }
 
 /**
- * `face` in its aura while `aura` (`AuraFace`). Sized for it (`auraSize`: the conversation's pill, whose aura comes
- * and goes with its agent's work) it always stands in its frame, drawn only while `aura`, so it keeps its parent and
- * is never made anew (a blink, its animation started over); elsewhere it stands bare while it wears none.
+ * `face` in its aura while `aura` (`AuraFace`), round with a round tile. Sized for it (`auraSize`: the conversation's
+ * pill, whose aura comes and goes with its agent's work) it always stands in its frame, drawn only while `aura`, so it
+ * keeps its parent and is never made anew (a blink, its animation started over); elsewhere it stands bare while it
+ * wears none.
  */
-function inAura(face: ReactNode, color: string, size: number, aura: boolean, auraSize: number | undefined) {
+function inAura(
+  face: ReactNode,
+  color: string,
+  size: number,
+  aura: boolean,
+  auraSize: number | undefined,
+  round: boolean,
+) {
   return aura || auraSize !== undefined ? (
-    <AuraFace color={color} size={size} side={auraSize} on={aura}>
+    <AuraFace color={color} size={size} side={auraSize} round={round} on={aura}>
       {face}
     </AuraFace>
   ) : (
@@ -208,7 +221,7 @@ export function AgentFace({
       radius={radius}
     />
   );
-  return inAura(face, look.color, size, aura, auraSize);
+  return inAura(face, look.color, size, aura, auraSize, isRound(size, radius));
 }
 
 function PresentAgentFace({
@@ -265,8 +278,9 @@ function PresentAgentFace({
       ring={ring}
       inset={agentBadgeInset(look, size, framed)}
       keep={auraSize !== undefined}
+      round={isRound(size, moment.radius)}
     >
-      {inAura(face, look.color, size, aura, auraSize)}
+      {inAura(face, look.color, size, aura, auraSize, isRound(size, moment.radius))}
     </Badged>
   );
 }
@@ -291,6 +305,7 @@ function Badged({
   ring,
   inset,
   keep = false,
+  round = false,
   children,
 }: {
   presence: BadgePresence | undefined;
@@ -299,10 +314,19 @@ function Badged({
   inset: number;
   /** In its frame with no presence too (`WithPresence`'s `keep`). */
   keep?: boolean;
+  /** A round avatar: the badge on its curve (`WithPresence`'s `round`). */
+  round?: boolean;
   children: ReactNode;
 }) {
   return (
-    <WithPresence size={size} presence={presence} inset={inset} keep={keep} {...(ring !== undefined ? { ring } : {})}>
+    <WithPresence
+      size={size}
+      presence={presence}
+      inset={inset}
+      keep={keep}
+      round={round}
+      {...(ring !== undefined ? { ring } : {})}
+    >
       {children}
     </WithPresence>
   );

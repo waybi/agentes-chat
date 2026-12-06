@@ -16,7 +16,7 @@ import {
 import { type FoundKey, looksLikeApiKey, withoutApiKeys } from "@agenteschat/client/lib/api-key-text";
 import { canTalk } from "@agenteschat/client/lib/audience";
 import { draftKeyOf } from "@agenteschat/client/lib/composer-drafts";
-import { errorText, sendFailureOf, sendNeedsEdit } from "@agenteschat/client/lib/errors";
+import { deviceFailure, errorText, sendFailureOf, sendNeedsEdit } from "@agenteschat/client/lib/errors";
 import { offersEveryone } from "@agenteschat/client/lib/everyone";
 import { MAX_UPLOAD_BYTES, MAX_UPLOAD_MB } from "@agenteschat/client/lib/files";
 import { isMediaAlone, mediaTabsOf } from "@agenteschat/client/lib/media";
@@ -42,6 +42,7 @@ import * as ImagePicker from "expo-image-picker";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { useTranslation } from "react-i18next";
 import { Linking } from "react-native";
+import { reportError } from "@/lib/error-reports";
 import { voiceSetupSeen } from "@/lib/storage";
 import type { ComposerProps, SendHow, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
@@ -619,11 +620,17 @@ export function useChatSend({
     addPending([{ uri: file.uri, name: file.name, type: "text/plain" }]);
   };
   const uploadOne = async (file: LocalFile): Promise<ArtifactRef> => {
-    const saved: ArtifactDetail = await api.artifacts.upload(orgId, uploadPart(file), {
-      channelId,
-      ...(threadId ? { threadId } : {}),
-    });
-    return { id: saved.id, version: saved.version, title: saved.title };
+    try {
+      const saved: ArtifactDetail = await api.artifacts.upload(orgId, uploadPart(file), {
+        channelId,
+        ...(threadId ? { threadId } : {}),
+      });
+      return { id: saved.id, version: saved.version, title: saved.title };
+    } catch (error) {
+      // A file this phone couldn't read or hand over; the server's refusals and the network's are no bug here.
+      if (deviceFailure(error)) reportError(error, { where: "attachment.upload", file_type: file.type });
+      throw error;
+    }
   };
   /** Uploads what waits above the field; null when one failed (they stay, the failed ones marked). */
   const uploadPending = async (files: PendingFile[]): Promise<ArtifactRef[] | null> => {

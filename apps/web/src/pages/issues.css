@@ -802,8 +802,9 @@ html:not([data-pointer]) .issue-list__row:focus-visible {
     padding-inline-end: 8px;
     white-space: nowrap;
   }
-  /* One line, ending in "…". No width of its own (`width: 0`), so a long title never widens its column; it fills the
-     column through its least width. */
+  /* One line, ending in "…": the table is columns a person sizes, and its title column wrapped a long link a few
+     letters a line; the list and board views say it whole. No width of its own (`width: 0`), so a long title never
+     widens its column; it fills the column through its least width. */
   .issue-table .issue-list__title {
     grid-area: auto;
     grid-column: title;
@@ -1872,10 +1873,13 @@ html:not([data-pointer]) .issue-ask__other:focus-visible {
   background: var(--sunken);
   box-shadow: var(--e1), var(--top);
 }
+/* A fixed 4:3 box: a picture never pushes the dialog's foot down as it decodes. */
 .issue-new__image img {
   display: block;
+  width: 160px;
   max-width: 100%;
-  max-height: 240px;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
 }
 .issue-new__image[data-status="uploading"] img {
   opacity: 0.5;
@@ -2065,9 +2069,7 @@ html:not([data-pointer]) .issue-file__main:focus-visible {
 .issue-file__name {
   font-size: 13.5px;
   font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .issue-file__meta {
   font-size: 12.5px;
@@ -2310,9 +2312,7 @@ html:not([data-pointer]) .task-talk__summary:focus-visible {
 .issue-subl__tx {
   flex: 1;
   min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .issue-subl__who {
   display: inline-flex;

@@ -12,7 +12,7 @@ import {
   waitsOnPerson,
 } from "@agenteschat/client/lib/task-manager";
 import { formatDuration } from "@agenteschat/client/lib/work";
-import { Button, EmptyState, Icon, PixelStop } from "@agenteschat/ui";
+import { Button, CloseButton, EmptyState, Icon, PixelStop } from "@agenteschat/ui";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -154,7 +154,7 @@ export function AgentTasksPanel({
             ]}
           />
         </div>
-        <Button size="sm" variant="ghost" iconOnly icon="close" aria-label={t("common.close")} onClick={onClose} />
+        <CloseButton label={t("threads.side.close")} onClick={onClose} />
       </header>
 
       <div className="thread-panel__page tm-panel__body">

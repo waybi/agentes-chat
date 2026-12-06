@@ -26,6 +26,7 @@ import { geminiPersonal, isPlanId, signInProviderOf } from "@agenteschat/client/
 import { AUTO, isAuto, modelOnKey } from "@agenteschat/client/lib/providers";
 import {
   Button,
+  CloseButton,
   cx,
   Dialog,
   DialogBody,
@@ -981,7 +982,6 @@ function BrainFlow({
             fresh
             {...(provider ? { provider } : {})}
             email={acc?.email}
-            local={view.ownSignIn}
             onAdded={signedIn}
             onUse={signedIn}
             onSigningIn={setSigningIn}
@@ -1198,7 +1198,6 @@ function BrainFlow({
       onOpenChange={(o) => !o && onClose()}
       title={title}
       closeLabel={t("common.close")}
-      width={520}
       bare
       className="arrival arrival-chat bd"
     >
@@ -1236,15 +1235,7 @@ function BrainFlow({
             </>
           )}
         </TeamScene>
-        <Button
-          variant="ghost"
-          size="sm"
-          iconOnly
-          icon="close"
-          className="arrival-hero__close"
-          aria-label={t("common.close")}
-          onClick={onClose}
-        />
+        <CloseButton glass className="arrival-hero__close" onClick={onClose} />
       </div>
       <div className="bd-glide" ref={glide}>
         {/* The screen takes the focus as it comes: named by its title, so a screen reader says where it is (the drawn

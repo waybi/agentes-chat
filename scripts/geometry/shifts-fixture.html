@@ -134,13 +134,17 @@
             for (let i = 20; i > 0; i--) list.prepend(row(-i));
             list.scrollTop += first.offsetTop - top;
           };
+          // The app's ask for older messages, as SCROLL records it (a file page's fetch fails at once).
+          const ask = () => fetch("/messages?before=1").catch(() => {});
           list.addEventListener("scroll", () => {
             if (asked) return;
             if (twin === "good-scroll--wall" && list.scrollTop < list.clientHeight * 3) {
               asked = true;
+              ask();
               prepend();
             } else if (twin === "bad-scroll--wall" && list.scrollTop === 0) {
               asked = true;
+              ask();
               setTimeout(prepend, 300);
             }
           });

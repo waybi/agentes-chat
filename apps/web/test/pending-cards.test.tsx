@@ -26,7 +26,7 @@ describe("a form whose action is on its way", () => {
 
   test("the kit's small buttons with no disabled look of their own dim with the form", async () => {
     const css = await Bun.file(new URL("../src/layout.css", import.meta.url).pathname).text();
-    for (const name of [".ac-recur__day", ".ac-token__remove", ".ac-searchfield__clear", ".ac-setmore__toggle"])
+    for (const name of [".ac-recur__day", ".ac-token__remove", ".ac-searchfield__clear"])
       expect(css).toMatch(new RegExp(`\\.ac-locked:disabled :is\\([^)]*\\${name}`));
   });
 

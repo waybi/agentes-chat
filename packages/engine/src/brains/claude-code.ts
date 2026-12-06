@@ -28,6 +28,7 @@ import { getAgentCached } from "../agents";
 import { isShutdown } from "../cancel";
 import { fetchesCli } from "../cli-fetch";
 import type { CodeSetup } from "../git/machine";
+import type { OwnMcpFields, OwnMcpWithheld } from "../local-mcp";
 import {
   computerBackSoon,
   type MachineCaller,
@@ -103,12 +104,7 @@ export interface ClaudeCodeBrainDeps {
    * The machine owner's own MCP servers this turn loads (`ownMcpFields`, default none: only our bridge). `warm`: no
    * Vault key is released; null then means the turn's launch can't be guessed, so nothing warms.
    */
-  ownMcp?: (
-    turn: BrainTurn,
-    agent: AgentScope,
-    warm: boolean,
-    signal?: AbortSignal,
-  ) => Promise<Pick<BrainTurnRequest, "personalMcp" | "localMcp"> | null>;
+  ownMcp?: (turn: BrainTurn, agent: AgentScope, warm: boolean, signal?: AbortSignal) => Promise<OwnMcpFields | null>;
   /**
    * The turn's permission profile (missions: their own plan/work, branch prefix and allowed rules; other
    * runs: `work`, whoever woke them, ADR 0109). A `plan` turn needs `BRAIN_PROFILES_PROTOCOL` (an older runner's plan
@@ -217,6 +213,12 @@ export function accountUnavailable(
     return {
       code: "runner_outdated",
       message: `The agentes.chat program${where} is too old for agents with their own ${name} account. ${runnerUpdateWay(status)}`,
+    };
+  }
+  if (account.hold) {
+    return {
+      code: "account_on_hold",
+      message: `${name} put the account "${account.label}"${where} on hold. Its owner can appeal, or the agent can use another account.`,
     };
   }
   if (account.status === "signed_out") {
@@ -533,6 +535,14 @@ class Queue {
   }
 }
 
+/** What the model reads when its agent's own MCP servers didn't all load (`OwnMcpFields.withheld`). */
+export const ownMcpMissingNote = (withheld: readonly OwnMcpWithheld[]) =>
+  [
+    "# Own MCP servers not loaded",
+    ...withheld.map((w) => `- ${w.name}: ${w.why}.`),
+    "Their tools aren't in this turn: don't call them. If the work needs them, say in your reply (or report) which ones didn't load and why, then go on with what you can do.",
+  ].join("\n");
+
 /**
  * The turn's permissions as the computer's runner holds them: one before `FILES_TURN_PROTOCOL` reads `files` as `work`,
  * so it gets the locked `chat` turn instead. A `chat` or `files` turn there loads the owner's servers the agent picked
@@ -652,9 +662,10 @@ export function createClaudeCodeBrain(deps: ClaudeCodeBrainDeps): Brain {
         // A `plan` turn, and a locked one on a runner before `FILES_TURN_PROTOCOL`, load none of the owner's servers,
         // so no Vault key is released for them. After `prepare`: a Vault key sealed here opens on the computer within
         // two minutes.
-        const own: Pick<BrainTurnRequest, "personalMcp" | "localMcp"> = !held.ownMcp
+        const own: OwnMcpFields = !held.ownMcp
           ? {}
           : ((await deps.ownMcp?.(turn, agent, false, io.signal).catch(() => ({}))) ?? {});
+        const start = [code?.start, own.withheld?.length ? ownMcpMissingNote(own.withheld) : ""].filter(Boolean);
         // A runner that takes the conversation apart reads it at the start of the session: the system text stays the
         // agent's, the same in each of its conversations (and its cached prefix with it).
         const apart = (status?.protocol ?? 0) >= CONVERSATION_PROTOCOL;
@@ -666,7 +677,7 @@ export function createClaudeCodeBrain(deps: ClaudeCodeBrainDeps): Brain {
           ...(turn.model ? { model: turn.model } : {}),
           system: apart ? turn.system : systemWithConversation(turn, code?.prompt),
           ...(apart ? { conversation: [turn.conversation, code?.prompt].filter(Boolean).join("\n\n") } : {}),
-          prompt: computerPrompt(turn, code?.start),
+          prompt: computerPrompt(turn, start.join("\n\n")),
           mcp: { token: deps.mcpToken?.(turn) ?? randomBytes(24).toString("base64url") },
           keepAlive: deps.keepAlive !== false,
           personalMcp: own.personalMcp === true,

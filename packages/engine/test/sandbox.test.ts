@@ -41,6 +41,7 @@ import {
   updateSandboxSettings,
   vaultUpdateText,
 } from "../src";
+import { runLabel } from "../src/sandbox-tools";
 import { addMember, addUser, type Fixture, setup } from "./fixtures";
 import { connectedComputer, pairMachine, RUNNER } from "./machine-fixtures";
 
@@ -193,6 +194,21 @@ describe("limits", () => {
     expect(killed.content).toEndWith(`\n${KILLED_NOTE}`);
     const stopped = await call(ctx, "run_code", { language: "python", code: "import time; time.sleep(60)" });
     expect(stopped.content).not.toContain(KILLED_NOTE);
+  });
+
+  test("run_code labels its command for the computer's Activity: language and first line, past a shebang", async () => {
+    f = await setup({ machines: true, reply: () => ({ chunks: ["ok"] }) });
+    const labels: (string | undefined)[] = [];
+    await connectedComputer(f, {
+      exec: (req) => {
+        labels.push(req.label);
+        return { exitCode: 0, stdout: "", stderr: "" };
+      },
+    });
+    const ctx = await runCtx();
+    await call(ctx, "run_code", { language: "bash", code: "#!/bin/bash\n\n  ls -la\necho done" });
+    expect(labels).toEqual(["bash: ls -la"]);
+    expect(runLabel("python", "")).toBe("python");
   });
 
   test("timeouts and long output are cut; approval and the org's switch", async () => {

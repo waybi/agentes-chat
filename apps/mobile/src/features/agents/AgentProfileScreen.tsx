@@ -35,6 +35,7 @@ import {
   canTalk,
   editsAgent,
   managesAgent,
+  planKeepsOut,
   seesDetails,
   writesDm,
 } from "@agenteschat/client/lib/audience";
@@ -119,6 +120,8 @@ import { ToastAnchorInView } from "@/ui/Toast";
 import { openAgentAi } from "../ai/AgentAiScreen";
 import { openConnectAi } from "../ai/NoAiCard";
 import { usePlanHold } from "../ai/parts";
+import { SignedOutRows } from "../ai/SignedOutRows";
+import { AgentPlanOwnerOnly } from "../chat/PlanOwnerOnly";
 import { AgentNoDm, LetMeTalkButton } from "../chat/ReachLines";
 import { LandRow } from "../chats/HomeSection";
 import { AgentComputerCard } from "../computer/AgentComputerRow";
@@ -178,6 +181,7 @@ import {
 import { MergeReposSection } from "./MergeReposSection";
 import { MonthPixels } from "./MonthPixels";
 import { openAgentMore } from "./more-link";
+import { PerformanceSection } from "./PerformanceSection";
 import { useMemoryOriginText } from "./useMemoryOriginText";
 import { agoShort, workTitle, workWhere } from "./work";
 
@@ -315,6 +319,8 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
   const held = usePlanHold(orgId, org) !== null;
   const aiStatus = useAiStatus(orgId);
   const noAi = !held && aiStateOf(aiStatus.data, id) === "no_ai";
+  // Its own account signed out: said with the account's name, and whether another one thinks for it meanwhile.
+  const signedOut = !held && aiStatus.data?.agents.some((a) => a.agentId === id && a.signedOut);
   const waitingNow = asking[0];
   const look = agentLook(agent);
   const name = agent?.name ?? detail.data?.name ?? "";
@@ -556,7 +562,11 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
     Boolean(status?.card) && statusCardShown(statusLine, { working: busy, asking: asking.length > 0 });
   const nowBlock = (
     <>
-      {noAi ? (
+      {signedOut ? (
+        <View style={styles.block}>
+          <SignedOutRows agentIds={[id]} />
+        </View>
+      ) : noAi ? (
         <View style={styles.block}>
           <GroupedList>
             <GroupedRow
@@ -679,6 +689,7 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
         // What didn't load is never "Nothing yet": what happened, and the way to ask again.
         <LoadFailed onRetry={() => void forYou.refetch()} />
       ) : null}
+      <PerformanceSection orgId={orgId} agentId={id} enabled={decides} />
     </TabPage>
   );
 
@@ -746,7 +757,7 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
                   label={u.label.text}
                   {...(u.personal
                     ? {
-                        sub: t("vault.tab.personal"),
+                        status: t("vault.tab.personal"),
                         hint: {
                           name: t("common.about", { label: u.label.text }),
                           text: t("connectors.personal.worksWhenAsked"),
@@ -802,7 +813,7 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
                 key={`mail:${m.id}`}
                 icon="mail"
                 label={m.address}
-                {...(m.sub ? { sub: m.sub, subLines: 2 } : {})}
+                {...(m.sub ? { status: m.sub, subLines: 2 } : {})}
                 {...(m.hint ? { hint: m.hint } : {})}
                 value={m.level}
                 // The value changes in its row, through the app's picker: its mark, not a chevron to a screen.
@@ -824,7 +835,7 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
                   name: t("common.about", { label: t("agentPage.toolServers.title", { machine: ownMcpMachine }) }),
                   text: t("access.ownMcp.note"),
                 }}
-                sub={ownMcpSummary(t, ownMcp)}
+                status={ownMcpSummary(t, ownMcp)}
                 subLines={2}
                 chevron
                 onPress={() => openAgentTools(id)}
@@ -956,7 +967,9 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
   const talksHere = details || !ownerId;
   // My roles don't write to agents in DMs (ADR 0085 addendum of 2026-12-02): the way to its channel instead of the field.
   const noDm = Boolean(agent) && canTalk(agent) && !writesDm(org, agent);
-  const docked = talksHere && talkable && !noDm;
+  // Its audience takes me, but its plan answers only its owner: said in place of the field, with the way out.
+  const planOnly = Boolean(planKeepsOut(agent));
+  const docked = talksHere && talkable && !noDm && !planOnly;
   // Its person changes its look; who edits it, its role and instructions; who manages it, everything ("Editar", as the
   // web's Configurações). The right hand's settings open for everyone: each person has their own there.
   const edit = rightHand
@@ -1027,6 +1040,7 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
           ) : null}
           {agent ? <LetMeTalkButton agent={agent} /> : null}
           {agent && noDm ? <AgentNoDm agent={agent} /> : null}
+          {agent && planOnly && !noDm ? <AgentPlanOwnerOnly agent={agent} /> : null}
         </View>
 
         {rightHand && agent ? (

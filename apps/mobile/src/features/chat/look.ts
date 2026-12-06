@@ -234,12 +234,12 @@ export const lookRows = StyleSheet.create({
   bubblesSlot: { width: 30, paddingTop: 0 },
   compactRow: { paddingLeft: MSG_INSET, paddingRight: 12, gap: COMPACT_GAP },
   compactSlot: { width: COMPACT_FACE, paddingTop: 1 },
-  // One line is 40 tall: its 24 and 8 above and under.
+  // Room to breathe: one line is 48 tall, its 24 and 12 above and under, 16 at the sides.
   bubble: {
     alignSelf: "flex-start",
     maxWidth: "100%",
     paddingVertical: BUBBLE_PAD_V,
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     borderRadius: RADIUS.xl,
   },
 });

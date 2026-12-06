@@ -8,7 +8,7 @@ import { Button, HintLine } from "@agenteschat/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApprovalAsk } from "@/components/ApprovalAsk";
-import { WhenAsksLink } from "@/components/ApprovalsLevelDialog";
+import { ApprovalMore } from "@/components/ApprovalItem";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { inlineWords } from "@/lib/markdown";
@@ -116,7 +116,6 @@ function RoutineGroup({
       }
       what={title}
       locked={decide.isPending}
-      under={decider && oneAgent ? <WhenAsksLink approval={decider} agent={oneAgent} /> : undefined}
       body={
         <ul className="rq__items">
           {rows.map((row) => {
@@ -158,6 +157,7 @@ function RoutineGroup({
           <Button size="sm" disabled={decide.isPending} onClick={onEach}>
             {t("rightHand.digest.each")}
           </Button>
+          {decider && oneAgent && <ApprovalMore approval={decider} agent={oneAgent} always={false} />}
         </>
       }
     />

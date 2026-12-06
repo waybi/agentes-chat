@@ -51,9 +51,9 @@ import {
   type IconName,
   Kbd,
   type LineFact,
-  Menu,
   MenuItem,
   MenuSeparator,
+  MoreMenu,
   PageHeader,
   Refreshing,
   ScrollArea,
@@ -294,11 +294,7 @@ export function IssuesPage() {
               <span className="issues-tools">
                 <DisplayButton view={view} onChange={changeView} />
                 {(view.group === "stage" || (project && posts)) && (
-                  <Menu
-                    align="end"
-                    label={t("issues.moreOptions")}
-                    trigger={<Button size="sm" iconOnly icon="more" aria-label={t("issues.moreOptions")} />}
-                  >
+                  <MoreMenu label={t("issues.moreOptions")}>
                     {view.group === "stage" && (
                       <MenuItem icon="layers" onSelect={() => setAddingColumn(true)} disabled={!columns}>
                         {t("issues.columns.add")}
@@ -324,7 +320,7 @@ export function IssuesPage() {
                         </MenuItem>
                       </>
                     )}
-                  </Menu>
+                  </MoreMenu>
                 )}
               </span>
             }
@@ -887,7 +883,6 @@ function StalledDialog({
       })}
       description={t("issues.now.stalledText")}
       closeLabel={t("common.close")}
-      width={560}
     >
       <ScrollArea
         as="section"

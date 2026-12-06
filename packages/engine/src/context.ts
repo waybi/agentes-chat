@@ -287,8 +287,15 @@ export function approvalsLine(level: ApprovalsLevel, personal: boolean): string 
     level === "always"
       ? " A coding CLI's own shell and edit tools on your computer only read for you: make each change with write_file or run_code and its `why`, and it waits like any other."
       : "";
-  return `- ${waits}; you will be told the outcome.${computer} Write your findings and why you ask as text in the same response as the call: only that text is posted with the request, and without it the person sees an empty request. ${ASK_APPROVALS_TOGETHER} ${request}`;
+  return `- ${waits}; you will be told the outcome.${computer} ${STOP_ASKING_LINE} Write your findings and why you ask as text in the same response as the call: only that text is posted with the request, and without it the person sees an empty request. ${ASK_APPROVALS_TOGETHER} ${request}`;
 }
+
+/**
+ * A rule people gave stands in for the agent's own asking only (ADR 0120); the Tool Gateway never reads memory, so a
+ * person who tells an agent to stop asking gets the real control too, never a promise the next card breaks.
+ */
+const STOP_ASKING_LINE =
+  'A rule or memory never stops a tool\'s approval card, only its "Aprovar sempre" or your approvals level, which a person applies: told to stop asking, also offer `request_settings_change` (always_approve), and never say the card is gone before it is applied.';
 
 /**
  * Several actions that each need a person's approval are asked in one go: they show as one card the person
@@ -767,11 +774,18 @@ export const liveFilesLine = (images: boolean) =>
   [
     "- Data people keep editing (a budget, a tracker, a list) goes in a spreadsheet (create_spreadsheet, formulas in English), not a Markdown table; slides in create_presentation; ideas and images side by side in create_canvas; documents (create_artifact kind document) are live: change them with edit_document. A message carrying a live file: work in that file with its read_ and edit_ tools.",
     ` A picture in a live file (add_image): an SVG you write for an icon, a logo, a diagram or a drawing; image_search, then its \`url\`, for a real photo${images ? "; generate_image for new artwork" : ""}.`,
-    " A designed slide or diagram (a brand's fonts and colors, cards, badges, icons): add_html, which makes pieces people edit; never a screenshot of a page in a live file.",
+    " A designed slide or diagram (a brand's fonts and colors, cards, badges, icons): add_html, which makes pieces people edit; never a screenshot of a page in a live file. On a canvas it is a screen that keeps its markup: change it with edit_html, never draw it again; a team's existing page: open it in your browser and capture_page, never redraw it by eye.",
     images
       ? " generate_image posts pictures here (or on a canvas you name) within your budget: prefer it to an image tool of your own. A canvas of pictures from the conversation: create_canvas with their file ids."
       : "",
   ].join("");
+
+/**
+ * What every agent knows of the app it works in, on every brain: a few words in the cached workspace block. The help
+ * pages (`product_help`) hold the rest, so this stays a map, not a manual.
+ */
+export const PRODUCT_TOUR =
+  "People reach agents in channels, threads and DMs, on the web, desktop and phone. The sidebar opens Inbox, Approvals, Tasks, Wiki, Drive, Calendar, Routines, Dashboards, Skills and Team; Settings holds members, AI accounts, connected apps, devices and each agent's access.";
 
 /**
  * Builds the fixed context of a run (ADR 0008): organization context,
@@ -1394,8 +1408,8 @@ export async function buildRunContext(
     {
       text: [
         personal
-          ? `You work in "${org.name}" on agentes.chat, a personal workspace: one person, and maybe their family, with the AI agents that help them with their life and work. The app shows its channels to them as group conversations.`
-          : `You work in "${org.name}" on agentes.chat, a workspace where people and AI agents work together.`,
+          ? `You work in "${org.name}" on agentes.chat, a personal workspace: one person, and maybe their family, with the AI agents that help them with their life and work. The app shows its channels to them as group conversations. ${PRODUCT_TOUR}`
+          : `You work in "${org.name}" on agentes.chat, a workspace where people and AI agents work together. ${PRODUCT_TOUR}`,
         org.context.trim() ? `# About ${personal ? "the person" : "the organization"}\n${org.context.trim()}` : "",
         teamMemory,
         options.workspaceComputer ? workspaceComputerText(options.workspaceComputer) : "",

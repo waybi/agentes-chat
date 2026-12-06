@@ -139,17 +139,23 @@ describe("Conversas with the strip and one list", () => {
     expect(strip).toContain('title={t("mobile.chats.favorites")}');
   });
 
-  test("Recentes: the home's rows with no grouping, no pin first and no pin mark, the first twenty and See all", () => {
+  test("Recentes: the home's rows with no grouping, the first twenty and See all; favorites lead it only without Favoritos", () => {
     expect(home).toContain("recent.slice(0, RECENT_MAX).map((r, i) => (");
     expect(home).toContain('<SeeAllRow label={t("mobile.chats.seeAll")} onPress={() => openKindList("recent")} />');
-    for (const gone of ["homeLayout", "categoryMenu", "pinned={", "mobile.chats.section", "useHomeCollapsed"])
+    for (const gone of ["categoryMenu", "mobile.chats.section", "useHomeCollapsed"])
       expect({ gone, home: home.includes(gone) }).toEqual({ gone, home: false });
-    expect(src("chats/HomeRow.tsx")).not.toMatch(/\bpinned(: boolean|=\{)/);
-    expect(src("chats/ConversationRowView.tsx")).not.toContain("pinned={pinned}");
+    // With Favoritos on Conversas no pin first and no pin mark; hidden (Você › Personalizar Conversas), what is
+    // pinned opens Recentes with the pin, so nothing pinned is lost.
+    expect(home).toContain("const recent = pinsShown ? byActivity : favoritesFirst(byActivity, pins.favorites);");
+    expect(home).toContain(
+      'const pinMark = (r: ConversationRow) => !pinsShown && favorite.has(favoriteKeyOf(r) ?? "");',
+    );
+    expect(home).toContain("pinned={pinMark(r)}");
+    expect(src("chats/ConversationRowView.tsx")).toContain("pinned={pinned}");
   });
 
   test("loading stands as the one section it will be; nothing yet invites the first conversation", () => {
-    const loading = home.slice(home.indexOf("<SkeletonOver"), home.indexOf("<HomeWidgets"));
+    const loading = home.slice(home.indexOf("<SkeletonOver"), home.indexOf("</SkeletonOver>"));
     expect(loading).toContain('title={t("mobile.chats.recent")}');
     expect(loading).toContain("<SkeletonList rows={6} />");
     expect(loading).not.toContain("count=");
@@ -204,13 +210,11 @@ describe("Conversas with the strip and one list", () => {
     expect(home).toContain('const moves = !collapsed.includes("pinned") && facts.face === "run" && live < LIVE_ROWS;');
   });
 
-  test("its words in both languages, and the per-kind sections' words gone", () => {
+  test("its words in both languages", () => {
     for (const keysOf of [featureKeysEn, featureKeysPtBR]) {
       expect(typeof keysOf.chats.favorites).toBe("string");
       expect(typeof keysOf.chats.recent).toBe("string");
       expect(typeof keysOf.chats.seeAll).toBe("string");
-      expect("section" in keysOf.chats).toBe(false);
-      expect("seeAll" in keysOf.categories).toBe(false);
     }
     expect(featureKeysPtBR.chats.favorites).toBe("Favoritos");
     expect(featureKeysPtBR.chats.recent).toBe("Recentes");

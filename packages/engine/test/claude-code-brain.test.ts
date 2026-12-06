@@ -969,3 +969,33 @@ test("the owner's picked MCP servers ride on a work turn and its warm start, on 
   expect(plan.map((r) => r.op)).toContain("brain.turn");
   expect(plan.every((r) => r.localMcp === undefined && r.personalMcp === false)).toBe(true);
 });
+
+test("a turn that loads fewer of the agent's own MCP servers than it has says which and why in its prompt", async () => {
+  const pubsub = createMemoryPubSub();
+  const { hub, calls } = fakeHub(pubsub, { status: status({ protocol: BRAIN_WARM_PROTOCOL }) });
+  const brain = createClaudeCodeBrain({
+    hub,
+    pubsub,
+    agentScope: async (t) => ({ id: t.agentId, handle: "dev" }),
+    permissions: async () => ({ mode: "work" }),
+    ownMcp: async () => ({
+      localMcp: { servers: [{ name: "notes" }] },
+      withheld: [
+        {
+          name: "tracker",
+          why: "its Vault keys (TRACKER_TOKEN) couldn't be released for this run",
+          reason: "vault",
+          keys: ["TRACKER_TOKEN"],
+        },
+      ],
+    }),
+    finalGraceMs: 20,
+  });
+  await collect(brain.run(turn(), io()));
+  const sent = calls.map((c) => c.request as Record<string, unknown>).find((r) => r.op === "brain.turn");
+  expect(sent?.localMcp).toEqual({ servers: [{ name: "notes" }] });
+  expect(sent).not.toHaveProperty("withheld");
+  expect(String(sent?.prompt)).toContain(
+    "# Own MCP servers not loaded\n- tracker: its Vault keys (TRACKER_TOKEN) couldn't be released for this run.",
+  );
+});

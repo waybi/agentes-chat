@@ -1692,11 +1692,6 @@ html:not([data-pointer]) .code-tree__row:focus-visible {
   top: 12px;
   right: 12px;
   z-index: 1;
-  color: #fff;
-}
-.code-beta__close:hover {
-  background: #ffffff2e;
-  color: #fff;
 }
 .code-beta__lede {
   padding: 20px var(--dialog-pad) 8px;

@@ -1,3 +1,4 @@
+import { space } from "@agenteschat/tokens";
 import { Platform } from "react-native";
 import { BAR_BEFORE_26, BAR_BUTTON, glassBars } from "./bar-button";
 import type { OS } from "./type-scale";
@@ -11,12 +12,17 @@ import type { OS } from "./type-scale";
  * column, so the text and the hairline over the row start together at 64 (16 + 36 + the row's 12 gap).
  */
 export const SCREEN_X = 16;
+/**
+ * The spacing steps, the web's `--space-N` (4, 8, 12, 16, 24, 32): every padding, margin and gap is one of them.
+ * `test/rhythm.test.ts` holds each file's count of other values to what it is (`spacing-ratchet.json`), never more.
+ */
+export const SPACE = space;
 export const CARD_PAD = 16;
 /**
- * A card's side room in a message: a bubble's own (its words' 14), so a card's content starts where the words over it
+ * A card's side room in a message: a bubble's own (its words' 16), so a card's content starts where the words over it
  * do, whatever the card (a request, its tools, what it changed, a poll, the work it handed).
  */
-export const MESSAGE_CARD_X = 14;
+export const MESSAGE_CARD_X = 16;
 export const TOOL_H = 32;
 /**
  * A finger's target, the least a control answers to, per system: Apple's 44 points; Android's 48dp, the minimum its

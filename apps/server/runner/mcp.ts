@@ -12,6 +12,7 @@ import {
   type CommandProfile,
   type CommandScope,
   commandCall,
+  homeSecretBashRules,
   INLINE_CODE_DENY_RULES,
   localVerdict,
   MISSION_DENY_RULES,
@@ -1410,6 +1411,15 @@ const NOBODY_TO_ASK = "nobody can approve commands inside a background task";
 /** The tools of such a task's MCP process: the prompt alone. */
 const PROMPT_ONLY = MISSION_MCP_TOOLS.filter((t) => t.name === PERMISSION_TOOL);
 
+/**
+ * Claude Code saves an MCP result past `MAX_MCP_OUTPUT_TOKENS` to `<CLAUDE_CONFIG_DIR>/projects/<cwd>/<session>/
+ * tool-results/` and tells the model to Read it there. A sign-in's folder sits in the runner's home, which every turn's
+ * deny rules keep from its tools (deny outranks every allow, and no rule leaves one folder out), and a locked turn has
+ * no Read at all: the model never saw the output. Off, the CLI cuts the result inline and tells the model to page
+ * (`ENABLE_MCP_LARGE_OUTPUT_FILES`, read off the 2.1.336 binary; a version without it ignores it).
+ */
+export const NO_MCP_RESULT_FILES_ENV = { ENABLE_MCP_LARGE_OUTPUT_FILES: "false" } as const;
+
 /** The MCP config Claude Code reads (`--mcp-config <file>`): our server, bound to the task. */
 export function claudeMcpConfig(input: {
   command: string[];
@@ -1710,6 +1720,8 @@ export function claudePermissionSettings(
     promptReads?: boolean;
     /** The runner's home when it isn't under `.agentes-runner` (system mode): read by no tool or command either. */
     runnerHome?: string;
+    /** The CLI's home, where shell reads are allow rules: its `~/.claude` and the like by their real path too. */
+    home?: string;
     /**
      * The agent always asks (ADR 0173): a `work` turn allows only what reads, so every edit and every other command
      * reaches our prompt tool, and from there the server.
@@ -1718,8 +1730,13 @@ export function claudePermissionSettings(
   } = {},
 ) {
   const shellReads = opts.promptReads ? [] : readOnlyShell();
-  const home = opts.runnerHome?.startsWith("/") && !opts.runnerHome.includes("*") ? opts.runnerHome : null;
-  const homeDeny = home ? [`Read(/${home}/**)`, `Bash(*${home}/*)`] : [];
+  const plain = (p: string | undefined) => (p?.startsWith("/") && !p.includes("*") ? p : null);
+  const home = plain(opts.runnerHome);
+  const personal = plain(opts.home);
+  const homeDeny = [
+    ...(home ? [`Read(/${home}/**)`, `Bash(*${home}/*)`] : []),
+    ...(personal ? homeSecretBashRules(personal) : []),
+  ];
   // The team's right hand on a person's plan (protocol 41): our tools only, every tool of Claude Code's own refused.
   if (mode === "chat") {
     return {

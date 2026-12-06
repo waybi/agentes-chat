@@ -13,7 +13,16 @@ import { CLI_PINS, type PinCli } from "@agenteschat/providers/cli-pins";
 import { planOf } from "@agenteschat/providers/plans";
 import type { CodeSetup } from "../git/machine";
 
-export type BrainKind = "model" | "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi";
+export type BrainKind =
+  | "model"
+  | "claude_code"
+  | "codex"
+  | "cursor"
+  | "opencode"
+  | "grok"
+  | "antigravity"
+  | "devin"
+  | "pi";
 
 /** A brain that runs on the agent's computer with a person's plan (ADR 0114 adds Cursor). */
 export type ComputerBrainKind = Exclude<BrainKind, "model">;
@@ -113,11 +122,13 @@ export function planName(kind: BrainKind, provider?: string): string {
 /** The account a computer brain runs with (ADR 0041): a folder on the agent's machine. */
 export interface BrainAccount {
   id: string;
-  /** What people call it, for messages. */
+  /** What people call it, for messages anyone may read (`accountDisplayName`): never the automatic "Claude 2". */
   label: string;
   status: "active" | "signed_out";
   /** A key account's coding plan (`zai`…), which names the models it runs. */
   provider?: string;
+  /** Its provider holds it (`machine_accounts.provider_hold`): no turn goes to it, with the appeal link if any. */
+  hold?: { appealUrl?: string };
 }
 
 /** A tool as the engine offers it to a brain (same data the Tool Gateway lists for the run). */

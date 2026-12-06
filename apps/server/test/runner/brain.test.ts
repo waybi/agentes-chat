@@ -628,6 +628,14 @@ test("parser: a failed turn says why the provider failed it, from Claude Code's 
   expect(
     fail(errorFrame("invalid_request", disabled), { type: "result", is_error: true, result: disabled }),
   ).toMatchObject({ code: "claude_failed", cause: "account_disabled", httpStatus: 400 });
+  // An account the provider put on hold: the same, never retried.
+  const held =
+    "Your account is on hold and can't use Claude Code. View details or appeal: https://claude.ai/restricted";
+  expect(fail({ type: "result", is_error: true, result: held })).toMatchObject({
+    code: "claude_failed",
+    cause: "account_disabled",
+    retryable: false,
+  });
   // A model the sign-in or its endpoint doesn't serve: the model's, never the sign-in's, and no retry on it.
   const noModel =
     "There's an issue with the selected model (claude-x). It may not exist or you may not have access to it.";
@@ -1677,9 +1685,12 @@ test.if(posix)(
       cwd: string;
       system: string | null;
       autoMemoryOff: string | null;
+      mcpResultFiles: string | null;
     };
     expect(spawn.cwd).toBe(folder);
     expect(spawn.autoMemoryOff).toBe("1");
+    // No Read here: an MCP result too large to keep inline is cut there, never saved to a file the turn can't open.
+    expect(spawn.mcpResultFiles).toBe("false");
     expect(spawn.args).not.toContain("--add-dir");
     expect(spawn.args[spawn.args.indexOf("--tools") + 1]).toBe("");
     expect(spawn.system ?? "").not.toContain("SECRET NOTES");
@@ -2043,11 +2054,15 @@ test.if(posix)(
     const { spawns, turn } = setup({
       accounts: { accountDir: (kind, id) => (kind === "claude_code" && id === ACCOUNT ? accountDir : null) },
     });
-    const logged = () => spawns() as unknown as { args: string[]; configDir: string | null }[];
+    const logged = () =>
+      spawns() as unknown as { args: string[]; configDir: string | null; mcpResultFiles: string | null }[];
     // The conversation ran before in another home: in a fresh account folder it starts a new session.
     const a = await turn(1, "first", { account: ACCOUNT, session: { id: SESSION(1), resume: true } });
     expect(a.final).toMatchObject({ type: "done" });
     expect(logged()[0]?.configDir).toBe(accountDir);
+    // That folder is in the runner's home, which the turn's deny rules keep from its tools: an MCP result too large
+    // to keep inline is cut there, never saved in the folder (`projects/…/tool-results`) where Read is refused.
+    expect(logged()[0]?.mcpResultFiles).toBe("false");
     expect(logged()[0]?.args.slice(-2)).toEqual(["--session-id", SESSION(1)]);
     // Same account and effort: the same process.
     await turn(2, "second", { account: ACCOUNT });

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 // React Native as the tests run it (iOS), mocked before the rhythm loads: `TOUCH` is the running system's.
 import "./app-state";
@@ -13,11 +13,13 @@ const {
   SHEET_BAR_OF,
   SHEET_GAP,
   SHEET_X,
+  SPACE,
   TOOL_H,
   TOUCH,
   TOUCH_OF,
 } = await import("../src/ui/rhythm");
 const { MATERIAL_PANE_BAR } = await import("../src/ui/pane-bar");
+const { controlRadius } = await import("../src/ui/radius");
 
 const SRC = join(import.meta.dir, "../src");
 const source = (file: string) => readFileSync(new URL(`../src/ui/${file}`, import.meta.url), "utf8");
@@ -98,12 +100,12 @@ test("the kit's screens, grouped rows and toolbar controls read those numbers in
   expect(source("Row.tsx")).toContain("paddingHorizontal: CARD_PAD");
 });
 
-test("a small button and a card's footer button are a 34 capsule (Android: 40), their targets grown to a finger's above and below only", () => {
+test("a small button and a card's footer button are 34 tall (Android: 40), their targets grown to a finger's above and below only", () => {
   const button = source("Button.tsx");
-  expect(button).toMatch(/const SMALL: ButtonMetrics = \{\s*height: 34,\s*radius: RADIUS\.full,\s*padding: 14,/);
-  // Touch first: every button a capsule, the wide one 50; primary the ink, solid; secondary the tonal fill.
+  expect(button).toMatch(/const SMALL: ButtonMetrics = \{\s*height: 34,\s*radius: controlRadius\(34\),\s*padding: 14,/);
+  // Touch first, the wide one 50; primary the ink, solid; secondary the tonal fill.
   expect(button).toMatch(
-    /md: \{ height: 50, radius: RADIUS\.full, padding: 22, text: "headline", weight: weights\.semibold \},/,
+    /md: \{ height: 50, radius: controlRadius\(50\), padding: 22, text: "headline", weight: weights\.semibold \},/,
   );
   expect(button).toContain('const fill = primary ? colors.ink : variant === "secondary" ? colors.tonal : null;');
   expect(button).not.toContain("LinearGradient");
@@ -112,10 +114,10 @@ test("a small button and a card's footer button are a 34 capsule (Android: 40), 
   // 24 and Title Medium words. A word in the top bar is the small one on each system.
   const android = button.slice(button.indexOf("const ANDROID_SMALL"));
   expect(android).toMatch(
-    /height: 40,\s*radius: RADIUS\.full,\s*padding: 16,\s*text: "subhead",\s*weight: weights\.medium,\s*tracking: 0\.1,/,
+    /height: 40,\s*radius: controlRadius\(40\),\s*padding: 16,\s*text: "subhead",\s*weight: weights\.medium,\s*tracking: 0\.1,/,
   );
   expect(android).toMatch(
-    /md: \{\s*height: 56,\s*radius: RADIUS\.full,\s*padding: 24,\s*text: "headline",\s*weight: weights\.medium,\s*tracking: 0\.15,?\s*\},/,
+    /md: \{\s*height: 56,\s*radius: controlRadius\(56\),\s*padding: 24,\s*text: "headline",\s*weight: weights\.medium,\s*tracking: 0\.15,?\s*\},/,
   );
   expect(android).toMatch(/card: ANDROID_SMALL,\s*sm: ANDROID_SMALL,/);
   expect(button).toMatch(/bar: SMALL,/);
@@ -125,6 +127,9 @@ test("a small button and a card's footer button are a 34 capsule (Android: 40), 
   expect(button).toContain("return grow > 0 ? { top: grow, bottom: grow } : undefined;");
   expect(button).toContain("hitSlop={slopOf(s.height)}");
   expect(source("HoldButton.tsx")).toContain("hitSlop={slopOf(s.height)}");
+  // A held button keeps its size's side room as a pressed one does: its words never touch its rounded ends.
+  expect(button).toContain("paddingHorizontal: sides");
+  expect(source("HoldButton.tsx")).toContain("paddingHorizontal: s.padding");
   // The small one grows to the finger's target on each system; Android's wide one (56) is already past it.
   expect([(TOUCH_OF.ios - 34) / 2, (TOUCH_OF.android - 40) / 2]).toEqual([5, 4]);
   // Nothing sizes a button of its own past the kit's sizes.
@@ -224,4 +229,88 @@ test("no screen keeps a grouped row of its own at the old 50: its rows and field
         .flatMap((line, i) => (/\bminHeight: 50\b/.test(line) ? [`${relative(SRC, path)}:${i + 1}`] : [])),
     );
   expect(offenders).toEqual([]);
+});
+
+test("a pressable control's corner is 30% of its height, the web's, and a button or a hold button is never a capsule", () => {
+  // The web's `--control-r-*` for its 32, 40 and 48, and the phone's 34, 50 and Android's 56.
+  expect([32, 40, 48].map(controlRadius)).toEqual([10, 12, 14]);
+  expect([34, 50, 56].map(controlRadius)).toEqual([10, 15, 17]);
+  for (const file of ["Button.tsx", "HoldButton.tsx"])
+    expect([file, source(file).includes("RADIUS.full")]).toEqual([file, false]);
+  // The hold button takes its corner and its side padding from Button's sizes.
+  const hold = source("HoldButton.tsx");
+  expect(hold).toContain("const s = BUTTON_SIZES[size];");
+  expect(hold).toContain("style={[styles.face, { borderRadius: s.radius, paddingHorizontal: s.padding }]}");
+});
+
+test("a hold button rests as Button's primary, and the hold sweeps a lighter shade of the ink across it", () => {
+  const hold = source("HoldButton.tsx");
+  const rest = hold.slice(hold.indexOf("{off ? ("), hold.indexOf("<Animated.View style={[StyleSheet.absoluteFill"));
+  expect(rest).toContain("<LinearGradient colors={look.gradient} style={StyleSheet.absoluteFill} />");
+  expect(rest).not.toContain("mixHex");
+  const sweep = hold.slice(
+    hold.indexOf("<Animated.View style={[StyleSheet.absoluteFill"),
+    hold.indexOf("</Animated.View>"),
+  );
+  expect(sweep).toContain("fillStyle");
+  expect(sweep).toContain("mixHex(look.gradient[0], bg, 0.3), mixHex(look.gradient[1], bg, 0.3)");
+});
+
+test("a button that is working keeps its size: the spinner draws over its words, which stay laid out unseen", () => {
+  const button = source("Button.tsx");
+  expect(button).toContain('{leading ? leading(loading ? "transparent" : textColor) : null}');
+  expect(button).toContain('{ color: loading ? "transparent" : textColor }');
+  expect(button).toMatch(
+    /\{loading \? \(\s*<View pointerEvents="none" style=\{\[StyleSheet\.absoluteFill, styles\.spinner\]\}>\s*<ActivityIndicator size="small" color=\{textColor\} \/>/,
+  );
+  // Nothing else in the face appears or goes while it works.
+  const face = button.slice(
+    button.indexOf("<View\n        style={[\n          styles.face"),
+    button.indexOf("</PressScale>"),
+  );
+  expect(face.match(/loading \?/g)?.length).toBe(3);
+});
+
+test("a grouped row says its help once: a sub line or an ⓘ, never both; beside an ⓘ only a status", () => {
+  const grouped = source("Grouped.tsx");
+  expect(grouped).toMatch(
+    /export type GroupedRowProps = RowProps &\s*\(\s*\| \{ sub\?: string; hint\?: never; status\?: never \}\s*\| \{[^}]*hint\?: \{ name: string; text: string \};[^}]*status\?: string;\s*sub\?: never;\s*\}\s*\);/,
+  );
+  // The types hold it at every call (a row may still pick one or the other by a condition).
+});
+
+/**
+ * The spacing ratchet: per file, how many paddings, margins and gaps are written as a number off the scale (`SPACE`).
+ * A file's count may only go down, a new file starts at none. `UPDATE_SPACING=1 bun test test/rhythm.test.ts` writes
+ * the counts as they are, after moving a screen onto the scale.
+ */
+test("every padding, margin and gap is on the spacing scale, or one of a file's old ones that only go down", () => {
+  expect(SPACE).toEqual({ 1: 4, 2: 8, 3: 12, 4: 16, 6: 24, 8: 32 });
+  const onScale = new Set<number>([0, ...Object.values(SPACE)]);
+  const SPACING =
+    /\b(?:(?:padding|margin)(?:Horizontal|Vertical|Top|Bottom|Left|Right|Start|End)?|gap|rowGap|columnGap): (-?\d+(?:\.\d+)?)\b/g;
+  const root = join(import.meta.dir, "..");
+  const counts: Record<string, number> = {};
+  for (const path of [...files(SRC), ...files(join(root, "app"))]) {
+    const off = [...readFileSync(path, "utf8").matchAll(SPACING)].filter((m) => !onScale.has(Math.abs(Number(m[1]))));
+    if (off.length) counts[relative(root, path)] = off.length;
+  }
+  const baselinePath = join(import.meta.dir, "spacing-ratchet.json");
+  if (process.env.UPDATE_SPACING)
+    writeFileSync(baselinePath, `${JSON.stringify(counts, Object.keys(counts).sort(), 2)}\n`);
+  const baseline: Record<string, number> = JSON.parse(readFileSync(baselinePath, "utf8"));
+  const grew = Object.entries(counts)
+    .filter(([file, n]) => n > (baseline[file] ?? 0))
+    .map(([file, n]) => `${file}: ${n} (was ${baseline[file] ?? 0})`);
+  expect(grew).toEqual([]);
+});
+
+test("a hold button's words wrap inside its padding on a narrow card, never cut with …", () => {
+  const hold = source("HoldButton.tsx");
+  const at = hold.indexOf("<RNText");
+  const words = hold.slice(at, hold.indexOf("{label}", at));
+  expect(words).not.toContain("numberOfLines");
+  expect(words).toContain("styles.words");
+  expect(hold).toContain('words: { flexShrink: 1, textAlign: "center", paddingVertical: 4 },');
+  expect(hold).toContain('maxWidth: "100%",');
 });

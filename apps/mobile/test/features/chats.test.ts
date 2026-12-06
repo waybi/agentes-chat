@@ -9,6 +9,7 @@ import {
   appBadgeCount,
   buildConversations,
   closedUnread,
+  favoritesFirst,
   hiddenAgentIds,
   homeViewOf,
   isListedThread,
@@ -464,6 +465,14 @@ describe("the home's Recentes", () => {
     expect(parseCollapsed(raw, null)).toEqual(["a1", "b1"]);
     expect(toggleCollapsed(parseCollapsed(raw, null), "b1", null)).toEqual(["a1"]);
     expect(parseCollapsed('["a1",2,null]', null)).toEqual(["a1"]);
+  });
+
+  test("with Favoritos' strip hidden, the favorites lead Recentes in their order by activity, then the rest", () => {
+    const recent = recentRows(rows);
+    // Ana (a person), the channel and E are favorites; a key for a conversation that isn't listed changes nothing.
+    const keys = favoritesFirst(recent, ["channel:c1", "agent:a-E", "person:u-Ana", "agent:a-Z"]).map((r) => r.key);
+    expect(keys).toEqual(["d:p1", "d:d4", "c:c1", "d:d0", "d:d1", "d:d2", "d:d3", "d:d5", "d:d6"]);
+    expect(favoritesFirst(recent, []).map((r) => r.key)).toEqual(recent.map((r) => r.key));
   });
 });
 

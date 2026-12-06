@@ -143,8 +143,9 @@ export function createFakeThreads(
         needsYou: false,
         suggestedResolved: false,
         canManage: true,
-        // Tests may seed the row's mission summary (the server joins it from `missions`).
+        // Tests may seed the row's mission summary (the server joins it from `missions`) and what its work waits on.
         mission: (input as { mission?: ThreadInfo["mission"] }).mission ?? null,
+        wait: (input as { wait?: ThreadInfo["wait"] }).wait ?? null,
         createdAt: now,
       };
       (await store(orgId)).push(thread);

@@ -6,6 +6,7 @@ import { type CSSProperties, type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOpenBilling } from "@/components/BillingLinkButton";
+import { analytics } from "@/lib/analytics";
 import { AREA_ICON } from "./areas";
 import { Box, type ShellFace } from "./Shell";
 import "./hire-step.css";
@@ -93,6 +94,10 @@ export function HireTeam({
   const { t } = useTranslation();
   const hire = useOpenBilling(orgId, "onboarding", offer?.key);
   const allPlans = useOpenBilling(orgId, "onboarding");
+  const checkout = () => {
+    analytics.track("onboarding_checkout_opened", { plan: offer?.key ?? "any" });
+    hire.mutate();
+  };
   // "Not now" asks first: without a plan the agent doesn't start, and its first delivery waits.
   const [skipAsk, setSkipAsk] = useState(false);
   const subscribe = offer ? t("onboarding.hire.subscribe", { name: offer.name }) : t("onboarding.hire.subscribeAny");
@@ -146,7 +151,7 @@ export function HireTeam({
             data-enter=""
             loading={hire.isPending}
             disabled={skipping}
-            onClick={() => hire.mutate()}
+            onClick={checkout}
           >
             {subscribe}
           </Button>
@@ -159,7 +164,7 @@ export function HireTeam({
         title={t("onboarding.flow.plan.skipTitle")}
         description={t("onboarding.flow.plan.skipText", { agent: the })}
         closeLabel={t("common.close")}
-        width={460}
+        size="sm"
       >
         <DialogFooter>
           <Button
@@ -172,7 +177,7 @@ export function HireTeam({
           >
             {t("onboarding.flow.plan.skipGo")}
           </Button>
-          <Button variant="primary" loading={hire.isPending} disabled={skipping} onClick={() => hire.mutate()}>
+          <Button variant="primary" loading={hire.isPending} disabled={skipping} onClick={checkout}>
             {subscribe}
           </Button>
         </DialogFooter>
@@ -212,7 +217,10 @@ export function HireTeam({
             type="button"
             className="ac-link onb__link onb-offer__all"
             disabled={allPlans.isPending || skipping}
-            onClick={() => allPlans.mutate()}
+            onClick={() => {
+              analytics.track("onboarding_checkout_opened", { plan: "all" });
+              allPlans.mutate();
+            }}
           >
             {t("onboarding.flow.plan.all")}
           </button>

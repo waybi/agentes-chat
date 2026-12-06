@@ -20,6 +20,7 @@ import { appLocale, localeInfo } from "@agenteschat/i18n/locale";
 import { deepMerge } from "@agenteschat/i18n/tree";
 import { nanoUsdToUsd } from "@agenteschat/providers";
 import { z } from "zod";
+import { accountDisplayName, accountNameColumns } from "./ai-accounts/name";
 import type { AccountAudienceMode } from "./ai-accounts/serves";
 import { notifiedIds } from "./approvals";
 import { agentOwnerIds } from "./audience";
@@ -1830,10 +1831,7 @@ export async function queueAccountOpenedEmail(
   const to = payload.to as typeof from;
   const [account] = await db
     .select({
-      label: schema.machineAccounts.label,
-      kind: schema.machineAccounts.kind,
-      provider: schema.machineAccounts.provider,
-      ownerId: schema.machineAccounts.createdBy,
+      ...accountNameColumns,
       mode: right === "use" ? schema.machineAccounts.useMode : schema.machineAccounts.replyMode,
     })
     .from(schema.machineAccounts)
@@ -1871,7 +1869,7 @@ export async function queueAccountOpenedEmail(
       locale: emailLocale(owner.locale),
       orgName: org.name,
       byName: actor.name,
-      account: account.label,
+      account: accountDisplayName(account, owner.id),
       plan: planName(account.kind as BrainKind, account.provider ?? undefined),
       right,
       was: names(from),

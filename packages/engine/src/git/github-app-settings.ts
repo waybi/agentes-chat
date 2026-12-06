@@ -37,6 +37,11 @@ export interface GitHubAppSettings {
   /** Keeps the app GitHub made from the manifest (`github_app_env` while the env vars are set). */
   save(app: GitHubAppConfig, userId: string): Promise<GitHubAppSetupView>;
   remove(userId: string): Promise<GitHubAppSetupView>;
+  /**
+   * Keeps callback URLs the saved app has on GitHub (`callbackUrls`): GitHub can't be asked, so its owner says they
+   * added one. False without a saved app that opens here.
+   */
+  addCallbacks(urls: string[], userId: string | null): Promise<boolean>;
 }
 
 const NAME = "github_app";
@@ -155,6 +160,24 @@ export function createGitHubAppSettings(deps: {
       });
       changed({ app, slug: values.keyHint, at: values.updatedAt.getTime() });
       return snapshot();
+    },
+    async addCallbacks(urls, userId) {
+      if (env) throw envError();
+      await refresh();
+      const app = saved?.app;
+      if (!saved || !app) return false;
+      const next = { ...app, callbackUrls: [...new Set([...(app.callbackUrls ?? []), ...urls])] };
+      const updatedAt = new Date(now());
+      const sealed = await sealSecret(deps.keyWrapper, JSON.stringify(next), AAD);
+      await deps.db
+        .update(instanceSecrets)
+        .set({ ...sealed, ...(userId ? { updatedBy: userId } : {}), updatedAt })
+        .where(eq(instanceSecrets.name, NAME));
+      // The same app: its installation tokens stay good.
+      saved = { app: next, slug: saved.slug, at: updatedAt.getTime() };
+      readAt = now();
+      changes++;
+      return true;
     },
     async remove(userId) {
       if (env) throw envError();

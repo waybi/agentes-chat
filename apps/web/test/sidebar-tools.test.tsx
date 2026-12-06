@@ -87,7 +87,7 @@ describe("the tools on top", () => {
     expect(column.getAttribute("data-tip-side")).toBe("right");
     const tile = within(column).getByRole("link", { name: /^Tarefas/ });
     expect(tile.querySelector(".sidebar__item-label")).toBeNull();
-    expect(within(column).getByRole("button", { name: "Ir para…" }).getAttribute("aria-keyshortcuts")).toContain(
+    expect(within(column).getByRole("button", { name: "Ir para" }).getAttribute("aria-keyshortcuts")).toContain(
       "Control+K",
     );
     await click(within(nav()).getByRole("button", { name: "Minimizar barra lateral" }));
@@ -112,7 +112,7 @@ describe("the tools on top", () => {
   test("↑ and ↓ move between the column's tiles, Home and End to its ends", async () => {
     await go();
     const column = within(nav()).getByRole("toolbar", { name: "Ferramentas" });
-    const search = within(column).getByRole("button", { name: "Ir para…" });
+    const search = within(column).getByRole("button", { name: "Ir para" });
     search.focus();
     await act(async () => fireEvent.keyDown(search, { key: "ArrowDown" }));
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Início");

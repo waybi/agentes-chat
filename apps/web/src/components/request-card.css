@@ -31,9 +31,13 @@
   display: contents;
 }
 /* As tall as the card's corner radius: a shorter band scales its rounded corners down (CSS shrinks radii that don't
-   fit their box), and their tighter curve showed outside the card's. */
+   fit their box), and their tighter curve showed outside the card's. In the flow from the card's own edges, so what
+   comes first starts under it, never in its last pixels; hidden (in a bubble, in the inbox), it takes no room. */
 .rq > .ac-approval__sky {
+  position: relative;
+  display: block;
   height: 16px;
+  margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-4)) var(--space-1);
   opacity: 0.7;
 }
 .rq__head {
@@ -560,11 +564,9 @@ html:not([data-pointer]) .rq__more:focus-visible {
     inset: calc((var(--control-h-sm) - var(--touch-target)) / 2) 0;
   }
 }
-/* A quiet link under the decision, on a line of its own at the words' edge: the footer's padding is its room. */
-.rq__under {
+/* A request's ⋯ (`ApprovalMore`): its trigger alone in the row, as tall as the buttons beside it. */
+.ap-more {
   display: flex;
-  flex: 1 1 100%;
-  align-items: center;
 }
 /* Its buttons 8 apart, a ghost too: it keeps its own padding instead of reaching into the gap. */
 .rq__foot,
@@ -1324,9 +1326,6 @@ html:not([data-pointer]) .rh-intro__preset:focus-visible {
   flex-direction: column;
   gap: 10px;
   font-size: 13px;
-}
-.rqp__next {
-  display: flex;
 }
 /* The decision, held at the pane's foot while the request scrolls under it. */
 .rqp__dock {

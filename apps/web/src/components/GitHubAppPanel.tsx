@@ -1,5 +1,7 @@
 import type { GitHubAppInstallation } from "@agenteschat/client";
 import {
+  ApiError,
+  useAddGitHubAppCallback,
   useConnections,
   useGitHubApp,
   useInstallGitHubApp,
@@ -9,6 +11,7 @@ import {
   useStartGitHubLink,
 } from "@agenteschat/client";
 import { GITHUB_APP_AUTH } from "@agenteschat/client/lib/connected";
+import { errorText } from "@agenteschat/client/lib/errors";
 import {
   githubAppName,
   githubAppPanel,
@@ -35,6 +38,7 @@ import {
 } from "@agenteschat/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { CommandBlock } from "@/components/machine-bits";
 import { useOrg } from "@/components/org-context";
 import { inDesktopApp, oauthReturnPath } from "@/lib/desktop";
 import { navigateAway } from "@/lib/navigate";
@@ -57,15 +61,107 @@ const SERVER_APP_PAGE = "?service=on:github-app";
 
 /**
  * Links the person's GitHub account through the server's GitHub App (its own sign-in), so their comments on GitHub
- * wake agents. The desktop app opens GitHub in the system browser, which goes with a one-time sign-in.
+ * wake agents. The desktop app opens GitHub in the system browser, which goes with a one-time sign-in. Where GitHub
+ * wouldn't send the person back (the server's address moved, `github_app.callback_missing`), `dialog` says what to add
+ * in the app's settings instead of going there.
  */
 export function useLinkGitHub() {
+  const { t } = useTranslation();
+  const toast = useToast();
   const start = useStartGitHubLink();
+  const [fix, setFix] = useState<{ url: string; returnTo: string } | null>(null);
+  const run = (returnTo: string) =>
+    start.mutate(
+      { returnTo, handover: inDesktopApp() },
+      {
+        onSuccess: (url) => {
+          setFix(null);
+          navigateAway(url);
+        },
+        onError: (error) => {
+          const url = error instanceof ApiError ? error.params?.url : undefined;
+          if (error instanceof ApiError && error.code === "github_app.callback_missing" && typeof url === "string") {
+            setFix({ url, returnTo });
+          } else toast.show(errorText(t, error), "error");
+        },
+      },
+    );
   return {
     pending: start.isPending,
-    run: (returnTo: string) =>
-      start.mutate({ returnTo, handover: inDesktopApp() }, { onSuccess: (url) => navigateAway(url) }),
+    run,
+    dialog: (
+      <CallbackDialog
+        url={fix?.url ?? null}
+        pending={start.isPending}
+        onRetry={() => fix && run(fix.returnTo)}
+        onClose={() => setFix(null)}
+      />
+    ),
   };
+}
+
+/**
+ * The server's owner said GitHub has the new callback URL: kept here (GitHub can't be asked), then `then` (the link
+ * again). Its pending state disables what calls it.
+ */
+export function useCallbackAdded() {
+  const add = useAddGitHubAppCallback();
+  return { pending: add.isPending, run: (then?: () => void) => add.mutate(undefined, { onSuccess: () => then?.() }) };
+}
+
+/**
+ * Linking refused before GitHub: the app's settings lack this server's callback URL. Its owner adds it (Open app
+ * settings), then Done, try again keeps that and links; anyone else asks the owner, then tries again.
+ */
+function CallbackDialog({
+  url,
+  pending,
+  onRetry,
+  onClose,
+}: {
+  url: string | null;
+  pending: boolean;
+  onRetry: () => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const setup = useGitHubApp(org.id).data?.setup;
+  const added = useCallbackAdded();
+  const busy = pending || added.pending;
+  return (
+    <Dialog
+      open={url !== null}
+      onOpenChange={(o) => !o && onClose()}
+      title={t("githubApp.me.link")}
+      description={t(setup ? "githubApp.callback.text" : "githubApp.callback.askOwner")}
+      closeLabel={t("common.close")}
+      size="sm"
+    >
+      <DialogBody>
+        <CommandBlock command={url ?? ""} labelled />
+      </DialogBody>
+      <DialogFooter>
+        <Button onClick={onClose}>{t("common.cancel")}</Button>
+        {setup?.settingsUrl && (
+          <Button asChild>
+            <a href={setup.settingsUrl} target="_blank" rel="noopener noreferrer">
+              <Icon name="external" size={14} />
+              {t("githubApp.callback.open")}
+            </a>
+          </Button>
+        )}
+        <Button
+          variant="primary"
+          loading={busy}
+          disabled={busy}
+          onClick={() => (setup ? added.run(onRetry) : onRetry())}
+        >
+          {t(setup ? "githubApp.callback.done" : "common.retry")}
+        </Button>
+      </DialogFooter>
+    </Dialog>
+  );
 }
 
 /**
@@ -186,6 +282,7 @@ export function GitHubAppPanel({ onConnectAccount }: { onConnectAccount: () => v
         </span>
       )}
       <RemoveInstallationDialog installation={removing} alone={alone} onClose={() => setRemoving(null)} />
+      {link.dialog}
     </section>
   );
 }
@@ -212,7 +309,7 @@ function RemoveInstallationDialog({
       title={t("githubApp.removeTitle", { account })}
       description={installation ? removeInstallationText(t, account, alone) : undefined}
       closeLabel={t("common.close")}
-      width={440}
+      size="sm"
     >
       <DialogFooter>
         <Button onClick={onClose}>{t("common.cancel")}</Button>
@@ -288,7 +385,7 @@ function CreateServerAppDialog({ open, onClose }: { open: boolean; onClose: () =
       title={t("githubApp.create.title")}
       description={t("githubApp.server.without")}
       closeLabel={t("common.close")}
-      width={440}
+      size="sm"
     >
       <form
         style={{ display: "contents" }}
@@ -354,7 +451,7 @@ export function RemoveServerAppDialog({ open, onClose }: { open: boolean; onClos
       title={t("githubApp.server.removeTitle")}
       description={t("githubApp.server.removeText")}
       closeLabel={t("common.close")}
-      width={440}
+      size="sm"
     >
       <DialogFooter>
         <Button onClick={onClose}>{t("common.cancel")}</Button>

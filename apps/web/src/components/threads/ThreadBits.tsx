@@ -2,7 +2,13 @@ import type { ThreadAction, ThreadInfo } from "@agenteschat/client";
 import { keys, useThreadMutation } from "@agenteschat/client";
 import { type ThreadWorkState, threadWorkState, threadWorkWord } from "@agenteschat/client/lib/agent-work";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { type ThreadStatus, threadStatus, threadTitle } from "@agenteschat/client/lib/threads";
+import {
+  hasThreadWork,
+  stopThreadWork,
+  type ThreadStatus,
+  threadStatus,
+  threadTitle,
+} from "@agenteschat/client/lib/threads";
 import { Button, Chip, Dialog, DialogFooter, type IconName } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
@@ -105,14 +111,7 @@ export function useThreadControls() {
 
   /** Stops the agent runs still going in these threads (the same "Parar" as the chat's). */
   const stopWork = async (threads: ThreadInfo[]) => {
-    for (const thread of threads.filter((x) => x.working)) {
-      const runs = (await api.agents.activeRuns(org.id, thread.channelId).catch(() => null)) ?? [];
-      await Promise.all(
-        runs
-          .filter((r) => r.threadId === thread.id)
-          .map((r) => api.agents.cancelRun(org.id, r.runId).catch(() => undefined)),
-      );
-    }
+    await stopThreadWork(api, org.id, threads);
     void qc.invalidateQueries({ queryKey: keys.threads(org.id) });
   };
 
@@ -145,14 +144,14 @@ export function useThreadControls() {
 
   /** Asks first when someone is still working in a thread that would close or be archived. */
   const request = (threads: ThreadInfo[], action: ThreadAction) => {
-    if ((action === "close" || action === "archive") && threads.some((x) => x.working)) {
+    if ((action === "close" || action === "archive") && threads.some(hasThreadWork)) {
       setAsking({ threads, action });
       return;
     }
     void run(threads, action);
   };
 
-  const working = asking?.threads.filter((x) => x.working) ?? [];
+  const working = asking?.threads.filter(hasThreadWork) ?? [];
   const dialog = (
     <Dialog
       open={Boolean(asking)}
@@ -164,7 +163,6 @@ export function useThreadControls() {
       }
       description={t(`threads.work.text.${asking?.action ?? "close"}`)}
       closeLabel={t("common.close")}
-      width={520}
     >
       <DialogFooter>
         <Button onClick={() => setAsking(null)}>{t("common.cancel")}</Button>

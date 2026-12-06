@@ -71,7 +71,7 @@ export function AgentToolServersScreen({ agentId, server }: { agentId: string; s
               text: t("agentPage.computer.ownMcp.hint", { machine, name: agent.name }),
             }}
             {...(value.blocked
-              ? { sub: t(`agentPage.computer.ownMcp.blocked.${value.blocked}`, { machine }), subLines: 3 }
+              ? { status: t(`agentPage.computer.ownMcp.blocked.${value.blocked}`, { machine }), subLines: 3 }
               : {})}
             toggle={value.on}
             disabled={set.isPending || ownMcpLocked(value)}

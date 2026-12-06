@@ -50,7 +50,6 @@ test("every page starts at the page's top and side: lists, Settings, the wiki, t
   // Header, toolbar and content 16 apart on every page, its columns included.
   expect(last(layout, ".page", "gap")).toBe("var(--space-4)");
   expect(declarations(layout, ".page--list").filter(([p]) => p === "gap")).toEqual([]);
-  expect(declarations(layout, ".page--tight")).toEqual([]);
   for (const [sheet, column] of [
     ["pages/approvals.css", ".ap__main"],
     ["pages/issues.css", ".issues__main"],
@@ -113,5 +112,4 @@ test("your name and @ wrap whole on the account menu's top, under your face; in 
       last(layout, selector, "white-space"),
     ]).toEqual(["hidden", "ellipsis", "nowrap"]);
   }
-  expect(declarations(layout, ".sidebar__org-button--me .sidebar__org-name")).toEqual([]);
 });

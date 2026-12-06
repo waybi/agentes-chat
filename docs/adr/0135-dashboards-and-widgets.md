@@ -268,7 +268,9 @@ people than asked.
     the same place, and no card has a hairline over its foot. On the phone the same balloon closes a board's card and
     the strip's (16 both). The charts are lighter: the dither's cell is 1 point (2 before), its tones a step nearer the
     card, solid 2 cells under the line and then thinning, near and far tones mixed on one threshold, out by the
-    bottom; the line is 1.5 on a card (1.8 in the chat, 2.25 big), the bars' tile 1 px and their edge 1.
+    bottom; the line is 1.5 on a card (1.8 in the chat, 2.25 big), the bars' tile 1 px and their edge 1. On the phone a trend that closes the card (under the balloon, or on a card with no foot of the agent's) runs into
+    the card's bottom edge with its dither held solid the last two rows and its end columns filled, so no empty band
+    is left under it; only over the agent at rest does it end 6 over it, thinned out by then.
 
 ## Consequences
 

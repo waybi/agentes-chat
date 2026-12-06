@@ -21,7 +21,6 @@ import {
   GroupedHeader,
   GroupedList,
   GroupedRow,
-  HoldButton,
   LineIcon,
   Locked,
   SCREEN_X,
@@ -41,6 +40,7 @@ import { approvalOwnerOf, ownerNameIn } from "../shared/owner";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
 import { successHaptic } from "../shared/parts";
 import { TextArea } from "../shared/TextArea";
+import { ApprovalDecision } from "./ApprovalDecision";
 import {
   approvalAction,
   approvalRisk,
@@ -184,34 +184,24 @@ export function ApprovalSheet({
     if (!refusing)
       decision = pending ? (
         a.canDecide ? (
-          <View style={styles.pair}>
-            <View style={styles.half}>
-              <Button
-                variant="secondary"
-                wide
-                label={t("mobile.approval.refuse")}
-                disabled={decide.isPending}
-                onPress={askRefusal}
-              />
-            </View>
-            <View style={styles.half}>
-              {high ? (
-                <HoldButton
-                  label={t("mobile.approval.hold")}
-                  disabled={decide.isPending}
-                  onConfirm={() => done("approve", always)}
-                />
-              ) : (
-                <Button
-                  variant="primary"
-                  wide
-                  label={approvalAction(a) === "draft" ? t("approval.approve.draft") : t("mobile.approval.approve")}
-                  loading={decide.isPending}
-                  onPress={() => done("approve", always)}
-                />
-              )}
-            </View>
-          </View>
+          // The same decision as the request's card, at the screen's size; what the ⋯ holds there is above, under
+          // "Next time".
+          <ApprovalDecision
+            size="md"
+            high={high}
+            label={
+              high
+                ? t("mobile.approval.hold")
+                : approvalAction(a) === "draft"
+                  ? t("approval.approve.draft")
+                  : t("mobile.approval.approve")
+            }
+            refuseLabel={t("mobile.approval.refuse")}
+            onApprove={() => done("approve", always)}
+            onRefuse={askRefusal}
+            disabled={decide.isPending}
+            loading={decide.isPending}
+          />
         ) : (
           <Text variant="small" tone="muted" style={styles.note}>
             {holders

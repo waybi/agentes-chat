@@ -201,7 +201,9 @@ test("a run an app's message started loads none of the owner's servers, at every
   for (const approvals of ["always", "risky", "never"] as const) {
     await level(f, approvals);
     expect(await fields(mine)).toEqual({ localMcp: { servers: [{ name: "notes" }] } });
-    expect(await fields(outside)).toEqual({});
+    expect(await fields(outside)).toEqual({
+      withheld: [{ name: "notes", why: expect.stringContaining("integration app"), reason: "app" }],
+    });
   }
 });
 

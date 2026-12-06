@@ -712,7 +712,7 @@ function ShortcutsDialog({ open, kind, onClose }: { open: boolean; kind: LiveKin
       onOpenChange={(o) => !o && onClose()}
       title={t("live.shell.shortcuts.title")}
       closeLabel={t("common.close")}
-      width={440}
+      size="sm"
     >
       {/* The dialog's body: its padding, and the one part that scrolls when the list is taller than the window. */}
       <DialogBody className="lf-keys">

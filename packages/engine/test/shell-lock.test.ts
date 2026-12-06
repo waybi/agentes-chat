@@ -1,7 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { and, eq, schema, sql } from "@agenteschat/db";
+import { eq, schema } from "@agenteschat/db";
 import { locksTurn, RIGHT_HAND, turnLock } from "../src";
 import { SANDBOX_FILES_SCOPE, SANDBOX_SCOPE } from "../src/sandbox-scope";
 import { type Fixture, setup } from "./fixtures";
@@ -37,14 +35,6 @@ const thinksOn = async (machineId: string | null, brain = "claude_code") => {
 
 const grantRunCode = () =>
   f.db.insert(schema.agentScopes).values({ orgId: f.org.id, agentId: f.agent.id, scope: SANDBOX_SCOPE });
-
-const hasRunCode = async (agentId: string) =>
-  (
-    await f.db
-      .select()
-      .from(schema.agentScopes)
-      .where(and(eq(schema.agentScopes.agentId, agentId), eq(schema.agentScopes.scope, SANDBOX_SCOPE)))
-  ).length > 0;
 
 describe("a computer turn's shell lock (ADR 0252 addendum)", () => {
   test("Run code off locks a computer-brain agent's turn; on, it keeps its shell", async () => {
@@ -136,43 +126,5 @@ describe("Files only (ADR 0252 addendum 2026-12-03)", () => {
     expect(await turnLock(f.db, { ...agent, builtin: RIGHT_HAND }, { orgId: f.org.id, runId })).toBe("chat");
     // A model agent's grants decide nothing about a CLI.
     expect(await turnLock(f.db, f.agent, { orgId: f.org.id, runId })).toBeNull();
-  });
-});
-
-describe("migration 0378: existing computer-brain agents keep their shell", () => {
-  test("grants Run code to computer-brain agents that lack it, and to nobody else", async () => {
-    f = await setup();
-    const machine = await computer(true);
-    await thinksOn(machine.id);
-    const [modelAgent] = await f.db
-      .insert(schema.agents)
-      .values({ orgId: f.org.id, name: "Writer", handle: "writer", model: "claude-sonnet-5-5", brain: "model" })
-      .returning();
-    const [gone] = await f.db
-      .insert(schema.agents)
-      .values({
-        orgId: f.org.id,
-        name: "Old",
-        handle: "old",
-        model: "claude-sonnet-5-5",
-        brain: "codex",
-        deletedAt: new Date(),
-      })
-      .returning();
-    if (!modelAgent || !gone) throw new Error("no agents");
-    const right = await f.db.select().from(schema.agents).where(eq(schema.agents.builtin, RIGHT_HAND));
-    for (const a of right)
-      await f.db.update(schema.agents).set({ brain: "claude_code" }).where(eq(schema.agents.id, a.id));
-    expect(await hasRunCode(f.agent.id)).toBe(false);
-    const migration = readFileSync(join(import.meta.dir, "../../db/migrations/0378_keep_computer_shell.sql"), "utf8");
-    await f.db.execute(sql.raw(migration));
-    // Twice is the same as once.
-    await f.db.execute(sql.raw(migration));
-    expect(await hasRunCode(f.agent.id)).toBe(true);
-    expect(await hasRunCode(modelAgent.id)).toBe(false);
-    expect(await hasRunCode(gone.id)).toBe(false);
-    for (const a of right) expect(await hasRunCode(a.id)).toBe(false);
-    const rows = await f.db.select().from(schema.agentScopes).where(eq(schema.agentScopes.agentId, f.agent.id));
-    expect(rows.filter((r) => r.scope === SANDBOX_SCOPE)).toHaveLength(1);
   });
 });

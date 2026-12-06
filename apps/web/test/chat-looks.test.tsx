@@ -467,7 +467,7 @@ test("in bubbles, the cards under someone else's words are bubbles of that messa
   // Unlayered, as the cards' own sheets are: in the app's layer (chat/looks.css) their face and corners won.
   const looks = readFileSync(new URL("../src/over-pages.css", import.meta.url), "utf8");
   expect(looks).toMatch(
-    /\.ac-msg\[data-look="bubbles"\]:not\(\.ac-msg--own\)\s*\.ac-msg__body\s*:is\(\.ag-rc:not\(\.ag-rc--talk\), \.ag-rcg, \.rq\) \{\s*background: var\(--msg-bubble\);\s*box-shadow: none;\s*border-radius: 6px 18px 18px 6px;/,
+    /\.ac-msg\[data-look="bubbles"\]:not\(\.ac-msg--own\)\s*\.ac-msg__body\s*:is\(\.ag-rc, \.ag-rcg, \.rq\) \{\s*background: var\(--msg-bubble\);\s*box-shadow: none;\s*border-radius: 6px 18px 18px 6px;/,
   );
   expect(looks).toContain('.ac-msg[data-look="bubbles"]:not(.ac-msg--own) .rq > .ac-approval__sky {\n  display: none;');
   expect(looks).toMatch(/\.ac-msg__body > \.ac-msg__text ~ :is\(\.ag-rcs, \.rq\) \{\s*margin-top: 3px;/);
@@ -477,4 +477,13 @@ test("in bubbles, the cards under someone else's words are bubbles of that messa
   expect(base).not.toContain(".ag-rcg, .rq) {");
   // A handed work's line is no card: a quiet line on the bubble's text, so it never runs past the bubble's edge.
   expect(base).not.toContain(".ac-workline.handed-line");
+});
+
+test("the style picker: two rows when four don't fit, by the column's width; its samples wrap, never cut", () => {
+  const looks = readFileSync(new URL("../src/chat/looks.css", import.meta.url), "utf8");
+  expect(looks).toContain("grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));");
+  const mini = [...looks.matchAll(/\.chat-look__mini[^{]*\{([^}]*)\}/g)].map((m) => m[1]).join("\n");
+  expect(mini).not.toContain("nowrap");
+  // No window-width query decides the columns.
+  expect(looks).not.toMatch(/@media \(max-width: 760px\) \{\s*\.chat-look__cards--styles/);
 });

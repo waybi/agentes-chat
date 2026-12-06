@@ -5,6 +5,7 @@ import { appLocale } from "@agenteschat/i18n/locale";
 import { AUTO_MODEL } from "@agenteschat/providers";
 import type { Agent } from "./agents";
 import { accountOrderSql } from "./ai-accounts/chain";
+import { accountDisplayName, accountNameColumns } from "./ai-accounts/name";
 import { accountServesSql } from "./ai-accounts/serves";
 import { recordAudit } from "./audit";
 import { accountablePerson, fedByRoutine, fedByWebhook, fromApp, personOfMessage, runAuthorityById } from "./authority";
@@ -479,10 +480,8 @@ export async function servingPlans(
   const rows = await db
     .select({
       id: machineAccounts.id,
-      kind: machineAccounts.kind,
-      label: machineAccounts.label,
+      ...accountNameColumns,
       usage: machineAccounts.usage,
-      ownerId: machineAccounts.createdBy,
       machineId: machineAccounts.machineId,
       online: machines.online,
       lastSeenAt: machines.lastSeenAt,
@@ -519,6 +518,8 @@ export async function servingPlans(
   return rows
     .map((r) => ({
       ...r,
+      // Read in the conversation (the stand-in's line): never by its email.
+      label: accountDisplayName(r),
       online: machineOnline(r, new Date(now)),
       mine: person !== null && r.ownerId === person,
       room: planRoom(r.usage as Parameters<typeof planRoom>[0], now),
@@ -558,12 +559,14 @@ export async function rightHandStandIn(
   const { db } = deps;
   const [failing] = agent.brainAccountId
     ? await db
-        .select({ label: machineAccounts.label })
+        .select(accountNameColumns)
         .from(machineAccounts)
         .where(and(eq(machineAccounts.orgId, agent.orgId), eq(machineAccounts.id, agent.brainAccountId)))
     : [];
   const { planName } = await import("./brains/types");
-  const plan = failing?.label ?? planName((agent.brain ?? "claude_code") as Parameters<typeof planName>[0]);
+  const plan = failing
+    ? accountDisplayName(failing)
+    : planName((agent.brain ?? "claude_code") as Parameters<typeof planName>[0]);
   if (!options.keyOnly) {
     const plans = await servingPlans(db, agent.orgId, person, {
       exclude: agent.brainAccountId,
@@ -816,6 +819,7 @@ export function rightHandNoAiReason(code: string, scope?: ModelScope): NoAiCardR
   if (code === "tools_not_locked") return "plan_tools";
   if (code === "no_computer" || code === "no_session") return "no_computer";
   if (code === "not_logged_in") return "not_signed_in";
+  if (code === "account_on_hold") return "account_on_hold";
   if (code === "cli_missing" || code.endsWith("_missing")) return "cli_missing";
   // Only a failure that may pass is left (a retryable one): its card offers "Responder agora" once it can think. The
   // plan's CLI failing is its own, not its computer's.

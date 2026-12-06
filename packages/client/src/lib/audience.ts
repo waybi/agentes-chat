@@ -97,6 +97,29 @@ export function audienceWithRole(agent: Agent, roleId: string, on: boolean): Age
 /** Whether I can talk to it (the server's `canTalk`; absent = yes). */
 export const canTalk = (agent: Pick<Agent, "canTalk"> | undefined) => agent?.canTalk !== false;
 
+/**
+ * Its audience takes me, but the plan it thinks with answers only its owner (`brain.planOwnerOnly`): it won't answer
+ * me, said before I send. Null when it answers me, or when its audience already keeps me out (that says why).
+ */
+export const planKeepsOut = (agent: Pick<Agent, "canTalk" | "brain"> | undefined) =>
+  canTalk(agent) ? (agent?.brain?.planOwnerOnly ?? null) : null;
+
+/**
+ * "Nina answers only Ana, with Ana's plan." (`planKeepsOut`): names the person when the plan is its owner's own, else
+ * says who may change it. Empty when its plan doesn't keep me out.
+ */
+export function planOwnerOnlyText(
+  t: TFunction,
+  agent: Pick<Agent, "name" | "ownerUserId" | "canTalk" | "brain">,
+  nameOf: NameOf,
+) {
+  const plan = planKeepsOut(agent);
+  if (!plan) return "";
+  const g = agentGrammar(agent.name);
+  const owner = plan.ownerUserId && plan.ownerUserId === agent.ownerUserId ? nameOf(plan.ownerUserId) : undefined;
+  return owner ? t("audience.plan.only", { ...g, owner: firstName(owner) }) : t("audience.notice.planOwnerOnly", g);
+}
+
 /** Whether a button may send me to its DM: I talk to agents at all, and this one answers me. */
 export const mayAsk = (org: OrgSummary | null | undefined, agent: Pick<Agent, "canTalk"> | undefined) =>
   can(org, "talk_to_agents") && canTalk(agent);
@@ -498,10 +521,10 @@ export function refusalText(t: TFunction, code: string | undefined, params: Reco
   if (code === "audience.no_dm")
     return t("audience.notice.noDm", agentGrammar(typeof params?.agentName === "string" ? params.agentName : ""));
   if (code !== "audience.plan_owner_only") return null;
-  return t(
-    "audience.notice.planOwnerOnly",
-    agentGrammar(typeof params?.agentName === "string" ? params.agentName : ""),
-  );
+  const g = agentGrammar(typeof params?.agentName === "string" ? params.agentName : "");
+  return typeof params?.ownerName === "string" && params.ownerName
+    ? t("audience.plan.only", { ...g, owner: firstName(params.ownerName) })
+    : t("audience.notice.planOwnerOnly", g);
 }
 
 /**

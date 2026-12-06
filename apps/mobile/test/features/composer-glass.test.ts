@@ -215,8 +215,9 @@ describe("the conversation passes under the glass", () => {
     );
     expect(dock).toContain("field={fieldShown ? fieldRow : null}");
     expect(dock).toContain("onFieldHeight={onFieldHeight}");
-    expect(dock).toContain(
-      "const fieldShown = !org?.deletion && member && !(dmAgent && !canTalk(dmAgent)) && channel?.can?.post !== false;",
+    // No field where the conversation's agent won't answer me: its audience or its plan keeps me out.
+    expect(dock.replace(/\s+/g, " ")).toContain(
+      "const fieldShown = !org?.deletion && member && !(dmAgent && (!canTalk(dmAgent) || planKeepsOut(dmAgent))) && channel?.can?.post !== false;",
     );
     // The page's fade and the background's own both start where the box says.
     expect(dock).toContain('<Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, ground]}>');

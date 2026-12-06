@@ -24,7 +24,8 @@
  * A screen over `LIMIT` fails. Before the screens, the fixture's twins prove both measures (`shifts-fixture.html`).
  *
  * Then a long channel is scrolled through, a wheel's worth a frame (`SCROLL`), up to its first message and back down:
- * what is on screen must move by the scroll alone, and never wait at the top for older messages. Once more as a browser
+ * what is on screen must move by the scroll alone, and older messages must be asked for early enough to be answered
+ * before the scroll reaches the top (app time: where it asked and how long the answer took). Once more as a browser
  * with no scroll anchoring (Safari, the desktop app on macOS): no row may change height as it comes into view.
  */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -169,10 +170,12 @@ export const MEASURE = String.raw`(() => {
  * frame (up when positive; a wheel event first, as the person's), stopping at its top once it holds `total` messages,
  * and reports, each frame read after layout and before paint:
  * - `off`: how far rows on screen moved beyond what the scroll moved them, summed over the frames off by over 1 px.
- * - `wall`: frames spent at the top with older messages still to come (the list stopped there, waiting).
+ * - `wall`: frames spent at the top with older messages still to come (the list stopped there, waiting). Logged only:
+ *   frames follow the runner's CPU.
  * - `resized`: rows whose height changed in a frame where none came or went: drawn late, at another height.
  * - `asks`: each older page the app asked for: how far from the top the list was then (px), how long its answer took
- *   (ms), and the frames from its answer to its rows on screen.
+ *   (ms), the frames from its answer to its rows on screen, and `lead`: the ms this scroll at 60 frames a second takes
+ *   from there to the top.
  */
 export const SCROLL = `(() => {
   const frame = () => new Promise((ok) => requestAnimationFrame(() => {
@@ -228,7 +231,7 @@ export const SCROLL = `(() => {
       if (off > 1) { out.off += Math.round(off); out.worst = Math.max(out.worst, Math.round(off)); }
     }
     mo.disconnect();
-    out.asks = asks.map(({ top, ms, drawn }) => ({ top, ms, drawn }));
+    out.asks = asks.map(({ top, ms, drawn }) => ({ top, ms, drawn, lead: Math.round((top / Math.abs(step)) * 1000 / 60) }));
     return out;
   };
 })();`;
@@ -254,14 +257,27 @@ export interface ScrollScore {
   resized: number;
   frames: number;
   /** Older pages asked for: px from the top then, ms to answer, frames from the answer to its rows on screen. */
-  asks?: { top: number; ms: number; drawn: number }[];
+  asks?: { top: number; ms: number; drawn: number; lead: number }[];
 }
 
-/** What a scroll through got wrong: rows moving by themselves, a wait at the top, and (no anchoring) rows drawn late. */
+/**
+ * What a scroll through got wrong: rows moving by themselves, an older page asked for too late to be answered before
+ * the top, and (no anchoring) rows drawn late. The wait at the top is judged in the app's time (where it asked, how long
+ * the answer took, both set by the app and `LATENCY_MS`), never in frames: those follow the runner's CPU, and the same
+ * commit waited at the top on a busy shared runner and passed on a rerun.
+ */
 export function scrollFaults(score: ScrollScore, manualAnchor: boolean) {
   return [
     score.off > 0 && `rows on screen moved ${score.off} px by themselves (at most ${score.worst} px in a frame)`,
-    score.wall > 0 && `waited ${score.wall} frames at the top for older messages`,
+    score.wall > 0 &&
+      !score.asks?.length &&
+      `waited ${score.wall} frames at the top and never asked for older messages`,
+    ...(score.asks ?? [])
+      .filter((a) => a.ms >= a.lead)
+      .map(
+        (a) =>
+          `older messages asked for ${a.top} px from the top, answered in ${a.ms} ms: the scroll reaches the top in ${a.lead} ms`,
+      ),
     manualAnchor && score.resized > 0 && `${score.resized} times a row changed height as it came into view`,
     manualAnchor && (score.whole ?? 0) > 0 && `${score.whole} rows laid out once and never skipped again`,
   ].filter((x): x is string => Boolean(x));
@@ -467,8 +483,19 @@ interface Result {
   score: ReturnType<typeof scoreOf>;
 }
 
-/** The screens, at one size: a channel opened cold, its thread, a DM, and older messages loading. */
-async function screens(tab: Tab, size: (typeof SIZES)[number], app: string, ids: Awaited<ReturnType<typeof seed>>) {
+/**
+ * The screens, at one size: a channel opened cold, its thread, a DM, Equipe's Mudar IA opening and changing models,
+ * Add account opening from Settings › Usage, Settings › Voice and the microphone's first press, and older messages
+ * loading. With `drive`, only the Drive with its pictures' previews loading and one picture opened in its details, in a
+ * tab of their own: its pictures held in the tab would slow the long channel's scroll after them.
+ */
+async function screens(
+  tab: Tab,
+  size: (typeof SIZES)[number],
+  app: string,
+  ids: Awaited<ReturnType<typeof seed>>,
+  drive = false,
+) {
   const out: Result[] = [];
   const shots = flagValue("--shots");
   const filmed = flagValue("--frames");
@@ -485,6 +512,15 @@ async function screens(tab: Tab, size: (typeof SIZES)[number], app: string, ids:
     out.push({ size: size.name, screen, score });
     if (shot) await tab.shot(join(shot, `${size.name}-${screen}.png`));
   };
+  if (drive) {
+    await measure("drive", () => tab.navigate(`${app}/org/${ids.orgId}/drive`), shots);
+    await measure(
+      "drive-preview",
+      () => tab.navigate(`${app}/org/${ids.orgId}/drive?artifact=${ids.pictureId}`),
+      shots,
+    );
+    return out;
+  }
   const channel = `${app}/org/${ids.orgId}/c/${ids.channelId}`;
   await measure("channel", () => tab.navigate(channel), shots);
   await measure(
@@ -495,6 +531,56 @@ async function screens(tab: Tab, size: (typeof SIZES)[number], app: string, ids:
     shots,
   );
   await measure("dm", () => tab.navigate(`${app}/org/${ids.orgId}/dm/agent/${ids.ninaId}`), shots);
+  // Equipe › every agent picked › Mudar IA: the dialog opens on its preview, then the model goes Fable 5.2 → Haiku 5.5 →
+  // Automático. Account, Model and Effort keep their place and size, and nothing under them moves.
+  await tab.navigate(`${app}/org/${ids.orgId}/team`);
+  await tab.settle();
+  const press = async (selector: string, text?: string) => {
+    if (!(await tab.run<boolean>(`window.__shift.click(${JSON.stringify(selector)}, ${JSON.stringify(text ?? "")})`)))
+      throw new Error(`nothing to press at ${selector} ${text ?? ""}`);
+    await tab.settle();
+  };
+  await press(".team-table__pick [role=checkbox]");
+  await measure("change-ai", () => press(".ac-bulkbar__acts button"), shots);
+  // The seed's agents think on a key that isn't the workspace's default: the account is picked first.
+  await press(".ac-dialog [role=combobox]");
+  await press("[role=option]", "main");
+  await measure(
+    "change-ai-model",
+    async () => {
+      for (const model of ["Fable 5.2", "Haiku 5.5", "Autom"]) {
+        await press(".ac-dialog .aa-pair [role=combobox]");
+        await press("[role=option]", model);
+      }
+    },
+    shots,
+  );
+  await press(".ac-dialog .ac-close");
+  // Settings › Usage, its AI accounts, then Add account: Connect an AI opens on the tab Claude's gate decides (the
+  // seed's server has no computer: the key), never on the plan's first and then the key's.
+  await tab.navigate(`${app}/org/${ids.orgId}/settings/usage`);
+  await tab.settle();
+  await measure("connect-ai", () => press("button", "Adicionar conta"), shots);
+  if (!(await tab.run<boolean>("Boolean(document.querySelector('.ac-dialog'))")))
+    throw new Error("connect-ai: Add account opened no dialog");
+  await press(".ac-dialog .ac-close");
+  // What turns voice into text, for the server's owner (the seed's person, its first): Settings › Voice opened cold,
+  // then the microphone's first press, whose dialog opens with its choice whole.
+  await measure("voice-page", () => tab.navigate(`${app}/org/${ids.orgId}/settings/voice`), shots);
+  if (!(await tab.run<boolean>("Boolean(document.querySelector('.voice-setup'))")))
+    throw new Error("voice-page: no choice of what turns voice into text");
+  await tab.navigate(channel);
+  await tab.settle();
+  await measure(
+    "voice-dialog",
+    async () => {
+      if (!(await tab.run<boolean>("window.__shift.click('.ac-composer__mic')")))
+        throw new Error("voice-dialog: no microphone in the composer");
+    },
+    shots,
+  );
+  if (!(await tab.run<boolean>("Boolean(document.querySelector('.ac-dialog .voice-setup'))")))
+    throw new Error("voice-dialog: the microphone's first press opened no setup");
   // Older pages: back in the channel, a person wheels up to its top; the page comes later than the input's window.
   await tab.navigate(channel);
   await tab.settle();
@@ -611,30 +697,22 @@ async function main() {
         } finally {
           await tab.close();
         }
-        // Drawing an older page takes about half the frames the app's three screens ahead leave, and frames follow the
-        // runner's CPU while the scroll goes a fixed 60 px a frame: on a busy shared runner the same commit waited at the
-        // top and passed on a rerun. A wait counts when it comes back in a fresh tab; the first try's pages are logged.
-        if (score.wall > 0) {
-          const pages = (score.asks ?? []).map((a) => `${a.top} px, ${a.ms} ms, ${a.drawn} frames`).join("; ");
-          console.error(
-            `SCROLL ${size.name}${manualAnchor ? " (no anchoring)" : ""}: waited ${score.wall} frames at the top (${pages}); once more`,
-          );
-          const again = await openTab(browser, size, options);
+        if (!manualAnchor) {
+          const pictures = await openTab(browser, size, options);
           try {
-            const retry = await scrolling(again, "http://localhost:3999", ids);
-            score = { ...score, wall: retry.wall, asks: retry.asks };
+            results.push(...(await screens(pictures, size, "http://localhost:3999", ids, true)));
           } finally {
-            await again.close();
+            await pictures.close();
           }
         }
         scrolls.push({ size: size.name, manualAnchor, score });
       }
       const scrollTable = [
-        "| Size | Scroll anchoring | Frames | Moved by itself (px) | Waits at the top (frames) | Rows drawn late | Never skipped | Older pages: asked at (px from the top), answered in (ms), drawn after (frames) |",
+        "| Size | Scroll anchoring | Frames | Moved by itself (px) | Waits at the top (frames) | Rows drawn late | Never skipped | Older pages: asked at (px from the top), answered in (ms), top reached in (ms), drawn after (frames) |",
         "| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |",
         ...scrolls.map(
           (r) =>
-            `| ${r.size} | ${r.manualAnchor ? "none (as Safari)" : "Chromium's"} | ${r.score.frames} | ${r.score.off} | ${r.score.wall} | ${r.score.resized} | ${r.manualAnchor ? r.score.whole : "-"} | ${(r.score.asks ?? []).map((a) => `${a.top}, ${a.ms}, ${a.drawn}`).join("; ")} |`,
+            `| ${r.size} | ${r.manualAnchor ? "none (as Safari)" : "Chromium's"} | ${r.score.frames} | ${r.score.off} | ${r.score.wall} | ${r.score.resized} | ${r.manualAnchor ? r.score.whole : "-"} | ${(r.score.asks ?? []).map((a) => `${a.top}, ${a.ms}, ${a.lead}, ${a.drawn}`).join("; ")} |`,
         ),
       ].join("\n");
       const table = `${report(results)}\n\n## Scrolling a long channel\n\n${scrollTable}`;

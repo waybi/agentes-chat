@@ -4,7 +4,7 @@ import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import type { WorkItem } from "@agenteschat/client/lib/working";
 import type { TFunction } from "i18next";
 import { needsHeaderBlur } from "@/lib/nav";
-import { TOOLBAR_TOP } from "@/ui/toolbar-glass";
+import { TOOLBAR_SPACING, TOOLBAR_TOP } from "@/ui/toolbar-glass";
 import { latestFirst } from "../chats/logic";
 import { type AppHref, chatHref } from "../links/logic";
 
@@ -105,10 +105,12 @@ export const alongStripBottom = (os: string, safeBottom: number) => (os === "ios
 export const ALONG_LINE = 44;
 
 /**
- * How far the capsule's foot stands over the screen's bottom edge: 22 over the top of the toolbar's glass
- * (`TOOLBAR_TOP`), which the system places from that edge whatever the bottom safe area (the iPhone SE has none).
+ * How far the capsule's foot stands over the screen's bottom edge: over the top of the toolbar's glass (`TOOLBAR_TOP`),
+ * which the system places from that edge whatever the bottom safe area (the iPhone SE has none), by the same room the
+ * toolbar keeps between its items (`TOOLBAR_SPACING`), so the capsule reads as one group with the bar under it, as
+ * the system's tab bar accessory does over its bar.
  */
-export const TOOLBAR_RISE = TOOLBAR_TOP + 22;
+export const TOOLBAR_RISE = TOOLBAR_TOP + TOOLBAR_SPACING;
 
 /** The room the tab roots' lists keep at their end for the capsule over the toolbar (the toolbar's own is the system's). */
 export const ALONG_OVER_TOOLBAR = ALONG_LINE + 12;

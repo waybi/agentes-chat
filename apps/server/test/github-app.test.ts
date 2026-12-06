@@ -23,8 +23,11 @@ const env = {
 /** The GitHub account behind the code GitHub hands back when a person links theirs. */
 const ANA_GH = { id: 4100, login: "ana-gh" };
 let githubUser = ANA_GH;
+/** The server's app's homepage as `GET /app` says it; null: GitHub doesn't answer that. */
+let appHomepage: string | null = null;
 afterEach(() => {
   githubUser = ANA_GH;
+  appHomepage = null;
 });
 
 /** What the fake GitHub was asked, as "METHOD url". */
@@ -51,6 +54,9 @@ const http = (async (input: string | URL | Request, init?: RequestInit) => {
   if (url === "https://github.com/login/oauth/access_token") return Response.json({ access_token: "ghu_person" });
   if (url.startsWith("https://api.github.com/user/installations")) return Response.json({ installations: SEEN });
   if (url === "https://api.github.com/user") return Response.json(githubUser);
+  if (url === "https://api.github.com/app" && appHomepage) {
+    return Response.json({ slug: "agentes-chat-mini", events: [], owner: null, external_url: appHomepage });
+  }
   if (url.startsWith("https://api.github.com/user/memberships/orgs/")) {
     return Response.json({ state: "active", role: "admin" });
   }
@@ -835,4 +841,82 @@ test("a server that sends no email tells of a linked GitHub account in the inbox
   expect(jobs.filter((j) => (j.payload as { template: { kind: string } }).template.kind === "github_linked")).toEqual(
     [],
   );
+});
+
+test("an app made at the server's old address: linking returns there while it leads here, else its owner adds the new callback", async () => {
+  const site = "https://agentes-mini.tail1234.ts.net";
+  const callback = `${site}/api/app/github-app/callback`;
+  // A native server (it trusts its loopback origin): its old port leads here (`native-hosts.ts`).
+  t = await createTestServer({
+    http,
+    env: { ALLOW_SIGNUP: "true", PUBLIC_URL: site, PORT: "4310", EXTRA_TRUSTED_ORIGINS: "http://127.0.0.1:4310" },
+  });
+  const owner = browser(t, site);
+  await signUp(owner, "owner@example.com");
+  const { orgId } = await seedOrg(owner);
+  const other = browser(t, site);
+  await signUp(other, "other@example.com");
+  const started = await owner("/api/app/github-app/manifest", { json: {} });
+  const made = new URL(((await started.json()) as { startUrl: string }).startUrl).searchParams.get("state") ?? "";
+  await owner(`/api/app/github-app/manifest/callback?code=made-code&state=${encodeURIComponent(made)}`);
+  const holder = t.engine.githubApp;
+  // The manifest's callback is kept with the app.
+  expect(holder.current()?.callbackUrls).toEqual([callback]);
+  const [first] = await t.db.select({ id: schema.users.id }).from(schema.users).limit(1);
+  const ownerId = first?.id ?? "";
+  const madeAt = async (callbackUrls: string[] | undefined) => {
+    const { callbackUrls: _, ...app } = holder.current() ?? { appId: "", privateKey: "" };
+    await holder.save(callbackUrls ? { ...app, callbackUrls } : app, ownerId);
+  };
+  const setup = async () =>
+    ((await (await owner(`/api/app/organizations/${orgId}/github-app`)).json()) as { setup: Record<string, unknown> })
+      .setup;
+  const link = () => owner("/api/app/github-app/link", { json: { returnTo: "/settings/account" } });
+  const toGitHub = async () => {
+    const start = new URL(((await (await link()).json()) as { startUrl: string }).startUrl);
+    const to = (await owner(start.pathname + start.search)).headers.get("location") ?? "";
+    return to.startsWith("https://github.com/") ? new URL(to).searchParams.get("redirect_uri") : to;
+  };
+
+  // Made when the server was on port 8443: GitHub sends people back there, which leads here.
+  const old = `${site}:8443/api/app/github-app/callback`;
+  await madeAt([old]);
+  expect(await toGitHub()).toBe(old);
+  expect(await setup()).toMatchObject({ callback: { url: callback, reachable: true } });
+  const pending = new URL(((await (await link()).json()) as { startUrl: string }).startUrl);
+  const back = (query: string) => owner(`/api/app/github-app/callback?${query}`).then((r) => r.headers.get("location"));
+  // GitHub refusing the address it was to send the person back to says why.
+  expect(await back(`error=redirect_uri_mismatch&state=${pending.searchParams.get("state")}`)).toBe(
+    `${site}/settings/account?github_link_error=callback`,
+  );
+
+  // Made at another name: nothing GitHub would take, so nobody is sent there, not even from a link started before.
+  await madeAt(["https://old.example.com/api/app/github-app/callback"]);
+  expect(await setup()).toMatchObject({ callback: { url: callback, reachable: false } });
+  const refused = await link();
+  expect(refused.status).toBe(409);
+  expect(await refused.json()).toMatchObject({
+    error: { code: "github_app.callback_missing", params: { url: callback } },
+  });
+  expect((await owner(pending.pathname + pending.search)).headers.get("location")).toBe(
+    `${site}/settings/account?github_link_error=callback`,
+  );
+
+  // Only the owner says it was added on GitHub; then people go back to this address.
+  expect((await other("/api/app/github-app/settings/callback", { json: {} })).status).toBe(404);
+  const added = await owner("/api/app/github-app/settings/callback", { json: {} });
+  expect(added.status).toBe(200);
+  expect(await added.json()).not.toHaveProperty("callback");
+  expect(holder.current()?.callbackUrls).toEqual(["https://old.example.com/api/app/github-app/callback", callback]);
+  expect(await toGitHub()).toBe(callback);
+
+  // An app made before callbacks were kept: its homepage on GitHub (the manifest's address) says which, kept from then.
+  await madeAt(undefined);
+  appHomepage = `${site}:8443`;
+  expect(await toGitHub()).toBe(old);
+  expect(holder.current()?.callbackUrls).toEqual([old]);
+  // GitHub doesn't say: as before, this address.
+  await madeAt(undefined);
+  appHomepage = null;
+  expect(await toGitHub()).toBe(callback);
 });

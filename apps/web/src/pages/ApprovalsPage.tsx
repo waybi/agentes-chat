@@ -22,7 +22,7 @@ import {
   type LinePlace,
   PHASE_STATUS,
 } from "@agenteschat/client/lib/approval-card";
-import { aheadPhase, approveAlwaysOffered } from "@agenteschat/client/lib/approval-kind";
+import { aheadPhase } from "@agenteschat/client/lib/approval-kind";
 import { approvalWords } from "@agenteschat/client/lib/approval-origin";
 import {
   type ApprovalEffect,
@@ -83,7 +83,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import {
   AheadLine,
-  ApproveAlways,
+  ApprovalMore,
   approvalAction,
   approvalReadsOnly,
   approvalRisk,
@@ -92,7 +92,6 @@ import {
   CancelAhead,
   decisionLabel,
 } from "@/components/ApprovalItem";
-import { WhenAsksLink } from "@/components/ApprovalsLevelDialog";
 import { ConnectorIcon } from "@/components/ConnectorIcon";
 import { DetailsLink } from "@/components/details-link";
 import { EmailLetter } from "@/components/EmailLetter";
@@ -298,10 +297,9 @@ export function ExactAction({
           </div>
         ))}
       {full && (
-        <details className="ap-exact__tech">
-          <summary>{t("approvals.technical")}</summary>
+        <Disclosure summary={t("approvals.technical")} className="ap-exact__tech">
           <pre>{`${approval.tool}\n${JSON.stringify(approval.params ?? {}, null, 2)}`}</pre>
-        </details>
+        </Disclosure>
       )}
     </div>
   );
@@ -1100,10 +1098,9 @@ function DecisionBar({
         : t("approvals.review.grants", { name, doing: approvalDoing(t, a, i18n.language) });
   return (
     <div className={cx("ap-bar ap-bar--acts ac-tailrow", floating && "ap-bar--float")}>
-      <WhenAsksLink approval={a} agent={agent} className="ap-bar__when" />
       <div className="ap-bar__acts ac-tail">
         <Locked when={deciding}>
-          {approveAlwaysOffered(a) && <ApproveAlways approval={a} agent={agent} also={also} />}
+          <ApprovalMore approval={a} agent={agent} also={also} />
           <Button size="sm" onClick={onRefuse}>
             {t("approval.refuse")}
             <Kbd>R</Kbd>

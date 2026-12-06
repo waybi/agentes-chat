@@ -98,6 +98,11 @@ export interface LargeTitleScreenProps {
    * `LinearTransition` layout.
    */
   collapsed?: boolean;
+  /**
+   * Wraps the whole screen in views of the caller's (Chats: the swipe that opens You, `features/you-sky`). They
+   * hold the screen as their first child, so the scroll view still leads the chain of first views the system follows.
+   */
+  frame?: ((screen: ReactNode) => ReactNode) | undefined;
 }
 
 /**
@@ -116,6 +121,9 @@ export function LargeTitleScreen(own: LargeTitleScreenProps) {
   const pane = usePane();
   // A search on at a tab root's foot (`SearchSlot`) answers here, in the root's own list (`SearchSwap`).
   const slot = useContext(SearchSlot);
+  // A frame draws the same screen inside it (`frame`).
+  const { frame, ...bare } = own;
+  if (frame) return frame(<LargeTitleScreen {...bare} />);
   const base = pane ? { ...own, drawnTitle: true } : own;
   // While the search's content is in view, a pull asks for the search's again and what the root draws past the list's
   // end steps aside. The list keeps its refresh control (`pullWhileSearching`): one taken away remounts its content.
@@ -137,10 +145,10 @@ function searchItems(search: SearchSlotBar | null) {
 }
 
 /**
- * The list's drag and glide handlers that hold the faces still while it moves, as a conversation's do
- * (`useStillWhileScrolling`: their frames share the thread that places the rows): a drag or a glide holds them, its
- * end lets them go. Each also runs the screen's own handler for that event (`then`), and either end the screen's
- * `onScrollEnd`, as the pushed screens' large title does (`PushedLargeTitle`).
+ * The list's drag and glide handlers that hold the idle faces still while it moves, as a conversation's do
+ * (`useStillWhileScrolling`: their frames share the thread that places the rows; an agent at work keeps moving): a
+ * drag or a glide holds them, its end lets them go. Each also runs the screen's own handler for that event (`then`),
+ * and either end the screen's `onScrollEnd`, as the pushed screens' large title does (`PushedLargeTitle`).
  */
 function useStillList(then: {
   onScrollBeginDrag?: (() => void) | undefined;

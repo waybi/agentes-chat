@@ -109,3 +109,30 @@ UIKit centres a bar's title view only when it fits inside the mirror of the bar'
 - **A menu's words stay while it is read.** Any change in what the bar says sets it again, and react-native-screens 4.30 then clears the bar's items and makes new ones: the `identifier` only matches an item across a push's or a pop's transition, so an open menu very likely closes. Every reply is a task while it runs and puts the agent's computer to work, so the menu leaves out what comes and goes with each reply: how many tasks there are and how many work (on the tasks' screen; work is the aura on the face), and whether the computer is free or at work. The tasks' row says only what waits on the reader ("1 waits for you"); the computer's says how it stands while someone is needed there or holds it, or it can't be used (offline, paused, held), with no countdown, and the line while turns wait ("3 in line"). The menu's words then change when something starts or stops waiting on the reader, someone takes or leaves the computer, it goes away, the line moves, or the person changes an option.
 - **Rows keep their places.** react-native-screens resolves a pick by its place in the menu it holds when the finger lifts, so a menu drawn before the bar was set again would fire whatever row stands there now. The rows of a conversation stay the same in the same order: a channel's search and an agent's tasks always, the computer last (the one row that may come and go, as its line, when the reader may not open the computer itself).
 - **On a device.** Open "…" while the agent replies and let it start and end; let a task start waiting on you, and turns move in the computer's line, with the menu open; pick a row right after. Whether the menu closes then, and that a pick opens the row it showed, are checked on a device.
+
+## Addendum (2026-12-05): Android moves them into "⋮" too
+
+The 2026-12-02 addendum's "Android keeps its bar button" no longer holds: outside a pane, Android's conversation bar has
+"⋮" as its only button, as iOS's has "…". Material 3's top app bar keeps its own shape (the back arrow, the title at its
+start, "⋮" at its end, no centred pill), and what had a button of its own (the agent's tasks whatever their count, its
+computer or the computer's line, a channel's search, a code session's computer) leads "⋮"'s menu, Material's dropdown
+menu from the button (`BarMenu`), the conversation's options after them. While tasks wait on the reader "⋮" carries
+that count in Material 3's badge, amber. Material's menu rows are one line: the words iOS's rows say under their names
+(what waits on you, how the computer stands) are not shown there; the amber count on "⋮" still says what waits. A
+person's DM and a thread keep "⋮" as the app's sheet, and a pane's bar keeps its buttons.
+
+## Addendum (2026-12-05): Agora's glyph counts who works
+
+At the tool column's foot, two faces in their auras read as one more agent's row, and the amber square stood out more
+than what it meant. The glyph is now always a line of activity (`activity`, its own icon), a sibling of the gear under
+it:
+
+- **At rest** it is quiet, in the place's own colour.
+- **While agents work** it takes the ink. At the column's foot how many work shows under it in the tile's own 40px; a
+  new count draws the line once, left to right (not with reduced motion). In a row's 32px (beside the bell in a
+  personal workspace, a phone's drawer) a number under the icon crowds the row, so there the colour alone says it.
+- **While something waits on you** the icon takes the wait tone; the count of who works stays. What waits on you still
+  has no count here: the bell and "Esperando você" count.
+- **Its tip names who**, one line each in the agents' list's words ("Atlas · Trabalhando · 30 min"): who waits on you
+  first, then who works, longest at it first, then how many things wait on you when some are not an agent's. Screen
+  readers keep the counts. Faces stay in its list.

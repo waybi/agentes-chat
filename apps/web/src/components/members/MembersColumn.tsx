@@ -11,7 +11,7 @@ import {
   agentWhyKey,
   isOutOfOffice,
 } from "@agenteschat/client/lib/presence";
-import { Avatar, Button, Icon, matchesWords, OPEN_LAYER, RoleMark, SearchField } from "@agenteschat/ui";
+import { Avatar, Button, CloseButton, Icon, matchesWords, OPEN_LAYER, RoleMark, SearchField } from "@agenteschat/ui";
 import { type KeyboardEvent, type TouchEvent, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -142,7 +142,7 @@ export function MembersSheet({
               </button>
             </span>
           </div>
-          <Button size="sm" variant="ghost" iconOnly icon="close" aria-label={t("common.close")} onClick={onClose} />
+          <CloseButton onClick={onClose} />
         </header>
         <div className="members-sheet__find">
           <SearchField

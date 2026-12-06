@@ -424,7 +424,7 @@ export function SizeChoice({ value, onChange }: { value: WidgetSize; onChange: (
  * Who sees and who edits a board (Share and New dashboard): the whole workspace, some roles, or only you. With roles,
  * a row under the choice names the ones picked and pushes the app's picker to check them (picking "Cargos" with none
  * yet opens it at once). Then, unless it's only yours, who edits it: a row saying who that opens the app's picker
- * (whoever sees it, only you and admins, or "Some roles…", a pushed screen to check them). Under it, what showing a
+ * (whoever sees it, only you and admins, or "Some roles", a pushed screen to check them). Under it, what showing a
  * board exposes.
  */
 export function AudienceFields({

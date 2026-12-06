@@ -300,7 +300,7 @@
   },
   "new": {
     "title": "Nouveau",
-    "chat": "Discuter avec…",
+    "chat": "Discuter avec",
     "name": "Nom",
     "channelFine": "Pour une équipe ou un sujet.",
     "channelPersonal": "Conversation de groupe",
@@ -623,7 +623,7 @@
       "tonight": "Ce soir",
       "tomorrowMorning": "Demain matin"
     },
-    "custom": "Choisir une heure…",
+    "custom": "Choisir une heure",
     "tomorrow": "Demain",
     "todayAt": "Aujourd'hui, {{time}}",
     "tomorrowAt": "Demain, {{time}}",
@@ -1115,8 +1115,9 @@
     "title": "Recherche",
     "short": "Rechercher",
     "recent": "Récents",
-    "placeholder": "Rechercher discussions, agents, messages",
+    "placeholder": "Rechercher personnes, agents, messages",
     "actions": "Actions",
+    "people": "Personnes",
     "agents": "Agents",
     "conversations": "Discussions",
     "messages": "Messages",
@@ -1168,6 +1169,7 @@
       "notifications": "alertes, push, pastilles",
       "approvals": "approuver, déléguer",
       "start": "ouvrir, accueil, premier écran",
+      "homeLayout": "accueil, sections, masquer, cacher, ordre, widgets, favoris",
       "activity": "outils, ce que les agents ont fait",
       "chatLook": "bulles, messages, conversation",
       "wallpaper": "fond, fond d'écran, photo",
@@ -1194,6 +1196,21 @@
       "import": "exporter, importer, migrer",
       "audit": "journal, historique"
     }
+  },
+  "homeLayout": {
+    "title": "Personnaliser Discussions",
+    "top": "En haut",
+    "field": "Champ de {{name}}",
+    "fieldHint": "Pour parler à {{name}} sous le titre",
+    "parts": "Ce qui s’affiche",
+    "widgetsHint": "Les widgets de vos agents",
+    "always": "Toujours",
+    "hint": "Maintenez la poignée et faites glisser pour changer l’ordre. La liste des discussions s’affiche toujours. S’applique à ce téléphone.",
+    "reset": "Rétablir par défaut",
+    "move": "Déplacer {{name}}",
+    "hide": "Masquer de Discussions",
+    "hidden": "{{name}} ne fait plus partie de Discussions",
+    "options": "Options de {{name}}"
   },
   "me": {
     "title": "Vous",
@@ -1396,7 +1413,11 @@
       "unmute": "Activer le son",
       "fullscreen": "Plein écran",
       "open": "Ouvrir",
-      "cantPlay": "Cette vidéo ne peut pas être lue sur ce téléphone."
+      "cantPlay": "Cette vidéo ne peut pas être lue sur ce téléphone.",
+      "at": "{{time}} sur {{length}}",
+      "playing": "Lecture en cours",
+      "paused": "En pause",
+      "ended": "Terminé"
     },
     "talk": {
       "hint": {
@@ -1429,7 +1450,7 @@
       "canceled": "Annulé"
     },
     "columnEmpty": "Rien ici pour l'instant.",
-    "commentHere": "Commenter…",
+    "commentHere": "Commenter",
     "state": {
       "running": "Au travail",
       "waiting": "Vous attend",
@@ -1611,7 +1632,7 @@
     "create": "Créer",
     "when": {
       "custom": "À votre façon",
-      "write": "L'écrire à votre façon…",
+      "write": "L'écrire à votre façon",
       "day": "Jour",
       "monthDay": "Le {{day}}",
       "lastDay": "Dernier jour"
@@ -3452,6 +3473,7 @@
     "keyFallbackHint": "Après le dernier compte, les agents continuent avec la clé d'API du workspace, facturée à l'usage. Les missions ne passent jamais à la clé.",
     "keyFallbackLocked": "Seul un admin modifie ceci.",
     "limits": "Limites",
+    "usage": "Utilisation par agent",
     "permissions": "Autorisations",
     "manage": "Gérer",
     "manageSub": "Renommer, se reconnecter, retirer",
@@ -3467,8 +3489,8 @@
       "ownerOf": "Seulement {{name}}",
       "admins": "Vous et les admins",
       "adminsOf": "{{name}} et les admins",
-      "roles": "Rôles…",
-      "people": "Personnes…",
+      "roles": "Rôles",
+      "people": "Personnes",
       "everyone": "Tout le monde",
       "agentOwner": "Seulement le propriétaire de l'agent",
       "rolesCount_one": "{{count}} rôle",

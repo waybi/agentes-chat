@@ -239,3 +239,66 @@ expo-router puts it.
   for every link it resolves (the sort ranks them by the screen in front), so each navigation does that work over twice
   as many routes. Not yet measured on a device; the Simulator's measuring walk (`-perfTour`) opens and closes the
   Drive, Agents and Inbox sheets (`sheet.*`) where it used to switch tabs. It never opens Connectors' sheet.
+
+## Addendum (2026-12-05): Members in the places, a menu that only closes, the work line closer
+
+- **Members.** The places menu lists the workspace's members after Inbox, in the group with Connectors (a fifth
+  section sheet, `section/members`, on the grouped gray as Connectors is); a personal workspace keeps its people in
+  Settings (ADR 0159 §3) and has no such row. Android has no places menu, so Você's Work group of a team's workspace
+  lists Members beside Connectors, the same screen Settings opens.
+- **A tap outside the menu only closes it.** With the places menu open, a tap on the screen behind it closed the menu
+  and also pressed what was under the finger: React Native's touch handler sees every touch in its window whatever
+  UIKit's own recognizers do with it, the menu's dismiss included. expo-router's toolbar menu is patched
+  (`patches/expo-router@58.0.23.patch`): an element built as the menu opens (`UIDeferredMenuElement.uncached`) raises
+  a clear view over the screen's content, under the toolbar and the menu, that takes the first touch there and lowers
+  itself. Picking a row, a touch on the toolbar or a bar (which closes the menu too, and still reaches what it
+  touched: the search field, the back button) or the app leaving the foreground lowers it as well.
+- **The work line closer to the toolbar.** Its capsule stands over the toolbar's glass by the room the toolbar keeps
+  between its own items (`TOOLBAR_SPACING`, 12), as the system's accessory does, not 22, and is as wide as the
+  toolbar's items (`TOOLBAR_MARGIN`), so its ends line up with the places button and the search field.
+- **The conversation's face is round.** The pill is a capsule, so the face at its end is a circle: a person's photo
+  and an agent's face in its framed sky alike (`LEAD_RADIUS`, half the 32-point face), its middle the curve's middle.
+  An agent's aura there is a circle right outside it (`AuraFace`'s `round`), 4 inside the curve all along, and a
+  presence badge sits on the circle's edge (`WithPresence`'s `round`). The same face on Android's app bar is the round
+  avatar Material draws there.
+- **Search finds people and agents.** With words typed, Busca lists the workspace's people (name or handle) and its
+  agents first, each group with its count: a person opens the DM with them (made on the tap if there is none yet), an
+  agent what its row in Agents opens (its DM where I may write to it, else its page). A DM with someone listed there
+  is not listed again under Conversas. The field says so ("Search people, agents, messages").
+
+## Addendum (2026-12-05): a swipe right on Chats opens You through the sky
+
+Opening You took a tap on the small mark in the bar. On a phone at compact width, Chats' root now also opens it with a
+swipe to the right, anywhere on the screen, and the mark's tap plays the same move. It is the app's one signature
+gesture, so it carries nothing else around it (`features/you-sky`).
+
+- **The move.** The pull brings the workspace's sky in from the left edge, one to one with the finger, and resists past
+  124 points. It is already 60% as thick as the full sky at its first point, so it reads as sky, not a haze over the
+  list. Chats gives way a little less than the finger moves. The bar's mark forms inside the sky, cell by cell
+  and in the agent engine's own order (`drawAgent`'s `progress`): the workspace's logo, with your photo in its ring on
+  the corner, or your photo alone in a personal workspace. At 108 points it is whole and opens its eyes (a light tap;
+  Android's segment tick). Under 84 it comes apart again. Letting go armed, or with a flick that would have crossed the
+  line, sweeps the sky over the screen in 220 ms and pushes You 40% of the way, so You's screen mounts while the sky
+  finishes covering Chats. Let go short, the sky springs back with the finger's speed.
+- **One sky across the push.** One shader (`features/you-sky/shader.ts`) draws on the workspace sky's own field and
+  palette, in the window's 4-point cells. You is pushed with a crossfade (`?sky=1`, dropped once it is up, so going
+  back slides). It starts under the same sky that covered Chats (`YouSkyCover`); once the 160 ms crossfade is over
+  (timed from You's mount, since the stack reports the push's end late), that sky lifts into You's band in 320 ms,
+  cell for cell, on the band's own clock, then fades over it. The faces under the forming mark
+  are real views: the shader leaves a cell clear once it has arrived. A cell still to come is opaque sky.
+- **Ready before the first touch.** The sky's views mount half a second after Chats comes to the front, or on a
+  first touch before that, so the first pull draws from its first frame. At rest the layer has opacity 0 and costs
+  the list nothing while it scrolls.
+- **Gestures it yields to.** The pan needs 20 points to the right. Eight points up, down or to the left first fails
+  it, so the list scrolls and the rows keep their left swipe (24). The horizontal strips are native scroll
+  views and take their own drags. On Android it never starts in the 32 points at the left edge, where the system's
+  back gesture lives. While a row waits open on its panes (iOS), a right swipe closes it and pulls no sky, as the
+  system's lists close an open row on the next touch. It exists only on the compact root: none in a pane or a wide
+  layout, none in a section sheet.
+- **Never stuck.** If the push doesn't happen, the sky goes back after 900 ms. When Chats leaves the front, the sky
+  rests once it is out of sight; when Chats comes back, at once. When the app goes to the background, everything
+  rests. You's cover goes when its lift ends, when You leaves the front or the app goes to the background, and after
+  2 s whatever happened. Reduced motion: nothing forms or travels. The full sky and the whole mark fade in with the
+  pull, and You comes in with the push's crossfade, with no cover.
+- **Switch.** `SWIPE_TO_YOU` in `features/you-sky/logic.ts` turns it off, which brings back the plain push from the
+  mark. It also stays off where the device can't compile the shader. The mark stays the screen reader's way to You.

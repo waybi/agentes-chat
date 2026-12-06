@@ -321,12 +321,9 @@ export function absorbToolData(t: ToolSideEffects, data: Record<string, unknown>
   const off = data.toolOff as { machineId?: unknown; tool?: unknown } | undefined;
   if (off && typeof off.machineId === "string" && typeof off.tool === "string")
     t.toolOff = { machineId: off.machineId, tool: off.tool };
-  const said = data.saidNow as { text?: unknown; messageId?: unknown; main?: unknown } | undefined;
+  const said = data.saidNow as { text?: unknown; messageId?: unknown } | undefined;
   if (said && typeof said.text === "string" && typeof said.messageId === "string")
-    t.saidNow = [
-      ...(t.saidNow ?? []),
-      { text: said.text, messageId: said.messageId, ...(said.main === true ? { main: true as const } : {}) },
-    ];
+    t.saidNow = [...(t.saidNow ?? []), { text: said.text, messageId: said.messageId }];
   const update = data.memoryUpdate as MemoryUpdate | undefined;
   if (update) t.memoryUpdates = [...(t.memoryUpdates ?? []), update];
   return update ?? null;

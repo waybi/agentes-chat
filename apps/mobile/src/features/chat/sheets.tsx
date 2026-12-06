@@ -31,6 +31,7 @@ import { textOrMedia } from "@agenteschat/client/lib/media";
 import { messagePath } from "@agenteschat/client/lib/message-links";
 import { summaryParts } from "@agenteschat/client/lib/missions";
 import { sectionOfChannel } from "@agenteschat/client/lib/sidebar-view";
+import { stopThreadWork } from "@agenteschat/client/lib/threads";
 import { listedText } from "@agenteschat/client/lib/voice";
 import { conversationWallpaperOf } from "@agenteschat/client/lib/wallpaper";
 import { chartBlocksOf } from "@agenteschat/ui/widgets/spec";
@@ -56,8 +57,10 @@ import {
   useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
+import type { MenuSymbol } from "@/ui/SystemMenu";
 import { sectorHref } from "../channel-sectors/logic";
 import { useMovesChannel } from "../channel-sectors/menus";
+import { askThreadWork } from "../chats/thread-work";
 import { setPinDraft } from "../dashboards/logic";
 import { chatHref } from "../links/logic";
 import { AgentFace, Face } from "../shared/Face";
@@ -69,7 +72,6 @@ import { type ActionItem, ActionList, copyText, successHaptic, Tile, tapHaptic, 
 import { useSheet } from "../shared/SheetHost";
 import { useWallpaperName } from "./ChatWallpaper";
 import { QUICK_REACTIONS, reactionName, reactionPills } from "./logic";
-import type { MenuSymbol } from "./MessageMenu";
 import { useRowDirectory, useRowMeId } from "./row-data";
 import { wallpaperHrefs } from "./wallpaper-logic";
 
@@ -531,15 +533,17 @@ export function useThreadOptionRows(of: ThreadOptionsOf | null): [OptionRow[], O
   const toast = useToast();
   const sheet = useSheet();
   const qc = useQueryClient();
+  const api = useApi();
   const mutate = useThreadMutation(orgId);
   const follow = useFollowThread(orgId);
-  // The sheet keeps the thread it opened with: "Follow" reads the live view.
   const live = useThreadInfo(orgId, of?.thread.id ?? null);
   const control = useMissionControl(orgId);
   const close = useCloseMission(orgId);
   if (!of) return [[], []];
-  const { thread, mission, onMission, onPins } = of;
-  const following = Boolean(live.data?.following ?? thread.following);
+  const { mission, onMission, onPins } = of;
+  // Its state and work as they are now: closed or stopped elsewhere (the Threads list, the task manager) shows here.
+  const thread = live.data ?? of.thread;
+  const following = Boolean(thread.following);
   const setFollowing = (next: boolean) => {
     const key = keys.threadInfo(orgId, thread.id);
     const put = (value: boolean) =>
@@ -558,7 +562,7 @@ export function useThreadOptionRows(of: ThreadOptionsOf | null): [OptionRow[], O
   const name = mission ? (dir.agentById.get(mission.agentId)?.name ?? "") : "";
   const g = genderOf(name);
   const fail = () => toast({ title: t("mobile.app.failed"), icon: "x" });
-  const act = (action: "close" | "reopen" | "archive") =>
+  const run = (action: "close" | "reopen" | "archive") =>
     mutate.mutate(
       { type: "action", thread, action },
       {
@@ -574,6 +578,13 @@ export function useThreadOptionRows(of: ThreadOptionsOf | null): [OptionRow[], O
         onError: fail,
       },
     );
+  // Work still on in it asks first, as the web and the Threads list do: stop it and close, or let it finish.
+  const act = (action: "close" | "reopen" | "archive") =>
+    action === "reopen"
+      ? run(action)
+      : askThreadWork(t, [thread], action, (stop) =>
+          stop ? void stopThreadWork(api, orgId, [thread]).then(() => run(action)) : run(action),
+        );
   const open =
     mission &&
     (mission.status === "active" ||
@@ -873,8 +884,10 @@ export function useChannelOptionRows(of: ChannelOptionsOf | null): OptionRow[] {
             key: "threads",
             icon: "reply" as const,
             sf: "text.bubble" as const,
-            label: t("channel.replyInThreads"),
-            checked: replyInThreads,
+            // Where agents reply, said whichever it is: a check alone said nothing of the other side.
+            label: t("channel.agentsReply"),
+            hint: t(replyInThreads ? "channel.replyWhere.thread" : "channel.replyWhere.channel"),
+            sub: t(replyInThreads ? "channel.replyWhere.thread" : "channel.replyWhere.channel"),
             disabled: setThreads.isPending,
             onPress: () => setThreads.mutate(!replyInThreads),
           },

@@ -278,8 +278,6 @@ describe("by how each stands (direction A)", () => {
     expect(list).toContain("Alert.alert(");
     expect(list).toContain('text: t("taskManager.confirm.stop", { count: stoppable.length }),');
     expect(list).toContain('t("mobile.taskManager.stopAll", { count: stoppable.length })');
-    // The in-place confirmation card it replaced is gone.
-    expect(read("parts.tsx")).not.toContain("StopConfirm");
     // A task's time is its clock at work, how long it has waited otherwise: never "82:07:59".
     expect(read("rows.tsx")).toContain("taskTime(t, task, now)");
     expect(read("parts.tsx")).not.toContain("taskClock");

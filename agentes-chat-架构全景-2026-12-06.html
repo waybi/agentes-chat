@@ -1,0 +1,1231 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agentes.chat 仓库架构全景 · 2026-12-06</title>
+<style>
+:root{
+  --bg:#eef1f5; --paper:#ffffff; --ink:#17202a; --muted:#68727f;
+  --line:#dfe4ea; --line-strong:#c8d0da;
+  --blue:#2d6cdf; --blue-bg:#eaf1ff; --blue-deep:#174ea6;
+  --green:#118a62; --green-bg:#e7f7ef; --green-deep:#0b6548;
+  --orange:#cf6f1d; --orange-bg:#fff0e2; --orange-deep:#9a4d10;
+  --purple:#6549d4; --purple-bg:#f0ecff; --purple-deep:#4933a8;
+  --gray:#596574; --gray-bg:#edf0f4; --gray-deep:#3a4552;
+  --red:#c93f3f; --red-bg:#ffecec;
+  --shadow:0 10px 30px rgba(23,32,42,.07);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:15px/1.72 -apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased}
+.wrap{max-width:1480px;margin:0 auto;padding:0 20px 72px}
+a{color:inherit;text-decoration:none}
+
+/* hero */
+.hero{position:relative;overflow:hidden;margin:22px 0 18px;border-radius:24px;
+  padding:46px 46px 38px;color:#fff;
+  background:linear-gradient(135deg,#101827 0%,#182741 55%,#22375c 100%)}
+.hero:after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:
+    linear-gradient(90deg,rgba(255,255,255,.045) 1px,transparent 1px),
+    linear-gradient(rgba(255,255,255,.045) 1px,transparent 1px);
+  background-size:42px 42px;mask-image:linear-gradient(180deg,rgba(0,0,0,.7),transparent 85%)}
+.hero-kicker{position:relative;z-index:1;font-size:12px;letter-spacing:.18em;
+  color:#9fb4d6;text-transform:uppercase;margin-bottom:16px}
+.hero h1{position:relative;z-index:1;margin:0 0 14px;font-size:clamp(30px,4.2vw,54px);
+  line-height:1.16;letter-spacing:-.02em}
+.hero-sub{position:relative;z-index:1;max-width:900px;color:#c9d5e8;font-size:16px;line-height:1.75}
+.hero-stats{position:relative;z-index:1;display:grid;grid-template-columns:repeat(6,1fr);
+  gap:10px;margin-top:30px}
+.hero-stats div{background:rgba(255,255,255,.075);border:1px solid rgba(255,255,255,.12);
+  border-radius:12px;padding:12px 14px}
+.hero-stats b{display:block;font-size:24px;line-height:1.2;color:#fff}
+.hero-stats span{font-size:11.5px;color:#aebed6}
+.hero-note{position:relative;z-index:1;margin-top:18px;font-size:11.5px;color:#8fa3c2}
+.hero-actions{position:relative;z-index:1;margin-top:18px}
+.hero-link{display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:999px;
+  background:#fff;color:#12233d;font-size:13px;font-weight:750;
+  box-shadow:0 8px 22px rgba(0,0,0,.18);transition:background .18s,transform .18s}
+.hero-link:hover{background:#e9f1ff;transform:translateY(-1px)}
+.hero-link .arrow{font-size:14px}
+
+/* toc */
+.toc{position:sticky;top:0;z-index:20;display:flex;gap:6px;flex-wrap:wrap;
+  padding:10px 12px;margin:0 0 18px;border:1px solid var(--line);border-radius:14px;
+  background:rgba(255,255,255,.9);backdrop-filter:blur(14px);box-shadow:0 6px 20px rgba(23,32,42,.06)}
+.toc a{font-size:12px;color:var(--gray);padding:5px 9px;border-radius:999px}
+.toc a:hover{background:var(--gray-bg);color:var(--ink)}
+
+/* cards */
+.card{background:var(--paper);border:1px solid var(--line);border-radius:22px;
+  padding:30px 32px;margin:0 0 20px;box-shadow:var(--shadow)}
+.sec-head{display:flex;gap:14px;align-items:flex-start;margin-bottom:22px}
+.sec-num{flex:0 0 auto;width:46px;height:46px;border-radius:14px;display:flex;
+  align-items:center;justify-content:center;font-weight:800;font-size:18px;
+  background:var(--gray-bg);color:var(--gray-deep);letter-spacing:-.03em}
+.sec-head h2{margin:0 0 4px;font-size:25px;line-height:1.25;letter-spacing:-.02em}
+.sec-head p{margin:0;color:var(--muted);font-size:13.5px;max-width:960px}
+.kicker{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
+h3{font-size:17px;margin:0 0 8px;line-height:1.35}
+h4{font-size:14px;margin:0 0 6px;line-height:1.4}
+p{margin:0 0 10px}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+.tiny{font-size:11px}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
+
+/* callouts */
+.callout{border-radius:16px;padding:16px 18px;margin:16px 0;border:1px solid var(--line);background:#f8fafc}
+.callout.blue{background:var(--blue-bg);border-color:#c9dcff}
+.callout.green{background:var(--green-bg);border-color:#bfe9d7}
+.callout.orange{background:var(--orange-bg);border-color:#ffd4ad}
+.callout.purple{background:var(--purple-bg);border-color:#d9cffd}
+.callout.red{background:var(--red-bg);border-color:#ffc9c9}
+.callout b{color:var(--ink)}
+.callout .tagline{font-weight:700;margin-right:6px}
+
+/* legend */
+.legend{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin:12px 0 18px;
+  font-size:12px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.dot{width:10px;height:10px;border-radius:3px;display:inline-block}
+.dot.blue{background:var(--blue)} .dot.green{background:var(--green)}
+.dot.orange{background:var(--orange)} .dot.purple{background:var(--purple)}
+.dot.gray{background:var(--gray)} .dot.red{background:var(--red)}
+
+/* master */
+.master-wrap{overflow-x:auto;padding:4px 0 2px}
+.master{display:grid;grid-template-columns:minmax(0,1fr) 30px minmax(0,1.08fr) 30px minmax(0,1.45fr) 30px minmax(0,1.32fr) 30px minmax(0,1.18fr);
+  align-items:stretch;min-width:1040px}
+.master>*{min-width:0}
+.master.pkgs{align-items:start}
+.master.pkgs .conn{align-self:start;padding-top:110px}
+.stage{border:1px solid var(--line);border-radius:16px;background:#fff;padding:14px 14px 12px;
+  box-shadow:0 6px 18px rgba(23,32,42,.05);position:relative}
+.stage h3{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:14.5px;margin:0 0 3px}
+.stage .num{font-size:11px;font-weight:700;color:var(--muted);background:var(--gray-bg);
+  border-radius:999px;padding:2px 7px;white-space:nowrap}
+.stage .sub{font-size:11.5px;color:var(--muted);margin:0 0 9px;line-height:1.45}
+.chip{display:block;border-radius:8px;padding:5px 8px;margin:5px 0;font-size:11.5px;
+  line-height:1.45;background:var(--gray-bg);color:var(--ink);overflow-wrap:anywhere}
+.chip b{font-weight:650}
+.stage.s-client{border-top:4px solid var(--blue)}
+.stage.s-client .chip{background:var(--blue-bg)}
+.stage.s-edge{border-top:4px solid var(--gray)}
+.stage.s-engine{border-top:4px solid var(--green)}
+.stage.s-engine .chip{background:var(--green-bg)}
+.stage.s-cap{border-top:4px solid var(--orange)}
+.stage.s-cap .chip{background:var(--orange-bg)}
+.stage.s-data{border-top:4px solid var(--purple)}
+.stage.s-data .chip{background:var(--purple-bg)}
+.stack{display:flex;flex-direction:column;gap:10px;height:100%}
+.stack .stage{flex:1}
+.conn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.conn b{font-size:22px;color:#9aa6b5;font-weight:400}
+.conn span{font-size:9.5px;color:#8c97a5;letter-spacing:.02em;text-align:center;line-height:1.25;max-width:48px}
+.note{margin:6px 0 0;font-size:10.5px;line-height:1.45;color:var(--muted)}
+.spine{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;padding:10px 14px;
+  border:1px solid #cdd8e6;border-radius:12px;background:linear-gradient(90deg,#f3f7fc,#fff)}
+.spine b{font-size:12.5px;color:var(--gray-deep);white-space:nowrap}
+.spine .sp{background:#fff;border:1px solid var(--line);border-radius:6px;padding:2px 8px;
+  font-size:11px;font-family:ui-monospace,Menlo,monospace;color:var(--gray-deep)}
+.spine i{color:#9aa6b5;font-style:normal;font-size:12px}
+.spine em{font-style:normal;font-size:11px;color:var(--muted);margin-left:4px;line-height:1.5}
+.system-band{margin-top:12px;display:flex;align-items:center;gap:18px;flex-wrap:wrap;
+  border:1px dashed #b9c4d1;border-radius:14px;background:var(--gray-bg);padding:12px 16px}
+.system-band b{font-size:13px}
+.system-band .loop{margin-left:auto;font-size:11.5px;color:var(--gray-deep);
+  background:#fff;border:1px solid var(--line);border-radius:999px;padding:5px 10px}
+.master-caption{font-size:11px;color:var(--muted);margin:8px 2px 0;line-height:1.55}
+
+/* grids */
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.four{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.store-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.store-grid.apps4{grid-template-columns:repeat(4,1fr);gap:12px}
+.store{border:1px solid var(--line);border-radius:16px;padding:16px 16px 14px;background:#fff}
+.store.top{border-top:4px solid var(--blue)}
+.store.top.green{border-top-color:var(--green)}
+.store.top.orange{border-top-color:var(--orange)}
+.store.top.gray{border-top-color:var(--gray)}
+.store.top.purple{border-top-color:var(--purple)}
+.store h3{font-size:16px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.store h3 span{font-size:11px;color:var(--muted);font-weight:400;white-space:nowrap}
+.store .role{font-size:12px;color:var(--muted);margin:2px 0 10px;line-height:1.5}
+.store .big{font-size:22px;font-weight:750;letter-spacing:-.02em;margin:2px 0 8px}
+.store .big small{font-size:11px;font-weight:400;color:var(--muted);margin-left:4px}
+.store ul{margin:6px 0 0;padding-left:17px;font-size:11.5px;line-height:1.62;color:var(--ink)}
+.store ul li{margin:2px 0}
+.store .foot{margin-top:10px;padding-top:9px;border-top:1px dashed var(--line);font-size:11px;color:var(--muted);line-height:1.55}
+
+/* tables */
+.tbl{width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px;
+  border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.tbl th{background:#f4f7fa;text-align:left;font-size:11.5px;color:var(--gray-deep);
+  font-weight:650;padding:9px 11px;border-bottom:1px solid var(--line)}
+.tbl td{padding:9px 11px;border-bottom:1px solid #edf0f4;vertical-align:top;line-height:1.55}
+.tbl tr:last-child td{border-bottom:0}
+.tbl tr:hover td{background:#fafcff}
+.tbl .num{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:650}
+
+/* flow */
+.flow{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:16px 0 6px;min-width:980px}
+.flow-wrap{overflow-x:auto}
+.step{border:1px solid var(--line);border-radius:14px;background:#fff;padding:12px 12px 10px;position:relative}
+.step:after{content:"→";position:absolute;right:-11px;top:50%;transform:translateY(-50%);
+  color:#a7b2c0;font-size:15px;z-index:1;background:var(--paper);padding:0 2px}
+.step:last-child:after{display:none}
+.step .n{font-size:10px;font-weight:700;color:var(--muted);letter-spacing:.08em}
+.step h4{font-size:12.5px;margin:3px 0 5px;line-height:1.35}
+.step p{font-size:10.5px;color:var(--muted);line-height:1.45;margin:0}
+.step .f{display:block;margin-top:7px;font-family:ui-monospace,Menlo,monospace;font-size:9.5px;
+  color:var(--blue-deep);background:var(--blue-bg);border-radius:5px;padding:3px 5px;line-height:1.35}
+
+/* pills / states */
+.pills{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}
+.pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);
+  background:#fff;border-radius:999px;padding:4px 10px;font-size:11.5px;color:var(--gray-deep)}
+.pill b{font-weight:700}
+.pill.g{background:var(--green-bg);border-color:#bfe9d7;color:var(--green-deep)}
+.pill.b{background:var(--blue-bg);border-color:#c9dcff;color:var(--blue-deep)}
+.pill.o{background:var(--orange-bg);border-color:#ffd4ad;color:var(--orange-deep)}
+.pill.p{background:var(--purple-bg);border-color:#d9cffd;color:var(--purple-deep)}
+.pill.r{background:var(--red-bg);border-color:#ffc9c9;color:#8c2b2b}
+
+/* file chips */
+.filegrid{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px}
+.filegrid .mono{background:var(--gray-bg);border:1px solid var(--line);border-radius:6px;
+  padding:2px 6px;font-size:10.5px;color:var(--gray-deep)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px}
+.chips span{background:var(--gray-bg);border-radius:999px;padding:3px 9px;font-size:11px;color:var(--gray-deep)}
+.chips.b span{background:var(--blue-bg);color:var(--blue-deep)}
+.chips.g span{background:var(--green-bg);color:var(--green-deep)}
+.chips.o span{background:var(--orange-bg);color:var(--orange-deep)}
+.subhead{font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.06em;margin:14px 0 5px;text-transform:uppercase}
+
+/* details */
+details{border:1px solid var(--line);border-radius:12px;background:#fbfcfe;margin:10px 0;overflow:hidden}
+details summary{cursor:pointer;padding:11px 14px;font-size:13px;font-weight:650;color:var(--gray-deep);list-style:none}
+details summary::-webkit-details-marker{display:none}
+details summary:before{content:"▸";display:inline-block;margin-right:8px;color:#8b97a6;transition:transform .15s}
+details[open] summary:before{transform:rotate(90deg)}
+details .body{padding:2px 14px 14px;border-top:1px dashed var(--line)}
+
+/* misc */
+.divider{height:1px;background:var(--line);margin:22px 0}
+.quote{border-left:3px solid var(--blue);padding:2px 0 2px 14px;margin:12px 0;color:var(--gray-deep);font-size:13px}
+.kpi{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}
+.kpi div{flex:1;min-width:120px;border:1px solid var(--line);border-radius:12px;background:#fbfcfe;padding:10px 12px}
+.kpi b{display:block;font-size:20px;letter-spacing:-.02em}
+.kpi span{font-size:11px;color:var(--muted)}
+.footer{border-top:1px solid var(--line);padding:22px 4px 0;font-size:11.5px;color:var(--muted);line-height:1.7}
+.footer b{color:var(--gray-deep)}
+
+@media(max-width:1100px){ .store-grid.apps4{grid-template-columns:repeat(2,1fr)} }
+@media(max-width:900px){
+  .hero-stats{grid-template-columns:repeat(3,1fr)}
+  .two,.three,.four,.store-grid,.store-grid.apps4{grid-template-columns:1fr}
+  .master{min-width:980px}
+  .flow{min-width:900px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <div class="hero-kicker">AGENTES.CHAT · 仓库架构全景 · 2026-12-06 实扫</div>
+  <h1>一个 Slack 替代品，<br>怎么让 AI Agent 真正“上班”？</h1>
+  <p class="hero-sub">4 个端、13 个包、204 张表、832 个 API、246 篇 ADR。这一页从一条消息进门开始，走到模型、工具、审批、计算机，再落回数据库——看清它到底怎么运转，以及哪里最难。</p>
+  <div class="hero-actions"><a class="hero-link" href="#s1"><span>直接看总架构</span><span class="arrow">→</span></a></div>
+  <div class="hero-stats">
+    <div><b>8,387</b><span>个受版本控制文件</span></div>
+    <div><b>196 万</b><span>行 TS / TSX</span></div>
+    <div><b>204</b><span>张 Postgres 表</span></div>
+    <div><b>832</b><span>个 API 路由</span></div>
+    <div><b>246</b><span>篇架构决策</span></div>
+    <div><b>9</b><span>种 Agent Brain</span></div>
+  </div>
+  <div class="hero-note">数字来自本机 2026-12-06 对 <span class="mono">49e786b</span> 工作区的实扫；结构图由 Understand-Anything 的 tree-sitter 扫描器生成，不是旧文档抄来的。</div>
+</header>
+
+<nav class="toc">
+  <a href="#s0">30 秒版</a>
+  <a href="#s1">01 总架构</a>
+  <a href="#s2">02 四个端与十三个包</a>
+  <a href="#s3">03 一条消息的一生</a>
+  <a href="#s4">04 Agent 运行时</a>
+  <a href="#s5">05 两道闸门</a>
+  <a href="#s6">06 手和脚</a>
+  <a href="#s7">07 数据模型</a>
+  <a href="#s8">08 权限与边界</a>
+  <a href="#s9">09 三个前端</a>
+  <a href="#s10">10 部署与纪律</a>
+  <a href="#s11">11 六处压力点</a>
+  <a href="#s12">12 图谱与导读</a>
+  <a href="#s13">附录</a>
+</nav>
+
+<!-- ============================================================ 0 -->
+<section class="card" id="s0">
+  <div class="sec-head">
+    <div class="sec-num">0</div>
+    <div>
+      <p class="kicker">先读这一段</p>
+      <h2>30 秒版：它到底是个什么东西</h2>
+      <p>先记住四句话，后面的所有代码都是在给这四句话兜底。</p>
+    </div>
+  </div>
+
+  <div class="callout blue">
+    <span class="tagline">一句话：</span>这不是“聊天软件加一个机器人”，而是把 <b>Agent 当成工作区成员</b>：有角色、指令、模型、月度预算和负责人，能读频道、领任务、用连接器、开自己的电脑和浏览器，敏感动作要等人点头。
+  </div>
+
+  <div class="three">
+    <div class="callout green" style="margin:0">
+      <h4>1. 消息只写一次</h4>
+      <p class="small">消息、parts、@mention 和“该谁回答”的 run，在同一个 SQL 事务里落库（<span class="mono">insertMessageWithRuns</span>）。重活全部交给 Postgres outbox，进程内 worker 异步做。</p>
+    </div>
+    <div class="callout purple" style="margin:0">
+      <h4>2. 所有调用只走两道门</h4>
+      <p class="small">模型调用只走 <b>Model Gateway</b>：先查预算，再解密凭据，再调用，再按 org + agent 记账。工具调用只走 <b>Tool Gateway</b>：scope、审批、审计、脱敏都在这一处。</p>
+    </div>
+    <div class="callout orange" style="margin:0">
+      <h4>3. 默认不信任 Agent</h4>
+      <p class="small">merge、deploy、rollback、发邮件、写外部系统，默认变成聊天里的审批卡；Operator API 只给事实，不给内容，读内容要另一把 token 且全程留痕。</p>
+    </div>
+  </div>
+
+  <div class="callout" style="margin-bottom:0">
+    <span class="tagline">4. 唯一的硬依赖是 PostgreSQL。</span>没有 Redis、没有 BullMQ：队列是 <span class="mono">outbox</span> 表，检索是 Postgres 全文 + pgvector，实时跨副本扇出是 Postgres pub/sub。这让自托管只需要“一个进程 + 一个数据库”，代价是吞吐上限和 SQL 复杂度都压在数据库上。
+  </div>
+
+  <div class="legend">
+    <span><i class="dot blue"></i>蓝：客户端 / 入口</span>
+    <span><i class="dot green"></i>绿：引擎与运行时</span>
+    <span><i class="dot orange"></i>橙：能力与外部世界</span>
+    <span><i class="dot purple"></i>紫：数据与存储</span>
+    <span><i class="dot gray"></i>灰：接入 / 运维</span>
+    <span><i class="dot red"></i>红：风险与等待</span>
+  </div>
+  <p class="tiny muted" style="margin-bottom:0">读图约定：实线箭头 = 调用 / 写入；虚线 = 异步 / 按需读取；框里的小字 = 关键文件或数量。</p>
+</section>
+
+<!-- ============================================================ 1 -->
+<section class="card" id="s1">
+  <div class="sec-head">
+    <div class="sec-num">01</div>
+    <div>
+      <p class="kicker">MASTER VIEW</p>
+      <h2>总架构：四端进来，一层引擎，两道闸门，一个 Postgres</h2>
+      <p>左边是人，右边是数据。中间所有的“智能”，都必须穿过引擎里的同一条流水线。</p>
+    </div>
+  </div>
+
+  <div class="master-wrap">
+    <div class="master">
+      <div class="stage s-client">
+        <h3>① 客户端 <span class="num">4 个端</span></h3>
+        <p class="sub">人在这里工作，也在这里看 Agent 工作。</p>
+        <span class="chip"><b>Web</b> · Vite + React + TanStack Router</span>
+        <span class="chip"><b>Desktop</b> · Tauri，主窗口直接加载站点</span>
+        <span class="chip"><b>Mobile</b> · Expo，推送 + Live Activity</span>
+        <span class="chip"><b>共享层</b> · @agenteschat/client + ui</span>
+        <p class="note">同一套 API、同一套设计 token；手机端有自己的 kit。</p>
+      </div>
+
+      <div class="conn"><b>→</b><span>HTTPS / WS</span></div>
+
+      <div class="stage s-edge">
+        <h3>② 接入 <span class="num">Bun + Hono</span></h3>
+        <p class="sub">一个进程同时是 API、WebSocket 和静态站点服务器。</p>
+        <span class="chip"><b>832</b> 个 <span class="mono">createRoute</span> · OpenAPI 快照</span>
+        <span class="chip"><b>Better Auth</b> · cookie session + CSRF</span>
+        <span class="chip"><b>/api/ws</b> · 按 org / channel / user 订阅</span>
+        <span class="chip"><b>/api/machines/connect</b> · runner 协议 v106</span>
+        <p class="note">operator API 单独监听端口、单独 token；重活一律写 outbox。</p>
+      </div>
+
+      <div class="conn"><b>→</b><span>run</span></div>
+
+      <div class="stage s-engine">
+        <h3>③ Agent 引擎 <span class="num">packages/engine</span></h3>
+        <p class="sub">一条消息如何变成一次可恢复、可审批、可记账的运行。</p>
+        <span class="chip"><b>dispatch</b> · 谁被唤醒、谁排队、谁被丢弃</span>
+        <span class="chip"><b>context</b> · 组织 / 频道 / 人 / 记忆 / 交接 / 文件 → prompt</span>
+        <span class="chip"><b>brains</b> · 模型 API 或本机 CLI</span>
+        <span class="chip"><b>executor</b> · 8,674 行回合与状态机</span>
+        <span class="chip"><b>tools / approvals</b> · 工具、scope、审批、审计</span>
+        <span class="chip"><b>routines / router</b> · 无人值守与“谁该回答”</span>
+        <p class="note">所有 brain（模型、Claude Code、Codex…）共享同一套工具与策略。</p>
+      </div>
+
+      <div class="conn"><b>→</b><span>调用</span></div>
+
+      <div class="stage s-cap">
+        <h3>④ 能力层 <span class="num">Agent 能碰到的世界</span></h3>
+        <p class="sub">模型只是其中一种能力，不是全部。</p>
+        <span class="chip"><b>Model Gateway</b> · 10 个 provider、预算、记账</span>
+        <span class="chip"><b>MCP / Composio</b> · 连接器与 SaaS</span>
+        <span class="chip"><b>Runner</b> · 用户机器上的命令、文件、账户</span>
+        <span class="chip"><b>Browser</b> · 实时画面、接管、指针</span>
+        <span class="chip"><b>Desktop</b> · 每 Agent 一个桌面 + PTY</span>
+        <span class="chip"><b>Git</b> · GitHub / GitLab / Bitbucket / 自建</span>
+        <p class="note">敏感动作在这里被 Tool Gateway 拦下，转成人审批。</p>
+      </div>
+
+      <div class="conn"><b>→</b><span>读写</span></div>
+
+      <div class="stage s-data">
+        <h3>⑤ 数据 <span class="num">PostgreSQL</span></h3>
+        <p class="sub">唯一必需依赖，也是唯一事实来源。</p>
+        <span class="chip"><b>204</b> 张表 · 每个租户表都有 org_id</span>
+        <span class="chip"><b>397</b> 个不可变迁移</span>
+        <span class="chip"><b>messages</b> 手工分区（ADR 0009）</span>
+        <span class="chip"><b>outbox</b> · 所有后台工作</span>
+        <span class="chip"><b>pgvector</b> · 可选混合检索</span>
+        <span class="chip"><b>PGlite</b> · 测试不用 Docker</span>
+        <p class="note">文件另走磁盘 / S3；数据库只存元数据与索引。</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="spine">
+    <b>异步脊柱</b>
+    <span class="sp">outbox 表</span><i>→</i><span class="sp">worker 抢租约</span><i>→</i><span class="sp">jobs 执行</span>
+    <em>去重 · 重试 · 延迟 · 优先级；run 心跳 20s，2 分钟无心跳可恢复；扩容 = 加 worker，不是加中间件</em>
+  </div>
+
+  <div class="system-band">
+    <b>贯穿所有层的三条硬规则</b>
+    <span class="sys-count">org_id 必须存在 · 模型与 MCP 调用只走后端 · 公开仓库不得引用 Cloud 私有模块</span>
+    <span class="loop">CI：check:boundaries / check:licenses / check:migrations</span>
+  </div>
+  <p class="master-caption">这张图是“运行时”视角：从人到数据。换成“代码”视角，就是下一节的 4 个 app + 14 个 package。</p>
+</section>
+
+<!-- ============================================================ 2 -->
+<section class="card" id="s2">
+  <div class="sec-head">
+    <div class="sec-num">02</div>
+    <div>
+      <p class="kicker">CODE MAP</p>
+      <h2>四个端、十三个包：代码住在哪，边界在哪</h2>
+      <p>这是一个 Bun workspace 单仓。依赖是单向的：越往下越稳定，越往上越接近人。</p>
+    </div>
+  </div>
+
+  <div class="store-grid apps4">
+    <div class="store top">
+      <h3>apps/server <span>258k 行</span></h3>
+      <p class="role">HTTP、WebSocket、worker、runner、operator——所有东西在这里装配。</p>
+      <ul>
+        <li><b>start.ts</b>：config → DB → 迁移 → 适配器 → 模块 → HTTP/WS → workers</li>
+        <li><b>app.ts</b>：832 个路由、OpenAPI、鉴权、SPA 回退</li>
+        <li><b>runner/</b>：125 个文件，跑在用户电脑上的另一个程序</li>
+        <li><b>operator/</b>：独立端口的运维 API</li>
+      </ul>
+      <div class="foot">它是唯一可以依赖所有包的 app；反过来谁都不能依赖它。</div>
+    </div>
+    <div class="store top green">
+      <h3>apps/web <span>463k 行</span></h3>
+      <p class="role">React 网页端：50 个页面、大到 6,454 行的 ChannelPage。</p>
+      <ul>
+        <li>TanStack Router 文件路由，<span class="mono">/org/$orgId/*</span></li>
+        <li>实时连接 + 乐观 outbox + 草稿恢复</li>
+        <li>PWA manifest、Web Push、桌面桥接</li>
+        <li>设计系统来自 @agenteschat/ui</li>
+      </ul>
+      <div class="foot">同一份构建产物由服务端静态托管，桌面端直接加载。</div>
+    </div>
+    <div class="store top orange">
+      <h3>apps/mobile <span>297k 行</span></h3>
+      <p class="role">Expo 手机端：会话、Agent、审批、推送、Live Activity。</p>
+      <ul>
+        <li>iOS / Android 一套代码 + 原生模块</li>
+        <li><span class="mono">duo-layout</span>：折叠屏 / iPad 双栏</li>
+        <li>通知、声音、离线阅读位置</li>
+        <li>与 web 共享 client / live / tokens</li>
+      </ul>
+      <div class="foot">手机端有自己的 UI kit，不复用 web 组件。</div>
+    </div>
+    <div class="store top gray">
+      <h3>apps/desktop <span>56k 行</span></h3>
+      <p class="role">Tauri 壳：一个窗口加载站点，外加“这台 Mac”的桥。</p>
+      <ul>
+        <li>主窗口就是站点，没有重复实现 UI</li>
+        <li><b>This Mac</b>：本机文件、权限、runner</li>
+        <li>托盘、深链、通知、服务器发现</li>
+        <li>Rust 17k 行，其余是 TS</li>
+      </ul>
+      <div class="foot">桌面端不是“另一个客户端”，而是“站点 + 本机能力”。</div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <h3>十三个包：从设计 token 到 Agent 引擎</h3>
+  <p class="small muted">按“离人有多近”从上到下排；箭头是 package.json 里的真实依赖。</p>
+
+  <div class="master-wrap">
+    <div class="master pkgs" style="grid-template-columns:1fr 30px 1fr 30px 1fr;min-width:900px">
+      <div class="stage s-client">
+        <h3>表现层 <span class="num">人直接看到</span></h3>
+        <span class="chip"><b>@agenteschat/ui</b> · 设计系统、组件、图表、音效</span>
+        <span class="chip"><b>@agenteschat/tokens</b> · 颜色 / 间距 / accent</span>
+        <span class="chip"><b>@agenteschat/i18n</b> · 14 种语言、复数、法务文案</span>
+        <span class="chip"><b>@agenteschat/analytics</b> · 产品事件 SDK</span>
+        <p class="note">ui 依赖 tokens + i18n；不依赖 engine。</p>
+      </div>
+      <div class="conn"><b>↔</b><span>共享</span></div>
+      <div class="stage s-edge">
+        <h3>共享层 <span class="num">三端复用</span></h3>
+        <span class="chip"><b>@agenteschat/client</b> · 类型化 API + Query hooks + 实时连接</span>
+        <span class="chip"><b>@agenteschat/live</b> · 文档 / 画布数据模型（Yjs）</span>
+        <span class="chip"><b>@agenteschat/providers</b> · 模型目录、价格、计划</span>
+        <p class="note">client 依赖 ui / live / providers / tokens / analytics / i18n。</p>
+      </div>
+      <div class="conn"><b>↓</b><span>装配</span></div>
+      <div class="stage s-engine">
+        <h3>核心层 <span class="num">逻辑与数据</span></h3>
+        <span class="chip"><b>@agenteschat/engine</b> · 59 万行，全部业务规则</span>
+        <span class="chip"><b>@agenteschat/db</b> · 204 表 + 迁移</span>
+        <span class="chip"><b>@agenteschat/adapters</b> · 外部能力接口与实现</span>
+        <span class="chip"><b>@agenteschat/modules</b> · 版本 / 模块边界</span>
+        <span class="chip"><b>@agenteschat/config</b> · 唯一 env schema</span>
+        <span class="chip"><b>@agenteschat/setup</b> · 自托管 CLI（MIT）</span>
+        <p class="note">engine 依赖 adapters / db / i18n / live / providers / tokens / ui。</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="callout green" style="margin-top:16px">
+    <span class="tagline">边界不是口号：</span><span class="mono">bun run check:boundaries</span> 会拒绝 <span class="mono">apps/</span> 和 <span class="mono">packages/</span> 里出现 <span class="mono">@agenteschat/cloud</span> 或 <span class="mono">@agenteschat/ee</span> 的 import；还会扫描私有文档路径、内部项目名（用 SHA-256 哈希比对）和原型页面名。开源版能跑，是因为 Cloud 能力被做成“env 开关的公开代码”或“网络上的独立服务”，而不是藏在私有目录里。
+  </div>
+
+  <p class="small muted" style="margin-bottom:0">包体量（含测试与样式）：engine 59.5 万行 / client 13.2 万 / ui 7.4 万 / db 1.66 万 / adapters 3.86 万 / providers 1.18 万 / live 3.4 万 / i18n 7.7 万。</p>
+</section>
+
+<!-- ============================================================ 3 -->
+<section class="card" id="s3">
+  <div class="sec-head">
+    <div class="sec-num">03</div>
+    <div>
+      <p class="kicker">THE HAPPY PATH</p>
+      <h2>一条消息的一生：从回车到 Agent 回复</h2>
+      <p>这是整个系统最值钱的一条链路。看懂它，剩下的模块都是它的分支。</p>
+    </div>
+  </div>
+
+  <div class="flow-wrap">
+    <div class="flow">
+      <div class="step">
+        <div class="n">STEP 1</div>
+        <h4>人发消息</h4>
+        <p>POST <span class="mono">…/channels/{channelId}/messages</span>，cookie session + CSRF；body 上限 8 MiB。</p>
+        <span class="f">routes/app/chat.ts</span>
+      </div>
+      <div class="step">
+        <div class="n">STEP 2</div>
+        <h4>一个事务写四样</h4>
+        <p>message、parts、mention、run 同一条 SQL 落库；消息永不丢。</p>
+        <span class="f">messages.ts · insertMessageWithRuns</span>
+      </div>
+      <div class="step">
+        <div class="n">STEP 3</div>
+        <h4>决定谁被唤醒</h4>
+        <p>@mention、DM、频道 lead、例程；超过 hop 限制就丢。</p>
+        <span class="f">dispatch.ts</span>
+      </div>
+      <div class="step">
+        <div class="n">STEP 4</div>
+        <h4>入队，异步执行</h4>
+        <p>outbox 写 agent_run.execute；worker 抢租约，20s 心跳。</p>
+        <span class="f">outbox.ts · workers.ts</span>
+      </div>
+      <div class="step">
+        <div class="n">STEP 5</div>
+        <h4>装配上下文</h4>
+        <p>组织、频道、线程、人、记忆、交接、文件、任务 → prompt blocks。</p>
+        <span class="f">context.ts · buildRunContext</span>
+      </div>
+      <div class="step">
+        <div class="n">STEP 6</div>
+        <h4>选 Brain，开跑</h4>
+        <p>模型 API 或本机 CLI；多轮“想 → 调工具 → 看结果”。</p>
+        <span class="f">brains/select.ts · executor.ts</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="callout blue">
+    <span class="tagline">为什么第 2 步要写在一个事务里？</span>因为“消息到了”和“有人该处理”必须同时成立。如果先写消息再入队，中间崩了，消息就永远没人应答；如果先入队再写消息，worker 可能读到一条不存在的消息。把 mention 解析和 run 创建塞进同一个 SQL，是这套系统“不丢消息”的根。
+  </div>
+
+  <h3 style="margin-top:22px">跑起来之后：一次 run 的状态</h3>
+  <div class="pills">
+    <span class="pill b"><b>queued</b> 排队</span>
+    <span class="pill g"><b>running</b> 正在想 / 正在调工具</span>
+    <span class="pill o"><b>waiting_input</b> 等人审批 / 等答案 / 等机器</span>
+    <span class="pill p"><b>paused</b> 预算、计划、hold</span>
+    <span class="pill">done 完成</span>
+    <span class="pill r">failed / canceled</span>
+  </div>
+  <p class="small muted">状态不是装饰：<span class="mono">RUN_TRANSITIONS</span> 规定谁能到哪；<span class="mono">heartbeatAt</span> 20 秒一跳，2 分钟没跳的 run 会被恢复流程接管；SIGTERM 时给运行中的 run 20 秒排空，再把没做完的交给下一个实例。</p>
+
+  <div class="two" style="margin-top:16px">
+    <div>
+      <h4>上下文里到底放了什么</h4>
+      <ul class="small" style="margin:0;padding-left:18px;line-height:1.75">
+        <li>组织与工作区规则、Agent 的角色与指令</li>
+        <li>“你现在在哪”：频道、线程、DM、任务、Live 文件</li>
+        <li>“你面前是谁”：发言人、在场的人、其他 Agent</li>
+        <li>“你记得什么”：记忆条目、反思、技能、之前的决定</li>
+        <li>“谁把活交给了你”：handoff、consultation、例程 brief</li>
+        <li>“你能用什么”：工具目录、scope、审批级别</li>
+      </ul>
+    </div>
+    <div>
+      <h4>为什么顺序很重要</h4>
+      <p class="small">代码里明确写着“最稳定的放最前面，让 prompt cache 的前缀可以共享”。组织块对所有 Agent 相同，放最前；本轮时间、临时状态放最后。一个看似文学性的注释，背后是真金白银的缓存命中率。</p>
+      <p class="small muted" style="margin-bottom:0">—— <span class="mono">context.ts</span> 第 1351 行附近的注释，是这套系统里最“工程”的一句话。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ 4 -->
+<section class="card" id="s4">
+  <div class="sec-head">
+    <div class="sec-num">04</div>
+    <div>
+      <p class="kicker">AGENT RUNTIME</p>
+      <h2>Agent 运行时：一个 8,674 行的状态机，和九种“大脑”</h2>
+      <p>“Agent”不是一个 prompt，而是一套能被中断、等待、审批、恢复、记账的执行环境。</p>
+    </div>
+  </div>
+
+  <h3>九种 Brain：同一套工具，不同的“谁来想”</h3>
+  <table class="tbl">
+    <thead><tr><th style="width:150px">Brain</th><th style="width:120px">跑在哪</th><th>凭什么计费 / 登录</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">model</td><td>服务器</td><td>组织的 provider key / 平台 key</td><td>直接走 Model Gateway，最通用，按 token 记账。</td></tr>
+      <tr><td class="mono">claude_code</td><td>Agent 的电脑</td><td>那台机器上登录的 Claude 计划</td><td>用订阅而不是 API；服务器只发 turn，CLI 在 runner 里跑。</td></tr>
+      <tr><td class="mono">codex</td><td>Agent 的电脑</td><td>ChatGPT 计划</td><td>仍在测试；协议与 Claude Code 类似。</td></tr>
+      <tr><td class="mono">cursor</td><td>Agent 的电脑</td><td>Cursor 账号</td><td>ADR 0114 加入。</td></tr>
+      <tr><td class="mono">opencode</td><td>Agent 的电脑</td><td>OpenCode / ACP</td><td>走 ACP 协议。</td></tr>
+      <tr><td class="mono">grok</td><td>Agent 的电脑</td><td>Grok 计划</td><td>有 Windows 专用协议分支。</td></tr>
+      <tr><td class="mono">antigravity</td><td>Agent 的电脑</td><td>Gemini 计划</td><td>Antigravity CLI。</td></tr>
+      <tr><td class="mono">devin</td><td>Agent 的电脑</td><td>Devin CLI</td><td>ADR 0253；没有 Windows 构建。</td></tr>
+      <tr><td class="mono">pi</td><td>Agent 的电脑</td><td>Pi 账号</td><td>ADR 0269，最新加入的一种。</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout orange" style="margin-top:16px">
+    <span class="tagline">这是一个很不寻常的设计选择：</span>大多数“AI 同事”产品只让你填 API key；agentes.chat 让 Agent 直接使用<b>人已经付费的编码订阅</b>。好处是边际成本低、能力接近人用的 CLI；代价是兼容矩阵爆炸——9 种 CLI × 3 个操作系统 × 版本 pin × 登录状态，全都要在 runner 里处理。
+  </div>
+
+  <div class="divider"></div>
+
+  <h3>一次 turn 里到底发生了什么</h3>
+  <div class="two">
+    <div>
+      <ol class="small" style="margin:0;padding-left:20px;line-height:1.8">
+        <li><b>claim</b>：从 outbox 拿到 run，写心跳，注册 abort signal。</li>
+        <li><b>判定</b>：standing、频道是否归档、有没有 AI、预算/计划是否够。</li>
+        <li><b>装配</b>：<span class="mono">buildRunContext</span> 生成 system blocks 与历史消息。</li>
+        <li><b>选 brain</b>：按 Agent 设置、机器能力、CLI 版本、账号状态挑一个。</li>
+        <li><b>thinkOnce</b>：流式拿模型输出；有 tool_call 就进工具循环。</li>
+        <li><b>工具</b>：Tool Gateway 列工具 → 校验 → 审批/执行 → 审计 → 裁剪输出。</li>
+        <li><b>落盘</b>：transcript、steps、usage、profile 分表写。</li>
+        <li><b>收尾</b>：done / waiting / failed / canceled；给触发消息回 receipt。</li>
+      </ol>
+    </div>
+    <div>
+      <h4>为什么它会这么大</h4>
+      <p class="small">因为它处理的不是“理想情况下的一次问答”，而是真实世界的所有中断：</p>
+      <div class="chips">
+        <span>预算用完</span><span>计划限额</span><span>机器离线</span><span>机器忙</span>
+        <span>审批没点</span><span>人中途插话</span><span>人点“停止并发送”</span>
+        <span>服务器重启</span><span>CLI 静默</span><span>模型卡在循环里</span>
+        <span>连接器返回机密</span><span>磁盘满</span>
+      </div>
+      <p class="small muted" style="margin-top:10px">每一种中断都要有状态、有恢复路径、有对用户可解释的一句话。这就是 8,674 行的来源，也是它最难读的原因。</p>
+    </div>
+  </div>
+
+  <h3 style="margin-top:22px">预算与计划：两种“钱”</h3>
+  <div class="two">
+    <div class="callout green" style="margin:0">
+      <h4>API 预算</h4>
+      <p class="small">每个 Agent 有月度预算，默认 US$50，可按组织改默认值。所有调用以 nano-USD 记账；调用前检查，调用后写 <span class="mono">usage_records</span>；到阈值通知负责人。</p>
+    </div>
+    <div class="callout purple" style="margin:0">
+      <h4>订阅计划</h4>
+      <p class="small">Claude / ChatGPT 等订阅计划被当成“key account”：额度不在服务器算，而是 runner 在本机读 usage / rate limit，再回传。Agent 页面上显示的是计划剩余，不是美元。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ 5 -->
+<section class="card" id="s5">
+  <div class="sec-head">
+    <div class="sec-num">05</div>
+    <div>
+      <p class="kicker">TWO GATES</p>
+      <h2>两道闸门：所有模型调用、所有工具调用，都别想绕过去</h2>
+      <p>这是整套系统“安全 by default”的实现方式：不是靠约定，而是靠唯一入口。</p>
+    </div>
+  </div>
+
+  <div class="two">
+    <div class="store top">
+      <h3>Model Gateway <span>gateway.ts</span></h3>
+      <p class="role">模型调用的唯一入口。任何 brain 想用 API，都得经过它。</p>
+      <ul>
+        <li><b>调用前</b>：standing、预算、计划限额、凭据可用性</li>
+        <li><b>调用中</b>：流式输出、超时、provider 错误归一</li>
+        <li><b>调用后</b>：token / 成本 / 延迟按 org + agent 记账</li>
+        <li><b>副作用</b>：阈值通知、预算暂停、用量视图</li>
+      </ul>
+      <div class="foot">凭据加密存储，永不下发给客户端。</div>
+    </div>
+    <div class="store top green">
+      <h3>Tool Gateway <span>tools/gateway.ts</span></h3>
+      <p class="role">工具调用的唯一入口。模型看到的工具列表，就是它允许的列表。</p>
+      <ul>
+        <li><b>列工具</b>：scope、run policy、连接器、机器能力</li>
+        <li><b>调用前</b>：参数校验、审批级别、SQL 只读、团队动作检查</li>
+        <li><b>调用后</b>：审计、脱敏、输出裁剪、计量</li>
+        <li><b>特殊</b>：机密线程锁、routine 自己的动作、提前批准</li>
+      </ul>
+      <div class="foot">新工具不加进 <span class="mono">run-policy</span>，默认就是拒绝。</div>
+    </div>
+  </div>
+
+  <h3 style="margin-top:22px">审批：把“危险”变成一张卡</h3>
+  <div class="flow-wrap">
+    <div class="flow" style="grid-template-columns:repeat(5,1fr);min-width:820px">
+      <div class="step"><div class="n">1</div><h4>工具说“我要做”</h4><p>merge / deploy / 发邮件 / 写外部系统。</p><span class="f">policy = approve</span></div>
+      <div class="step"><div class="n">2</div><h4>建审批卡</h4><p>参数、目标、为什么，写进 approvals。</p><span class="f">approvals.ts</span></div>
+      <div class="step"><div class="n">3</div><h4>通知该决定的人</h4><p>Agent 负责人；敏感操作还要管理员权限。</p><span class="f">approverIds</span></div>
+      <div class="step"><div class="n">4</div><h4>人点“批准”</h4><p>可以一次，也可以“总是”。</p><span class="f">decideApproval</span></div>
+      <div class="step"><div class="n">5</div><h4>只执行一次</h4><p>批准什么就执行什么，参数不可换。</p><span class="f">runApprovalNow</span></div>
+    </div>
+  </div>
+
+  <div class="callout red" style="margin-top:16px">
+    <span class="tagline">最容易被忽略的一条：</span>审批不是“Agent 请求权限”，而是<b>人替 Agent 做决定</b>。卡上写的是将要执行的具体参数；批准之后，系统不会让模型再“自由发挥”一次，而是按批准的内容执行。
+  </div>
+
+  <h3 style="margin-top:22px">Scope：连接器不是全有或全无</h3>
+  <p class="small">组织接一个 MCP server 是一层；每个 Agent 再拿一个 scope 子集是第二层。默认 Agent 拿到的 scope 包括 <span class="mono">context:read</span>、<span class="mono">issues:read/write</span>、<span class="mono">drive:read/write</span>、<span class="mono">wiki:read/write</span>、<span class="mono">sandbox:run</span>、<span class="mono">browser:use</span>、<span class="mono">desktop:use</span>、<span class="mono">vault:read/write</span> 等；个人助手只有日历两条。没有 <span class="mono">connectors</span> 的 scope，就看不到那个工具。</p>
+</section>
+
+<!-- ============================================================ 6 -->
+<section class="card" id="s6">
+  <div class="sec-head">
+    <div class="sec-num">06</div>
+    <div>
+      <p class="kicker">HANDS &amp; FEET</p>
+      <h2>Agent 的手和脚：一台自己的电脑，一个浏览器，一个桌面</h2>
+      <p>这是它和“只会聊天的机器人”最大的区别：它真的能操作东西，而且人能在旁边看。</p>
+    </div>
+  </div>
+
+  <div class="master-wrap">
+    <div class="master" style="grid-template-columns:1fr 30px 1fr 30px 1fr;min-width:920px">
+      <div class="stage s-cap">
+        <h3>Runner <span class="num">125 个文件</span></h3>
+        <p class="sub">跑在用户机器上的独立程序，一条 WebSocket 回连服务器。</p>
+        <span class="chip">协议 v106 · 能力协商 · 心跳</span>
+        <span class="chip">每 Agent 独立用户 / 文件夹 / 密钥</span>
+        <span class="chip">命令策略 · 网络出口 · 桌面 / 终端</span>
+        <p class="note">服务器从不直接碰用户系统，只发 JSON 帧。</p>
+      </div>
+      <div class="conn"><b>↔</b><span>帧</span></div>
+      <div class="stage s-cap">
+        <h3>Browser <span class="num">browser_do</span></h3>
+        <p class="sub">不是“给模型一个网页摘要”，而是真的开浏览器。</p>
+        <span class="chip">观察 → 规划 → 动作 → 校验变化</span>
+        <span class="chip">人可实时看、可接管登录 / 验证码</span>
+        <span class="chip">帧流 + 指针位置 + 站点记忆</span>
+        <p class="note">屏幕层还复用到桌面：同一套 observation / targets / checks。</p>
+      </div>
+      <div class="conn"><b>↔</b><span>同一层</span></div>
+      <div class="stage s-cap">
+        <h3>Desktop &amp; Terminal <span class="num">每 Agent 一套</span></h3>
+        <p class="sub">Xtigervnc + XFCE，每个 Agent 一个桌面；PTY 终端跑在它自己的用户下。</p>
+        <span class="chip">RFB 画面 · 键鼠 · 剪贴板</span>
+        <span class="chip">desktop_do / desktop_read / screenshot</span>
+        <span class="chip">不以 root 跑 · 会话结束即回收</span>
+        <p class="note">人可以在聊天里看它操作，也可以接管。</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="three" style="margin-top:16px">
+    <div class="callout" style="margin:0">
+      <h4>Git 与代码任务</h4>
+      <p class="small">GitHub App / GitLab / Bitbucket / 自建 git 一个引擎；Missions 把 issue 变成隔离 worktree 里的编码任务，产出分支和 PR。提交身份可以是人自己的账号，Agent 只加 <span class="mono">Co-Authored-By</span>。</p>
+    </div>
+    <div class="callout" style="margin:0">
+      <h4>连接器</h4>
+      <p class="small">MCP 是主协议，Composio 补 SaaS 长尾（Google Workspace、Slack、Salesforce、HubSpot…）。每个连接器调用都计量，敏感写操作默认要审批。</p>
+    </div>
+    <div class="callout" style="margin:0">
+      <h4>安全底线</h4>
+      <p class="small">命令策略、只读 SQL 守卫、出口地址检查、机密线程锁、不以 root 运行、每个 Agent 独立 uid。不是“信任模型”，而是“限制模型能碰到什么”。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ 7 -->
+<section class="card" id="s7">
+  <div class="sec-head">
+    <div class="sec-num">07</div>
+    <div>
+      <p class="kicker">DATA MODEL</p>
+      <h2>204 张表：一张图看完数据长什么样</h2>
+      <p>不逐张列。按“它解决什么问题”分十组，足够你定位。</p>
+    </div>
+  </div>
+
+  <div class="store-grid">
+    <div class="store top"><h3>租户与身份 <span>tenancy</span></h3><p class="role">organizations, organization_members, org_roles, invitations, join_requests, users, sessions</p><div class="foot">每个业务表都带 org_id；测试强制检查。</div></div>
+    <div class="store top green"><h3>聊天 <span>chat</span></h3><p class="role">channels, channel_members, messages（分区）, message_parts, threads, reactions, dm_reads, receipts</p><div class="foot">消息是系统的心脏，分区是它扛量的方式。</div></div>
+    <div class="store top orange"><h3>Agent <span>agents</span></h3><p class="role">agents, agent_brains, agent_runs, agent_run_steps, approvals, consultations, agent_skills</p><div class="foot">run 与 step 是“Agent 在干什么”的唯一事实。</div></div>
+    <div class="store top gray"><h3>工作 <span>work</span></h3><p class="role">issues, issue_columns, tasks, routines, routine_runs, missions, artifacts, artifact_versions</p><div class="foot">任务板、例程、代码任务共用一套“工作”语义。</div></div>
+    <div class="store top purple"><h3>上下文与记忆 <span>context</span></h3><p class="role">context_items, context_usage, context_proposals, outcomes, thread_reflections, agent_quality_weeks</p><div class="foot">记忆不是聊天记录，是被提炼、可审、会衰减的条目。</div></div>
+    <div class="store top"><h3>计算机 <span>machines</span></h3><p class="role">machines, machine_accounts, executors, provisioning, usage, size/load</p><div class="foot">一台机器可以服务多个 Agent，每个 Agent 一个用户。</div></div>
+    <div class="store top green"><h3>Live 内容 <span>live</span></h3><p class="role">live_docs, live_doc_updates, live_assets, polls, block_states, dashboards, widgets</p><div class="foot">文档 / 画布 / 演示 / 表格都是 block 模型。</div></div>
+    <div class="store top orange"><h3>连接器 <span>connectors</span></h3><p class="role">connections, connector_usage_days, composio_usage_days, mcp servers, git installs</p><div class="foot">连接是组织的，授权是 Agent 的，计量是两者的。</div></div>
+    <div class="store top gray"><h3>运维 <span>operator</span></h3><p class="role">outbox, audit_log, instance_secrets, server_tasks, rate_limits, product_events, operator_events</p><div class="foot">outbox 是所有后台工作的唯一入口。</div></div>
+    <div class="store top purple"><h3>存储 <span>storage</span></h3><p class="role">blobs, storage_configs, artifact_uploads, drive_folders, vault_items, secrets</p><div class="foot">文件走磁盘 / Postgres / S3，元数据留在库里。</div></div>
+  </div>
+
+  <div class="callout blue" style="margin-top:16px">
+    <span class="tagline">三个值得记住的设计：</span><b>messages 手工分区</b>（迁移 0000，ADR 0009）让聊天表能一直长；<b>outbox 当队列</b>（ADR 0005）让自托管只依赖 Postgres；<b>迁移不可变</b>意味着 397 个迁移文件只增不改，任何 schema 变化都要新开一个。
+  </div>
+
+  <div class="kpi">
+    <div><b>204</b><span>张表</span></div>
+    <div><b>38</b><span>个 schema 模块</span></div>
+    <div><b>397</b><span>个迁移</span></div>
+    <div><b>2,194</b><span>个测试文件</span></div>
+    <div><b>PGlite</b><span>测试不用 Docker</span></div>
+  </div>
+</section>
+
+<!-- ============================================================ 8 -->
+<section class="card" id="s8">
+  <div class="sec-head">
+    <div class="sec-num">08</div>
+    <div>
+      <p class="kicker">BOUNDARIES</p>
+      <h2>权限、租户与安全：不是“加个 if”，而是四层结构</h2>
+      <p>这套系统里，“谁能做什么”被拆成四个不同的问题，分别回答。</p>
+    </div>
+  </div>
+
+  <div class="four">
+    <div class="callout blue" style="margin:0">
+      <h4>1. 你是不是这个组织的人</h4>
+      <p class="small"><span class="mono">getMembership</span> 读成员行、角色、standing；被 block 的账号等同不存在。每个查询都带 <span class="mono">org_id</span>。</p>
+    </div>
+    <div class="callout green" style="margin:0">
+      <h4>2. 你的角色允许吗</h4>
+      <p class="small">角色 → 权限 key（<span class="mono">PERMISSION_AREAS</span>）；每个检查都是 <span class="mono">can(membership, key)</span> 或 <span class="mono">requirePermission</span>。</p>
+    </div>
+    <div class="callout orange" style="margin:0">
+      <h4>3. 这个 Agent 归谁 / 谁能碰</h4>
+      <p class="small"><span class="mono">audience.ts</span>：谁能和它说话、谁能管理、谁能编辑、谁能看细节；都有内存与 SQL 两套实现。</p>
+    </div>
+    <div class="callout purple" style="margin:0">
+      <h4>4. 这个具体对象呢</h4>
+      <p class="small">频道 / 任务 / Wiki / 文件各有自己的 reader 规则；机密线程再叠一层“只有这个 run 能读”。</p>
+    </div>
+  </div>
+
+  <h3 style="margin-top:22px">Standing：一处开关，停掉所有该停的</h3>
+  <p class="small">workspace 的 <span class="mono">hold</span> 停 Agent，<span class="mono">suspended</span> 停整个工作区；Agent 自己的 hold、账号封禁、计费 hold（payment / unpaid / ended）都在 <span class="mono">standing.ts</span> 里汇成一个 predicate，被 gateway、hub、executor、routines、router、judge、权限检查共同读取。不是每个入口各写一遍。</p>
+
+  <h3 style="margin-top:22px">Operator API：只看事实，不看内容</h3>
+  <div class="two">
+    <div>
+      <p class="small">独立端口、三个 token：</p>
+      <ul class="small" style="margin:0;padding-left:18px;line-height:1.8">
+        <li><b>full token</b>：全部 operator 路由</li>
+        <li><b>read token</b>：只读 GET，且不能碰 <span class="mono">/review/</span></li>
+        <li><b>reveal token</b>：只能 POST <span class="mono">/reveal/</span>，另外两个 token 在这里会被拒</li>
+      </ul>
+      <p class="small muted" style="margin-top:8px">所有 GET 返回的是 id、计数、枚举词，不是正文；错误原因是代码里的枚举，不是模型生成的字符串。</p>
+    </div>
+    <div class="callout red" style="margin:0">
+      <h4>为什么这么偏执</h4>
+      <p class="small">因为运维面能看到所有租户。设计上把“能定位问题”和“能读用户内容”彻底分开：前者随时可用，后者要第三把钥匙、要理由、要审计、有每日限额，而且读到的内容先整体脱敏再截断。</p>
+    </div>
+  </div>
+
+  <h3 style="margin-top:22px">机密线程：连接器说“这段别外传”</h3>
+  <p class="small">MCP server 可以在结果里打一个 <span class="mono">_meta["chat.agentes/confidential"]</span> 标记。之后这个线程被密封：只有产生它的 run 和它选择的 provider 能读；其他人和其他 Agent 只看到 stub；60 天后连线程、摘要和对外汇报一起清理。工具还要过一张“机密锁”名单，新工具默认拒绝。</p>
+</section>
+
+<!-- ============================================================ 9 -->
+<section class="card" id="s9">
+  <div class="sec-head">
+    <div class="sec-num">09</div>
+    <div>
+      <p class="kicker">THREE FRONTS</p>
+      <h2>三个前端，一套设计语言：不重复造 UI，但也不硬套</h2>
+      <p>Web、桌面、手机不是三份产品，而是同一套 API 的三个“壳”。</p>
+    </div>
+  </div>
+
+  <div class="three">
+    <div class="store top">
+      <h3>Web <span>50 个页面</span></h3>
+      <p class="role">功能最全：频道、线程、Agent 页、Drive、任务、Wiki、仪表盘、设置、onboarding。</p>
+      <ul>
+        <li>TanStack Router 文件路由，<span class="mono">/org/$orgId/*</span></li>
+        <li>实时事件 + 乐观更新 + 失败重放</li>
+        <li>Composer 草稿、@ 补全、附件、语音</li>
+        <li>PWA 可安装，Web Push</li>
+      </ul>
+      <div class="foot">ChannelPage 6,454 行，是全仓最大的页面——也是下一节要说的压力点。</div>
+    </div>
+    <div class="store top green">
+      <h3>UI Kit <span>自研</span></h3>
+      <p class="role">不是 shadcn，也不是 MUI：自己的按钮、输入、Dialog、Avatar、消息渲染、图表、widgets。</p>
+      <ul>
+        <li>token 源在 <span class="mono">docs/design/design-system/tokens.css</span></li>
+        <li><span class="mono">@agenteschat/tokens</span> 给手机端数值</li>
+        <li>stories + catalog 截图回归</li>
+        <li>音效是合成出来的，不是音频文件</li>
+      </ul>
+      <div class="foot">好处是品牌一致；代价是每个组件都要自己维护。</div>
+    </div>
+    <div class="store top orange">
+      <h3>Mobile + Desktop <span>两个壳</span></h3>
+      <p class="role">手机是 Expo；桌面是 Tauri。</p>
+      <ul>
+        <li><b>手机</b>：推送、Live Activity、双栏、折叠屏、声音</li>
+        <li><b>桌面</b>：主窗口加载站点，另有 This Mac 桥、托盘、深链</li>
+        <li>桌面端不重复实现聊天 UI，只加本机能力</li>
+        <li>两端都共享 client / live / tokens</li>
+      </ul>
+      <div class="foot">“桌面端”本质是“站点 + 本机权限”，不是另一个客户端。</div>
+    </div>
+  </div>
+
+  <div class="callout green" style="margin-top:16px">
+    <span class="tagline">14 种语言：</span>英、葡（巴西）、西、法、德、意、荷、波、俄、土、日、韩、简中、印尼。文案不是 JSON，而是 TS 模块（<span class="mono">en.ts</span> 26,646 行）——类型安全、能写函数，但文件巨大。手机端还有一份按 key 拆分的文案。
+  </div>
+</section>
+
+<!-- ============================================================ 10 -->
+<section class="card" id="s10">
+  <div class="sec-head">
+    <div class="sec-num">10</div>
+    <div>
+      <p class="kicker">SHIP IT</p>
+      <h2>部署与工程纪律：一个进程、一个数据库、246 篇 ADR</h2>
+      <p>这套代码的“可维护性”不是靠文档，而是靠 CI 里那些会失败的检查。</p>
+    </div>
+  </div>
+
+  <div class="two">
+    <div>
+      <h3>部署形态</h3>
+      <ul class="small" style="margin:0;padding-left:18px;line-height:1.85">
+        <li><b>Docker 镜像</b>：一个 Bun 进程同时是 API、WS、worker、静态站点；runner 单独打成一个 <span class="mono">.mjs</span>。</li>
+        <li><b>docker-compose</b>：Postgres（pgvector）+ agentes + 可选 speech / embeddings + Tailscale 或 Caddy。</li>
+        <li><b>安全默认</b>：只读根文件系统、<span class="mono">cap_drop: ALL</span>、<span class="mono">no-new-privileges</span>、tmpfs /tmp、内存上限。</li>
+        <li><b>无 Docker</b>：<span class="mono">agentes-server</span> 单程序，数据库内置，适合个人/小团队。</li>
+        <li><b>一键安装</b>：<span class="mono">curl … | sh</span>，装 Docker、拉起 compose、接入 Tailscale 私有 HTTPS。</li>
+      </ul>
+    </div>
+    <div>
+      <h3>CI 会拦住什么</h3>
+      <ul class="small" style="margin:0;padding-left:18px;line-height:1.85">
+        <li><b>check</b>：lint、format、typecheck、boundaries、licenses</li>
+        <li><b>test-backend / test-web / test-apps</b>：分片跑 2,194 个测试文件</li>
+        <li><b>geometry</b>：布局几何基线，防止 UI 漂移</li>
+        <li><b>secrets</b>：gitleaks</li>
+        <li><b>isolation-root</b>：权限隔离测试</li>
+        <li><b>compose</b>：真的把镜像拉起来跑一遍</li>
+        <li><b>build / publish / release</b>：镜像、安装器、原生包</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3 style="margin-top:22px">那些“会失败”的规则</h3>
+  <div class="chips b">
+    <span>每个租户表必须有 org_id</span>
+    <span>迁移提交后不可改</span>
+    <span>env 只能写在 config/schema.ts</span>
+    <span>模型与 MCP 调用只走后端</span>
+    <span>apps/packages 不得 import Cloud 私有包</span>
+    <span>公开文件不得出现内部项目名（哈希比对）</span>
+    <span>新架构决策必须写 ADR</span>
+    <span>OpenAPI 快照必须与路由一致</span>
+    <span>UI 改动要过 catalog 截图</span>
+  </div>
+
+  <div class="callout" style="margin-top:16px">
+    <span class="tagline">测试策略值得学：</span>2,194 个测试文件跑在内存 PGlite 和 fake provider 上——不需要 Docker、不需要本地 Postgres、不需要 .env、不联网。单个测试文件可以独立跑，CI 才跑全量。这让“改一行、跑一个测试”的循环非常快。
+  </div>
+</section>
+
+<!-- ============================================================ 11 -->
+<section class="card" id="s11">
+  <div class="sec-head">
+    <div class="sec-num">11</div>
+    <div>
+      <p class="kicker">HONEST AUDIT</p>
+      <h2>体检：这套代码的六处真实压力点</h2>
+      <p>不是挑刺，是告诉你接手时会在哪里疼。</p>
+    </div>
+  </div>
+
+  <div class="callout red">
+    <span class="tagline">1. executor.ts 8,674 行。</span>它是全系统最核心、也最难读的文件。状态、等待、审批、预算、计划、steering、收尾全在一个函数族里。新人从 <span class="mono">executeRun</span> 进去，很容易在 1,400 行之后迷路。建议先读 <span class="mono">runs.ts</span> 的状态机，再回头看它。
+  </div>
+  <div class="callout orange">
+    <span class="tagline">2. 巨型文件不止一个。</span>ChannelPage.tsx 6,454 行、<span class="mono">en.ts</span> 26,646 行、<span class="mono">queries.ts</span> 10,279 行。类型安全和集中式文案的收益是真的，但 review 成本和 merge 冲突也是真的。
+  </div>
+  <div class="callout purple">
+    <span class="tagline">3. 204 张表 / 397 个迁移。</span>schema 演进很快，读代码前先读 schema 会省很多时间；反过来，想靠“读迁移历史”理解现状几乎不可能——迁移只增不改，现状要看 <span class="mono">schema/*.ts</span>。
+  </div>
+  <div class="callout blue">
+    <span class="tagline">4. 兼容矩阵很大。</span>9 种 brain × 3 个操作系统 × CLI 版本 pin × 登录状态，再加 106 版机器协议。runner 里大量代码是在处理“旧版本 / 没装 / 没登录 / 系统不支持”，不是业务逻辑。
+  </div>
+  <div class="callout green">
+    <span class="tagline">5. 测试很多，但全量很慢。</span>2,194 个测试文件、CI 分片、PGlite。单文件很快，全量要有耐心；<span class="mono">bun run ci:local</span> 是本地最接近 CI 的入口。
+  </div>
+  <div class="callout gray">
+    <span class="tagline">6. 这份解读基于本地工作区。</span>本地是浅克隆（只有 6 条提交历史），比 upstream 多 5 个提交，工作区还有大量暂存改动（Pi brain、catalog CI、桌面端）。所以文中的“现状”指 <span class="mono">49e786b</span> 这个 checkout，不等于上游 <span class="mono">main</span>。
+  </div>
+
+  <div class="callout" style="margin-top:16px;margin-bottom:0">
+    <span class="tagline">但也要说清楚它做对了什么：</span>唯一依赖、不可变迁移、org_id 强制、两道网关、边界检查、PGlite 测试、ADR 记录——这些不是“最佳实践清单”，而是这个 196 万行仓库还能被维护的原因。
+  </div>
+</section>
+
+<!-- ============================================================ 12 -->
+<section class="card" id="s12">
+  <div class="sec-head">
+    <div class="sec-num">12</div>
+    <div>
+      <p class="kicker">THE GRAPH</p>
+      <h2>Understand-Anything 这次产出了什么，怎么接着用</h2>
+      <p>工具装好了，图谱生成了，下面是产物位置和阅读路线。</p>
+    </div>
+  </div>
+
+  <div class="two">
+    <div>
+      <h3>安装结果</h3>
+      <ul class="small" style="margin:0;padding-left:18px;line-height:1.8">
+        <li>仓库：<span class="mono">~/.understand-anything/repo</span>（v2.9.8）</li>
+        <li>技能：<span class="mono">~/.agents/skills/understand*</span>（9 个）</li>
+        <li>插件根：<span class="mono">~/.understand-anything-plugin</span></li>
+        <li>core 已构建，tree-sitter 解析可用</li>
+      </ul>
+      <h3 style="margin-top:16px">扫描结果</h3>
+      <ul class="small" style="margin:0;padding-left:18px;line-height:1.8">
+        <li>4,185 个代码文件进入 import 解析</li>
+        <li>14,294 条真实 import 边</li>
+        <li>2,629 个文件有内部依赖</li>
+        <li>全量结构图：4,619 节点</li>
+      </ul>
+    </div>
+    <div>
+      <h3>图谱文件</h3>
+      <ul class="small" style="margin:0;padding-left:18px;line-height:1.8">
+        <li><span class="mono">.ua/knowledge-graph.json</span>：103 节点 / 311 边 / 7 层 / 6 站导览，已通过 UA <span class="mono">validateGraph</span></li>
+        <li><span class="mono">.ua/knowledge-graph.full.json</span>：4,619 节点 / 14,294 边，文件级全量结构</li>
+        <li><span class="mono">.ua/meta.json</span>、<span class="mono">config.json</span>：提交号与输出语言</li>
+      </ul>
+      <p class="small muted" style="margin-top:10px">在装了 UA 的 Agent 里（Codex / Claude Code）可以用 <span class="mono">/understand-dashboard</span> 打开交互图；本页是它的“人读版”。</p>
+    </div>
+  </div>
+
+  <h3 style="margin-top:22px">六站阅读路线</h3>
+  <table class="tbl">
+    <thead><tr><th style="width:40px">#</th><th style="width:220px">先读什么</th><th>为什么</th></tr></thead>
+    <tbody>
+      <tr><td class="num">1</td><td class="mono">README.md + docs/adr/0002</td><td>知道产品是什么、开源版与 Cloud 的边界在哪。</td></tr>
+      <tr><td class="num">2</td><td class="mono">apps/server/src/start.ts</td><td>看一个进程如何被装配起来；这是所有依赖的汇合点。</td></tr>
+      <tr><td class="num">3</td><td class="mono">messages.ts → dispatch.ts → executor.ts</td><td>一条消息的主链路；先看函数签名，不要一头扎进 8,674 行。</td></tr>
+      <tr><td class="num">4</td><td class="mono">tools/gateway.ts + approvals.ts</td><td>理解“安全 by default”到底怎么落地。</td></tr>
+      <tr><td class="num">5</td><td class="mono">schema/index.ts + 各组 schema</td><td>数据模型是这套系统的骨架，比 UI 更值得先读。</td></tr>
+      <tr><td class="num">6</td><td class="mono">runner/daemon.ts + machine-protocol.ts</td><td>最后看“手和脚”；它是这套产品最差异化的部分。</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ============================================================ 13 -->
+<section class="card" id="s13">
+  <div class="sec-head">
+    <div class="sec-num">13</div>
+    <div>
+      <p class="kicker">APPENDIX</p>
+      <h2>全量附录：把目录、包、文件和命令摊开</h2>
+      <p>主图看不出的细节都在这里；按需展开。</p>
+    </div>
+  </div>
+
+  <details open>
+    <summary>仓库顶层：每个目录是干什么的</summary>
+    <div class="body">
+      <table class="tbl">
+        <thead><tr><th style="width:170px">路径</th><th>作用</th><th style="width:90px">文件数</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">apps/</td><td>四个可运行的应用：server / web / mobile / desktop</td><td class="num">4,498</td></tr>
+          <tr><td class="mono">packages/</td><td>十三个共享包：engine、db、ui、client 等</td><td class="num">3,466</td></tr>
+          <tr><td class="mono">docs/adr/</td><td>246 篇架构决策记录，编号到 0276</td><td class="num">246</td></tr>
+          <tr><td class="mono">docs/design/</td><td>设计系统、桌面规范、图标源文件</td><td class="num">—</td></tr>
+          <tr><td class="mono">scripts/</td><td>CI、边界检查、迁移检查、catalog 截图、几何基线</td><td class="num">59</td></tr>
+          <tr><td class="mono">deploy/</td><td>部署与备份脚本、speech / embeddings 镜像</td><td class="num">12</td></tr>
+          <tr><td class="mono">tools/catalog/</td><td>UI 组件目录与截图工具</td><td class="num">18</td></tr>
+          <tr><td class="mono">patches/</td><td>依赖补丁（bun patch）</td><td class="num">—</td></tr>
+          <tr><td class="mono">docker-compose.yml / Dockerfile / install.sh</td><td>自托管的三件套</td><td class="num">—</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </details>
+
+  <details>
+    <summary>十三个包：职责、依赖、体量</summary>
+    <div class="body">
+      <table class="tbl">
+        <thead><tr><th style="width:210px">包</th><th>职责</th><th style="width:130px">依赖（内部）</th><th style="width:90px">行数</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">@agenteschat/engine</td><td>全部业务规则：运行、消息、上下文、工具、审批、例程、机器、组织</td><td>adapters, db, i18n, live, providers, tokens, ui</td><td class="num">594,529</td></tr>
+          <tr><td class="mono">@agenteschat/client</td><td>三端共享 API client、Query hooks、实时连接、业务 helper</td><td>analytics, i18n, live, providers, tokens, ui</td><td class="num">131,534</td></tr>
+          <tr><td class="mono">@agenteschat/ui</td><td>设计系统、组件、图表、widgets、音效</td><td>i18n, tokens</td><td class="num">73,802</td></tr>
+          <tr><td class="mono">@agenteschat/db</td><td>Drizzle schema、迁移、PGlite 测试基座</td><td>config</td><td class="num">16,606</td></tr>
+          <tr><td class="mono">@agenteschat/adapters</td><td>搜索、pub/sub、presence、限流、存储、邮件、推送、语音、MCP、Composio、机器协议</td><td>db</td><td class="num">38,625</td></tr>
+          <tr><td class="mono">@agenteschat/providers</td><td>模型目录、价格、provider 适配、编码计划、CLI pin</td><td>—</td><td class="num">11,836</td></tr>
+          <tr><td class="mono">@agenteschat/live</td><td>文档 / 画布 block 模型、Yjs 编码、Markdown 互转</td><td>—</td><td class="num">34,075</td></tr>
+          <tr><td class="mono">@agenteschat/i18n</td><td>14 种语言、复数、日期、法务文案</td><td>—</td><td class="num">76,658</td></tr>
+          <tr><td class="mono">@agenteschat/tokens</td><td>跨平台设计 token、accent 调色板</td><td>—</td><td class="num">923</td></tr>
+          <tr><td class="mono">@agenteschat/analytics</td><td>产品事件 SDK（与 telemetry 分离）</td><td>—</td><td class="num">1,839</td></tr>
+          <tr><td class="mono">@agenteschat/config</td><td>唯一的 env schema 与文档生成</td><td>—</td><td class="num">2,614</td></tr>
+          <tr><td class="mono">@agenteschat/modules</td><td>版本 / 模块边界接口</td><td>adapters, config, db, providers</td><td class="num">181</td></tr>
+          <tr><td class="mono">@agenteschat/setup</td><td>自托管安装 CLI（MIT）</td><td>—</td><td class="num">6,571</td></tr>
+        </tbody>
+      </table>
+      <p class="tiny muted">行数含测试与样式，统计口径见附录末尾。</p>
+    </div>
+  </details>
+
+  <details>
+    <summary>关键文件：接手时最该先打开的 20 个</summary>
+    <div class="body">
+      <div class="filegrid">
+        <span class="mono">apps/server/src/start.ts</span>
+        <span class="mono">apps/server/src/app.ts</span>
+        <span class="mono">apps/server/src/engine.ts</span>
+        <span class="mono">apps/server/src/workers.ts</span>
+        <span class="mono">apps/server/src/auth.ts</span>
+        <span class="mono">apps/server/src/realtime/ws.ts</span>
+        <span class="mono">apps/server/runner/daemon.ts</span>
+        <span class="mono">apps/server/runner/handlers.ts</span>
+        <span class="mono">packages/engine/src/executor.ts</span>
+        <span class="mono">packages/engine/src/dispatch.ts</span>
+        <span class="mono">packages/engine/src/messages.ts</span>
+        <span class="mono">packages/engine/src/context.ts</span>
+        <span class="mono">packages/engine/src/gateway.ts</span>
+        <span class="mono">packages/engine/src/tools/gateway.ts</span>
+        <span class="mono">packages/engine/src/approvals.ts</span>
+        <span class="mono">packages/engine/src/brains/select.ts</span>
+        <span class="mono">packages/engine/src/runs.ts</span>
+        <span class="mono">packages/engine/src/organizations.ts</span>
+        <span class="mono">packages/engine/src/audience.ts</span>
+        <span class="mono">packages/db/src/schema/index.ts</span>
+        <span class="mono">packages/adapters/src/machine-protocol.ts</span>
+        <span class="mono">packages/providers/src/catalog.ts</span>
+        <span class="mono">packages/client/src/api/client.ts</span>
+        <span class="mono">apps/web/src/main.tsx</span>
+        <span class="mono">apps/desktop/src-tauri/src/main.rs</span>
+      </div>
+    </div>
+  </details>
+
+  <details>
+    <summary>命令速查：开发、测试、数据库、部署</summary>
+    <div class="body">
+      <table class="tbl">
+        <thead><tr><th style="width:280px">命令</th><th>作用</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">bun run dev</td><td>同时起 server 与 web</td></tr>
+          <tr><td class="mono">bun test path/to/x.test.ts</td><td>跑单个测试文件（PGlite，无外部依赖）</td></tr>
+          <tr><td class="mono">bun run ci:local</td><td>本地跑 CI 的全部非 Docker 检查</td></tr>
+          <tr><td class="mono">bun run typecheck / lint / format</td><td>类型、Biome 检查与格式化</td></tr>
+          <tr><td class="mono">bun run check:boundaries</td><td>版本边界、私有路径、内部名称检查</td></tr>
+          <tr><td class="mono">bun run check:migrations</td><td>迁移不可变与向后兼容</td></tr>
+          <tr><td class="mono">bun run db:generate &lt;name&gt;</td><td>生成新迁移</td></tr>
+          <tr><td class="mono">bun run docs:env</td><td>从 config schema 重新生成 .env.example</td></tr>
+          <tr><td class="mono">bun run smoke</td><td>对真实环境跑冒烟</td></tr>
+          <tr><td class="mono">curl -fsSL https://agentes.chat/install | sh</td><td>一键自托管</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </details>
+
+  <details>
+    <summary>ADR 主题抽样：246 篇都在决定什么</summary>
+    <div class="body">
+      <div class="chips">
+        <span>版本与模块</span><span>PGlite 测试</span><span>Postgres outbox</span><span>认证与多租户</span>
+        <span>Agent 运行</span><span>消息分区</span><span>实时</span><span>预算与用量</span>
+        <span>Router</span><span>工具网关与审批</span><span>连接器</span><span>搜索与上下文</span>
+        <span>文件与 artifacts</span><span>技能</span><span>沙箱</span><span>Wiki</span>
+        <span>Git 代理</span><span>连接计算机</span><span>机密结果</span><span>记忆</span>
+        <span>Missions</span><span>Runner 隔离</span><span>Computer use</span><span>九种 Brain</span>
+        <span>Agent 互相咨询</span><span>手机端</span><span>桌面端</span><span>Agent 浏览器</span>
+        <span>系统模式</span><span>Operator API</span><span>一键安装</span><span>产品分析</span>
+      </div>
+      <p class="small" style="margin-top:12px">编号最大到 <span class="mono">0276</span>（canvas screens），现存 246 篇——中间有合并、废弃或重编号。读 ADR 不要按编号顺序，按主题找。</p>
+    </div>
+  </details>
+
+  <details>
+    <summary>统计口径：这些数字是怎么来的</summary>
+    <div class="body">
+      <table class="tbl">
+        <thead><tr><th style="width:220px">数字</th><th>口径</th></tr></thead>
+        <tbody>
+          <tr><td class="num">8,387 文件</td><td><span class="mono">git ls-files</span> 的总数，不含 node_modules 与未跟踪文件</td></tr>
+          <tr><td class="num">196 万行 TS/TSX</td><td>4,134 个 .ts + 2,276 个 .tsx 的总行数（含空行与注释）</td></tr>
+          <tr><td class="num">204 表</td><td><span class="mono">packages/db/src/schema</span> 里 <span class="mono">pgTable(</span> 的出现次数</td></tr>
+          <tr><td class="num">832 路由</td><td><span class="mono">apps/server/src/routes</span> 里 <span class="mono">createRoute(</span> 的出现次数</td></tr>
+          <tr><td class="num">397 迁移</td><td><span class="mono">packages/db/migrations/*.sql</span></td></tr>
+          <tr><td class="num">2,194 测试</td><td><span class="mono">*.test.ts / *.test.tsx / *.test.py</span></td></tr>
+          <tr><td class="num">246 ADR</td><td><span class="mono">docs/adr/*.md</span>，不含 README</td></tr>
+          <tr><td class="num">4,185 / 14,294</td><td>UA 的 import 解析：进入解析的代码文件数 / 解析出的内部 import 边</td></tr>
+          <tr><td class="num">103 / 311</td><td>本页配套的策展图谱：节点 / 边，已通过 UA schema 校验</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </details>
+
+  <div class="callout green" style="margin-top:16px;margin-bottom:0">
+    <span class="tagline">这份附录覆盖：</span>4 个应用、13 个包、10 组表、20+ 关键文件、10 条命令、32 个 ADR 主题。主图看不出的细节，都在这里。
+  </div>
+</section>
+
+<div class="footer">
+  <p><b>怎么读这份页：</b>先看第 01 节总图，知道东西从哪来到哪去；再看第 03 节一条消息的链路；遇到“为什么它敢让 Agent 操作电脑”看第 05、06 节；遇到“为什么代码这么大”看第 11 节。</p>
+  <p><b>本页不是示意图：</b>数字由本机 2026-12-06 对 <span class="mono">49e786b</span> 的 checkout 实扫；结构图由 Understand-Anything 的 tree-sitter 扫描器生成，语义层按 UA 的 file-analyzer 规范补写。本地是浅克隆且领先 upstream 5 个提交，结论只代表这个工作区。</p>
+  <p><b>配套产物：</b><span class="mono">.ua/knowledge-graph.json</span>（策展图谱）、<span class="mono">.ua/knowledge-graph.full.json</span>（全量结构）、<span class="mono">.ua/intermediate/import-map.json</span>（import 边）。用 UA 的 dashboard 可以交互浏览。</p>
+</div>
+
+</div>
+</body>
+</html>

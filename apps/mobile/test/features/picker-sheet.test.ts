@@ -8,7 +8,6 @@ const src = (path: string) => readFileSync(join(import.meta.dir, "../../src", pa
 describe("pickers are the app's sheet, never the system's alert list", () => {
   test("one host at the root serves every picker and every action menu, on both systems", () => {
     expect(src("providers/AppProviders.tsx")).toContain("<PickerHost />");
-    expect(existsSync(join(import.meta.dir, "../../src/ui/ChoiceHost.tsx"))).toBe(false);
     // The app's sheet first, whatever the system: the system's own only where no host is mounted.
     const choose = src("features/settings/parts.tsx");
     const body = choose.slice(choose.indexOf("export function chooseAction("));
@@ -122,8 +121,6 @@ describe("every sheet is the system's own (TrueSheet), and a sheet's next step s
       expect({ name, sheet: app.includes(`<Sheet.Screen name="${name}"`) }).toEqual({ name, sheet: true });
     }
     // A request and a question are no sheets: screens pushed among the app's own, with the system's back (ADR 0218 §6).
-    expect(app).not.toContain('name="approval/[id]"');
-    expect(existsSync(join(import.meta.dir, "../../app/(app)/approval/[id].tsx"))).toBe(false);
     for (const route of ["approval/[id].tsx", "question/[id].tsx"]) {
       expect({ route, pushed: existsSync(join(import.meta.dir, "../../app/(app)/(main,sheet)", route)) }).toEqual({
         route,

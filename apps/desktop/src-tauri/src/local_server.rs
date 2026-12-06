@@ -2148,7 +2148,7 @@ fn release_at(app: &AppHandle, until: u64) {
     });
 }
 
-/// The person stopped it (Stop, "Stop running it here…"): Tailscale stops sharing it too, and the agents of its
+/// The person stopped it (Stop, "Stop running it here"): Tailscale stops sharing it too, and the agents of its
 /// organizations stop working here until it runs again (their homes stay).
 pub fn stop_by_hand(app: &AppHandle, forget: bool) {
     stop(app, forget);
@@ -2761,7 +2761,7 @@ pub fn nightly(app: &AppHandle) {
     });
 }
 
-/// "Restore…": the server goes back to one of its backups in `backups/`. It stops, what the folder holds now moves
+/// "Restore": the server goes back to one of its backups in `backups/`. It stops, what the folder holds now moves
 /// aside to `backups/before-restore-<time>` (never deleted), the backup takes its place and it starts again. A
 /// backup that doesn't start puts the folder back as it was. Its address and port stay this computer's.
 fn restore(app: &AppHandle, file: &str) -> Result<(), String> {
@@ -3260,7 +3260,7 @@ pub async fn local_server_stop(
     .map_err(|e| e.to_string())
 }
 
-/// "Erase and start over…": where its data went, or `move` when its folder couldn't move (it stays stopped, its data
+/// "Erase and start over": where its data went, or `move` when its folder couldn't move (it stays stopped, its data
 /// where it was).
 #[tauri::command]
 pub async fn local_server_erase(app: AppHandle, webview: tauri::Webview) -> Result<String, String> {

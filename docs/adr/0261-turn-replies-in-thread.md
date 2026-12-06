@@ -87,3 +87,19 @@ nothing ever closed them, so the Threads tile only grew.
 4. **The apps.** On the web a thread that closed by itself keeps its first message in the channel, with the existing
    "Thread fechada" line under it in place of its replies' line (`closedByItself`, client `lib/threads.ts`); one a
    person closed still becomes that line alone. The phone already keeps the root and marks its thread link closed.
+
+## Addendum (2026-12-05): with the switch off, agents answer in the channel
+
+Superseded in part. Turn threads overrode the channel's own setting: with "Agentes respondem em threads" off, every turn
+that posted a `say_now` line, a progress line or a second message of its own still moved its answer into a thread, and
+each follow-up in the channel opened another one. People turned the switch off precisely to keep answers in the
+channel, and the agent could not choose otherwise.
+
+1. **Off means the channel.** A run asked in the main timeline stays there: its `say_now` lines, its own words, its
+   answer, files, cards and live events. `openTurnThread`, `openTurnThreadAfterWork`, `closeEmptyTurnThread`,
+   `TURN_THREAD_AFTER_MS`, `Transcript.turnLine` and `SaidNow.main` are gone.
+2. **Threads where asked.** A person who writes inside a thread still gets the answer there, and a channel with the
+   switch on still answers under the message that asked (ADR 0214).
+3. **Kept.** `closeDoneTurnThread` still closes a run's own thread in a channel with the switch on (§3 of the addendum
+   of 2026-12-02). `askedBy`'s read of `meta.turnThread.askedBy`, `post_message`'s `move_here` check and the apps'
+   `closedByItself` stay for the threads turn threads already opened.

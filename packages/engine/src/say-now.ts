@@ -4,7 +4,7 @@ import { runAuthority } from "./authority";
 import { threadIsConfidential } from "./confidential";
 import { getChannelCached } from "./context";
 import { inAgentOnlyDm } from "./dms";
-import { publishChannelEvent, publishMessageCreated } from "./events";
+import { publishMessageCreated } from "./events";
 import { plainWords } from "./format";
 import { insertMessage, messageView } from "./messages";
 import { missionOfThread } from "./missions";
@@ -17,9 +17,8 @@ import { runStretchOf } from "./stretch";
 import { maskCredentials, scrubSignIns } from "./tool-detail";
 import { listsEveryTool } from "./tools/directory";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
-import { openTurnThread, openTurnThreadAfterWork, TURN_THREAD_AFTER_MS } from "./turn-thread";
 import { withWikiLinks } from "./wiki-links";
-import { movableRun, workTopic } from "./works";
+import { movableRun } from "./works";
 
 const { agentRuns, agentRunSteps, messages } = schema;
 
@@ -41,8 +40,6 @@ export interface SaidNow {
   messageId: string;
   /** The transcript's assistant message that called it: what the model wrote up to it was said, never the reply. */
   at?: number;
-  /** Posted in a channel's main timeline: a second message of the run goes under it (`Transcript.turnLine`). */
-  main?: true;
 }
 
 /**
@@ -246,11 +243,7 @@ export function createSayNowToolSource(deps: { pubsub?: PubSub }): ToolSource {
         if (before && took.length === 0 && !progress) return { kind: "already", body: before.text } as const;
         // A person wrote since the run last read: the line would answer a conversation that has moved on.
         if (await personAmong(tx, locked.orgId, locked.pendingMessageIds)) return { kind: "wroteAgain" } as const;
-        // How long work goes, said again in the channel: the turn has steps, so this line and the rest go under the
-        // last one (ADR 0261). A line for what a person sent meanwhile starts their turn in the channel instead.
-        const under = progress && before && replyThreadOf({ ...locked, confidential: ctx.confidential }) === null;
-        const opened = under && (await openTurnThread(tx, locked.id, before.id)) ? before.id : null;
-        const threadId = opened ?? replyThreadOf({ ...locked, confidential: ctx.confidential });
+        const threadId = replyThreadOf({ ...locked, confidential: ctx.confidential });
         const message = await insertMessage(tx, {
           orgId: locked.orgId,
           channelId: locked.channelId,
@@ -275,7 +268,7 @@ export function createSayNowToolSource(deps: { pubsub?: PubSub }): ToolSource {
           .update(agentRuns)
           .set({ transcript: sql`coalesce(${agentRuns.transcript}, '{}'::jsonb) || '{"answerOwed":true}'::jsonb` })
           .where(eq(agentRuns.id, locked.id));
-        return { kind: "posted", message, opened } as const;
+        return { kind: "posted", message } as const;
       });
       if (outcome.kind === "ended") return refused(REFUSED.ended);
       if (outcome.kind === "wroteAgain") return refused(REFUSED.wroteAgain, false);
@@ -285,29 +278,9 @@ export function createSayNowToolSource(deps: { pubsub?: PubSub }): ToolSource {
         };
       const [view] = await withWikiLinks(ctx.db, run.orgId, [messageView(outcome.message)]);
       if (view && deps.pubsub) await publishMessageCreated(deps.pubsub, view);
-      const main = outcome.message.threadId === null;
-      // Said in a channel's main timeline: work that goes on past a while goes on in this line's thread (ADR 0261).
-      // ponytail: an in-process timer, lost if this server stops; the run's second message still opens the thread.
-      if (main)
-        setTimeout(
-          () => void openTurnThreadAfterWork(ctx.db, deps.pubsub, run.id, outcome.message.id).catch(() => false),
-          TURN_THREAD_AFTER_MS,
-        ).unref?.();
-      if (outcome.opened) {
-        ctx.threadRootId = outcome.opened;
-        ctx.replyInThread = true;
-        if (deps.pubsub) {
-          // Live rows keep the place they started in: this one ends in the main timeline and starts over in the thread.
-          const at = { channelId: run.channelId, agentId: run.agentId, runId: run.id };
-          await publishChannelEvent(deps.pubsub, { type: "agent.idle", ...at, threadId: null });
-          await publishChannelEvent(deps.pubsub, { type: "agent.thinking", ...at, threadId: outcome.opened });
-          // The executor holding the run, on this replica or another, answers there from now on (`adoptWork`).
-          await deps.pubsub.publish(workTopic(run.id), { type: "run.moved", runId: run.id }).catch(() => {});
-        }
-      }
       return {
         content: "Posted. Do the work now; your final message brings the result, without repeating this line.",
-        data: { saidNow: { text, messageId: outcome.message.id, ...(main ? { main: true } : {}) } },
+        data: { saidNow: { text, messageId: outcome.message.id } },
       };
     },
   };

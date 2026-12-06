@@ -1,6 +1,13 @@
 import type { DmTarget } from "@agenteschat/client";
 import { addDm } from "@agenteschat/client";
-import { audienceNotice, canTalk, othersPrivateAgent, seesDetails, writesDm } from "@agenteschat/client/lib/audience";
+import {
+  audienceNotice,
+  canTalk,
+  othersPrivateAgent,
+  planKeepsOut,
+  seesDetails,
+  writesDm,
+} from "@agenteschat/client/lib/audience";
 import { greetingSuggestions } from "@agenteschat/client/lib/chat";
 import { errorCode, isGone } from "@agenteschat/client/lib/errors";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
@@ -19,6 +26,7 @@ import { ComputerButton } from "@/components/computer/ComputerDialog";
 import { ErrorState } from "@/components/Loading";
 import { NavToggle } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
+import { PlanOwnerOnlyNote } from "@/components/PlanOwnerOnly";
 import { ProfileTrigger } from "@/components/ProfileCard";
 import { LetMeTalkButton, NoDmNote, WorksForNote } from "@/components/ReachLines";
 import { RightHandIntro } from "@/components/RightHandIntro";
@@ -179,7 +187,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
         composerTarget: name,
         ...(rightHand && agent
           ? {
-              composerLabel: `${t("channel.composerDm", { name })} · ${t("rightHand.composerHint")}`,
+              composerLabel: t("channel.composerDm", { name }),
               intro: <RightHandIntro agent={agent} channelId={dm.data.channelId} />,
             }
           : setup && agent
@@ -198,6 +206,9 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
             <WorksForNote agent={agent} owner={ownerToReach} />
           ) : agent && noDm ? (
             <NoDmNote agent={agent} />
+          ) : agent && planKeepsOut(agent) ? (
+            // Its audience takes me, but its plan answers only its owner: why, and the way out, before I write.
+            <PlanOwnerOnlyNote agent={agent} />
           ) : undefined,
         emptyText: agent ? t("dm.emptyAgent", agentGrammar(agent.name)) : undefined,
         emptyTitle: agent ? t("chat.sayHiAgent", agentGrammar(agent.name)) : t("chat.sayHiPerson", { name }),

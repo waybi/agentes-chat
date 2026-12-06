@@ -517,16 +517,16 @@ export const withAudience = (draft: AudienceDraft, audience: DashboardAudience):
 export const withRoles = (draft: AudienceDraft, roleIds: readonly string[]): AudienceDraft =>
   fitEditRoles({ ...draft, roleIds: [...roleIds] });
 
-/** The "Who edits" menu: anyone who sees it, only you and admins, and (with roles to pick) "Some roles…". */
+/** The "Who edits" menu: anyone who sees it, only you and admins, and (with roles to pick) "Some roles". */
 export type EditorsChoice = "viewers" | "owner" | "roles";
 export const editorsChoices = (roleCount: number): EditorsChoice[] =>
   roleCount > 0 ? ["viewers", "owner", "roles"] : ["viewers", "owner"];
 
-/** A role checked or unchecked on the "Some roles…" screen. */
+/** A role checked or unchecked on the "Some roles" screen. */
 export const toggledEditRoles = (editRoleIds: readonly string[], roleId: string): string[] =>
   editRoleIds.includes(roleId) ? editRoleIds.filter((id) => id !== roleId) : [...editRoleIds, roleId];
 
-/** A choice of the "Who edits" menu other than "Some roles…" (which opens the roles' screen). */
+/** A choice of the "Who edits" menu other than "Some roles" (which opens the roles' screen). */
 export const withEditors = (draft: AudienceDraft, choice: "viewers" | "owner"): AudienceDraft => ({
   ...draft,
   editPolicy: choice,

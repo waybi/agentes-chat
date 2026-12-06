@@ -11,7 +11,7 @@ import { AgentFace, Face } from "../../shared/Face";
 import { GroupFace } from "../../shared/GroupFace";
 import { useColors, useDirectory } from "../../shared/hooks";
 import { useDmStatusLine } from "../../status/hooks";
-import { HeaderPill, LEAD_AURA } from "../HeaderPill";
+import { HeaderPill, LEAD_AURA, LEAD_RADIUS } from "../HeaderPill";
 import { workingEntries } from "../logic";
 import { useValueOf, type ValueStore } from "./hooks";
 import { useLineConsults } from "./work-line";
@@ -64,8 +64,9 @@ export const ThreadPill = memo(function ThreadPill({
  * runs here and the questions it asks), a person's line. The face moves only while the screen shows:
  * the header is drawn outside the screen's pause (`FocusLive`), and it moved under every screen pushed over it.
  * The agent's face wears its aura while any of its tasks works (`aura`) or it works here, and its "working" badge goes:
- * one sign of work on a face, as in the lists, on every bar (ADR 0084 §26). It is drawn close enough to stay inside
- * the pill's curve (`LEAD_AURA`), in a frame the face keeps as it comes and goes.
+ * one sign of work on a face, as in the lists, on every bar (ADR 0084 §26). Its face (a person's too) is round, in its
+ * sky, with its aura round around it, so both follow the pill's curve (`LEAD_RADIUS`, `LEAD_AURA`), in a frame the
+ * face keeps as the aura comes and goes.
  */
 export const DmPill = memo(function DmPill({
   name,
@@ -128,14 +129,18 @@ export const DmPill = memo(function DmPill({
   // The aura comes and goes with the agent's work, here at the start and end of each reply.
   const glowing = Boolean(agentId) && (aura || busy);
   const lead = useMemo(() => {
-    if (!agentId) return <Face who={{ type: withType, id: withId }} size={32} live={false} presence ring={ring} />;
+    if (!agentId)
+      return (
+        <Face who={{ type: withType, id: withId }} size={32} live={false} presence ring={ring} radius={LEAD_RADIUS} />
+      );
     // Sized for the pill's curve, the face keeps one frame whether it wears its aura or not (`auraSize`, `inAura`):
     // its aura and its "working" badge come and go in it, and it is never made anew.
     const face = (
       <AgentFace
         agentId={agentId}
         size={32}
-        framed={false}
+        framed
+        radius={LEAD_RADIUS}
         mode={busy ? "run" : "idle"}
         presence
         ring={ring}

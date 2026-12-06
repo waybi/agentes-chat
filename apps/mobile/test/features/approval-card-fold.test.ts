@@ -59,10 +59,14 @@ describe("the approval card in a conversation", () => {
     expect(secret).toContain("heading={{ title: label, where: where || null }}");
   });
 
-  test("no “Change when it asks” on the card, one request or several", () => {
+  test("“Change when it asks” is in the card's ⋯, as on the web's card, never a link of its own on it", () => {
     const cards = src("chat/cards.tsx");
-    for (const gone of ["WhenAsksLink", "useWhenAsks", "approvalsLevel.", "when-asks"])
-      expect([gone, cards.includes(gone)]).toEqual([gone, false]);
+    for (const gone of ["WhenAsksLink", "when-asks"]) expect([gone, cards.includes(gone)]).toEqual([gone, false]);
+    // The ⋯ entries come from one hook, for the card of one, each request on a card of several and each run.
+    expect(cards.match(/useApprovalEntries\(/g)?.length).toBe(3);
+    const entries = src("approvals/ApprovalDecision.tsx");
+    expect(entries).toContain("const when = useWhenAsks(a);");
+    expect(entries).toContain('label: t("approvalsLevel.change"), value: when.value');
   });
 
   test("when its agent asks is on the request's own screen: a row that says what it changes, with the choice now", async () => {
@@ -186,7 +190,7 @@ describe("the approval card in a conversation", () => {
     const item = fn(cards, "ApprovalGroupItem");
     expect(item).toContain("const answer = useApprovalAnswer(a);");
     expect(item).toContain("const said = timed ? answer : { ...answer, time: undefined };");
-    const decided = between(item, "if (answer) {", "<ApproveAlwaysInfo");
+    const decided = between(item, "if (answer) {", "{/* Its words across the card's whole width");
     expect(decided).toContain(
       '<AskResult answer={notRun ? { ...said, note: [notRun, said.note].filter(Boolean).join("\\n") } : said} />',
     );
@@ -227,7 +231,7 @@ describe("the approval card in a conversation", () => {
 
   test("on a card of several, a decided request folds as the card of one: its title, one result line and its time", () => {
     const item = fn(src("chat/cards.tsx"), "ApprovalGroupItem");
-    const decided = between(item, "if (answer) {", "<ApproveAlwaysInfo");
+    const decided = between(item, "if (answer) {", "{/* Its words across the card's whole width");
     // The card of one request's answer (who decided, when, in its state's color, what can still be done), with the
     // line saying an approved one never ran under it.
     expect(decided).toContain("<AskResult");
@@ -243,19 +247,20 @@ describe("the approval card in a conversation", () => {
     // line ("Rename PR #131" broken inside its words): no request or run on the card lays out that way.
     expect(cards).not.toContain("ACT_LINE");
     const item = fn(cards, "ApprovalGroupItem");
-    const live = item.slice(item.indexOf("<ApproveAlwaysInfo"));
+    const live = item.slice(item.indexOf("{/* Its words across the card's whole width"));
     // Its words, the card's whole width (code drawn as code), then its buttons under them.
     const words = between(live, "<Pressable", "</Pressable>");
     expect(words).toContain("style={({ pressed }) => [styles.itemWords, pressed && styles.pressed]}");
     expect(words).toContain("{title}");
     expect(words).toContain("<Spans inline={parseInline(own.why)} />");
     expect(words).not.toContain("numberOfLines");
-    expect(live.indexOf("</Pressable>")).toBeLessThan(live.indexOf("<View style={styles.itemActs}>"));
+    expect(live.indexOf("</Pressable>")).toBeLessThan(live.indexOf("<ApprovalDecision"));
     expect(style(cards, "itemWords")).toContain('alignSelf: "stretch"');
     // A run among others: its head and "See each one" over its buttons too.
     const run = between(fn(cards, "ApprovalGroupAsk"), "const runBlock = ", "const partial =");
-    expect(run.indexOf("{head(run)}")).toBeLessThan(run.indexOf("{parts?.acts}"));
-    expect(run.indexOf('t("approval.run.show")')).toBeLessThan(run.indexOf("{parts?.acts}"));
+    const acts = run.indexOf('decide(run, t("approval.run.approve"), true)');
+    expect(run.indexOf("{head(run)}")).toBeLessThan(acts);
+    expect(run.indexOf('t("approval.run.show")')).toBeLessThan(acts);
   });
 
   test("a card of several says where each request acts as the card of one does: in words, never its raw values", async () => {

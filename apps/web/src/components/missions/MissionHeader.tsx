@@ -20,7 +20,7 @@ import {
   planCellTitles,
 } from "@agenteschat/client/lib/missions";
 import { modeKey } from "@agenteschat/client/lib/workspace-mode";
-import { AvatarStack, Button, Icon, Menu, MenuItem, MenuSeparator } from "@agenteschat/ui";
+import { AvatarStack, Button, Icon, Menu, MenuItem, MenuSeparator, MoreMenu } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -50,7 +50,7 @@ import { MissionSettingsDialog } from "./MissionSettings";
  * Row 1: back, the agent, the title once, the state, who programs and where,
  * "Missão · DM com Theo" / "Missão · #canal", then who takes part, Arquivos
  * and ⋯ (actions only: Pausar / Retomar, Parar agora, Compartilhar, Fechar
- * missão; then "Configurações da missão…" with the autonomy on the right). Row 2: the plan strip ("4 de 12 itens"), what runs (the
+ * missão; then "Configurações da missão" with the autonomy on the right). Row 2: the plan strip ("4 de 12 itens"), what runs (the
  * words, the face wearing its aura; nothing when nothing runs), what waits for you, how long, and
  * "N sessões ›" (the sessions dialog). Reading back through the conversation
  * folds it into one compact row (title, state, strip). It is the column's
@@ -200,11 +200,7 @@ export function MissionThreadHeader({ thread, mission: m }: { thread: ThreadInfo
                 <span className="mh__files-label">{t("missions.pinned.files")}</span>
               </Button>
             )}
-            <Menu
-              align="end"
-              label={t("missions.menu.label")}
-              trigger={<Button size="sm" variant="ghost" iconOnly icon="more" aria-label={t("missions.pinned.more")} />}
-            >
+            <MoreMenu label={t("missions.pinned.more")}>
               {/* Actions only, each saying what it does; the settings are in their own dialog. */}
               {menu && m.canAct && (m.status === "active" || m.status === "awaiting_close") && (
                 <MenuItem icon="pause" description={t("missions.menu.pauseHint")} onSelect={() => act("pause")}>
@@ -246,7 +242,7 @@ export function MissionThreadHeader({ thread, mission: m }: { thread: ThreadInfo
                   </MenuItem>
                 </>
               )}
-            </Menu>
+            </MoreMenu>
           </div>
         </div>
       </div>

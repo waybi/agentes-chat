@@ -85,12 +85,16 @@ export function serverAppNeedText(t: TFunction, info: GitHubAppInfo | undefined)
   if (setup.canCreate) return t("connectors.store.appMissing");
   if (setup.state === "invalid") return t("githubApp.server.state.invalid");
   if (missingEventsText(t, setup)) return t("connectors.store.appEvents");
+  if (setup.callback) return t("githubApp.callback.need");
   return info.installations.length ? null : t("githubApp.none");
 }
 
-/** Until it exists and is installed here, this server's app is a step to set up, never a connection. */
+/**
+ * Until it exists and is installed here, this server's app is a step to set up, never a connection; again once the
+ * server's address moved and GitHub lacks its new callback URL.
+ */
 export const serverAppToSetUp = (info: GitHubAppInfo | undefined) =>
-  Boolean(info?.setup && (info.setup.state !== "ok" || !info.installations.length));
+  Boolean(info?.setup && (info.setup.state !== "ok" || !info.installations.length || info.setup.callback));
 
 /** An installation's state: suspended on GitHub, or which of its account's repositories it reaches. */
 export const installationReach = (t: TFunction, i: Pick<GitHubAppInstallation, "suspended" | "repositorySelection">) =>

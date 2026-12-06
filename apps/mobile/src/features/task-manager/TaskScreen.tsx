@@ -19,7 +19,6 @@ import {
   GroupedHeader,
   GroupedList,
   GroupedRow,
-  HoldButton,
   Icon,
   PixelDone,
   PixelFail,
@@ -38,6 +37,7 @@ import { router } from "@/ui/navigation";
 import { os } from "@/ui/Text";
 import { useFontScale } from "@/ui/text-scale";
 import { leadBox } from "@/ui/type-scale";
+import { ApprovalDecision, useApprovalEntries } from "../approvals/ApprovalDecision";
 import { approvalAction, approvalRisk } from "../approvals/logic";
 import { ApprovalMark, approvalHeadline, useApprovalWhere, useApproveNow, useRefuseApproval } from "../approvals/parts";
 import { WHERE_MARK, WhereLine } from "../chat/asks";
@@ -373,6 +373,7 @@ function AskOk({ approval: a, name }: { approval: Approval; name: string }) {
   const { t, i18n } = useTranslation();
   const { approve, pending } = useApproveNow(a);
   const { refuse, pending: refusing } = useRefuseApproval(a);
+  const more = useApprovalEntries(a, name, () => approve(true));
   const title = approvalHeadline(t, a, i18n.language);
   const where = useApprovalWhere(a, title);
   const detail = a.connector ? null : approvalDetail(a);
@@ -392,24 +393,22 @@ function AskOk({ approval: a, name }: { approval: Approval; name: string }) {
               {detail}
             </Text>
           ) : null}
-          <View style={styles.acts}>
-            {approvalRisk(a) === "high" ? (
-              <HoldButton size="card" label={t("mobile.approval.hold")} onConfirm={() => approve()} />
-            ) : (
-              <Button
-                variant="primary"
-                size="card"
-                label={approvalAction(a) === "draft" ? t("approval.approve.draft") : t("mobile.approval.approve")}
-                disabled={pending || refusing}
-                onPress={() => approve()}
-              />
-            )}
-            <Button
-              variant="secondary"
-              size="card"
-              label={t("mobile.approval.refuse")}
+          <View style={styles.decide}>
+            <ApprovalDecision
+              high={approvalRisk(a) === "high"}
+              label={
+                approvalRisk(a) === "high"
+                  ? t("mobile.approval.hold")
+                  : approvalAction(a) === "draft"
+                    ? t("approval.approve.draft")
+                    : t("mobile.approval.approve")
+              }
+              refuseLabel={t("mobile.approval.refuse")}
+              onApprove={() => approve()}
+              onRefuse={refuse}
               disabled={pending || refusing}
-              onPress={refuse}
+              more={more}
+              moreTitle={title}
             />
           </View>
         </View>
@@ -616,6 +615,8 @@ const styles = StyleSheet.create({
   // On the words' first line, not their middle.
   firstLine: { alignSelf: "flex-start" },
   ask: { gap: 4, paddingHorizontal: GROUPED_ROW.padX, paddingTop: 14, paddingBottom: 16 },
+  // Its decision 12 under its words, as a card's foot.
+  decide: { marginTop: 8 },
   acts: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 8 },
   step: {
     flexDirection: "row",

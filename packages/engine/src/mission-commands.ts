@@ -19,8 +19,8 @@ import {
   PERMISSION_WAIT_MS,
   readOnlyCall,
   rulesFor,
-  SECRET_MESSAGE,
   secretRead,
+  secretRefusal,
   TASK_LIMITS,
 } from "@agenteschat/adapters";
 import { type Executor, rowsOf, schema, sql } from "@agenteschat/db";
@@ -361,7 +361,7 @@ export async function handlePermissionPrompt(
   if (outbound) return deny(outbound.message, outbound.code);
   const scope = scopeOf(args.scope);
   // Secrets, with any tool that reads: refused the same way (ADR 0053 §3).
-  if (secretRead(tool, input, scope ?? undefined)) return deny(SECRET_MESSAGE, "secret");
+  if (secretRead(tool, input, scope ?? undefined)) return deny(secretRefusal(input), "secret");
   // Plain reads (`ls` of any folder, read-only git, a GET): allowed, nothing posted.
   if (scope && readOnlyCall(tool, input, scope)) return allow();
   if (mission.status !== "active" && mission.status !== "awaiting_close")
@@ -642,7 +642,7 @@ export function runPermissionPrompt(
   const outbound = outboundCallProblem(tool, input);
   if (outbound) return deny(outbound.message, outbound.code);
   const scope = scopeOf(args.scope);
-  if (secretRead(tool, input, scope ?? undefined)) return deny(SECRET_MESSAGE, "secret");
+  if (secretRead(tool, input, scope ?? undefined)) return deny(secretRefusal(input), "secret");
   if (scope && readOnlyCall(tool, input, scope)) return allow();
   if (!opts.canRun && opts.filesOnly) {
     // Edits in its folders pass on the computer by themselves; with an agent that always asks, each comes here.

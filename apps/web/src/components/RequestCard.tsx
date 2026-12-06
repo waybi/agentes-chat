@@ -227,7 +227,6 @@ export function RequestCard({
   body,
   actions,
   end,
-  under,
   what,
   onSubmit,
   muted = false,
@@ -289,8 +288,6 @@ export function RequestCard({
   actions?: ReactNode;
   /** The footer's right end, after the decision (a question's Skip). Nothing counts down there (ADR 0273). */
   end?: ReactNode;
-  /** A quiet link on its own line under the footer's decision ("Mudar quando perguntar"). */
-  under?: ReactNode;
   /** The object's short title, for the bar ("Enviar e-mail"). */
   what: string;
   /** Its field and footer are a form (a secret): Enter sends it. */
@@ -360,7 +357,6 @@ export function RequestCard({
       <div className="rq__foot ac-tailrow">
         {actions ?? waits}
         {end && <span className="rq__end ac-tail">{end}</span>}
-        {under && <span className="rq__under">{under}</span>}
       </div>
     )
   );

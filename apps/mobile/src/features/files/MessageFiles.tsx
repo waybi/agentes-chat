@@ -3,7 +3,7 @@ import { filesShown, MESSAGE_FILES_SHOWN, MESSAGE_VIDEOS_SHOWN } from "@agentesc
 import { formatBytes, mediaKindOfArtifact, pictureRatio, previewKindOfName } from "@agenteschat/client/lib/files";
 import { keepWhole } from "@agenteschat/client/lib/format";
 import { Image } from "expo-image";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Text as RNText, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
@@ -362,9 +362,10 @@ function InlineImage({
 }
 
 /**
- * A video on a message: its first frame; a tap opens it in the viewer among the message's pictures and videos
- * (`siblings`); one this phone can't play becomes the file's card. Its link is read once, at the version the message
- * names, so a link refreshed later never reloads the frame (a flash); it's read again when the row comes back.
+ * A video on a message: its first frame; a tap plays it in place, its corner opens it in the viewer among the
+ * message's pictures and videos (`siblings`); one this phone can't play becomes the file's card. Its link is read once,
+ * at the version the message names, so a link refreshed later never reloads the frame (a flash); it's read again when
+ * the row comes back, or when it plays here from a link about to run out (`renewLink`).
  */
 function InlineVideo({
   file,
@@ -388,7 +389,13 @@ function InlineVideo({
     pictureRatio(detail?.content.kind === "file" ? detail.content : null) ?? pictureRatio(file),
   );
   const source = useMemo(() => (link.data ? { uri: link.data.uri, headers: link.data.headers } : null), [link.data]);
-  if (failed || link.isError)
+  const refetch = link.refetch;
+  const renewLink = useCallback(async () => {
+    const read = await refetch();
+    return read.data && !read.isError ? { ...read.data, readAt: read.dataUpdatedAt } : null;
+  }, [refetch]);
+  // A link that couldn't be read at all; a new one that failed keeps the one it has (a tap tries again).
+  if (failed || (link.isError && !link.data))
     return <AttachmentTile file={file} detail={detail} width={width} single siblings={siblings} />;
   const info = detail ? fileInfo(detail) : null;
   return (
@@ -398,11 +405,12 @@ function InlineVideo({
           key={`${file.id}@${file.version ?? "latest"}`}
           source={source}
           linkReadAt={link.dataUpdatedAt}
+          renewLink={renewLink}
           stillKey={pictureKey(file.id, file.version)}
           name={info?.name || file.title}
           width={box.width}
           height={box.height}
-          // In the same viewer as the pictures: one place where media opens.
+          // Its corner opens the same viewer as the pictures: one place where media opens.
           opens={
             detail ? { file: { id: file.id, version: file.version, title: file.title, detail }, siblings } : undefined
           }

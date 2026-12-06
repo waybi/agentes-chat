@@ -1,26 +1,26 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import type { RealtimeEvent } from "@agenteschat/adapters";
-import { and, asc, eq, schema } from "@agenteschat/db";
+import { asc, eq, schema } from "@agenteschat/db";
 import type { ModelRequest } from "@agenteschat/providers";
 import {
-  activeRunsIn,
   addChannelMember,
   createAgentRuns,
   createChannel,
   drainOutbox,
-  listChannels,
   openDm,
   postPersonMessage,
   SAY_NOW_TOOL,
   type ToolSource,
+  updateChannel,
 } from "../src";
-import { closeDoneTurnThread, openTurnThreadAfterWork } from "../src/turn-thread";
+import { closeDoneTurnThread } from "../src/turn-thread";
 import { type Fixture, setup } from "./fixtures";
 
 /**
- * A run asked in a channel's main timeline (ADR 0261): its first words stay there, and what it posts after them goes
- * in the thread under them, as does work that goes on a while after them. DMs and threads stay as they were; a run
- * whose one message is its answer ends as before. A turn's thread closes itself when the run ends with nothing waiting.
+ * Where a turn's messages go (ADR 0261, addendum of 2026-12-05). With the channel's "replies in threads" switch off,
+ * everything a run asked in the main timeline posts stays there: its `say_now` line, its own words and its answer. A
+ * person who wrote inside a thread gets the answer there. With the switch on, the run answers under the message that
+ * asked it, and that thread closes itself when the run ends with nothing waiting.
  */
 
 setDefaultTimeout(60_000);
@@ -87,60 +87,49 @@ const lineThenAnswer = (during?: () => Promise<unknown>) =>
         : { chunks: [ANSWER] },
   });
 
-test("its first words stay in the channel; the answer goes in their thread, which the asker follows and which closes", async () => {
+test("switch off: its line and its answer both stay in the channel, and no thread opens", async () => {
   f = await lineThenAnswer();
   const events = f.listen(f.general.id);
   const asking = await say("@dev puxa os números do mês");
   await drainOutbox(f.db, f.handlers);
 
-  const [line, answer, ...more] = await posts();
-  if (!line || !answer) throw new Error("no line, or no answer");
-  expect(more).toEqual([]);
-  expect(line).toMatchObject({ body: LINE, threadId: null, meta: { turnThread: { askedBy: f.owner.id } } });
-  expect(answer).toMatchObject({ body: ANSWER, threadId: line.id });
+  expect((await posts()).map((m) => [m.body, m.threadId])).toEqual([
+    [LINE, null],
+    [ANSWER, null],
+  ]);
   const [run] = await runs();
-  expect(run).toMatchObject({
-    status: "done",
-    triggerMessageId: asking.id,
-    threadRootId: line.id,
-    replyInThread: true,
-  });
-  // The channel shows one line for it, and the answer is unread for whoever asked.
-  const [opened] = await f.db.select().from(schema.threads).where(eq(schema.threads.rootMessageId, line.id));
-  expect(opened?.openedByReplyAt).not.toBeNull();
-  const [follow] = await f.db
-    .select()
-    .from(schema.threadFollows)
-    .where(and(eq(schema.threadFollows.rootMessageId, line.id), eq(schema.threadFollows.userId, f.owner.id)));
-  expect(follow?.following).toBe(true);
-  const [general] = (await listChannels(f.db, f.owner.id, f.org.id)).filter((c) => c.id === f.general.id);
-  expect(general?.unreadCount).toBe(2);
-  // Its news opens the thread.
-  const told = (await f.db.select().from(schema.notifications)).filter((n) => n.source.messageId === answer.id);
-  expect(told.map((n) => [n.userId, n.kind, n.source.threadId])).toEqual([[f.owner.id, "agent_reply", line.id]]);
-  // Live: its short work shows in the channel under the line; the answer moves it into the thread.
+  expect(run).toMatchObject({ status: "done", threadRootId: asking.id, replyInThread: false });
+  expect(await f.db.select().from(schema.threads)).toEqual([]);
   const live = events.map(fields).filter((e) => e.runId === run?.id);
-  expect(live.find((e) => e.type === "agent.tool" && (e as { tool?: string }).tool === "numbers")?.threadId).toBeNull();
-  const moved = live.findIndex((e) => e.type === "agent.thinking" && e.threadId === line.id);
-  expect(moved).toBeGreaterThan(0);
-  expect(live.slice(0, moved).some((e) => e.type === "agent.idle" && e.threadId === null)).toBe(true);
-  expect(live.filter((e) => e.type === "run.finished").map((e) => e.threadId)).toEqual([line.id]);
+  expect(live.filter((e) => e.threadId !== null && e.threadId !== undefined)).toEqual([]);
+});
 
-  // Done with nothing waiting: the thread closed by itself, by nobody, and the apps heard it.
-  expect(await threadOf(line.id)).toMatchObject({ state: "closed", closedBy: null });
-  expect(events.map(fields).some((e) => e.type === "thread.updated" && e.threadId === line.id)).toBe(true);
+test("switch on: the answer goes under the message that asked, and that thread closes itself when done", async () => {
+  f = await lineThenAnswer();
+  await updateChannel(f.db, f.owner.id, f.org.id, f.general.id, { replyInThreads: true });
+  const events = f.listen(f.general.id);
+  const asking = await say("@dev puxa os números do mês");
+  await drainOutbox(f.db, f.handlers);
+
+  expect((await posts()).map((m) => [m.body, m.threadId])).toEqual([
+    [LINE, asking.id],
+    [ANSWER, asking.id],
+  ]);
+  expect(await threadOf(asking.id)).toMatchObject({ state: "closed", closedBy: null });
+  expect(events.map(fields).some((e) => e.type === "thread.updated" && e.threadId === asking.id)).toBe(true);
   // Anyone's reply reopens it: here the asker's.
-  await say("valeu", f.general.id, line.id);
-  expect(await threadOf(line.id)).toMatchObject({ state: "open", closedAt: null });
+  await say("valeu", f.general.id, asking.id);
+  expect(await threadOf(asking.id)).toMatchObject({ state: "open", closedAt: null });
 });
 
 test("nothing waiting is what closes it: another run at work in the thread keeps it open", async () => {
   f = await lineThenAnswer();
-  await say("@dev puxa os números do mês");
+  await updateChannel(f.db, f.owner.id, f.org.id, f.general.id, { replyInThreads: true });
+  const line = await say("@dev puxa os números do mês");
   await drainOutbox(f.db, f.handlers);
-  const [line] = await posts();
   const [run] = await runs();
-  if (!line || !run) throw new Error("no line, or no run");
+  const answer = (await posts()).at(-1);
+  if (!run || !answer) throw new Error("no run, or no answer");
   await f.db
     .update(schema.threads)
     .set({ state: "open", closedAt: null })
@@ -152,7 +141,7 @@ test("nothing waiting is what closes it: another run at work in the thread keeps
       agentId: f.agent.id,
       channelId: f.general.id,
       threadRootId: line.id,
-      triggerMessageId: line.id,
+      triggerMessageId: answer.id,
       trigger: run.trigger,
       hop: run.hop,
     })
@@ -177,29 +166,6 @@ test("while it works, the asker's next message in the channel reaches it, and th
   // What they sent meanwhile opens a turn of its own: its answer is its first message in the channel.
   expect(run?.threadRootId).toBe(run?.triggerMessageId as string);
   expect((await posts()).at(-1)).toMatchObject({ body: ANSWER, threadId: null });
-});
-
-test("still at work a while after its line: it goes on in the line's thread, and the active-run list says so", async () => {
-  let listed: Awaited<ReturnType<typeof activeRunsIn>> = [];
-  let before: Awaited<ReturnType<typeof activeRunsIn>> = [];
-  f = await lineThenAnswer(async () => {
-    const [line] = await posts();
-    const [run] = await runs();
-    before = await activeRunsIn(f.db, f.org.id, f.general.id);
-    // What the line's timer does `TURN_THREAD_AFTER_MS` after it went out.
-    expect(await openTurnThreadAfterWork(f.db, f.pubsub, run?.id as string, line?.id as string)).toBe(true);
-    listed = await activeRunsIn(f.db, f.org.id, f.general.id);
-  });
-  const asking = await say("@dev puxa os números do mês");
-  await drainOutbox(f.db, f.handlers);
-  const [line, answer] = await posts();
-  if (!line) throw new Error("no line");
-  expect(before.map((r) => [r.threadId, r.replyInThread])).toEqual([[asking.id, false]]);
-  expect(listed.map((r) => [r.threadId, r.replyInThread])).toEqual([[line.id, true]]);
-  expect(answer).toMatchObject({ body: ANSWER, threadId: line.id });
-  // A timer firing after the run ended announces no live row in the thread.
-  const [run] = await runs();
-  expect(await openTurnThreadAfterWork(f.db, f.pubsub, run?.id as string, line.id)).toBe(false);
 });
 
 test("one message, its answer: it stays in the channel and the run ends answering there", async () => {
@@ -247,7 +213,7 @@ test("in a DM and inside a thread, everything stays where it was asked", async (
   expect((await threadOf(root.id))?.state ?? "open").toBe("open");
 });
 
-test("move_here still takes a run that answers under its line to another channel's top level", async () => {
+test("move_here takes a run that posted its line to another channel's top level", async () => {
   f = await setup({
     sayNow: true,
     chatTools: true,
@@ -283,7 +249,7 @@ test("move_here still takes a run that answers under its line to another channel
   ]);
 });
 
-test("its own words: the second goes under the first, and its live row moves into that thread", async () => {
+test("switch off: its own words stay in the channel, one after the other", async () => {
   const NEXT = "Achei os números; vou comparar com outubro.";
   f = await setup({
     judge: (kind, _id, state) =>
@@ -294,21 +260,13 @@ test("its own words: the second goes under the first, and its live row moves int
         : undefined,
     reply: (_req, call) => ({ chunks: [call === 1 ? LINE : call === 2 ? NEXT : ANSWER] }),
   });
-  const events = f.listen(f.general.id);
   await say("@dev puxa os números do mês");
   await drainOutbox(f.db, f.handlers);
 
-  const [line, ...under] = await posts();
-  if (!line) throw new Error("no line");
-  expect(line).toMatchObject({ body: LINE, threadId: null });
-  expect(under.map((m) => [m.body, m.threadId])).toEqual([
-    [NEXT, line.id],
-    [ANSWER, line.id],
+  expect((await posts()).map((m) => [m.body, m.threadId])).toEqual([
+    [LINE, null],
+    [NEXT, null],
+    [ANSWER, null],
   ]);
-  // From its second message on it works in the thread: the channel's row ends, the thread's starts.
-  const [run] = await runs();
-  const live = events.map(fields).filter((e) => e.runId === run?.id);
-  const moved = live.findIndex((e) => e.type === "agent.thinking" && e.threadId === line.id);
-  expect(moved).toBeGreaterThan(0);
-  expect(live.slice(0, moved).some((e) => e.type === "agent.idle" && e.threadId === null)).toBe(true);
+  expect(await f.db.select().from(schema.threads)).toEqual([]);
 });

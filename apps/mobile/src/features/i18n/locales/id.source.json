@@ -669,7 +669,7 @@
     "value": "New"
   },
   "new.chat": {
-    "value": "Chat with…"
+    "value": "Chat with"
   },
   "new.name": {
     "value": "Name"
@@ -1406,7 +1406,7 @@
     "value": "Tomorrow morning"
   },
   "remind.custom": {
-    "value": "Pick a time…"
+    "value": "Pick a time"
   },
   "remind.tomorrow": {
     "value": "Tomorrow"
@@ -2526,10 +2526,13 @@
     "value": "Recent"
   },
   "find.placeholder": {
-    "value": "Search chats, agents, messages"
+    "value": "Search people, agents, messages"
   },
   "find.actions": {
     "value": "Actions"
+  },
+  "find.people": {
+    "value": "People"
   },
   "find.agents": {
     "value": "Agents"
@@ -2645,6 +2648,9 @@
   "settingsSearch.words.start": {
     "value": "open, home, first screen"
   },
+  "settingsSearch.words.homeLayout": {
+    "value": "home, sections, hide, order, widgets, favorites"
+  },
   "settingsSearch.words.activity": {
     "value": "tools, what agents did"
   },
@@ -2719,6 +2725,45 @@
   },
   "settingsSearch.words.audit": {
     "value": "log, history"
+  },
+  "homeLayout.title": {
+    "value": "Customize Chats"
+  },
+  "homeLayout.top": {
+    "value": "At the top"
+  },
+  "homeLayout.field": {
+    "value": "{{name}}'s field"
+  },
+  "homeLayout.fieldHint": {
+    "value": "To talk to {{name}} under the title"
+  },
+  "homeLayout.parts": {
+    "value": "What shows"
+  },
+  "homeLayout.widgetsHint": {
+    "value": "Your agents' widgets"
+  },
+  "homeLayout.always": {
+    "value": "Always"
+  },
+  "homeLayout.hint": {
+    "value": "Hold the handle and drag to change the order. The list of chats always shows. Applies to this phone."
+  },
+  "homeLayout.reset": {
+    "value": "Back to default"
+  },
+  "homeLayout.move": {
+    "value": "Move {{name}}"
+  },
+  "homeLayout.hide": {
+    "value": "Hide from Chats"
+  },
+  "homeLayout.hidden": {
+    "value": "{{name}} is off Chats"
+  },
+  "homeLayout.options": {
+    "value": "{{name}} options"
   },
   "me.title": {
     "value": "You"
@@ -3266,6 +3311,18 @@
   "files.video.cantPlay": {
     "value": "This video can't play on this phone."
   },
+  "files.video.at": {
+    "value": "{{time}} of {{length}}"
+  },
+  "files.video.playing": {
+    "value": "Playing"
+  },
+  "files.video.paused": {
+    "value": "Paused"
+  },
+  "files.video.ended": {
+    "value": "Ended"
+  },
   "files.talk.hint.pdf": {
     "value": "Touch and hold the page to mark a point"
   },
@@ -3330,7 +3387,7 @@
     "value": "Nothing here for now."
   },
   "issues.commentHere": {
-    "value": "Comment…"
+    "value": "Comment"
   },
   "issues.state.running": {
     "value": "Working"
@@ -3773,7 +3830,7 @@
     "value": "Your own way"
   },
   "routines.when.write": {
-    "value": "Write it your way…"
+    "value": "Write it your way"
   },
   "routines.when.day": {
     "value": "Day"
@@ -8084,6 +8141,9 @@
   "aiHub.limits": {
     "value": "Limits"
   },
+  "aiHub.usage": {
+    "value": "Usage by agent"
+  },
   "aiHub.permissions": {
     "value": "Permissions"
   },
@@ -8127,10 +8187,10 @@
     "value": "{{name}} and admins"
   },
   "aiHub.audience.roles": {
-    "value": "Roles…"
+    "value": "Roles"
   },
   "aiHub.audience.people": {
-    "value": "People…"
+    "value": "People"
   },
   "aiHub.audience.everyone": {
     "value": "Everyone"

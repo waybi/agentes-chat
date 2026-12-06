@@ -86,7 +86,7 @@ export function useWorkingNow() {
 }
 
 /** My threads and missions, the latest 50 (Conversas' rows and the Threads list). */
-const THREAD_LIST = { tab: "all", mine: true, limit: 50 } as const;
+export const THREAD_LIST = { tab: "all", mine: true, limit: 50 } as const;
 
 /**
  * The agents whose DMs my conversation lists leave out (`hiddenAgentIds`: their DM wouldn't open for me), and whether

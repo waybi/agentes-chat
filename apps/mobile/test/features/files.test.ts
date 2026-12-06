@@ -280,8 +280,14 @@ describe("viewer", () => {
     expect(message).toContain("onPress={() => openMedia(opens, siblings)}");
     expect(message).toContain("<Animated.View ref={tileRef} style={StyleSheet.absoluteFill} collapsable={false}>");
     const player = src("features/files/VideoPlayer.tsx");
-    expect(player).toContain("onPress={opens ? () => openMedia(opens.file, opens.siblings) : undefined}");
+    // A video plays in place on a tap; its corner opens it in the lightbox, handing over its moment.
+    expect(player).toContain("onPress={live ? undefined : start}");
+    expect(player).toContain("openMedia(opens.file, opens.siblings);");
     expect(player).toContain("video: { ...source, readAt: linkReadAt },");
+    expect(player).toContain("handing.current = live ? (moments.get(stillKey) ?? null) : null;");
+    const box = src("features/lightbox/Lightbox.tsx");
+    expect(box).toContain("moment: tile?.handOff?.() ?? null,");
+    expect(box).toContain("if (moment.current) tile?.handBack?.(moment.current.time);");
     // The cover over the player never stays once it plays.
     expect(player).toContain("const COVER_MAX_MS = 1500;");
     expect(player).toContain(
@@ -475,7 +481,8 @@ describe("viewer", () => {
   test("the pictures page on the system's pager and zoom with the system's own zoom on iOS", () => {
     const viewer = src("features/files/ImageViewer.tsx");
     expect(viewer).toContain('import PagerView from "react-native-pager-view";');
-    expect(viewer).toContain("scrollEnabled={!zoomed}");
+    // Held still while zoomed in, and while a finger is on a video's timeline.
+    expect(viewer).toContain("scrollEnabled={!zoomed && !holding}");
     expect(viewer).not.toContain("zoom-toolkit");
     const zoom = src("features/files/ZoomPicture.tsx");
     // iOS: the scroll view's own pinch, bounce and momentum; a double tap zooms through it, at once with reduced motion.
@@ -628,8 +635,9 @@ describe("viewer", () => {
 
   test("a page still loading, or one that couldn't, is swiped away like a picture and says so, with Try again", () => {
     const viewer = src("features/files/ImageViewer.tsx");
-    // The waiting page and the video's page sit in the pull too, not only a loaded picture.
-    expect(viewer.match(/<GestureDetector gesture=\{pull\}>/g)?.length).toBe(2);
+    // The waiting page and the video's page sit in the pull too, not only a loaded picture (a video's with its tap).
+    expect(viewer.match(/<GestureDetector gesture=\{pull\}>/g)?.length).toBe(1);
+    expect(viewer.match(/<GestureDetector gesture=\{pullOrTap\}>/g)?.length).toBe(1);
     expect(viewer).toContain("failed={link.isError}");
     expect(viewer).toContain("retrying={link.isFetching}");
     const zoom = src("features/files/ZoomPicture.tsx");
@@ -676,13 +684,14 @@ describe("viewer", () => {
   test("on Android a video draws with the views around it, inside rounded corners and under a pull", () => {
     const player = src("features/files/VideoPlayer.tsx");
     expect(player).toContain('const SURFACE = "textureView";');
-    // Only the viewer's video is a live view: a message's and one on its way up are stills.
+    // One live view, the player that plays (in a tile or in the viewer): one on its way up is a still.
     expect(player.match(/surfaceType=\{SURFACE\}/g)?.length).toBe(1);
   });
 
   test("a video in a message is a still: no player stays mounted per row, a few decoders at most at a time", () => {
     const player = src("features/files/VideoPlayer.tsx");
-    // One player in the whole file stays mounted (the viewer's); the stills' players are released once read.
+    // One player in the whole file stays mounted (the one that plays, `LiveVideo`, one at a time); the stills' players
+    // are released once read.
     expect(player.match(/useVideoPlayer\(/g)?.length).toBe(1);
     expect(player.match(/<VideoView\b/g)?.length).toBe(1);
     expect(player).toContain("createVideoPlayer(source)");
@@ -746,12 +755,18 @@ describe("viewer", () => {
     expect(panRoom(wide, 1, screen)).toEqual({ x: 0, y: 0 });
   });
 
-  test("a video plays in the system's player with its controls, never controls of ours over it", () => {
+  test("a video plays with our controls over it, never the system's player, its full screen or its controls", () => {
     const player = src("features/files/VideoPlayer.tsx");
-    // In full screen the platform's controls are the only way back out: they are always on where it plays.
-    expect(player).toContain("nativeControls\n");
+    // Our viewer is where it goes full screen: the system's would take the person out of it.
+    expect(player).toContain("nativeControls={false}");
+    expect(player).toContain("fullscreenOptions={{ enable: false }}");
     expect(player).not.toContain("enterFullscreen");
-    expect(player).not.toContain("<Glass");
+    expect(player).toContain("<VideoBar");
+    // The viewer's video fills the screen under the bars, its controls over it, coming and going with them.
+    const viewer = src("features/files/ImageViewer.tsx");
+    expect(viewer).not.toContain("videoFrame");
+    expect(viewer).toContain("<VideoChrome visible={chrome} drag={drag} bottom={barsBottom}>");
+    expect(src("features/lightbox/Lightbox.tsx")).toContain("area={full}");
   });
 });
 

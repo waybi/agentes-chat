@@ -63,6 +63,7 @@ export function WithPresence({
   cell,
   inset = 0,
   keep = false,
+  round = false,
   children,
 }: {
   size: number;
@@ -73,11 +74,17 @@ export function WithPresence({
   /** Points between the box's right edge and the avatar's (an agent standing on its own, narrower than its box). */
   inset?: number;
   keep?: boolean;
+  /**
+   * The avatar is a circle (a pill's end): the badge moves in along the diagonal by as much as the circle's edge stands
+   * in from a 30% corner's there, so it sits on the curve as it sits on a tile's corner.
+   */
+  round?: boolean;
   children: ReactNode;
 }) {
   if (!presence && !keep) return <>{children}</>;
   const c = cell ?? badgeCell(size);
-  const off = -badgeOverhang(c);
+  const curve = round ? size * (0.5 - 0.3) * (1 - Math.SQRT1_2) : 0;
+  const off = curve - badgeOverhang(c);
   return (
     <View style={{ width: size, height: size }}>
       {children}

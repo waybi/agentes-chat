@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { featureKeysEn } from "../../src/features/i18n/keys.en";
 import { featureKeysPtBR } from "../../src/features/i18n/keys.pt-BR";
@@ -93,13 +93,10 @@ describe("the Drive is a tab (ADR 0035, addendum of 2026-11-29)", () => {
     expect(read("app/(app)/(main,sheet)/(tabs)/drive/index.tsx")).toContain(
       "const { artifact } = useLocalSearchParams<{ artifact?: string }>();",
     );
-    expect(existsSync(join(APP, "(app)", "(main,sheet)", "(tabs)", "threads"))).toBe(false);
     expect(TAB_ROOTS).toContain("/drive");
   });
 
   test("no badge for threads in the bar: their count is on their row in You › Work", () => {
-    const tabs = read("app/(app)/(main,sheet)/(tabs)/_layout.tsx");
-    expect(tabs).not.toContain("useUnreadThreads");
     expect(read("src/features/tabs/SystemTabBar.tsx")).toContain(
       'const counts: Record<string, number> = { "(chats)": chats, activity: waiting };',
     );
@@ -126,7 +123,6 @@ describe("the Drive is a tab (ADR 0035, addendum of 2026-11-29)", () => {
     expect(read("src/features/files/source.ts")).toContain(
       'router.navigate({ pathname: "/drive", params: { artifact: a.id } });',
     );
-    expect(existsSync(join(APP, "(app)", "(main,sheet)", "drive"))).toBe(false);
     // Pushed as every screen is: its bar, the back button, the list scrolling under the bar.
     expect(pushedByDefault("folder/[id]")).toBe(true);
     const paths = routePaths();

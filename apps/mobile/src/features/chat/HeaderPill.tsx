@@ -13,7 +13,6 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
-import { auraWithin } from "@/agent/AuraFace";
 import { needsHeaderBlur } from "@/lib/nav";
 import { Glass, haptics, motion, PressScale, Text, useReducedMotion, useTheme } from "@/ui";
 import { usePane } from "@/ui/pane";
@@ -23,22 +22,29 @@ import { centredRoom, materialPanePill, panePillRoom, pillRoom } from "./pill-ro
 
 /** iOS 26's bar, whose buttons are the system's glass ones; before it our own 44-point buttons side by side. */
 const LIQUID = Platform.OS === "ios" && !needsHeaderBlur(Platform.OS, Platform.Version);
-/** The pill's own padding, the face's box and the gaps: the face sits in the capsule's curve. */
-const PAD_LEFT = 6;
-const PAD_RIGHT = 16;
 /** The face's box: the pill's lead, and on Android Material 3's app bar avatar (AppBarTokens.AvatarSize). */
 const LEAD = 32;
-const GAP = 9;
-const TRAILING_GAP = 2;
 const HEIGHT = 44;
 const BORDER = StyleSheet.hairlineWidth;
+/**
+ * The pill's own padding, the gaps: the face sits in the capsule's curve, its middle the curve's middle (the hairline
+ * border is inside the pill, so the padding gives it back), 6 from the edge all along the curve.
+ */
+const PAD_LEFT = (HEIGHT - LEAD) / 2 - BORDER;
+const PAD_RIGHT = 16;
+const GAP = 9;
+const TRAILING_GAP = 2;
 const MIN_WIDTH = 120;
 /**
- * The side an agent's aura is drawn for on the pill's face (`AgentFace`'s `auraSize`): the face's middle is the
- * middle of the capsule's curve (and of its circle, closed), which clips at half the pill's height, so the aura and
- * its light keep a point inside it rather than lose their edge to it.
+ * The lead's corner: a circle, as the notice island's closed pill has at its end, so the face's tile and its aura
+ * follow the capsule's curve (a square's corners came closer to the curve than its sides).
  */
-export const LEAD_AURA = auraWithin(HEIGHT / 2 - 1);
+export const LEAD_RADIUS = LEAD / 2;
+/**
+ * The side an agent's aura is drawn for on the pill's face (`AgentFace`'s `auraSize`): the face's own circle, the aura
+ * a circle right outside it (`AuraFace`'s `round`), 4 from the pill's edge all along the curve (and its circle, closed).
+ */
+export const LEAD_AURA = LEAD;
 /**
  * The most the pill's words grow with the text size (the system's and the app's together): they are the bar's, and its
  * height is fixed, so a name and its line at this size still fit in it (20 and 16 points grown by 1.2 is 43; Android's

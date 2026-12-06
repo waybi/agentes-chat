@@ -572,7 +572,8 @@ describe("an agent that doesn't answer me", () => {
     // A role that doesn't write to agents in DMs gets the way to its channel instead of the field (ADR 0085 addendum
     // of 2026-12-02).
     expect(screen).toContain("const noDm = Boolean(agent) && canTalk(agent) && !writesDm(org, agent);");
-    expect(screen).toContain("const docked = talksHere && talkable && !noDm;");
+    // Its plan answering only its owner says so in place of the field too.
+    expect(screen).toContain("const docked = talksHere && talkable && !noDm && !planOnly;");
     // The Agents list still names it for who manages it (the server's `canManage`), its lock saying whom it answers, and
     // for who edits it; "Edit agents" alone doesn't reach someone's private agent (ADR 0085 addendum of 2026-11-17).
     expect(listsAgent(admin, { ...kept, canManage: true })).toBe(true);

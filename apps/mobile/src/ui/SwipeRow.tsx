@@ -1,4 +1,4 @@
-import { type ReactNode, useRef } from "react";
+import { type ReactNode, useEffect, useRef, useSyncExternalStore } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import ReanimatedSwipeable, {
   type SwipeableMethods,
@@ -51,6 +51,39 @@ type Side = SwipeAction | readonly SwipeAction[] | undefined;
 const actionsOf = (side: Side): readonly SwipeAction[] => (side ? ("label" in side ? [side] : side) : []);
 
 /**
+ * The rows waiting open on their panes (iOS: Android's never wait). A swipe of the screen's own that takes a right
+ * move before a row does (Chats' swipe to You, `features/you-sky`) closes them instead while any waits, as the
+ * system's lists close an open row on the next touch.
+ */
+type RowRef = { readonly current: SwipeableMethods | null };
+const waitingRows = new Set<RowRef>();
+const waitingListeners = new Set<() => void>();
+const subscribeWaiting = (listener: () => void) => {
+  waitingListeners.add(listener);
+  return () => {
+    waitingListeners.delete(listener);
+  };
+};
+const anyWaiting = () => waitingRows.size > 0;
+/** A row settling open, or closing or leaving. */
+const noteWaiting = (row: RowRef, open: boolean) => {
+  if (waitingRows.has(row) === open) return;
+  if (open) waitingRows.add(row);
+  else waitingRows.delete(row);
+  for (const listener of waitingListeners) listener();
+};
+
+/** Whether any row waits open on its panes. */
+export function useRowWaitingOpen(): boolean {
+  return useSyncExternalStore(subscribeWaiting, anyWaiting, anyWaiting);
+}
+
+/** Closes every row waiting open. */
+export function closeWaitingRows(): void {
+  for (const row of [...waitingRows]) row.current?.close();
+}
+
+/**
  * A list row that swipes to an action, as the system's lists do: the row follows the finger (on the UI thread),
  * revealing the action's color under all of it and its pane with the icon and the word, always whole. As the system's
  * lists: letting go past half the pane leaves the row open on its panes (a light tap as it catches) and a tap on a pane
@@ -64,6 +97,8 @@ const actionsOf = (side: Side): readonly SwipeAction[] => (side ? ("label" in si
  */
 export function SwipeRow({ left, right, children }: { left?: Side; right?: Side; children: ReactNode }) {
   const ref = useRef<SwipeableMethods>(null);
+  // Counted in `waitingRows` while it waits open; let go of when it closes or leaves.
+  useEffect(() => () => noteWaiting(ref, false), []);
   // The farthest the row was pulled in this swipe, read when it settles open.
   const reach = useSharedValue(0);
   const lefts = actionsOf(left);
@@ -132,12 +167,14 @@ export function SwipeRow({ left, right, children }: { left?: Side; right?: Side;
         const side = direction === SwipeDirection.RIGHT ? lefts : rights;
         const full = reach.value >= FULL;
         reach.value = 0;
+        noteWaiting(ref, true);
         // Its tap came as the finger crossed `FULL` (`Reach`).
         if (full && side.length === 1) run(side[0], true);
         else haptics.light();
       }}
       onSwipeableClose={() => {
         reach.value = 0;
+        noteWaiting(ref, false);
       }}
     >
       {children}

@@ -386,6 +386,14 @@ const RUNNERS = {
   bash: { ext: "sh", bin: "bash" },
 } as const;
 type Language = keyof typeof RUNNERS;
+/** What a computer's Activity says `run_code` ran, in place of its temporary script's command: language and first line. */
+export const runLabel = (lang: Language, code: string) => {
+  const line = code
+    .split("\n")
+    .map((l) => l.trim())
+    .find((l) => l && !l.startsWith("#!"));
+  return line ? `${lang}: ${line.slice(0, 120)}` : lang;
+};
 
 const SCRIPT_RUNNERS: Record<string, string> = {
   py: "python3",
@@ -980,7 +988,9 @@ export function createSandboxToolSource(
           const result = await run(
             ctx,
             async (computer) => {
-              await computer.provider.writeFile(computer.id, file, new TextEncoder().encode(str(input.code)));
+              await computer.provider.writeFile(computer.id, file, new TextEncoder().encode(str(input.code)), {
+                internal: true,
+              });
               if (names.length > 0 && !(await secretsMayGo(ctx, computer.machineId)))
                 throw new VaultRefusal(
                   "not_allowed",
@@ -994,6 +1004,7 @@ export function createSandboxToolSource(
                 const at = sessionFolder(ctx, computer);
                 r = await execLive(ctx, computer, {
                   command: scriptCommand(runner.bin, at ? posix.relative(at, file) : file),
+                  label: runLabel(lang, str(input.code)),
                   ...(at ? { cwd: at } : {}),
                   timeoutSeconds: timeout,
                   ...(ctx.approved ? { approved: true } : {}),

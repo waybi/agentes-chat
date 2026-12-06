@@ -19,11 +19,11 @@ export function engineOfBrain(brain: BrainKind | string | null | undefined): Eng
   return brain === "claude_code" || brain === "codex"
     ? brain
     : brain === "cursor" ||
-      brain === "opencode" ||
-      brain === "grok" ||
-      brain === "antigravity" ||
-      brain === "devin" ||
-      brain === "pi"
+        brain === "opencode" ||
+        brain === "grok" ||
+        brain === "antigravity" ||
+        brain === "devin" ||
+        brain === "pi"
       ? "codex"
       : "agent";
 }

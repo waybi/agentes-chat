@@ -8,6 +8,7 @@ import { noteBaseStack, type StackState } from "@/features/dock/sheets";
 import { noteScreenMove } from "@/features/lightbox/screen";
 import { isStill, STILL_PARAM } from "@/features/links/landing";
 import { ScreenError } from "@/features/shared/ScreenError";
+import { isFromSky, YOU_SKY_PARAM, YOU_SKY_PUSH } from "@/features/you-sky/logic";
 import { coverBarOptions, usePushedOptions, useScrollUnderPushedOptions, useSideInsets, useTheme } from "@/ui";
 import { LandOn } from "@/ui/navigation";
 import { noteTransitionEnd } from "@/ui/transition";
@@ -51,6 +52,8 @@ const stackListeners = ({
     // mounts later.
     if (!e.data?.closing) noteTransitionEnd(route.key);
     if (!e.data?.closing && isStill(route.params)) navigation.setParams({ [STILL_PARAM]: undefined });
+    // The You screen opened by the swipe's sky drops its crossfade once it is up: going back slides (ADR 0035).
+    if (!e.data?.closing && isFromSky(route.params)) navigation.setParams({ [YOU_SKY_PARAM]: undefined });
   },
 });
 
@@ -238,6 +241,8 @@ function useScreenOptions() {
       if (route.name === SECTION_ROUTE) return section(route.params);
       const options = own[route.name] ?? page;
       if (isStill(route.params)) return { ...options, animation: "none" };
+      // The You screen opened by the swipe on Chats: a crossfade between the two equal skies (`YOU_SKY_PUSH`).
+      if (isFromSky(route.params)) return { ...options, ...YOU_SKY_PUSH };
       return options;
     };
   }, [colors, pushed, scrollUnder, side, section]);

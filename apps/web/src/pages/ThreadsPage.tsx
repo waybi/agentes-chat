@@ -12,6 +12,7 @@ import { can } from "@agenteschat/client/lib/permissions";
 import { threadStatus, threadTitle } from "@agenteschat/client/lib/threads";
 import {
   AvatarStack,
+  BulkBar,
   Button,
   Checkbox,
   cx,
@@ -21,9 +22,9 @@ import {
   FilterToggle,
   GroupHeading,
   Icon,
-  Menu,
   MenuItem,
   MenuSeparator,
+  MoreMenu,
   PageHeader,
   Refreshing,
   SearchField,
@@ -41,13 +42,13 @@ import { MissionStatusChip, missionSummaryStatusKey } from "@/components/mission
 import { NewMissionDialog } from "@/components/missions/MissionDialogs";
 import { MissionsTab } from "@/components/missions/MissionList";
 import { useOrg } from "@/components/org-context";
-import { SelectionBar } from "@/components/SelectionBar";
 import { UnreadCount } from "@/components/Sidebar";
 import { SidePanel } from "@/components/SidePanel";
 import { ThreadStatusChip, useThreadControls } from "@/components/threads/ThreadBits";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useOpenParam } from "@/lib/open-param";
 import { useToast } from "@/lib/toast";
+import { workArea } from "@/lib/work-area";
 import { ThreadPage } from "./ThreadPage";
 import { THREAD_TABS, type ThreadsTab } from "./thread-tabs";
 import "./threads.css";
@@ -169,7 +170,7 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
 
   return (
     <div className="page page--list threads">
-      <div className="threads__main">
+      <div className="threads__main ac-bulkbar-room">
         <PageHeader
           title={missions ? t("missions.title") : t("threads.title")}
           meta={missions ? t("missions.subtitle") : t("threads.subtitle")}
@@ -314,6 +315,8 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
                 {byPlace(threads).map((group) => {
                   const shut = collapsed.has(group.key);
                   const label = group.dm ? t("threads.dms") : `#${group.name}`;
+                  const ids = group.threads.map((x) => x.id);
+                  const inGroup = ids.filter((id) => picked.has(id)).length;
                   return (
                     <section key={group.key} className="threads-group" aria-label={label}>
                       <GroupHeading
@@ -326,6 +329,26 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
                           </button>
                         }
                         count={group.threads.length}
+                        aside={
+                          // While picking, each place picks its own threads at once.
+                          picked.size > 0 && (
+                            <Checkbox
+                              className="threads-group__all"
+                              checked={inGroup === ids.length ? true : inGroup > 0 ? "indeterminate" : false}
+                              onCheckedChange={() =>
+                                setPicked((prev) => {
+                                  const next = new Set(prev);
+                                  for (const id of ids) {
+                                    if (inGroup === ids.length) next.delete(id);
+                                    else next.add(id);
+                                  }
+                                  return next;
+                                })
+                              }
+                              aria-label={t("threads.selectGroup", { place: label, count: ids.length })}
+                            />
+                          )
+                        }
                       />
                       {!shut && (
                         <div className="list-card">
@@ -356,35 +379,34 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
           </Button>
         )}
         {selected.length > 0 && (
-          <SelectionBar label={t("threads.selection")}>
-            <span className="drive-selbar__count">{t("threads.selected", { count: selected.length })}</span>
+          <BulkBar
+            label={t("threads.selection")}
+            count={t("threads.selected", { count: selected.length })}
+            selectAll={{
+              label: t("threads.selectAll", { count: threads.length }),
+              checked: selected.length < threads.length ? "indeterminate" : true,
+              onToggle: () => setPicked(new Set(selected.length < threads.length ? threads.map((x) => x.id) : [])),
+            }}
+            clear={{ label: t("threads.clearSelection"), onClear: () => setPicked(new Set()) }}
+            container={workArea()}
+          >
             {tab === "archived" ? (
               <Button size="sm" variant="ghost" icon="unarchive" onClick={() => bulk("unarchive")}>
-                <span className="drive-selbar__label">{t("threads.actions.unarchive")}</span>
+                {t("threads.actions.unarchive")}
               </Button>
             ) : (
               <>
                 {tab !== "closed" && (
                   <Button size="sm" variant="ghost" icon="check" onClick={() => bulk("close")}>
-                    <span className="drive-selbar__label">{t("threads.actions.close")}</span>
+                    {t("threads.actions.close")}
                   </Button>
                 )}
                 <Button size="sm" variant="ghost" icon="archiveBox" onClick={() => bulk("archive")}>
-                  <span className="drive-selbar__label">{t("threads.actions.archive")}</span>
+                  {t("threads.actions.archive")}
                 </Button>
               </>
             )}
-            <span className="drive-selbar__sep" aria-hidden="true" />
-            <Button
-              size="sm"
-              variant="ghost"
-              iconOnly
-              icon="close"
-              aria-label={t("threads.clearSelection")}
-              title={t("threads.clearSelection")}
-              onClick={() => setPicked(new Set())}
-            />
-          </SelectionBar>
+          </BulkBar>
         )}
       </div>
       {openId && (
@@ -552,11 +574,7 @@ function ThreadRow({
               onClick={() => onAction(a)}
             />
           ))}
-          <Menu
-            align="end"
-            label={more}
-            trigger={<Button size="sm" variant="ghost" iconOnly icon="more" aria-label={more} />}
-          >
+          <MoreMenu label={more}>
             <MenuItem icon="external" onSelect={onGo}>
               {thread.state === "archived" ? t("threads.read") : t("threads.open")}
             </MenuItem>
@@ -575,7 +593,7 @@ function ThreadRow({
             <MenuItem icon="check" onSelect={onPick}>
               {picked ? t("threads.unpick") : t("threads.pickShort")}
             </MenuItem>
-          </Menu>
+          </MoreMenu>
         </span>
       </div>
     </article>

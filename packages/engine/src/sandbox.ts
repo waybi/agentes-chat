@@ -12,6 +12,7 @@ import {
 } from "@agenteschat/adapters";
 import { and, type Database, eq, isNotNull, isNull, or, schema, sql } from "@agenteschat/db";
 import { getAgent, getAgentCached } from "./agents";
+import { accountDisplayName, accountNameColumns } from "./ai-accounts/name";
 import { managesAgent, ownsAgent } from "./audience";
 import { recordAudit } from "./audit";
 import { caches } from "./cache";
@@ -539,15 +540,20 @@ async function vaultKeysFor(db: Database, orgId: string, agentId: string, viewer
 }
 
 /** The plan the agent thinks with, and whose it is. */
-async function planOf(db: Database, orgId: string, accountId: string | null): Promise<OwnMcp["plan"]> {
+async function planOf(
+  db: Database,
+  orgId: string,
+  accountId: string | null,
+  viewerId: string,
+): Promise<OwnMcp["plan"]> {
   if (!accountId) return null;
   const { machineAccounts, users } = schema;
   const [row] = await db
-    .select({ label: machineAccounts.label, owner: users.name })
+    .select({ ...accountNameColumns, owner: users.name })
     .from(machineAccounts)
     .leftJoin(users, eq(users.id, machineAccounts.createdBy))
     .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.id, accountId)));
-  return row ? { label: row.label, owner: row.owner ?? null } : null;
+  return row ? { label: accountDisplayName(row, viewerId), owner: row.owner ?? null } : null;
 }
 
 /** The setting as `viewerId` (who owns or manages the agent) sees it. */
@@ -569,7 +575,7 @@ async function viewOf(
   const [vaultKeys, ownersKeys, plan] = await Promise.all([
     vaultKeysFor(db, agent.orgId, agent.id, viewerId),
     owner && owner !== viewerId ? vaultKeysFor(db, agent.orgId, agent.id, owner) : null,
-    planOf(db, agent.orgId, agent.brainAccountId),
+    planOf(db, agent.orgId, agent.brainAccountId, viewerId),
   ]);
   const linkable = owner === viewerId ? vaultKeys : ownersKeys;
   return {

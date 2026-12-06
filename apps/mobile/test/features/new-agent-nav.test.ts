@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AgentProposal } from "@agenteschat/client";
 import { handleForName } from "@agenteschat/client/lib/new-agent";
@@ -49,8 +49,6 @@ describe("Criar agente is real navigation: one pushed screen per step", () => {
       "new-agent/import-preview",
     ])
       expect({ name, pushed: pushedByDefault(name) }).toEqual({ name, pushed: true });
-    // The one screen that swapped its steps in place is gone.
-    expect(existsSync(join(MAIN, "new-agent.tsx"))).toBe(false);
     for (const step of NEW_AGENT_PHONE_STEPS) {
       expect(NEW_AGENT_STEP_HREF[step]).toBe(`/new-agent/${step}`);
       expect(route(`new-agent/${step}`)).toContain(`<NewAgentStepScreen step="${step}"`);

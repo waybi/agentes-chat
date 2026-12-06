@@ -113,6 +113,7 @@ export {
   type BrainPortraitProps,
   type BrainPortraitState,
 } from "./components/Brain";
+export { BulkBar, type BulkBarProps, useSelection } from "./components/BulkBar";
 export { Button, type ButtonProps, type ButtonVariant, SwapLabel } from "./components/Button";
 export { CardHorizon, horizonCrest, horizonHeight, horizonTones } from "./components/CardHorizon";
 export { type CardCut, CardMore, useCardCut } from "./components/CardMore";
@@ -137,6 +138,7 @@ export {
   CountChip,
 } from "./components/Chip";
 export { ChipField, type ChipFieldOption, type ChipFieldProps, type ChipFieldToken } from "./components/ChipField";
+export { CloseButton, type CloseButtonProps } from "./components/CloseButton";
 export { CodeInput, type CodeInputProps } from "./components/CodeInput";
 export { codeAndBold } from "./components/CodeWords";
 export { ColorDot, dotTone } from "./components/ColorDot";
@@ -178,6 +180,9 @@ export {
   DialogFooter,
   type DialogProps,
   DialogSearchList,
+  type DialogSection,
+  DialogSections,
+  type DialogSize,
   useUnsavedInDialog,
 } from "./components/Dialog";
 export { Diff, type DiffBlock, type DiffKind, type DiffLine, diffBlocks, diffLines } from "./components/Diff";
@@ -228,13 +233,13 @@ export {
   type FilterOption,
 } from "./components/FilterChip";
 export { FilterMenu, type FilterMenuChip } from "./components/FilterMenu";
-export { FoldRow } from "./components/FoldRow";
 export { GroupHeading } from "./components/GroupHeading";
 export { type Hosting, HostingScene, type Place, PlaceScene } from "./components/HostingScene";
 export { HintLine, type HintLineProps, InfoHint, type InfoHintProps } from "./components/InfoHint";
 export { InlineName, type InlineNameProps } from "./components/InlineName";
 export { type Journey, JourneyScene } from "./components/JourneyScene";
 export { isApple, Kbd, modKey, shortcut } from "./components/Kbd";
+export { KitWords, type KitWordsValue, useKitWords } from "./components/KitWords";
 export { Logo, LogoMark, type LogoProps } from "./components/Logo";
 export {
   GifPicker,
@@ -259,6 +264,7 @@ export {
   MenuReactions,
   MenuSeparator,
   MenuSub,
+  MoreMenu,
 } from "./components/Menu";
 export {
   MenuOverlay,
@@ -337,7 +343,7 @@ export {
   RecurrencePicker,
   type RecurrencePickerProps,
 } from "./components/RecurrencePicker";
-export { RoleMark } from "./components/RoleMark";
+export { KindMark, RoleMark } from "./components/RoleMark";
 export {
   BrowserMark,
   type BrowserPixelKind,
@@ -365,7 +371,13 @@ export { AgentSearching } from "./components/SearchPixels";
 export { SearchSelect, type SearchSelectLabels, type SearchSelectProps } from "./components/SearchSelect";
 export { Segmented, type SegmentedOption, SplitButton } from "./components/Segmented";
 export { ChosenValue, Select, type SelectOption, type SelectProps } from "./components/Select";
-export { SettingNote, SettingRow, SettingsMore, SettingsSection } from "./components/Settings";
+export {
+  Section,
+  SettingNote,
+  SettingRow,
+  type SettingRowProps,
+  SettingRows,
+} from "./components/Settings";
 export { SettingsPath } from "./components/SettingsPath";
 export {
   Refreshing,

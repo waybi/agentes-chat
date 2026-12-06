@@ -328,6 +328,32 @@ export const outcomes = pgTable(
   (t) => [index().on(t.orgId, t.agentId, t.createdAt), index().on(t.orgId, t.subject)],
 );
 
+/**
+ * One agent's week as the weekly quality pass measured it, with no model call (`packages/engine/src/agent-quality.ts`):
+ * its numbers, and the one measure far off its own usual of the four weeks before (`flag`), which its owner's next card
+ * from the right hand shows once.
+ */
+export const agentQualityWeeks = pgTable(
+  "agent_quality_weeks",
+  {
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    agentId: uuid()
+      .notNull()
+      .references(() => agents.id, { onDelete: "cascade" }),
+    /** The UTC Monday the measured week ended on: one row per agent and week. */
+    week: date({ mode: "string" }).notNull(),
+    numbers: jsonb().$type<Record<string, number | null>>().notNull(),
+    flag: jsonb().$type<Record<string, unknown>>(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique().on(t.agentId, t.week), index().on(t.orgId, t.createdAt)],
+);
+
 /** Reactions on messages (thumbs up/down on agent replies feed agent lessons and relevance). */
 /** Reactions on messages: by a person (`user_id`) or by an agent (`agent_id`, the `react` tool), never both. */
 export const messageReactions = pgTable(

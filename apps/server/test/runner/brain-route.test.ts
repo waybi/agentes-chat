@@ -371,7 +371,9 @@ test.skipIf(!posix)(
     );
     for (let i = 0; i < 250 && !claude().some((l) => l.route); i++) await Bun.sleep(20);
     expect((await turn()).type).toBe("done");
-    expect(await route.catch((e: unknown) => String(e))).toBe("RunnerError: Claude Code didn't answer: canceled");
+    const stopped = await route.catch((e: { code?: unknown }) => e);
+    expect(String(stopped)).toBe("RunnerError: Claude Code didn't answer: canceled");
+    expect((stopped as { code?: unknown }).code).toBe("no_slot");
     expect(m.process(AGENT, SESSION)?.startedAt).toBeGreaterThanOrEqual(await ended);
   },
 );

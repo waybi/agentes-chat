@@ -10,7 +10,7 @@ import { GroupFace } from "../shared/GroupFace";
 import { useColors } from "../shared/hooks";
 import { ChannelTile } from "../shared/parts";
 import { OpensConversation } from "./ConversationRowView";
-import { CollapsibleSection } from "./HomeSection";
+import { CollapsibleSection, type SectionHold } from "./HomeSection";
 import type { ConversationRow } from "./logic";
 import { faceMark, type RowFacts } from "./rowFacts";
 
@@ -47,6 +47,8 @@ export interface PinnedStripProps {
   onHold: (row: ConversationRow) => void;
   holdActions: (row: ConversationRow) => RowAction[];
   holdLabel: string;
+  /** Its header's hold: Conversas' menu for this part (hide it, arrange them). */
+  sectionHold?: SectionHold;
 }
 
 /**
@@ -61,11 +63,25 @@ export interface PinnedStripProps {
  * menu under the conversation's preview, the sheet elsewhere), with Tirar do topo. A section like the others: its
  * header hides it, remembered. Nothing pinned: no strip.
  */
-export function PinnedStrip({ items, collapsed, onToggle, onStart, onHold, holdActions, holdLabel }: PinnedStripProps) {
+export function PinnedStrip({
+  items,
+  collapsed,
+  onToggle,
+  onStart,
+  onHold,
+  holdActions,
+  holdLabel,
+  sectionHold,
+}: PinnedStripProps) {
   const { t } = useTranslation();
   if (items.length === 0) return null;
   return (
-    <CollapsibleSection title={t("mobile.chats.favorites")} collapsed={collapsed} onToggle={onToggle}>
+    <CollapsibleSection
+      title={t("mobile.chats.favorites")}
+      collapsed={collapsed}
+      onToggle={onToggle}
+      {...(sectionHold ? { hold: sectionHold } : {})}
+    >
       {/* A fade at the edge where more pinned faces wait past it. */}
       <SideScroll contentContainerStyle={styles.strip}>
         {items.map((it) => (

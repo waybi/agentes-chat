@@ -66,6 +66,7 @@ if (log) {
   const tz = process.env.TZ ?? null;
   const tmpdir = process.env.TMPDIR ?? null;
   const autoMemoryOff = process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY ?? null;
+  const mcpResultFiles = process.env.ENABLE_MCP_LARGE_OUTPUT_FILES ?? null;
   const at = args.indexOf("--settings");
   let settingsEnv = null;
   let cleanupDays = null;
@@ -81,7 +82,7 @@ if (log) {
   } catch {}
   appendFileSync(
     log,
-    `${JSON.stringify({ pid: process.pid, args, configDir, cwd: process.cwd(), apiKey, authToken, oauthToken, oauthEnv, oauthFd, baseUrl, settingsEnv, cleanupDays, compactWindow, tz, tmpdir, autoMemoryOff, system })}\n`,
+    `${JSON.stringify({ pid: process.pid, args, configDir, cwd: process.cwd(), apiKey, authToken, oauthToken, oauthEnv, oauthFd, baseUrl, settingsEnv, cleanupDays, compactWindow, tz, tmpdir, autoMemoryOff, mcpResultFiles, system })}\n`,
   );
 }
 const flag = (name) => {

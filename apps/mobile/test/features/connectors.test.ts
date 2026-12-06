@@ -570,7 +570,7 @@ describe("GitHub through the agentes.chat app (ADR 0156), as the web shows it", 
     expect(step(info())).toEqual([false, null]);
     expect(
       step(info({ setup: setup({ source: null, slug: null, htmlUrl: null, state: "off", canCreate: true }) })),
-    ).toEqual([true, "This server's app isn't created yet"]);
+    ).toEqual([true, "Not created yet"]);
     expect(step(info({ setup: setup({ state: "invalid" }) }))).toEqual([true, "Invalid"]);
     const events = { missing: ["issue_comment"], url: "https://github.com/settings/apps/acme-agents/permissions" };
     expect(step(info({ setup: setup({ events }) }))).toEqual([true, "The app is missing events"]);
@@ -580,6 +580,12 @@ describe("GitHub through the agentes.chat app (ADR 0156), as the web shows it", 
     expect(step(info({ setup: setup({ events }), installations: [install("acme")] }))).toEqual([
       false,
       "The app is missing events",
+    ]);
+    // The server's address moved and GitHub lacks its new callback URL: a step again, even installed.
+    const callback = { url: "https://agentes-mini.tail1234.ts.net/api/app/github-app/callback", reachable: false };
+    expect(step(info({ setup: setup({ callback }), installations: [install("acme")] }))).toEqual([
+      true,
+      "Add its new callback URL",
     ]);
   });
 

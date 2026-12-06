@@ -402,3 +402,22 @@ the app asks for broad repository permissions while each call's token holds only
   needs a browser session, so it is on the web only.
 - **Not done.** Choosing the organization or the name on the phone (it creates under the owner's account with the
   default name).
+
+## Addendum 2026-12-04: the app's callback URL after the server's address moves
+
+GitHub sends a person back from linking only to a callback URL saved in the app's settings, and no API reads or
+changes them. A server on someone's computer can move from `:8443` to `:443` (ADR 0265), after which GitHub refused the
+link ("The redirect_uri is not associated with this application").
+
+- The saved app keeps the callback URLs it has on GitHub (`GitHubAppConfig.callbackUrls`): the manifest's, from the
+  `PUBLIC_URL` it was made at. One made before gets its manifest's from its homepage on GitHub (`GET /app`
+  `external_url`, the manifest's `url`), kept from then on. A `GITHUB_APP_*` app's are unknown: links go to this address,
+  as before.
+- `linkRedirectUri`: this address when the app has it; else, on a native server only, one it has on the same host name
+  at another https port, which the old port sends here (308, ADR 0265; anywhere else that port may be another service,
+  which would get the code); else nobody goes to GitHub: `POST /github-app/link` answers 409
+  `github_app.callback_missing` with the URL, and a link started before lands with `github_link_error=callback` (also
+  GitHub's own `redirect_uri_mismatch`).
+- The owner sees "Callback URL" on the server's app (a step to set up again, web and phone): the URL to copy, Open app
+  settings, and Done, try again, which keeps it (`POST /github-app/settings/callback`) since GitHub can't be asked.
+  Anyone else linking is told to ask the owner, with the URL to copy.

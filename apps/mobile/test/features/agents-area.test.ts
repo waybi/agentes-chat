@@ -143,7 +143,8 @@ describe("saving forms", () => {
     // One toast for the result, one for a failure.
     expect(setup.match(/toast\(\{/g)).toHaveLength(2);
     expect(setup).toContain('...(rest.length > 0 ? { subtitle: rest.join(" ") } : {}),');
-    expect(setup).toMatch(/loading=\{busy\}\s+disabled=\{chosen\.length === 0\}/);
+    // It waits too while the preview of another AI is on its way.
+    expect(setup).toMatch(/loading=\{busy\}\s+disabled=\{chosen\.length === 0 \|\| preview\.isPlaceholderData\}/);
   });
 
   test("a device code's Copied says Copy again after a moment, with a tap of success; Start spins in place", () => {
