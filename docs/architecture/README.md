@@ -142,6 +142,8 @@ bun run ci:local                 # most of CI, on this machine
 
 ## Where the detail is
 
+- `multi-agent-collaboration.md`: how agents wake each other, ask, hand off, and stay bounded, with the sequence diagram
+  (`multi-agent-sequence.svg`).
 - `CLAUDE.md` § "Map": the exhaustive file-level map, subsystem by subsystem.
 - `docs/adr/README.md`: all decisions, numbered, with a one-line summary each.
 - `apps/<name>/AGENTS.md` and `packages/ui/AGENTS.md`: the rules for those folders, each naming its check.
