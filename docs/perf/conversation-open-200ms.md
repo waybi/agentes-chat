@@ -525,7 +525,7 @@ GET /api/app/organizations/{orgId}/threads/{threadId}/open?parts=thread,messages
 
 限制：这只能改变“排队顺序”，不能抢占正在执行的长事务。20:43–20:44 的 46.5s 数据库等待要另查长事务/大查询；P2 的 Postgres 才能真并行。
 
-v7 评审结论：分支前的日志里，2026-12-07 20:13:40 事件循环 p99 12.7s、20:55:27 15.5s，20:43:58–20:44:08 数据库等待 45.7–46.5s（事件循环 p99 0–1.1s）；21:56 之后的 4.9–8.4s 与分支构建/基准重叠，不作为独立证据。这说明存在一次连续阻塞，优先级队列抢不进去，降为 P2 候选。阻塞点还没有采样定位：单条长查询或长事务、大对象的序列化、`DurableNodeFS` 的同步落盘（`packages/db/src/pglite.ts:186-194`）都有可能。另有一类过载是数据库排队（同日 20:43 的 46.5s，事件循环 p99 为 0）：这时循环是空闲的，读请求只是排在同一条队列后面；单连接下读能否插到长事务的语句之间，尚未验证。建议先趁过载抓一次 CPU 采样，再决定投入方向。`takeBridgeResult`（`packages/engine/src/run-tools.ts:457-472`）不必等拆列迁移，可以先改成在 SQL 里删键，省掉 JS 侧的整包读写；生产代码 90 处 `update(agentRuns)` 中约 43 处附近写 `transcript`（含 2 处测试，生产约 41 处）。它是不是阻塞点，以采样为准。
+v7 评审结论：分支前的日志里，2026-12-07 20:13:40 事件循环 p99 12.7s，2026-12-06 20:55:27 事件循环 p99 15.5s，20:43:58–20:44:08 数据库等待 45.7–46.5s（事件循环 p99 0–1.1s）；21:56 之后的 4.9–8.4s 与分支构建/基准重叠，不作为独立证据。这说明存在一次连续阻塞，优先级队列抢不进去，降为 P2 候选。阻塞点还没有采样定位：单条长查询或长事务、大对象的序列化、`DurableNodeFS` 的同步落盘（`packages/db/src/pglite.ts:186-194`）都有可能。另有一类过载是数据库排队（12-07 20:43 的 46.5s，事件循环 p99 为 0）：这时循环是空闲的，读请求只是排在同一条队列后面；单连接下读能否插到长事务的语句之间，尚未验证。建议先趁过载抓一次 CPU 采样，再决定投入方向。`takeBridgeResult`（`packages/engine/src/run-tools.ts:457-472`）不必等拆列迁移，可以先改成在 SQL 里删键，省掉 JS 侧的整包读写；生产代码 79 处 `update(agentRuns)`（另有 11 处测试，合计 90 处），其中 36 处在同一条 `.set(...)` 里写 `transcript`；按字段名全量扫 `transcript:` 有 91 处引用，不全是写入。它是不是阻塞点，以采样为准。
 
 验收：agent 工作时，前台读的 p95 从 300ms+ 降到 ≤200ms；后台吞吐不明显下降；没有饿死。
 
@@ -553,10 +553,10 @@ v7 评审结论：分支前的日志里，2026-12-07 20:13:40 事件循环 p99 1
 - `LOAD_SHED_EVENT_LOOP_MS`（`packages/config/src/schema.ts:187`）默认 500ms → 2000ms，短暂卡顿不再拒读；
 - 不采用“单进程下完全不拒读”或“只在 p99 超过 10 秒时拒”：数据库排队型过载下事件循环 p99 不到 0.5 秒，`dbWaitMs` 却到了 46 秒，不拒读意味着读请求跟着排队；
 - 服务端超时只对数据库排队有用，那时事件循环空闲，定时器能触发；事件循环被阻塞时定时器不会触发，等待的上限由 P0-7 的客户端短重试兜底；
-- 多实例部署保留现有策略；
+- 多实例部署使用同一组值：`Retry-After` 1–2 秒、事件循环阈值 2 秒；代理仍可把重试导向其他进程。
 - P0-7 的客户端短重试保留，作为兜底而不是治本。
 
-v7 已改：`load-shed.ts` 的 `retryAfterSeconds` 改为 1–2 秒；`schema.ts` 的 `LOAD_SHED_EVENT_LOOP_MS` 默认 500ms → 2000ms，`LOAD_SHED_DB_WAIT_MS` 保持 2000ms；`load-shed.test.ts` 的两处 5–15 秒断言同步改为 1–2 秒。没有加服务端 10 秒超时。本轮只提交代码，没有重启 4310，所以线上仍按旧值运行，重启后才生效。
+v7 已改（全局默认，多实例同样生效）：`load-shed.ts` 的 `retryAfterSeconds` 改为 1–2 秒；`schema.ts` 的 `LOAD_SHED_EVENT_LOOP_MS` 默认 500ms → 2000ms，`LOAD_SHED_DB_WAIT_MS` 保持 2000ms；`load-shed.test.ts` 的两处 5–15 秒断言同步改为 1–2 秒。没有加服务端 10 秒超时。本轮只提交代码，没有重启 4310，所以线上仍按旧值运行，重启后才生效。
 
 验收：agent 工作时点开会话，不出现 >5 秒的“服务器忙”空白；503 比例显著下降；前端不出现 60 秒连续重试。
 
@@ -612,7 +612,7 @@ WebView 1.86GB + 1646ms stall 是二次放大器。P0 渲染窗口落地后复�
 
 ### P2-4 bridge 结果拆列（与 P2-1 同批）
 
-`takeBridgeResult`（`packages/engine/src/run-tools.ts:457-472`）每个 agent turn 先 `SELECT transcript FOR UPDATE`，再 `UPDATE` 整包 transcript，只为清掉两个键。`agent_runs` 597MB / TOAST 595MB 与这种反复整包重写对得上。生产代码 90 处 `update(agentRuns)` 中，约 43 处附近写 `transcript`（生产约 41 处，另 2 处在测试）；这是 schema 迁移，不是低风险小改，和 P2-1 一起排。
+`takeBridgeResult`（`packages/engine/src/run-tools.ts:457-472`）每个 agent turn 先 `SELECT transcript FOR UPDATE`，再 `UPDATE` 整包 transcript，只为清掉两个键。`agent_runs` 597MB / TOAST 595MB 与这种反复整包重写对得上。生产代码 79 处 `update(agentRuns)`（另有 11 处测试，合计 90 处），其中 36 处在同一条 `.set(...)` 里写 `transcript`；这是 schema 迁移，不是低风险小改，和 P2-1 一起排。
 
 步骤：
 
@@ -818,10 +818,10 @@ PLAYWRIGHT_HOME=/tmp/perf-tools bun scripts/perf/open-latency.ts \
 | 项 | 结论 | 依据 |
 | --- | --- | --- |
 | 日志时区 | 之前把 `13:56Z` 读成本地 13:56，实际是 21:56；21:56、22:00、22:15 三段与分支构建（21:46:38 首提交）和基准测试重叠，不再作为独立证据 | `~/.agentes/logs/server.log` 的 `time` 字段带 `Z` |
-| 过载仍是常态 | 分支前的 20:13:40 事件循环 p99 12.7s、20:16:24 8.5s、20:43:58–20:44:08 数据库等待 45.7–46.5s、20:55:27 15.5s、21:41:05 12.1s；更早 19:23:06 到 32.5s | 同上 |
-| 503 策略 | 保留拒读；`Retry-After` 5–15s → 1–2s；`LOAD_SHED_EVENT_LOOP_MS` 默认 500ms → 2000ms；`LOAD_SHED_DB_WAIT_MS` 保持 2000ms；不加服务端 10s 超时 | `apps/server/src/load-shed.ts`、`packages/config/src/schema.ts:187`、`apps/server/test/load-shed.test.ts` |
+| 过载仍是常态 | 分支前的 12-07 20:13:40 事件循环 p99 12.7s、20:16:24 8.5s、20:43:58–20:44:08 数据库等待 45.7–46.5s、21:41:05 12.1s；12-06 20:55:27 为 15.5s；更早 12-07 19:23:06 到 32.5s | 同上 |
+| 503 策略 | 保留拒读；`Retry-After` 5–15s → 1–2s；`LOAD_SHED_EVENT_LOOP_MS` 默认 500ms → 2000ms；`LOAD_SHED_DB_WAIT_MS` 保持 2000ms；不加服务端 10s 超时；这是全局默认，多实例同样生效 | `apps/server/src/load-shed.ts`、`packages/config/src/schema.ts:187`、`apps/server/test/load-shed.test.ts` |
 | “单进程不拒读” | 收回：数据库排队时事件循环空闲，不拒读会让读请求跟着等几十秒，比 1–2s 的 503 更糟 | 20:43–20:44 的 46.5s dbWait 与 0–1.1s 事件循环 |
-| P1-3 计数 | 生产代码 `update(agentRuns)` 90 处（engine 79、server 11）；附近写 `transcript` 约 43 处（含 2 处测试，生产约 41）；评审说的 471 是含测试/生成产物的误计 | `grep -rn "update(agentRuns)"` 按目录统计 |
+| P1-3 计数 | 生产代码 `update(agentRuns)` 79 处（全在 engine；另有 11 处测试，合计 90）；其中 36 处在同一条 `.set(...)` 里写 `transcript`；按字段名全量扫 `transcript:` 有 91 处引用，不全是写入；评审说的 471 是含测试/生成产物的误计 | `grep -rn "update(agentRuns)"` 与 `.set(...)` 块统计 |
 | P1-3 结论 | 优先级队列不能抢占单条长查询/长事务，降为 P2 候选；先抓 CPU 采样，再决定 | 见 P1-3 |
 | P2-4 | 新增 bridge 字段拆列，和 P2-1 的 Postgres 迁移同批；`takeBridgeResult` 可先改成 SQL 里删键 | 见 P2-4 |
 | 服务 | 本轮只提交分支，没有重启 4310，也没有重建 `apps/web/dist`；线上仍是 main 构建与旧阈值 | `launchd` 未动 |
