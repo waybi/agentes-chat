@@ -7,14 +7,18 @@ let handedOver: HTMLElement | null = null;
 const OVER_SHEETS = ".ac-toasts, .ni-wrap";
 
 /**
- * A full-screen sheet over the page (phone): while it is mounted, focus is inside it and everything behind it is
- * inert, except the elements matching `keep` (its scrim, which closes it) and what floats over every sheet
- * (`OVER_SHEETS`). When it goes, focus returns to what had it
- * before, unless something else already took it (a panel the sheet opened). A sheet that replaced another (Ver perfil
- * from a thread) was opened from inside it, gone by then: the focus goes back to what opened the first. Nothing left
- * of either (a popover's row): the conversation's composer, as Esc does (`useEscClose`).
+ * A sheet over the page: while it is mounted, focus is inside it and everything behind it is inert, except the elements
+ * matching `keep` (its scrim, which closes it) and what floats over every sheet (`OVER_SHEETS`). When it goes, focus
+ * returns to what had it before, unless something else already took it (a panel the sheet opened). A sheet that
+ * replaced another (Ver perfil from a thread) was opened from inside it, gone by then: the focus goes back to what
+ * opened the first. Nothing left of either (a popover's row): the conversation's composer, as Esc does (`useEscClose`).
+ *
+ * `modal: false` is the desktop's reading pane: only the work area goes inert, so the sidebar keeps taking clicks (a
+ * conversation opens on the first one instead of the scrim swallowing it), and the focus is left where it was — Esc and
+ * the panel's own buttons close it, as any other pane. The phone keeps the full-screen sheet.
  */
-export function useModalSheet(sheet: RefObject<HTMLElement | null>, keep?: string) {
+export function useModalSheet(sheet: RefObject<HTMLElement | null>, keep?: string, options?: { modal?: boolean }) {
+  const modal = options?.modal ?? true;
   // Read on the first render, before a field inside takes the focus (`autoFocus`). The page itself (a sheet the URL
   // opened, after a menu let the focus go) is no opener: the one it replaced, or the composer, is.
   const [opener] = useState(() => {
@@ -24,6 +28,15 @@ export function useModalSheet(sheet: RefObject<HTMLElement | null>, keep?: strin
   useEffect(() => {
     const el = sheet.current;
     if (!el) return;
+    if (!modal) {
+      // Just what the pane covers: the work area, never the sidebar.
+      const work = document.querySelector<HTMLElement>(".shell__work") ?? document.getElementById("root");
+      const was = work?.inert ?? false;
+      if (work) work.inert = true;
+      return () => {
+        if (work) work.inert = was;
+      };
+    }
     const replaced = handedOver;
     const behind: HTMLElement[] = [];
     for (let node: HTMLElement | null = el; node && node !== document.body; node = node.parentElement) {
@@ -52,5 +65,5 @@ export function useModalSheet(sheet: RefObject<HTMLElement | null>, keep?: strin
         if (handedOver === back) handedOver = null;
       });
     };
-  }, [sheet, keep, opener]);
+  }, [sheet, keep, opener, modal]);
 }

@@ -4,6 +4,12 @@ let leaving: (() => void) | null = null;
 let leftFrom: readonly Element[] = [];
 
 /**
+ * Above this many elements a copy is a long task of its own: a conversation's pane with a hundred rows. It goes without
+ * a ghost (the scrim still fades), which reads as closed and keeps the click that follows responsive.
+ */
+const GHOST_LIMIT = 1200;
+
+/**
  * Plays an element's exit after React removed it: a lifeless copy (inert, no handlers) takes its place where it was
  * (`<body>` for a side pane, the dialog for one hanging inside it) with `data-leaving`, keeping where its lists were
  * scrolled, until the exit ends. Its CSS decides the exit: no `[data-leaving]` animation (reduced motion, a test's DOM
@@ -13,7 +19,9 @@ let leftFrom: readonly Element[] = [];
 export function leaveAnimated(nodes: (Element | null | undefined)[]) {
   const live = nodes.filter((n): n is HTMLElement => n instanceof HTMLElement && n.isConnected);
   if (live.length === 0) return;
-  const copies = live.map((node) => {
+  const copies: HTMLElement[] = [];
+  for (const node of live) {
+    if (node.querySelectorAll("*").length > GHOST_LIMIT) continue;
     const scrolled: [number, number][] = [];
     node.querySelectorAll("*").forEach((el, i) => {
       if (el.scrollTop > 0) scrolled.push([i, el.scrollTop]);
@@ -30,8 +38,9 @@ export function leaveAnimated(nodes: (Element | null | undefined)[]) {
     (node.parentElement ?? document.body).append(copy);
     const inside = copy.querySelectorAll("*");
     for (const [i, top] of scrolled) inside[i]?.scrollTo({ top });
-    return copy;
-  });
+    copies.push(copy);
+  }
+  if (copies.length === 0) return;
   const moving = copies.filter((c) => {
     const name = getComputedStyle(c).animationName;
     return name && name !== "none";

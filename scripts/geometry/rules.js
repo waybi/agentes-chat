@@ -912,8 +912,9 @@
     /**
      * A side pane (`.thread-panel`: a thread, search, an agent's page, a task's conversation, Auditoria's details) on a
      * desktop window floats 8px in from the window's top (the sheet's top line), right and bottom, never touching its
-     * left, over a scrim (the element right before it) that covers the whole window, the sidebar included. Phones take
-     * the whole screen.
+     * left, over a scrim (the element right before it). A modal pane's scrim covers the whole window, the sidebar
+     * included; a scoped one (the desktop reading pane, `data-scoped`) starts at the sidebar's right edge, which stays
+     * live. Phones take the whole screen.
      */
     floating(out) {
       if (innerWidth < DESKTOP_MIN) return;
@@ -935,10 +936,19 @@
         const before = pane.previousElementSibling;
         const scrim = before?.matches(".thread-panel__scrim") ? before : null;
         const s = scrim?.getBoundingClientRect();
-        const edges = s && [s.left - f.left, s.top - f.top, f.right - s.right, f.bottom - s.bottom];
+        // A scoped scrim covers the work area only: its left edge is the sidebar's, and it must not reach under the pane.
+        const scoped = Boolean(scrim?.hasAttribute("data-scoped"));
+        const nav = scoped && document.querySelector(".sidebar")?.getBoundingClientRect();
+        const edges =
+          s &&
+          (scoped
+            ? [s.top - f.top, f.right - s.right, f.bottom - s.bottom, s.left - (nav?.right ?? f.left)]
+            : [s.left - f.left, s.top - f.top, f.right - s.right, f.bottom - s.bottom]);
         const off = edges ? edges.reduce((sum, px) => sum + Math.abs(px), 0) : Number.POSITIVE_INFINITY;
         if (off > 2)
           out.push({ rule: "floating", node: scrim ?? pane, el: sig(scrim ?? pane), box: sig(pane), side: "Scrim" });
+        if (scoped && s && s.left > a.left + 2)
+          out.push({ rule: "floating", node: scrim, el: sig(scrim), box: sig(pane), side: "ScrimLeft" });
         for (const [side, px] of Object.entries(gaps)) {
           if (Math.abs(px) > 0.5)
             out.push({
