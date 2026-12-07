@@ -39,6 +39,9 @@ describe("loadConfig", () => {
     expect(config.AGENT_MAX_HOPS).toBe(100);
     expect(config.S3_PATH_STYLE).toBe(false);
     expect(config.MILLIONSEND_API_URL).toBe("https://api.millionsend.com");
+    // Load shedding stays on for a longer stall: a short 1–2 s block no longer turns reads away.
+    expect(config.LOAD_SHED_EVENT_LOOP_MS).toBe(2_000);
+    expect(config.LOAD_SHED_DB_WAIT_MS).toBe(2_000);
     // Unset: the email senders use ping@ on the host of PUBLIC_URL.
     expect(config.EMAIL_FROM).toBeUndefined();
   });

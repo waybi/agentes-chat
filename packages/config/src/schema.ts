@@ -185,15 +185,15 @@ export const envVars = {
     section: "Server",
   },
   LOAD_SHED_EVENT_LOOP_MS: {
-    schema: z.coerce.number().int().min(0).default(500),
+    schema: z.coerce.number().int().min(0).default(2_000),
     description:
-      "Load shedding: while the event loop's p99 delay over the last 5 seconds is above this, the process is overloaded. It then answers new WebSocket connections and the apps' reads (`GET /api/app/*`, not links a person opens) with 503 and a `Retry-After` of 5 to 15 seconds instead of queueing everyone. `/api/health` says `overloaded`, still with 200; `/api/health?load=1` answers 503 then, for a proxy's active health check across several app processes (never a single process's: it would take out the only one). Writes, sign-in and open sockets carry on. 0: off.",
+      "Load shedding: while the event loop's p99 delay over the last 5 seconds is above this, the process is overloaded. It then answers new WebSocket connections and the apps' reads (`GET /api/app/*`, not links a person opens) with 503 and a `Retry-After` of 1 to 2 seconds instead of queueing everyone. `/api/health` says `overloaded`, still with 200; `/api/health?load=1` answers 503 then, for a proxy's active health check across several app processes (never a single process's: it would take out the only one). Writes, sign-in and open sockets carry on. 0: off.",
     section: "Server",
   },
   LOAD_SHED_DB_WAIT_MS: {
     schema: z.coerce.number().int().min(0).default(2_000),
     description:
-      "Load shedding: while a `select 1` (waiting for one of the `DATABASE_POOL_MAX` connections included) takes longer than this, the process is overloaded (see `LOAD_SHED_EVENT_LOOP_MS`). 0: off.",
+      "Load shedding: while a `select 1` (waiting for one of the `DATABASE_POOL_MAX` connections included) takes longer than this, the process is overloaded (see `LOAD_SHED_EVENT_LOOP_MS`). A single-process PGlite deployment has no other process to serve the read, so it is turned away with the same 1–2 s `Retry-After` rather than waiting behind a long write. 0: off.",
     section: "Server",
   },
   LOAD_SHED_MAX_SOCKETS: {

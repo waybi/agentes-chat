@@ -122,3 +122,10 @@ it fell behind again. Four changes keep a process that falls behind from taking 
 Tests: server `load-shed.test.ts` (each signal, the 503s and the health check, writes and open sockets carrying on,
 a tab's socket replaced, the per-person cap); engine `outbox.test.ts` (the ramp, the ceiling, `poolNeededFor`);
 client `busy-retry-lib.test.ts`, `realtime.test.ts` (the tab id).
+
+## Update (2026-12-07): a single process waits 1–2 s, not 5–15 s
+
+A single-process PGlite deployment has no second process to send a shed read to: a 5–15 s `Retry-After` turned a
+short stall into a blank page. `load-shed.ts` now answers 1–2 s (still spread), and `LOAD_SHED_EVENT_LOOP_MS`
+defaults to 2 s instead of 500 ms; `LOAD_SHED_DB_WAIT_MS` stays 2 s. This keeps the 503 for a database queue that
+would otherwise make the read wait tens of seconds. Recorded in `docs/perf/conversation-open-200ms.md` (P1-6, D.7).

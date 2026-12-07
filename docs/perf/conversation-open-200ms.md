@@ -1,7 +1,7 @@
 # 会话打开 200ms 优化方案
 
-- 状态：v6，P0 全部实施；P1-0、P1-4、P0-4、剩余围栏与首屏分包预热已实施并复测（结果见 §0、附录 D）。v6 合入评审修复（附录 D.6）；线程首开仍差 ~25ms（P1-1/P1-2 未做）
-- 日期：2026-12-07（v1–v6 同日；v2 修订见附录 C，v3–v6 见附录 D）
+- 状态：v7，P0 全部实施；P1-0、P1-4、P0-4、剩余围栏与首屏分包预热已实施并复测（结果见 §0、附录 D）。v6 合入评审修复（D.6）；v7 落地 503 策略（D.7，代码已提交，4310 未重启）；线程首开仍差 ~25ms（P1-1/P1-2 未做）
+- 日期：2026-12-07（v1–v7 同日；v2 修订见附录 C，v3–v7 见附录 D）
 - 代码基线：`0.1.27`，`main`（含本机自定义改动）
 - 目标环境：自部署单机（桌面端 → `127.0.0.1:<port>`），PGlite，`SERVER_ROLE=all`
 - 相关决策：ADR 0268（首屏一次读取）、ADR 0029（Threads）、ADR 0128（任务管理器）
@@ -142,12 +142,12 @@ v3 的主要空间换时间手段有两条：一是把页面级查询的围栏�
 ### 2.4 服务端过载
 
 - 诊断前一周的日志中 **56 次** `overloaded: turning new sockets and reads away`；
-- 数据库等待最长 **43.6s**，另有 38.9s、34.5s；
+- 数据库等待最长 **46.5s**（v7 复核；旧记录 43.6s），另有 45.7s、38.9s；
 - 事件循环 p99 峰值 **3208.6ms**；
-- `apps/server/src/load-shed.ts:79-87` 返回 503，`retry-after` 随机 5–15 秒；
+- `apps/server/src/load-shed.ts:79-87` 返回 503，v6 及之前 `retry-after` 随机 5–15 秒（v7 起 1–2 秒，见 P1-6）；
 - `packages/client/src/lib/busy-retry.ts:6` 的 `BUSY_RETRIES = 6`，前端静默重试最长约 60–90 秒。
 
-这解释了“有时候完全没有反应”：点击发出的读被 503 后，页面在后台等 5–15 秒一轮的重试，期间没有任何提示。
+这解释了“有时候完全没有反应”：在 v6 及之前，点击发出的读被 503 后，页面会在后台等 5–15 秒一轮的重试，期间没有任何提示。
 
 ### 2.5 P0 实施前后对比（同一副本、生产构建、同一脚本）
 
@@ -233,11 +233,11 @@ v3 的主要空间换时间手段有两条：一是把页面级查询的围栏�
 
 ### R6 503 静默重试
 
-- `apps/server/src/load-shed.ts:79-87`：`retry-after` 5–15 秒。
+- `apps/server/src/load-shed.ts:79-87`：v6 及之前 `retry-after` 5–15 秒（v7 起 1–2 秒，见 P1-6）。
 - `packages/client/src/lib/busy-retry.ts:6`：`BUSY_RETRIES = 6`；`busyRetryDelay` 按服务端时间等待。
 - `apps/web/src/app/query-client.ts:26-27`：全局 queries 使用 `retryBusy(...)` 与 `busyRetryDelay`。
 
-被 503 的一次打开，前端会静默重试最多 6 次、每次 5–15 秒——页面看起来就是“没反应”，直到重试成功才突然进入。
+被 503 的一次打开，在 v6 及之前前端会静默重试最多 6 次、每次 5–15 秒——页面看起来就是“没反应”，直到重试成功才突然进入。v7 把服务端等待降到 1–2 秒后，同样的 6 次上限最坏约 12 秒；打开类查询另有 `retryOpening` 的 1 次上限。
 
 ### R7 数据与部署放大器（不是主因）
 
@@ -279,7 +279,7 @@ v3 的主要空间换时间手段有两条：一是把页面级查询的围栏�
 | P0-4 话题/私聊 | 已实施（缓存命中） | `useThreadMission` 按需、打开路径加重试；`DmPage` 在 `dms` 列表已缓存时用 `initialData`，真正冷启动仍走 `POST /dms` |
 | P0-5 侧栏非模态 | 已实施 | `useMediaQuery("(min-width: 861px)")` + scoped scrim；geometry 规则与 fixture 同步 |
 | P0-6 关闭路径 | 已实施 | `GHOST_LIMIT = 1200`，超过不克隆；关闭实测 p95 123ms |
-| P0-7 503 重试 | 已实施 | busy 重试 1 次、restart 2 次；busy 最多等 1.5s |
+| P0-7 503 重试 | 已实施 | busy 重试 1 次、restart 2 次；busy 最多等 1.5s；服务端 `Retry-After` v7 起 1–2s（P1-6） |
 
 ### P0-1 首屏渲染窗口：保持 100 条，不做窗口化（评审决策，本轮未改）
 
@@ -455,7 +455,7 @@ leaveAnimated(weight > 1200 ? [dim] : [dim, panel]);
 - 给 `retryBusy` 增加可选的 `busyRetries`（默认仍 6，后台查询保持韧性）；
 - 打开类查询（`messages`、`threadInfo`、`threadMessages`、`dms.open`）传 `busyRetries: 1`，等待上限 2 秒；
 - 第一次 503 后 1 秒内显示内联提示：“服务器忙，正在重试（1/2）”；第二次失败直接显示 `ErrorState` + “重试”按钮，不再静默等到 60–90 秒；
-- `load-shed` 的 `retry-after` 对前台读改短（1–3 秒），后台任务保留 5–15 秒；或者按请求头 `x-agentes-priority: foreground` 区分。先做客户端上限更安全。
+- `load-shed` 的 `retry-after`：v7 已统一改为 1–2 秒（P1-6），不再按请求头区分前台/后台；后台查询的韧性由自身 `retryBusy` 的 6 次上限兜底。
 
 验收：注入 503 时，打开在 ≤2 秒内给出明确反馈；恢复后点“重试”一次成功。
 
@@ -504,7 +504,7 @@ GET /api/app/organizations/{orgId}/threads/{threadId}/open?parts=thread,messages
 - `ChannelThreadsButton` 的完整列表在弹窗打开时才读；归档列表 `enabled: open`。
 - `ChannelPage` 的 `archived` 查询改为首屏后读取（见 P0-3）。
 
-### P1-3 PGlite 优先级队列（实验性）
+### P1-3 PGlite 优先级队列（v6 降为 P2 候选，实验性）
 
 `packages/db/src/pglite.ts` 现在是单 FIFO：
 
@@ -523,7 +523,9 @@ GET /api/app/organizations/{orgId}/threads/{threadId}/open?parts=thread,messages
 - `#pump` 每轮先取 high，high 为空再取 low；low 等待超过 200ms 提升一级，避免饿死；
 - transaction 内的查询不再入队（已在事务内），只保留 `nextTurn` 让出事件循环。
 
-限制：这只能改变“排队顺序”，不能抢占正在执行的长事务。日志里 43.6s 的等待要另查长事务/大查询；P2 的 Postgres 才能真并行。
+限制：这只能改变“排队顺序”，不能抢占正在执行的长事务。20:43–20:44 的 46.5s 数据库等待要另查长事务/大查询；P2 的 Postgres 才能真并行。
+
+v7 评审结论：分支前的日志里，2026-12-07 20:13:40 事件循环 p99 12.7s、20:55:27 15.5s，20:43:58–20:44:08 数据库等待 45.7–46.5s（事件循环 p99 0–1.1s）；21:56 之后的 4.9–8.4s 与分支构建/基准重叠，不作为独立证据。这说明存在一次连续阻塞，优先级队列抢不进去，降为 P2 候选。阻塞点还没有采样定位：单条长查询或长事务、大对象的序列化、`DurableNodeFS` 的同步落盘（`packages/db/src/pglite.ts:186-194`）都有可能。另有一类过载是数据库排队（同日 20:43 的 46.5s，事件循环 p99 为 0）：这时循环是空闲的，读请求只是排在同一条队列后面；单连接下读能否插到长事务的语句之间，尚未验证。建议先趁过载抓一次 CPU 采样，再决定投入方向。`takeBridgeResult`（`packages/engine/src/run-tools.ts:457-472`）不必等拆列迁移，可以先改成在 SQL 里删键，省掉 JS 侧的整包读写；生产代码 90 处 `update(agentRuns)` 中约 43 处附近写 `transcript`（含 2 处测试，生产约 41 处）。它是不是阻塞点，以采样为准。
 
 验收：agent 工作时，前台读的 p95 从 300ms+ 降到 ≤200ms；后台吞吐不明显下降；没有饿死。
 
@@ -540,6 +542,23 @@ GET /api/app/organizations/{orgId}/threads/{threadId}/open?parts=thread,messages
 - 在 `apps/web/src/lib/vitals.ts` 现有的 client vitals 上报里增加 `openMs`：`Sidebar` 点击时记 `performance.now()`，首屏消息行出现后再过一帧 `requestAnimationFrame` 记结束，差值为 `openMs`；
 - 记录 `{kind: "channel"|"dm"|"thread", ms, cached}`，按采样上报 p50/p95/max，与 ADR 0268 的 `startup` 一样按平台/构建聚合；
 - 本地 `[perf]` 日志保留，生产只在采样时上报数字，不带频道/用户 id。
+
+### P1-6 单进程读拒绝策略（v7 已实施，未重启生效）
+
+`apps/server/src/app.ts:431-438` 在 `event_loop` / `database` 过载时对所有 `/api/app/*` 的非页面 GET 返回 503，`load-shed.ts:79-87` 的 `Retry-After` 在 v6 及之前是 5–15 秒。本机是单进程 PGlite，没有“另一个进程”可去：事件循环恢复后读请求本可以马上完成，被拒后却要再等这么久。本机日志（`~/.agentes/logs/server.log`，时间按 UTC 记录）里过载是常态：2026-12-07 20:12–21:41（本地时间）有十来段，事件循环 p99 最高 12.7s，数据库等待最长 46.5s；21:56–22:16 另有三段（p99 6.0s、8.4s、4.9s，最长一段 83 秒），但那段时间正在构建和跑基准，可能受测试自身影响。过载期间点开会话，表现就是“点几次才进/没反应”。它不解释每次打开都卡一下，也不解释面板开着时第一次点击被吞，这两类由 P0 各项处理。
+
+改法：
+
+- 保留拒读判断，把 `Retry-After` 从 5–15 秒降到 1–2 秒：过载过去之后，客户端不必再白等；
+- `LOAD_SHED_EVENT_LOOP_MS`（`packages/config/src/schema.ts:187`）默认 500ms → 2000ms，短暂卡顿不再拒读；
+- 不采用“单进程下完全不拒读”或“只在 p99 超过 10 秒时拒”：数据库排队型过载下事件循环 p99 不到 0.5 秒，`dbWaitMs` 却到了 46 秒，不拒读意味着读请求跟着排队；
+- 服务端超时只对数据库排队有用，那时事件循环空闲，定时器能触发；事件循环被阻塞时定时器不会触发，等待的上限由 P0-7 的客户端短重试兜底；
+- 多实例部署保留现有策略；
+- P0-7 的客户端短重试保留，作为兜底而不是治本。
+
+v7 已改：`load-shed.ts` 的 `retryAfterSeconds` 改为 1–2 秒；`schema.ts` 的 `LOAD_SHED_EVENT_LOOP_MS` 默认 500ms → 2000ms，`LOAD_SHED_DB_WAIT_MS` 保持 2000ms；`load-shed.test.ts` 的两处 5–15 秒断言同步改为 1–2 秒。没有加服务端 10 秒超时。本轮只提交代码，没有重启 4310，所以线上仍按旧值运行，重启后才生效。
+
+验收：agent 工作时点开会话，不出现 >5 秒的“服务器忙”空白；503 比例显著下降；前端不出现 60 秒连续重试。
 
 ## 8. P2：部署与数据（长期）
 
@@ -573,7 +592,7 @@ GET /api/app/organizations/{orgId}/threads/{threadId}/open?parts=thread,messages
 
 回滚：保留 PGlite 目录与旧 `.env`，停 Postgres 进程即可切回。
 
-收益：读写不再被单连接串行；agent 工作时的 503 和 43s 等待会显著减少；`SERVER_ROLE=worker` 才真正可用。
+收益：读写不再被单连接串行；agent 工作时的 503 和 46.5s 数据库等待会显著减少；`SERVER_ROLE=worker` 才真正可用。
 
 ### P2-2 `agent_runs` TOAST 清理
 
@@ -590,6 +609,17 @@ WebView 1.86GB + 1646ms stall 是二次放大器。P0 渲染窗口落地后复�
 - 限制非当前会话的 `gcTime`（现在 30 分钟，`query-client.ts:12`），例如非 pinned 会话 10 分钟；
 - 关闭时释放 `older` 页缓存；
 - 用 `Performance.memory` / vitals 观察 heap 曲线，确认不是 DOM 泄漏。
+
+### P2-4 bridge 结果拆列（与 P2-1 同批）
+
+`takeBridgeResult`（`packages/engine/src/run-tools.ts:457-472`）每个 agent turn 先 `SELECT transcript FOR UPDATE`，再 `UPDATE` 整包 transcript，只为清掉两个键。`agent_runs` 597MB / TOAST 595MB 与这种反复整包重写对得上。生产代码 90 处 `update(agentRuns)` 中，约 43 处附近写 `transcript`（生产约 41 处，另 2 处在测试）；这是 schema 迁移，不是低风险小改，和 P2-1 一起排。
+
+步骤：
+
+1. 增加 `bridge_calls` / `bridge_effects` 列或 side table，写入在结果产生处完成；
+2. `takeBridgeResult` 改成只读/清这两列，不再读整包 transcript；
+3. 迁移旧数据：从 transcript 里抽一次，保留 transcript 作为历史；
+4. 用一条大于 1MB 的 transcript 做回归，确认不再整包 UPDATE。
 
 ## 9. 验收与测试
 
@@ -650,7 +680,7 @@ PLAYWRIGHT_HOME=/tmp/perf-tools bun scripts/perf/open-latency.ts \
 | S2 | P0-4 冷启动补种 + P0-5 侧栏非模态 + P0-6 关闭路径 | 1 天 | p95 ≤200ms；第一次点击即导航；关闭无长任务 |
 | S3 | P0-7 503 提示 + P1-4 预取调度 | 0.5 天 | 503 2s 内有提示 |
 | S4（可选） | P1-1 `/open` + P1-2 轻量线程 | 1–2 天 | 首屏 1 请求；agent 工作时仍 ≤200ms |
-| S5（可选） | P1-3 PGlite 优先级 / P2 Postgres | 2–5 天 | 503 与 43s 等待显著下降 |
+| S5（可选） | P1-3 PGlite 优先级（已降为 P2 候选） / P2 Postgres | 2–5 天 | 503 与 46.5s 数据库等待显著下降 |
 
 回滚：
 
@@ -664,7 +694,7 @@ PLAYWRIGHT_HOME=/tmp/perf-tools bun scripts/perf/open-latency.ts \
 1. **产品/设计确认**：桌面侧栏面板从“模态”改为“非模态阅读窗”已实施（≥861px）；视觉上遮罩从侧栏右缘开始，需要你实际点一遍确认接受。
 2. **首屏 20–30 条**：已决——保持 100 条（评审决策）。代价是频道“整页冷启后第一次点开”停在 238ms；要进 200ms，需要 P1-0 窗口化，或接受“会话内切换 105ms”作为日常口径。
 3. **PGlite 优先级队列**：实现复杂度中等，且不能抢占长事务；先做 P0/P1 聚合，再决定是否投入。
-4. **Postgres 迁移**：本机单用户场景收益有限，但 agent 工作时的 503/43s 等待只有换库或拆进程才能根治；需要接受运维成本。
+4. **Postgres 迁移**：本机单用户场景收益有限，但 agent 工作时的 503/46.5s 数据库等待只有换库或拆进程才能根治；需要接受运维成本。
 5. **测量代表性**：本方案数据来自隔离副本；v3 的复测仍在副本上，上线前建议在正式实例再跑一遍 `open-latency`（同一账号、同一数据）。
 6. **预置卡片 15 秒内不重读**：`staleTime` 已从 0 改为 15s，卡片新鲜度改由 socket 事件维护。上线前要实测：卡片产生新版本时面板是否在事件到达后更新；若某类卡片没有对应事件，退回到只改 `ArtifactCard` 头部读取。
 
@@ -782,3 +812,18 @@ PLAYWRIGHT_HOME=/tmp/perf-tools bun scripts/perf/open-latency.ts \
 | 文档状态 | §6 的 P0-1/P0-4 已与附录对齐；两段“读法”按 v4/v5 标注；附录按 D.1→D.6 排序 | 本文 |
 
 说明：v6 的数字仍是 v5 那一轮（`perf-out/p1e-2026-12-07.md`）；跳转修复与非模态焦点属于行为修复，未改变打开耗时。`perf-out/` 被 `.gitignore` 排除，表格里的数字是它的摘录，原始样本留在本机。
+
+### D.7 v7 修正记录（2026-12-07，503 与评审计数）
+
+| 项 | 结论 | 依据 |
+| --- | --- | --- |
+| 日志时区 | 之前把 `13:56Z` 读成本地 13:56，实际是 21:56；21:56、22:00、22:15 三段与分支构建（21:46:38 首提交）和基准测试重叠，不再作为独立证据 | `~/.agentes/logs/server.log` 的 `time` 字段带 `Z` |
+| 过载仍是常态 | 分支前的 20:13:40 事件循环 p99 12.7s、20:16:24 8.5s、20:43:58–20:44:08 数据库等待 45.7–46.5s、20:55:27 15.5s、21:41:05 12.1s；更早 19:23:06 到 32.5s | 同上 |
+| 503 策略 | 保留拒读；`Retry-After` 5–15s → 1–2s；`LOAD_SHED_EVENT_LOOP_MS` 默认 500ms → 2000ms；`LOAD_SHED_DB_WAIT_MS` 保持 2000ms；不加服务端 10s 超时 | `apps/server/src/load-shed.ts`、`packages/config/src/schema.ts:187`、`apps/server/test/load-shed.test.ts` |
+| “单进程不拒读” | 收回：数据库排队时事件循环空闲，不拒读会让读请求跟着等几十秒，比 1–2s 的 503 更糟 | 20:43–20:44 的 46.5s dbWait 与 0–1.1s 事件循环 |
+| P1-3 计数 | 生产代码 `update(agentRuns)` 90 处（engine 79、server 11）；附近写 `transcript` 约 43 处（含 2 处测试，生产约 41）；评审说的 471 是含测试/生成产物的误计 | `grep -rn "update(agentRuns)"` 按目录统计 |
+| P1-3 结论 | 优先级队列不能抢占单条长查询/长事务，降为 P2 候选；先抓 CPU 采样，再决定 | 见 P1-3 |
+| P2-4 | 新增 bridge 字段拆列，和 P2-1 的 Postgres 迁移同批；`takeBridgeResult` 可先改成 SQL 里删键 | 见 P2-4 |
+| 服务 | 本轮只提交分支，没有重启 4310，也没有重建 `apps/web/dist`；线上仍是 main 构建与旧阈值 | `launchd` 未动 |
+
+验证：`bun test apps/server/test/load-shed.test.ts packages/config/src/index.test.ts` 44 项通过；`bun run typecheck` 全仓通过；`bun run docs:env` 重新生成 `.env.example`。
