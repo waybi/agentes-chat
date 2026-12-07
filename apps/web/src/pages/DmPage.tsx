@@ -1,5 +1,5 @@
 import type { DmTarget } from "@agenteschat/client";
-import { addDm } from "@agenteschat/client";
+import { addDm, type DirectMessage, keys } from "@agenteschat/client";
 import {
   audienceNotice,
   canTalk,
@@ -8,13 +8,14 @@ import {
   seesDetails,
   writesDm,
 } from "@agenteschat/client/lib/audience";
+import { openingRetryDelay, retryOpening } from "@agenteschat/client/lib/busy-retry";
 import { greetingSuggestions } from "@agenteschat/client/lib/chat";
 import { errorCode, isGone } from "@agenteschat/client/lib/errors";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { Avatar, Button, EmptyState } from "@agenteschat/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -45,8 +46,17 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
   const dir = useDirectory(org.id);
   const kind = "agentId" in target ? "agent" : "person";
   const id = "agentId" in target ? target.agentId : target.userId;
+  // A DM already in the list needs no `POST /dms` to know its conversation, even on a cold start: its list may be
+  // here (a reload of this page) while the hover's seed (`prefetchDm`) never ran.
+  const [seeded] = useState(() => {
+    const known = qc
+      .getQueryData<DirectMessage[]>(keys.dms(org.id))
+      ?.find((d) => d.with.type === kind && d.with.id === id);
+    return known ? { channelId: known.channelId } : undefined;
+  });
   const dm = useQuery({
     queryKey: ["org", org.id, "dm", kind, id],
+    initialData: seeded,
     queryFn: async () => {
       const res = await api.dms.open(org.id, target);
       // A DM opened for the first time is in the DM list from its own answer: its search holds to it.
@@ -54,6 +64,8 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
       return res;
     },
     staleTime: Number.POSITIVE_INFINITY,
+    retry: retryOpening,
+    retryDelay: openingRetryDelay,
   });
 
   const agent = "agentId" in target ? dir.agentById.get(target.agentId) : undefined;

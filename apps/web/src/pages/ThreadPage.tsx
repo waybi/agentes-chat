@@ -55,8 +55,9 @@ export function ThreadPage({
   const thread = info.data;
   // A live file's conversation (ADR 0199): named after the file's kind, with where the file was made on top.
   const file = useFileThread(thread);
-  // A thread with a mission (ADR 0029): the mission header; who only reads gets a note.
-  const mission = useThreadMission(org.id, threadId).data ?? null;
+  // A thread with a mission (ADR 0029): the mission header; who only reads gets a note. Most threads have none: asking
+  // for every one of them was a 404 per opening, in the way of the thread's own rows.
+  const mission = useThreadMission(org.id, thread?.mission ? threadId : undefined).data ?? null;
   const loaded = Boolean(thread);
   // "Responder" (a closed thread's line, a message in the channel): straight to the composer. Never out of a card,
   // menu or list the person opened meanwhile: losing the focus would close it under them.

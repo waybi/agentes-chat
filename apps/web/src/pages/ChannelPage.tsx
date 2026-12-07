@@ -611,6 +611,9 @@ const GESTURE_MS = 1500;
 const IDLE_CATCH_UP_MS = 20_000;
 /** Older messages per scroll-up page. */
 const OLDER_PAGE = 50;
+/** Rows drawn at an open, and the rows each scroll-up reveals (P1-0): the page reads 100, mounts a screen. */
+const FIRST_ROWS = 30;
+const REVEAL_ROWS = 40;
 /** Messages a conversation pinned to its end keeps (`trimNow`): older ones come back as pages on scrolling up. */
 export const MESSAGES_KEPT = 300;
 /** Trimmed once this many more came, not at each one: every trim draws the conversation again. */
@@ -954,8 +957,24 @@ function ChannelView({
   const isMember = channel.isMember;
   // An administrator reads every channel without joining it (ADR 0151): only what needs being in it waits for Entrar.
   const readable = isMember || (!chrome && can(org, "administrator"));
-  const members = useChannelMembers(org.id, channel.id, readable);
+  // The frame with the conversation's rows (or its empty state) on screen. Everything the header does not need waits
+  // for it: the workspace reads one query at a time (`FolderPGlite#inTurn`), and a page that asks for ten things at
+  // mount makes the messages wait behind them. This is one frame, not a spinner: nothing the reader sees is deferred.
+  const [painted, setPainted] = useState(false);
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setPainted(true));
+    return () => cancelAnimationFrame(id);
+  }, []);
   const channelMessages = useMessages(org.id, channel.id, readable);
+  // The frame with the rows on it, not just the page: the messages are the one ask the opening waits for, and every
+  // other ask (members, threads, pins, the workspace's waiting list) starts after that frame has been drawn.
+  const [rowsPainted, setRowsPainted] = useState(false);
+  useEffect(() => {
+    if (rowsPainted || !painted || !channelMessages.isSuccess) return;
+    const id = requestAnimationFrame(() => setRowsPainted(true));
+    return () => cancelAnimationFrame(id);
+  }, [painted, channelMessages.isSuccess, rowsPainted]);
+  const members = useChannelMembers(org.id, channel.id, readable && rowsPainted);
   // A DM with a person: their face on my latest message once they read it (live: `channel.read`).
   const reads = useDmReads(org.id, channel.id, Boolean(chrome?.dmPersonId) && isMember);
   const seenId = useMemo(
@@ -978,8 +997,10 @@ function ChannelView({
   const introPending = Boolean(!thread && (chrome?.introPending || (chrome?.intro && messages.isLoading)));
   // The channel's threads: closed lines, context marks, markers (not in a thread view or while adjusting).
   const listsThreads = readable && !thread;
-  const openThreads = useChannelThreads(org.id, channel.id, "all", listsThreads);
-  const archivedThreads = useChannelThreads(org.id, channel.id, "archived", listsThreads);
+  // Asked after the rows are on screen: the lines the markers draw are not what the opening waits for.
+  const openThreads = useChannelThreads(org.id, channel.id, "all", listsThreads && rowsPainted);
+  // The archived count under the timeline (`ArchivedThreadsNote`), read late for the same reason.
+  const archivedThreads = useChannelThreads(org.id, channel.id, "archived", listsThreads && rowsPainted);
   const threadList = useMemo(
     () => [...(openThreads.data?.threads ?? []), ...(archivedThreads.data?.threads ?? [])],
     [openThreads.data, archivedThreads.data],
@@ -1326,7 +1347,10 @@ function ChannelView({
   );
   // What the channel suggests or picks for me goes to an agent that answers me (`canTalk`: who manages agents can't
   // talk to a locked one either), one people can read: a handle that is an id only when every agent's is.
-  const queueMachine = useAgentsMachineId(useMemo(() => channelAgents.map((a) => a.id), [channelAgents]));
+  const queueMachine = useAgentsMachineId(
+    useMemo(() => channelAgents.map((a) => a.id), [channelAgents]),
+    rowsPainted,
+  );
   const talkable = channelAgents.filter(canTalk);
   const suggestedAgent = talkable.find((a) => !isIdHandle(a.handle)) ?? talkable[0];
   const channelPeople = useMemo(
@@ -1680,6 +1704,34 @@ function ChannelView({
   // Otherwise every conversation opens at its last message (coming back to one included).
   // Opened at a message: not pinned to the bottom until the person scrolls down.
   const [opensAtEnd] = useState(() => !focusMessageId && !readFrom);
+  // The conversation reads its newest page whole and mounts only its end: the rows above mount as the person
+  // scrolls up, anchored on the row they were reading, and a page loaded above keeps the window on the same row.
+  const [windowStart, setWindowStart] = useState<string | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new conversation opens at its end, its window reset
+  useEffect(() => setWindowStart(null), [channel.id, thread?.id]);
+  const revealHeight = useRef<number | null>(null);
+  const windowFrom = useMemo(() => {
+    if (!opensAtEnd || thread) return 0;
+    const at = windowStart ? timeline.findIndex((i) => i.key === windowStart) : -1;
+    return at >= 0 ? at : Math.max(0, timeline.length - FIRST_ROWS);
+  }, [timeline, windowStart, opensAtEnd, thread]);
+  // The rows just above mount, and the list keeps the row being read where it was: a page loaded above moves the
+  // window's start with it (a key, not a count), so what is mounted stays what is being read.
+  const revealMore = () => {
+    const el = scroller.current;
+    const next = Math.max(0, windowFrom - REVEAL_ROWS);
+    if (!el || next >= windowFrom) return;
+    revealHeight.current = el.scrollHeight;
+    setWindowStart(timeline[next]?.key ?? null);
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per window move, after its rows mounted
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    const before = revealHeight.current;
+    if (!el || before === null) return;
+    revealHeight.current = null;
+    el.scrollTop += el.scrollHeight - before;
+  }, [windowStart]);
   const stick = useRef(opensAtEnd);
   const lastScrollTop = useRef<number | null>(null);
   // A smooth scroll in progress: its intermediate positions don't mean "the person scrolled up".
@@ -2047,7 +2099,7 @@ function ChannelView({
   };
   // …and what waits on me here with its card not loaded (older, or in a thread): the line counts it and goes to the
   // oldest (ADR 0172).
-  const waitingOnMe = useWaitingOnMe(org.id).data?.items;
+  const waitingOnMe = useWaitingOnMe(org.id, isMember && rowsPainted).data?.items;
   const loadedIds = useMemo(
     () => new Set(timeline.flatMap((i) => (i.kind === "message" ? [i.message.id] : []))),
     [timeline],
@@ -2068,8 +2120,9 @@ function ChannelView({
   // task (3 s). Each ask reads the whole workspace's tasks, and an agent's DM is the screen most often left open.
   const taskView = useTaskManager(org.id, {
     since: todayStart(),
-    enabled: Boolean(tasksAgentId) && isMember,
-    pollMs: 15_000,
+    enabled: Boolean(tasksAgentId) && isMember && rowsPainted,
+    // The pill only counts: a minute is enough, and every ask reads the whole workspace's tasks.
+    pollMs: 60_000,
   });
   const agentTasks = useMemo(
     () => (tasksAgentId ? tasksOf(taskView.data?.tasks ?? [], tasksAgentId) : []),
@@ -2083,8 +2136,8 @@ function ChannelView({
     if (timeline.length > 0 || serverRead) reportPainted(channel.id, channel.name, fromCache.current);
   }, [timeline.length > 0, serverRead, channel.id, channel.name]);
 
-  // `[[` in the composer links wiki pages.
-  const wikiPages = useWikiTree(org.id);
+  // `[[` in the composer links wiki pages; the tree is not what the opening waits for.
+  const wikiPages = useWikiTree(org.id, rowsPainted);
   const dmAgent = chrome?.dmAgentId ? dir.agentById.get(chrome.dmAgentId) : undefined;
   const look = useConversationLook(
     Boolean(chrome?.dmAgentId || chrome?.dmPersonId || thread?.channelKind === "dm"),
@@ -2539,13 +2592,13 @@ function ChannelView({
     });
   };
   const sendMedia = useCallback((media: MessageMedia) => sendMediaNow.current(media), []);
-  const mediaTabs = useMediaTabs(sendMedia);
+  const mediaTabs = useMediaTabs(sendMedia, rowsPainted);
   // Voice messages (ADR 0100), where this person can write and the workspace has them; a reply to a mission goes in
   // text, to the mission. The recording goes in the box's thread with what was typed and the finished files, in one
   // message. A key pasted in the text stays in the box for the person to choose (`KeyGuardDialog`).
   // The microphone follows the workspace's switch; where voice doesn't become text yet, the first press asks first
   // (`useVoiceSetup`). A server older than `speechState` shows it only with an engine.
-  const voiceSettings = useSettings(org.id);
+  const voiceSettings = useSettings(org.id, rowsPainted);
   const voiceOn = micShown(voiceSettings.data);
   const voiceSetup = useVoiceSetup(voiceSettings.data);
   const voice: ComposerVoice | undefined =
@@ -3091,7 +3144,11 @@ function ChannelView({
                               const ahead = e.currentTarget.clientHeight * PAGE_AHEAD_SCREENS;
                               // Where the person reads, a shift held during a fling included: else each page landing asks for the next.
                               const readTop = e.currentTarget.scrollTop + listMover(e.currentTarget).held;
-                              if (byPerson && readTop <= ahead) loadOlder();
+                              // The rows above the window mount before a page is read: what is already loaded is drawn first.
+                              if (byPerson && readTop <= ahead) {
+                                if (windowFrom > 0) revealMore();
+                                else loadOlder();
+                              }
                               if (upByPerson && previousTop !== null && e.currentTarget.scrollTop < previousTop) {
                                 letGo();
                                 return;
@@ -3224,7 +3281,9 @@ function ChannelView({
                                   consultGroups={consultGroups}
                                   seenId={thread ? null : seenId}
                                   progressive={opensAtEnd}
+                                  from={windowFrom}
                                   openThreadId={panel?.id ?? null}
+                                  painted={rowsPainted}
                                 />
                                 {repliesPending && (
                                   <LoadingConversation count={Math.min((thread?.replyCount ?? 0) + 1, 6)} />
@@ -3255,6 +3314,7 @@ function ChannelView({
                                 onSeeAsk={seeAsk}
                                 consultBlocks={consultGroups.nearEnd}
                                 handoffsInView={handoffsInView}
+                                painted={rowsPainted}
                               />
                             )}
                           </section>
@@ -3298,6 +3358,7 @@ function ChannelView({
                             consultBlocks={consultGroups.nearEnd}
                             handoffsInView={handoffsInView}
                             member={isMember}
+                            painted={rowsPainted}
                           />
                           {adjustThreadId ? (
                             <RangeBar adjust={adjust} />
@@ -3727,9 +3788,6 @@ function Parts({ resetKey, children }: { resetKey: unknown; children: ReactNode 
  * keyed list: an answer seen live is drawn under its block's key, so the final message takes a drawn block's place
  * without a remount. Memoized: a run's events don't re-render it.
  */
-/** The rows a conversation opening at its end draws first: more than a tall screen shows. */
-const FIRST_ROWS = 30;
-
 const Timeline = memo(function Timeline({
   items,
   ready,
@@ -3742,7 +3800,9 @@ const Timeline = memo(function Timeline({
   consultGroups,
   seenId = null,
   progressive = false,
+  from: fromProp = 0,
   openThreadId = null,
+  painted = true,
 }: {
   items: ReturnType<typeof buildTimeline>;
   /** The first page loaded: rows from then on slide in. */
@@ -3762,20 +3822,19 @@ const Timeline = memo(function Timeline({
   consultGroups: ConsultGroups;
   /** My message they read last: their face is its receipt. */
   seenId?: string | null;
-  /** It opens at its end: the last rows are drawn first, the ones above them right after (`FIRST_ROWS`). */
+  /** It opens at its end: the last rows are drawn first, the ones above them as the person scrolls up. */
   progressive?: boolean;
+  /** The first row to mount: the conversation's window (P1-0), its end at an open. */
+  from?: number;
   /** The thread open in the panel beside the channel: only its line reads it (`OpenThreadContext`). */
   openThreadId?: string | null;
+  /** The conversation's first frame is drawn: the model names (a label per row) can be read. */
+  painted?: boolean;
 }) {
   const { t, i18n } = useTranslation();
-  // A conversation opening at its end shows its last rows: they are drawn first and the rest in a transition, which
-  // yields to the page, instead of a hundred rows in one task that holds the page still for most of a second.
-  const [whole, setWhole] = useState(!progressive);
-  useEffect(() => {
-    if (!whole && ready) startTransition(() => setWhole(true));
-  }, [whole, ready]);
-  const from = whole ? 0 : Math.max(0, items.length - FIRST_ROWS);
-  const models = useModels();
+  // A thread shows all its rows; a conversation opened at its end shows its window: the end's rows.
+  const from = progressive ? Math.min(Math.max(0, fromProp), Math.max(0, items.length - 1)) : 0;
+  const models = useModels(painted);
   const modelLabels = useMemo(
     () => new Map((models.data?.models ?? []).map((m) => [m.id, m.label] as const)),
     [models.data],
@@ -4550,6 +4609,8 @@ interface WorkHere {
   consultBlocks: ReadonlySet<string>;
   /** Hand-offs whose line under the reply that handed them is on screen: it says them, with its own Ver. */
   handoffsInView: ReadonlySet<string>;
+  /** The conversation's first frame is on screen: what only its bar needs can be read now. */
+  painted: boolean;
 }
 
 /**
@@ -4557,7 +4618,7 @@ interface WorkHere {
  * then agents at work), and apart from them the people typing or recording, for the line above the composer. A person
  * stays there `TYPING_LINGER_MS` past their last frame. Ticks each second while someone is.
  */
-function useWorkHere({ channelId, threadId, visible, pendingAsks, consultBlocks, handoffsInView }: WorkHere) {
+function useWorkHere({ channelId, threadId, visible, pendingAsks, consultBlocks, handoffsInView, painted }: WorkHere) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
@@ -4576,7 +4637,7 @@ function useWorkHere({ channelId, threadId, visible, pendingAsks, consultBlocks,
   // handed off (ADR 0095 addendum) stays for as long as it is out, wherever its divider is, unless its line under the
   // reply that handed it is on screen: that line says the same with its own Ver. One whose card waits on the reader
   // stays, since its Ver goes to that card.
-  const consultList = useConsultations(org.id, channelId).data;
+  const consultList = useConsultations(org.id, channelId, painted).data;
   const agentLines = useAgentLines();
   const consults = [
     ...consultsForLine(

@@ -31,6 +31,7 @@ import { artifactRefs } from "../lib/artifacts";
 import { callChannelOf } from "../lib/audience";
 import { planMoveTargets } from "../lib/billing";
 import { newerBlockState, stateChanges, stateForPage } from "../lib/blocks";
+import { openingRetryDelay, retryOpening } from "../lib/busy-retry";
 import type { ChatPrefs } from "../lib/chat-look";
 import type { ChoiceAnswer } from "../lib/choices";
 import { newerSetup } from "../lib/computer";
@@ -1353,9 +1354,14 @@ export const useTeam = (orgId: string) => {
   });
 };
 
-export const useModels = () => {
+export const useModels = (enabled = true) => {
   const api = useApi();
-  const models = useQuery({ queryKey: keys.models, queryFn: () => api.agents.models(), staleTime: 10 * 60_000 });
+  const models = useQuery({
+    queryKey: keys.models,
+    queryFn: () => api.agents.models(),
+    staleTime: 10 * 60_000,
+    enabled,
+  });
   if (models.data?.planModels) learnPlanModels(models.data.planModels);
   return models;
 };
@@ -2284,7 +2290,13 @@ export const cardsInto = (qc: QueryClient, orgId: string) => (cards: MessageCard
 
 export const useMessages = (orgId: string, channelId: string, enabled = true) => {
   const api = useApi();
-  return useQuery({ ...messagesQuery(api, orgId, channelId), enabled });
+  return useQuery({
+    ...messagesQuery(api, orgId, channelId),
+    enabled,
+    // The person is waiting on this one: fail in seconds, with the error and its button, not after a minute of nothing.
+    retry: retryOpening,
+    retryDelay: openingRetryDelay,
+  });
 };
 
 const NO_MESSAGES: readonly Message[] = [];
@@ -4139,9 +4151,9 @@ export function useWorkspaceUsesApi(orgId: string) {
   return workspaceUsesApi(agents, ai, overview?.budgetUsedPercent ?? 0);
 }
 
-export const useSettings = (orgId: string) => {
+export const useSettings = (orgId: string, enabled = true) => {
   const api = useApi();
-  return useQuery({ queryKey: keys.settings(orgId), queryFn: () => api.orgs.settings(orgId) });
+  return useQuery({ queryKey: keys.settings(orgId), queryFn: () => api.orgs.settings(orgId), enabled });
 };
 
 /** What `orgs.updateSettings` takes: the settings that change, each optional. */
@@ -6167,8 +6179,11 @@ export const useArtifact = (orgId: string, id: string | null, version?: number) 
     queryKey: keys.artifact(orgId, id ?? "", version),
     queryFn: () => api.artifacts.get(orgId, id ?? "", version),
     enabled: Boolean(id),
-    // Old versions never change.
-    staleTime: version ? Number.POSITIVE_INFINITY : 0,
+    // Old versions never change. The live one is what a message's cards read: the channel's first page already brings
+    // the newest 40 (`include=cards`), so mounting a row must not read it again — a hundred rows did, one request each.
+    // Its changes arrive as the events that invalidate this key (`FileConversation`), and a read older than this window
+    // still refreshes on the next mount.
+    staleTime: version ? Number.POSITIVE_INFINITY : 15_000,
   });
 };
 
@@ -8297,6 +8312,8 @@ export function useThreadInfo(orgId: string, threadId: string | null | undefined
     // Every opening reads it, as its replies: the open thread clears its unread in this cache before this query
     // mounts, which would pass for a fresh read, and its count and people kept what they were when it last read.
     refetchOnMount: "always",
+    retry: retryOpening,
+    retryDelay: openingRetryDelay,
     placeholderData: () => (threadId ? cachedThreadInfo(qc, orgId, threadId) : undefined),
   });
 }
@@ -8333,6 +8350,8 @@ export function useThreadMessages(orgId: string, channelId: string | undefined, 
     // Every opening reads it: a reply heard live keeps the list looking fresh while it may lack what was said when
     // this channel wasn't listened to.
     refetchOnMount: "always",
+    retry: retryOpening,
+    retryDelay: openingRetryDelay,
   });
 }
 
@@ -8518,12 +8537,13 @@ export const useNotificationCount = (orgId: string) => {
  * "Esperando você" (ADR 0172): what waits on me in this workspace, oldest first. Live through the inbox's own events
  * (`applyNotificationEvent`).
  */
-export const useWaitingOnMe = (orgId: string) => {
+export const useWaitingOnMe = (orgId: string, enabled = true) => {
   const api = useApi();
   return useQuery({
     queryKey: keys.waiting(orgId),
     queryFn: () => api.notifications.waiting(orgId),
     staleTime: 60_000,
+    enabled,
     meta: { quiet: true },
   });
 };
