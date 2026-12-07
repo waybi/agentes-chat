@@ -13,12 +13,16 @@
  * default is therefore the copy's port (4311); pass `--base` (or `PERF_BASE_URL`) explicitly for another one.
  *
  * Each sample is the time from the click to the frame that shows the conversation's rows, the `/api/` requests sent
- * before that frame, the requests sent in the second after it, and the longest task inside it. Writes JSON and a
- * Markdown table under `--out`.
+ * before that frame, the requests sent in the second after it, and the longest task inside it. It is also split into the
+ * three parts a page can see from outside: the click to the first request leaving, that request to the last response
+ * that lands before the rows, and that response to the rows. A fourth split would need timings inside the app
+ * (response handled → mounted, mounted → painted), which this deliberately does not add. Writes JSON and a Markdown
+ * table under `--out`.
  *
  * Scenarios: a channel and a DM opened cold (fresh page, no query cache) and warm (opened, left, opened again); a thread
  * opened from its line, cold and warm; the sidebar clicked while a thread panel is open (the first click must navigate);
- * and the same thread opened and closed `--toggle` times.
+ * and the same thread opened and closed `--toggle` times. The first of those toggles is a thread's first open, so it is
+ * dropped and `--toggle` counts only re-opens.
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -36,6 +40,12 @@ type Sample = {
   afterPaint: number;
   /** Longest main-thread task between the click and that frame. */
   longMax: number;
+  /** Click → the first `/api/` request leaving. `-1` when the click sent none. */
+  s1?: number;
+  /** That request → the last response that lands before the rows. `-1` when no response did. */
+  s2?: number;
+  /** That response → the rows. `-1` when no response landed. */
+  s3?: number;
   urls: string[];
   closeMs?: number;
   failed?: string;
@@ -87,18 +97,38 @@ async function signIn(): Promise<{ name: string; value: string }[]> {
 
 /** Installed before the app: every `/api/` request and every long task, on the page's clock. */
 const probe = () => {
-  const state = { reqs: [] as { u: string; t: number }[], long: [] as { t: number; d: number }[] };
+  const state = {
+    reqs: [] as { u: string; t: number; end: number }[],
+    long: [] as { t: number; d: number }[],
+  };
   Object.assign(window as unknown as { __perf: typeof state }, { __perf: state });
   const original = window.fetch;
   window.fetch = (...call: Parameters<typeof fetch>) => {
+    let entry: { u: string; t: number; end: number } | null = null;
     try {
       const input = call[0];
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-      if (url.includes("/api/")) state.reqs.push({ u: url.replace(location.origin, ""), t: performance.now() });
+      if (url.includes("/api/")) {
+        entry = { u: url.replace(location.origin, ""), t: performance.now(), end: -1 };
+        state.reqs.push(entry);
+      }
     } catch {
       // A request we cannot read is still a request; it just is not counted.
     }
-    return original.apply(window, call);
+    const result = original.apply(window, call);
+    if (entry) {
+      // The response's headers: what `fetch` resolves on. A body still streaming is not waited for.
+      const landed = entry;
+      const mark = () => {
+        if (landed.end < 0) landed.end = performance.now();
+      };
+      try {
+        result.then(mark, mark);
+      } catch {
+        // Not a promise: no response to time.
+      }
+    }
+    return result;
   };
   try {
     new PerformanceObserver((list) => {
@@ -113,7 +143,7 @@ const probe = () => {
 async function open(page: Page, selector: string, kind: "conversation" | "thread"): Promise<Sample> {
   return page.evaluate(
     async ({ selector, kind }) => {
-      type Perf = { reqs: { u: string; t: number }[]; long: { t: number; d: number }[] };
+      type Perf = { reqs: { u: string; t: number; end: number }[]; long: { t: number; d: number }[] };
       const perf = (window as unknown as { __perf: Perf }).__perf;
       const el = document.querySelector<HTMLElement>(selector);
       if (!el) return { ms: -1, requests: 0, afterPaint: 0, longMax: 0, urls: [], failed: "selector not found" };
@@ -151,11 +181,19 @@ async function open(page: Page, selector: string, kind: "conversation" | "thread
       await new Promise((r) => setTimeout(r, 1000));
       const sent = perf.reqs.slice(from).filter((r) => r.t >= t0);
       const long = perf.long.filter((l) => l.t + l.d >= t0 && l.t <= painted);
+      // The three parts: the click's own work before it asks for anything, the asking (until the last response the rows
+      // waited for), and the rest (which is mounting and painting, not separable from outside).
+      const firstAt = sent.length > 0 ? Math.min(...sent.map((r) => r.t)) : -1;
+      const landedEnds = sent.filter((r) => r.end >= 0 && r.end <= paintAt).map((r) => r.end);
+      const lastEnd = landedEnds.length > 0 ? Math.max(...landedEnds) : -1;
       return {
         ms: landed ? paintAt - t0 : -1,
         requests: sent.filter((r) => r.t <= paintAt).length,
         afterPaint: sent.filter((r) => r.t > paintAt).length,
         longMax: long.reduce((max, l) => Math.max(max, l.d), 0),
+        ...(firstAt >= 0 ? { s1: firstAt - t0 } : {}),
+        ...(firstAt >= 0 && lastEnd >= 0 ? { s2: lastEnd - firstAt } : {}),
+        ...(lastEnd >= 0 && landed ? { s3: paintAt - lastEnd } : {}),
         urls: sent.map((r) => r.u),
         ...(landed ? {} : { failed: "no rows within 8s" }),
       };
@@ -281,7 +319,7 @@ async function main() {
     }
 
     // Sidebar while the panel is open: the first click must navigate (the scrim must not eat it).
-    for (let i = 0; i < Math.min(5, runs); i++) {
+    for (let i = 0; i < Math.min(10, runs); i++) {
       await page.goto(base, { waitUntil: "domcontentloaded" });
       await page.waitForSelector(channelSel, { timeout: 30_000 });
       await open(page, channelSel, "conversation");
@@ -305,11 +343,12 @@ async function main() {
     await page.waitForSelector(channelSel, { timeout: 30_000 });
     await open(page, channelSel, "conversation");
 
-    // Open and close the same thread, one after the other.
-    for (let i = 0; i < toggles; i++) {
+    // Open and close the same thread, one after the other. The first is the thread's first open (it is measured by
+    // `thread-cold`), so it is dropped: `--toggle` counts re-opens only.
+    for (let i = 0; i <= toggles; i++) {
       const sample = await openThreadPanel();
       const closeMs = await closePanel();
-      results.toggle?.push({ ...sample, closeMs });
+      if (i > 0) results.toggle?.push({ ...sample, closeMs });
       await page.waitForTimeout(60);
     }
 
@@ -328,8 +367,8 @@ async function main() {
   await browser.close();
 
   const lines: string[] = [
-    "| 场景 | n | p50 | p95 | max | 请求(绘制前) | 绘制后 1s | 最长任务 |",
-    "| --- | --- | --- | --- | --- | --- | --- | --- |",
+    "| 场景 | n | p50 | p95 | max | 点击→请求 | 请求→响应 | 响应→行 | 请求(绘制前) | 绘制后 1s | 最长任务 |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
   ];
   const payload: Record<string, unknown> = { base, runs, toggles, at: new Date().toISOString(), scenarios: {} };
   for (const [name, samples] of Object.entries(results)) {
@@ -337,11 +376,18 @@ async function main() {
     const ms = samples.map((s) => s.ms).filter((x) => x >= 0);
     const closes = samples.map((s) => s.closeMs ?? 0).filter((x) => x > 0);
     const failed = samples.filter((s) => s.failed).length;
+    const seg = (key: "s1" | "s2" | "s3") => {
+      const xs = samples.map((s) => s[key]).filter((x): x is number => typeof x === "number" && x >= 0);
+      return xs.length > 0 ? round(percentile(xs, 0.5)) : -1;
+    };
     const row = {
       n: samples.length,
       p50: round(percentile(ms, 0.5)),
       p95: round(percentile(ms, 0.95)),
       max: ms.length > 0 ? round(Math.max(...ms)) : -1,
+      s1: seg("s1"),
+      s2: seg("s2"),
+      s3: seg("s3"),
       requests: round(sum(samples.map((s) => s.requests)) / samples.length),
       afterPaint: round(sum(samples.map((s) => s.afterPaint)) / samples.length),
       longMax: samples.length > 0 ? round(Math.max(...samples.map((s) => s.longMax))) : -1,
@@ -351,7 +397,7 @@ async function main() {
     };
     (payload.scenarios as Record<string, unknown>)[name] = row;
     lines.push(
-      `| ${name} | ${row.n} | ${row.p50}ms | ${row.p95}ms | ${row.max}ms | ${row.requests} | ${row.afterPaint} | ${row.longMax}ms${failed ? ` （失败 ${failed}）` : ""}${closes.length > 0 ? ` · 关闭 p95 ${row.closeP95}ms` : ""} |`,
+      `| ${name} | ${row.n} | ${row.p50}ms | ${row.p95}ms | ${row.max}ms | ${row.s1}ms | ${row.s2}ms | ${row.s3}ms | ${row.requests} | ${row.afterPaint} | ${row.longMax}ms${failed ? ` （失败 ${failed}）` : ""}${closes.length > 0 ? ` · 关闭 p95 ${row.closeP95}ms` : ""} |`,
     );
   }
 
