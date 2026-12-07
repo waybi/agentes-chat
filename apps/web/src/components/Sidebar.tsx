@@ -452,7 +452,9 @@ export function Sidebar() {
   useEffect(() => {
     if (!firstChannel || warmed.current === firstChannel.id) return;
     warmed.current = firstChannel.id;
+    let alive = true;
     const warm = () => {
+      if (!alive) return;
       // The page's own chunk (the router reads it when it renders the route) and the route's loader, its messages.
       void import("@/pages/ChannelPage").catch(() => undefined);
       try {
@@ -463,10 +465,22 @@ export function Sidebar() {
         // A route it can't preload is one the click loads as before.
       }
     };
-    const idle = (globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number })
-      .requestIdleCallback;
-    if (idle) idle(warm, { timeout: 1500 });
-    else setTimeout(warm, 800);
+    const scheduler = globalThis as {
+      requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    let cancel = () => {};
+    if (scheduler.requestIdleCallback) {
+      const id = scheduler.requestIdleCallback(warm, { timeout: 1500 });
+      cancel = () => scheduler.cancelIdleCallback?.(id);
+    } else {
+      const id = setTimeout(warm, 800);
+      cancel = () => clearTimeout(id);
+    }
+    return () => {
+      alive = false;
+      cancel();
+    };
   }, [firstChannel, orgId, router]);
   const isFavorite = (kind: "agent" | "channel" | "person", id: string) => !personal && favorites.isFavorite(kind, id);
   const channelRows = useChannelSections({

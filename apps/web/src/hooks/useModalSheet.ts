@@ -29,12 +29,25 @@ export function useModalSheet(sheet: RefObject<HTMLElement | null>, keep?: strin
     const el = sheet.current;
     if (!el) return;
     if (!modal) {
-      // Just what the pane covers: the work area, never the sidebar.
-      const work = document.querySelector<HTMLElement>(".shell__work") ?? document.getElementById("root");
+      // Just what the pane covers: the work area, never the sidebar. No work area (a test's DOM): nothing goes
+      // inert—never the whole app, which would leave every click unanswered.
+      const work = document.querySelector<HTMLElement>(".shell__work");
       const was = work?.inert ?? false;
       if (work) work.inert = true;
       return () => {
         if (work) work.inert = was;
+        // The pane never took the focus; closing it (its scrim, its own close button) must not leave focus on <body>.
+        const now = document.activeElement;
+        const lost =
+          !now ||
+          now === document.body ||
+          !now.isConnected ||
+          el.contains(now) ||
+          Boolean(keep && now instanceof Element && now.closest(keep));
+        if (lost) {
+          const back = opener?.isConnected ? opener : document.querySelector<HTMLElement>('[id^="composer-"]');
+          back?.focus({ preventScroll: true });
+        }
       };
     }
     const replaced = handedOver;

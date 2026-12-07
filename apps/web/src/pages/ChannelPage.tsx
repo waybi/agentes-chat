@@ -824,6 +824,8 @@ export function ChannelPage({
     // "Arquivos", "Ver plano", "Ver no arquivo": any mission card here opens the same files panel.
     <MissionPanelProvider>
       {/* A routine or a task an agent names here opens in its dialog over the conversation; leaving it closes it. */}
+      {/* A conversation's own tree: switching channels or threads mounts a fresh view, so the first-rows fence
+          (`painted` → `rowsPainted`) starts over instead of letting the next conversation's asks ride the old one. */}
       <InPlaceProvider key={`${channel.id}:${thread?.id ?? ""}:${adjustThreadId ?? ""}`}>
         <ChannelView
           channel={channel}
@@ -2301,11 +2303,22 @@ function ChannelView({
   // The target whose page was asked for, and whether it came.
   const [around, setAround] = useState<{ id: string; done: boolean } | null>(null);
   const jumping = useRef(false);
-  const found = focusTarget ? timeline.some((i) => i.kind === "message" && i.message.id === focusTarget) : false;
+  const focusAt = focusTarget ? timeline.findIndex((i) => i.kind === "message" && i.message.id === focusTarget) : -1;
+  const found = focusAt >= 0;
   // biome-ignore lint/correctness/useExhaustiveDependencies: steps while the timeline grows
   useEffect(() => {
     if (focusDone || !focusTarget || !serverRead) return;
     if (found) {
+      // Loaded but above the rows the window mounts (P1-0): a jump must not depend on the target already being on
+      // screen. Mount it with a little context, then light it on the next pass.
+      if (focusAt < windowFrom) {
+        const start = Math.max(0, focusAt - 5);
+        const key = timeline[start]?.key;
+        if (key && key !== windowStart) {
+          setWindowStart(key);
+          return;
+        }
+      }
       setFocusDone(true);
       // A search hit's Ir para: the message is there, so the panel over it goes (the header's field keeps the words).
       if (jumping.current && !panel) setSearchOpen(false);
@@ -2369,7 +2382,7 @@ function ChannelView({
         setAround({ id: focusTarget, done: true });
       })
       .catch(missing);
-  }, [found, focusDone, focusTarget, serverRead, around, messages.isFetching]);
+  }, [found, focusAt, focusDone, focusTarget, serverRead, around, messages.isFetching, windowFrom, windowStart]);
   /** A quote was clicked: the original on screen, or paged in like `?m=`. */
   const jumpTo = (messageId: string) => {
     if (highlightMessage(scroller.current, messageId)) {
