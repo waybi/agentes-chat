@@ -111,7 +111,7 @@ import {
   useScrollEdges,
 } from "@agenteschat/ui";
 import { useMutation } from "@tanstack/react-query";
-import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import {
   type DragEvent,
@@ -443,6 +443,31 @@ export function Sidebar() {
   const listedChannels = (channels.data ?? []).filter(
     (c) => !dmChannels.has(c.id) && !(personal && alone && quietGeneral(c)),
   );
+  // The first conversation is one click away: read its route (the page's chunk and its messages) while the app is
+  // idle, so that click never waits for ~600 KB to load and parse nor for a cold messages read. A failure is
+  // nothing: the click does it as before.
+  const router = useRouter();
+  const warmed = useRef<string | null>(null);
+  const firstChannel = listedChannels[0];
+  useEffect(() => {
+    if (!firstChannel || warmed.current === firstChannel.id) return;
+    warmed.current = firstChannel.id;
+    const warm = () => {
+      // The page's own chunk (the router reads it when it renders the route) and the route's loader, its messages.
+      void import("@/pages/ChannelPage").catch(() => undefined);
+      try {
+        void router
+          .preloadRoute({ to: "/org/$orgId/c/$channelId", params: { orgId, channelId: firstChannel.id } })
+          .catch(() => undefined);
+      } catch {
+        // A route it can't preload is one the click loads as before.
+      }
+    };
+    const idle = (globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number })
+      .requestIdleCallback;
+    if (idle) idle(warm, { timeout: 1500 });
+    else setTimeout(warm, 800);
+  }, [firstChannel, orgId, router]);
   const isFavorite = (kind: "agent" | "channel" | "person", id: string) => !personal && favorites.isFavorite(kind, id);
   const channelRows = useChannelSections({
     channels: listedChannels.filter((c) => !isFavorite("channel", c.id)),
