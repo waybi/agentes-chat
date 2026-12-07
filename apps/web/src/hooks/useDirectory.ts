@@ -9,7 +9,7 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { lookOf } from "@/lib/look";
 
-type Directory = {
+export type Directory = {
   agents: Agent[];
   members: Member[];
   agentById: Map<string, Agent>;
@@ -137,6 +137,54 @@ function build(
 }
 
 /**
+ * The inputs a directory is built from; the cache compares them by reference (and the flags by value).
+ */
+export type DirectoryInput = {
+  orgId: string;
+  agents: Agent[] | undefined;
+  former: FormerAgent[] | undefined;
+  members: Member[] | undefined;
+  roles: RolesData;
+  /** `agents.isPending` and `members.isPending`, as one key. */
+  pending: string;
+  loading: boolean;
+  language: string;
+  t: TFunction;
+};
+
+/**
+ * The shared build: every row asking for the same query data gets the same maps back. Exported so a test can hold the
+ * cache to that promise without rendering three hundred rows.
+ */
+export function directoryFor(input: DirectoryInput): Directory {
+  const { orgId, agents, former, members, roles, pending, language, loading, t } = input;
+  if (
+    built &&
+    built.orgId === orgId &&
+    built.agents === agents &&
+    built.former === former &&
+    built.members === members &&
+    built.roles === roles &&
+    built.pending === pending &&
+    built.language === language
+  ) {
+    return built.value;
+  }
+  const value = build(agents, former, members, roles?.roles, loading, t);
+  built = {
+    orgId,
+    agents,
+    former,
+    members,
+    roles,
+    pending,
+    language,
+    value,
+  };
+  return value;
+}
+
+/**
  * People and agents of the organization, by id and handle, for names and avatars. `agents` is what lists and pickers
  * offer (`listed`); the lookups also resolve an agent unlisted to me, whose messages and public card still show.
  */
@@ -146,37 +194,15 @@ export function useDirectory(orgId: string): Directory {
   const former = useFormerAgents(orgId);
   const members = useMembers(orgId);
   const roles = useRoles(orgId);
-  const pending = `${agents.isPending ? 1 : 0}${members.isPending ? 1 : 0}`;
-  const language = i18n.language;
-  if (
-    built &&
-    built.orgId === orgId &&
-    built.agents === agents.data &&
-    built.former === former.data &&
-    built.members === members.data &&
-    built.roles === roles.data &&
-    built.pending === pending &&
-    built.language === language
-  ) {
-    return built.value;
-  }
-  const value = build(
-    agents.data,
-    former.data,
-    members.data,
-    roles.data?.roles,
-    agents.isPending || members.isPending,
-    t,
-  );
-  built = {
+  return directoryFor({
     orgId,
     agents: agents.data,
     former: former.data,
     members: members.data,
     roles: roles.data,
-    pending,
-    language,
-    value,
-  };
-  return value;
+    pending: `${agents.isPending ? 1 : 0}${members.isPending ? 1 : 0}`,
+    loading: agents.isPending || members.isPending,
+    language: i18n.language,
+    t,
+  });
 }
