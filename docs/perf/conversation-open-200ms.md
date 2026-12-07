@@ -1,7 +1,7 @@
 # 会话打开 200ms 优化方案
 
-- 状态：v5，P0 全部实施；P1-0、P1-4、P0-4、剩余围栏与首屏分包预热已实施并复测（结果见 §0、附录 D）。线程首开仍差 ~25ms（P1-1/P1-2 未做）
-- 日期：2026-12-07（v1–v3 同日；v2 修订见附录 C，v3/v4 见附录 D）
+- 状态：v6，P0 全部实施；P1-0、P1-4、P0-4、剩余围栏与首屏分包预热已实施并复测（结果见 §0、附录 D）。v6 合入评审修复（附录 D.6）；线程首开仍差 ~25ms（P1-1/P1-2 未做）
+- 日期：2026-12-07（v1–v6 同日；v2 修订见附录 C，v3–v6 见附录 D）
 - 代码基线：`0.1.27`，`main`（含本机自定义改动）
 - 目标环境：自部署单机（桌面端 → `127.0.0.1:<port>`），PGlite，`SERVER_ROLE=all`
 - 相关决策：ADR 0268（首屏一次读取）、ADR 0029（Threads）、ADR 0128（任务管理器）
@@ -48,6 +48,12 @@
 | 关闭话题 | — | 74ms | — | — |
 | 面板开着点侧栏 | 259ms（第一次点击即导航） | 262ms | — | — |
 
+**v4 读法（对照）**：
+
+- **人手实际的第一击（应用已启动、空闲）是 134ms**，已经在 200ms 内。新增的 `channel-settled` 场景就是为它量的：加载完成后等 2.6s（等 app 自己的近期会话预取跑完）再点。
+- “整页冷启后 600ms 内立刻点”仍是 286ms。它和 v3 的 238ms 不是同一时段的对照：这一轮副本启动后立即排了 24 个反思任务、正式实例也在跑 agent，PGlite 的单连接被后台占着；同轮的 `首屏前请求` 从 17 降到 12.7，说明围栏有效，但每个请求变慢了。
+- 真正剩下的天花板是**启动期的请求队列**（见 R2/P1-1、P1-3），不是渲染：`channel-settled` 与 `channel-warm` 的长任务仍在 55–116ms，来自 markdown/卡片而不是行数。
+
 ### v5 实施后的实测（分包预热 + 剩余围栏）
 
 `runs=3`、`toggle=4`（`perf-out/p1e-2026-12-07.md`）。新增 `dm-settled`、`thread-settled`：应用启动并空闲 2.6s 后，人手真实的一次点击。
@@ -65,18 +71,12 @@
 | 关闭话题 p95 | 69ms | — | — |
 | 面板开着点侧栏 | 264ms（第一次点击即导航） | — | — |
 
-读法：
+**v5 读法**：
 
 - **频道冷启已达标，甚至快于热开**：侧栏在 idle 时用 `router.preloadRoute` 预读第一个频道的路由（含 613KB 的 `ChannelPage` 分包）与 messages，点击时只剩渲染。这是 v5 最大的一笔。
 - **私聊空闲首击 142ms**，达标；冷启立刻点 307ms，仍是启动期请求队列（models、desktop、scopes、runs、cards 等 17 个）挤在单连接上。
 - **话题 227–235ms，仍差 25–35ms**：面板打开时读 `threadInfo` + 200 条回复 + 4 个 artifact 版本 + read/reactions，P1-1 聚合或 P1-2 轻量化才能再降。
 - 同一实例在不同时段的数字波动很大（冷启场景曾测到 286–430ms），正式实例上跑着 agent 时尤其明显；上表是同一轮内的相对可信值，绝对值按区间看。
-
-读法：
-
-- **人手实际的第一击（应用已启动、空闲）是 134ms**，已经在 200ms 内。新增的 `channel-settled` 场景就是为它量的：加载完成后等 2.6s（等 app 自己的近期会话预取跑完）再点。
-- “整页冷启后 600ms 内立刻点”仍是 286ms。它和 v3 的 238ms 不是同一时段的对照：这一轮副本启动后立即排了 24 个反思任务、正式实例也在跑 agent，PGlite 的单连接被后台占着；同轮的 `首屏前请求` 从 17 降到 12.7，说明围栏有效，但每个请求变慢了。
-- 真正剩下的天花板是**启动期的请求队列**（见 R2/P1-1、P1-3），不是渲染：`channel-settled` 与 `channel-warm` 的长任务仍在 55–116ms，来自 markdown/卡片而不是行数。
 
 v3 的主要空间换时间手段有两条：一是把页面级查询的围栏从“页面首帧”推到“消息行首帧”（`rowsPainted`），让 `messages` 独占 PGlite 的单连接；二是侧栏面板改非模态、关闭不再等路由回退。首屏仍保留 100 条（按评审决策），所以渲染成本只降了目录与卡片读取，没有做窗口化。
 
@@ -273,10 +273,10 @@ v3 的主要空间换时间手段有两条：一是把页面级查询的围栏�
 
 | 项 | 状态 | 说明 |
 | --- | --- | --- |
-| P0-1 首屏窗口 | 未实施 | 评审决定保持 100 条；窗口化移到 P1 |
-| P0-2 directory 缓存 | 已实施 | 模块级单条目缓存，按数据引用与语言比对 |
-| P0-3 查询围栏 | 已实施 | 围栏点为 `rowsPainted`（消息行首帧），不是页面首帧；`prefetch.ts` 收窄未做 |
-| P0-4 话题/私聊 | 部分 | `useThreadMission` 按需、打开路径加重试；`DmPage` 冷启动补种未做 |
+| P0-1 首屏窗口 | 按 P1 实施 | 评审决定 P0 保持 100 条；窗口化作为 P1-0 已实施（读 100、挂 30） |
+| P0-2 directory 缓存 | 已实施 | 模块级单条目缓存，按数据引用、`isPending` 与语言比对 |
+| P0-3 查询围栏 | 已实施 | 围栏点为 `rowsPainted`（消息行首帧），不是页面首帧；intent 预取已只读 messages（P1-4），空闲预取仍全套，防抖/取消未做 |
+| P0-4 话题/私聊 | 已实施（缓存命中） | `useThreadMission` 按需、打开路径加重试；`DmPage` 在 `dms` 列表已缓存时用 `initialData`，真正冷启动仍走 `POST /dms` |
 | P0-5 侧栏非模态 | 已实施 | `useMediaQuery("(min-width: 861px)")` + scoped scrim；geometry 规则与 fixture 同步 |
 | P0-6 关闭路径 | 已实施 | `GHOST_LIMIT = 1200`，超过不克隆；关闭实测 p95 123ms |
 | P0-7 503 重试 | 已实施 | busy 重试 1 次、restart 2 次；busy 最多等 1.5s |
@@ -746,6 +746,10 @@ PLAYWRIGHT_HOME=/tmp/perf-tools bun scripts/perf/open-latency.ts \
 6. **P1-1 / P1-2 / P1-3 / P1-5 与 P2 未动**：服务端聚合、轻量线程列表、PGlite 优先级、openMs 上报、Postgres 迁移、`agent_runs` TOAST 清理、桌面内存，都还是方案状态。
 7. **已补（v5）**：`pins`、`follow-ups` 挂到 `rowsPainted`；侧栏 idle 预读第一个频道的路由分包与 messages。首屏前请求从 17 降到 10（频道）。
 
+### D.3 建议的提交拆分
+
+`perf(directory)`、`perf(channel-fence)`、`perf(thread,dm)`、`perf(side-panel)`、`perf(leave)`、`perf(retry)`、`test(geometry)`、`chore(perf-script)` 各一笔；文档单独一笔。工作区里的自定义改动（`ArtifactViewer`、`HtmlFrame`、`views`、`layout.css`、stories、engine 文件、`DetailsDialog` 等）不要混进这些提交。
+
 ### D.4 v4 修订记录（2026-12-07 实施）
 
 | 项 | v3 | v4 | 依据 |
@@ -765,6 +769,16 @@ PLAYWRIGHT_HOME=/tmp/perf-tools bun scripts/perf/open-latency.ts \
 | 基准场景 | 冷/热/会话内 | 新增 `dm-settled`、`thread-settled` | 区分启动瞬间与人手第一击 |
 | 实测 | 频道冷 286ms | 频道冷 89–98ms；私聊空闲 142ms；话题 227ms | `perf-out/p1e-2026-12-07.md` |
 
-### D.3 建议的提交拆分
+### D.6 v6 评审修复记录（2026-12-07）
 
-`perf(directory)`、`perf(channel-fence)`、`perf(thread,dm)`、`perf(side-panel)`、`perf(leave)`、`perf(retry)`、`test(geometry)`、`chore(perf-script)` 各一笔；文档单独一笔。工作区里的自定义改动（`ArtifactViewer`、`HtmlFrame`、`views`、`layout.css`、stories、engine 文件、`DetailsDialog` 等）不要混进这些提交。
+| 项 | 结论 | 依据 |
+| --- | --- | --- |
+| 频道切频道是否绕过围栏 | 不成立：`InPlaceProvider` 以 `channel.id` 为 key，切频道即整棵重挂，`rowsPainted` 回到 false | `ChannelPage.tsx:824-830`；key 在外层，不在 `ChannelView` 自身 |
+| 跳到窗口外的已加载消息 | 成立并修复：`found` 只看“已加载”，窗口外的行没挂载，高亮找不到却标记完成；现在先把窗口起点移到目标附近再高亮 | `ChannelPage.tsx` 的 `focusAt` / `windowFrom` / `jumpTo` |
+| 非模态面板关闭后的焦点 | 修复：关闭时若焦点落到 body、遮罩或面板内，归还给打开者；`.shell__work` 不存在时不再把 `#root` 设 inert | `useModalSheet.ts` |
+| 侧栏预热未清理 | 修复：cleanup 取消 idle/timeout，并阻止已取消的回调再预取 | `Sidebar.tsx` |
+| 基准默认连 4310 | 修复：默认改为 4311，并在脚本头注明绝不指向正在使用的实例 | `scripts/perf/open-latency.ts` |
+| 测试缺口 | 补了 `retryOpening` / `openingRetryDelay`、`leave.ts` 节点上限、`useDirectory` 共享缓存三组单测 | `packages/client/test/busy-retry-lib.test.ts`、`apps/web/test/leave.test.ts`、`apps/web/test/directory-cache.test.tsx` |
+| 文档状态 | §6 的 P0-1/P0-4 已与附录对齐；两段“读法”按 v4/v5 标注；附录按 D.1→D.6 排序 | 本文 |
+
+说明：v6 的数字仍是 v5 那一轮（`perf-out/p1e-2026-12-07.md`）；跳转修复与非模态焦点属于行为修复，未改变打开耗时。`perf-out/` 被 `.gitignore` 排除，表格里的数字是它的摘录，原始样本留在本机。

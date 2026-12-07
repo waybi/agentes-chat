@@ -9,6 +9,9 @@
  * anywhere and point `PLAYWRIGHT_HOME` at that folder, or make it resolvable. The account must exist on the target
  * instance (the script only signs in, never creates or changes one).
  *
+ * Point it at a disposable copy, never the instance you use: opening conversations marks them read and opens DMs. The
+ * default is therefore the copy's port (4311); pass `--base` (or `PERF_BASE_URL`) explicitly for another one.
+ *
  * Each sample is the time from the click to the frame that shows the conversation's rows, the `/api/` requests sent
  * before that frame, the requests sent in the second after it, and the longest task inside it. Writes JSON and a
  * Markdown table under `--out`.
@@ -43,7 +46,7 @@ for (let i = 2; i < process.argv.length; i += 2) {
   const key = process.argv[i]?.replace(/^--/, "");
   if (key) args.set(key, process.argv[i + 1] ?? "");
 }
-const base = (args.get("base") ?? process.env.PERF_BASE_URL ?? "http://127.0.0.1:4310").replace(/\/$/, "");
+const base = (args.get("base") ?? process.env.PERF_BASE_URL ?? "http://127.0.0.1:4311").replace(/\/$/, "");
 const email = args.get("email") ?? process.env.PERF_EMAIL ?? "";
 const password = args.get("password") ?? process.env.PERF_PASSWORD ?? "";
 const runs = Number(args.get("runs") ?? 6);
