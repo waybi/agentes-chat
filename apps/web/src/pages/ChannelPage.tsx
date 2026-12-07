@@ -3051,6 +3051,7 @@ function ChannelView({
                         channelId={channel.id}
                         channelName={chrome ? undefined : channel.name}
                         threadId={thread?.id}
+                        enabled={rowsPainted}
                       />
                     )}
                     {!chrome && isMember && arriving && (
@@ -4692,9 +4693,9 @@ function ActivityBar({
   const { t } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  const { channelId, threadId } = here;
+  const { channelId, threadId, painted } = here;
   // The returns agents set here (a thread's own, else the main timeline's): the bar holds them while nobody works.
-  const returns = returnsHere(useFollowUps(org.id, channelId).data, threadId);
+  const returns = returnsHere(useFollowUps(org.id, channelId, painted).data, threadId);
   const { entries, people } = useWorkHere(here);
   // A request waiting for you, out of view: the bar says that instead (waiting beats working).
   const ask = asks[0];
