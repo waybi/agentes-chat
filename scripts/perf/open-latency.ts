@@ -208,7 +208,9 @@ async function main() {
     "channel-warm": [],
     "dm-cold": [],
     "dm-warm": [],
+    "dm-settled": [],
     "thread-cold": [],
+    "thread-settled": [],
     "panel-nav": [],
     toggle: [],
   };
@@ -230,6 +232,11 @@ async function main() {
     await boot();
     await page.waitForTimeout(2600);
     results["channel-settled"]?.push(await open(page, channelSel, "conversation"));
+  }
+  for (let i = 0; i < runs; i++) {
+    await boot();
+    await page.waitForTimeout(2600);
+    results["dm-settled"]?.push(await open(page, agentSel, "conversation"));
   }
 
   // A thread, opened the way a channel lists them: its threads button, then a row. (A marker in the rows does the
@@ -301,6 +308,17 @@ async function main() {
       const closeMs = await closePanel();
       results.toggle?.push({ ...sample, closeMs });
       await page.waitForTimeout(60);
+    }
+
+    // A thread opened by a person who let the app settle: the channel first (its chunk), then its threads.
+    for (let i = 0; i < runs; i++) {
+      await page.goto(base, { waitUntil: "domcontentloaded" });
+      await page.waitForSelector(channelSel, { timeout: 30_000 });
+      await page.waitForTimeout(2600);
+      await open(page, channelSel, "conversation");
+      results["thread-settled"]?.push(await openThreadPanel());
+      await closePanel();
+      await page.waitForTimeout(120);
     }
   }
 
