@@ -613,8 +613,8 @@ const GESTURE_MS = 1500;
 const IDLE_CATCH_UP_MS = 20_000;
 /** Older messages per scroll-up page. */
 const OLDER_PAGE = 50;
-/** Rows drawn at an open, and the rows each scroll-up reveals (P1-0): the page reads 100, mounts a screen. */
-const FIRST_ROWS = 30;
+/** Rows drawn at an open, and the rows each scroll-up reveals (P1-0): the page reads thirty, mounts a screenful. */
+const FIRST_ROWS = 10;
 const REVEAL_ROWS = 40;
 /** Messages a conversation pinned to its end keeps (`trimNow`): older ones come back as pages on scrolling up. */
 export const MESSAGES_KEPT = 300;

@@ -2176,8 +2176,11 @@ export const useChannelMembers = (orgId: string, channelId: string, enabled = tr
   return useQuery({ ...channelMembersQuery(api, orgId, channelId), enabled });
 };
 
-/** Messages per page: the latest page, then older pages on scroll-up. */
-export const MESSAGES_PAGE = 100;
+/**
+ * Messages per page: the latest page, then older pages on scroll-up. Thirty is the first screen the timeline draws
+ * (`FIRST_ROWS`); a hundred mounted before that frame in a warm open, so the page holds what that frame shows.
+ */
+export const MESSAGES_PAGE = 30;
 /**
  * A conversation's next page loads while this many screens are still left to scroll, web and phone: asked for only at
  * its edge, a quick scroll stopped there and waited for it.
