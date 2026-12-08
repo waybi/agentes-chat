@@ -613,6 +613,8 @@ const GESTURE_MS = 1500;
 const IDLE_CATCH_UP_MS = 20_000;
 /** Older messages per scroll-up page. */
 const OLDER_PAGE = 50;
+/** After an older page fails, the first screen waits this long before asking again: never a frame's pace. */
+const OLDER_RETRY_MS = 1_000;
 /** Rows drawn at an open, and the rows each scroll-up reveals (P1-0): the page reads thirty, mounts a first screen. */
 const FIRST_ROWS = 4;
 const REVEAL_ROWS = 40;
@@ -1485,6 +1487,11 @@ function ChannelView({
   const [olderState, setOlderState] = useState<"idle" | "loading" | "done">(() =>
     qc.getQueryData<OlderPages>(olderKey)?.done ? "done" : "idle",
   );
+  // A failed older page waits before the first-screen fill asks again (`OLDER_RETRY_MS`), and a first screen that
+  // needed older pages keeps them through a trim: clearing them would only ask for the same page again.
+  const olderRetryAt = useRef(0);
+  const [olderRetryTick, setOlderRetryTick] = useState(0);
+  const autoFillOlder = useRef(false);
   // Going to a message far back shows the page around it on its own (`older`), apart from the latest page: newer
   // pages come as the person scrolls down, until they reach it.
   const [gap, setGap] = useState(false);
@@ -1502,6 +1509,7 @@ function ChannelView({
     api.chat
       .messages(org.id, channel.id, { before: oldest.createdAt, limit, onCards: cardsInto(qc, org.id) })
       .then((page) => {
+        olderRetryAt.current = 0;
         // Keep what's on screen where it is: the list moves down by what lands above the oldest row it holds.
         const el = scroller.current;
         const row = el?.querySelector<HTMLElement>(".ac-msg");
@@ -1517,7 +1525,11 @@ function ChannelView({
           setOlderState(page.length < limit ? "done" : "idle");
         });
       })
-      .catch(() => setOlderState("idle"));
+      .catch(() => {
+        setOlderState("idle");
+        olderRetryAt.current = Date.now() + OLDER_RETRY_MS;
+        setOlderRetryTick((n) => n + 1);
+      });
   };
   /** Shows the page around a message: joined to the latest page when they meet, apart (`gap`) when not. */
   const showAround = (page: MessageType[]) => {
@@ -1721,7 +1733,11 @@ function ChannelView({
   // scrolls up, anchored on the row they were reading, and a page loaded above keeps the window on the same row.
   const [windowStart, setWindowStart] = useState<string | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new conversation opens at its end, its window reset
-  useEffect(() => setWindowStart(null), [channel.id, thread?.id]);
+  useEffect(() => {
+    setWindowStart(null);
+    olderRetryAt.current = 0;
+    autoFillOlder.current = false;
+  }, [channel.id, thread?.id]);
   const revealHeight = useRef<number | null>(null);
   const windowFrom = useMemo(() => {
     if (!opensAtEnd) return 0;
@@ -1745,14 +1761,28 @@ function ChannelView({
     if (!opensAtEnd || !serverRead || !rowsPainted || gap) return;
     const el = scroller.current;
     if (!el) return;
+    let retry: ReturnType<typeof setTimeout> | undefined;
     const id = requestAnimationFrame(() => {
       const now = scroller.current;
       if (!now || now.scrollHeight > now.clientHeight + 1) return;
-      if (windowFrom > 0) revealMore();
-      else if (olderState === "idle") loadOlder();
+      if (windowFrom > 0) {
+        revealMore();
+        return;
+      }
+      if (olderState !== "idle") return;
+      const wait = olderRetryAt.current - Date.now();
+      if (wait > 0) {
+        retry = setTimeout(() => setOlderRetryTick((n) => n + 1), wait);
+        return;
+      }
+      autoFillOlder.current = true;
+      loadOlder();
     });
-    return () => cancelAnimationFrame(id);
-  }, [opensAtEnd, serverRead, rowsPainted, gap, windowFrom, olderState, older.length, timeline.length]);
+    return () => {
+      cancelAnimationFrame(id);
+      if (retry) clearTimeout(retry);
+    };
+  }, [opensAtEnd, serverRead, rowsPainted, gap, windowFrom, olderState, older.length, timeline.length, olderRetryTick]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per window move, after its rows mounted
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -1792,7 +1822,12 @@ function ChannelView({
   const trimNow = useRef(() => {});
   trimNow.current = () => {
     if (thread || gap || olderState === "loading" || !stick.current) return;
-    if (older.length > 0) {
+    // Clearing older pages from a list that cannot scroll only makes the first-screen fill ask for them again.
+    // A first screen that older pages filled keeps them until the person scrolls: the latest page alone is shorter.
+    // The latest list still trims, so a long session at the bottom does not grow because of this guard.
+    const el = scroller.current;
+    const canDropOlder = !autoFillOlder.current && el && el.scrollHeight > el.clientHeight + 1;
+    if (older.length > 0 && canDropOlder) {
       setOlder([]);
       setOlderState("idle");
       qc.removeQueries({ queryKey: olderKey, exact: true });
@@ -1823,6 +1858,7 @@ function ChannelView({
   // Scrolling up always lets go at once: no waiting to leave the "near bottom" band or for a glide to end.
   const letGo = () => {
     stick.current = false;
+    autoFillOlder.current = false;
     autoScrollUntil.current = 0;
     if (trimTimer.current) clearTimeout(trimTimer.current);
     trimTimer.current = null;
