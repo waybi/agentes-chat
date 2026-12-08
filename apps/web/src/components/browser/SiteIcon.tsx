@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 
 /**
  * A site's own icon (its `/favicon.ico`, asked without a referrer), or its first letter when it has
- * none or `letterOnly` (an app on the desktop). Same 16px tile either way, so the line never shifts.
+ * none or `letterOnly`: an app on the desktop, and any host an agent only wrote (a host can carry what it read, so the
+ * reader's app never asks it for anything). Same 16px tile either way, so the line never shifts.
  */
 export function SiteIcon({ host, letterOnly = false }: { host: string; letterOnly?: boolean }) {
   const [failed, setFailed] = useState(false);

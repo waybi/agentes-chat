@@ -962,6 +962,9 @@
       "account": "あなたのアカウント",
       "switchNote": "あとから何も失わずに切り替えられます。",
       "usage": {
+        "ask": "アプリの改善のため、使い方をメールアドレスとあわせて記録してもよいですか？書いた内容は記録しません。",
+        "allow": "許可する",
+        "deny": "許可しない",
         "on": "アプリの改善のため、使い方をメールアドレスとあわせて記録します。書いた内容は記録しません。",
         "off": "利用データの送信はオフです。",
         "turnOff": "オフにする",
@@ -2233,6 +2236,7 @@
     "phoneOpen": "開く",
     "mac": "Macアプリ",
     "macHelp": "アプリが開いている間。バックグラウンドでも届きます",
+    "macGet": "ダウンロード",
     "on": "オン",
     "failed": "保存できませんでした。もう一度お試しください。",
     "loadFailed": "今は設定を読み込めませんでした。",
@@ -2618,6 +2622,10 @@
       "confirmTitle": "これはあなたの{{surface}}ですか？",
       "sentBy": "この送信者があなたのコードを送りました",
       "onlyYou": "あなた本人の場合だけリンクしてください。",
+      "askedBy": "この送信者があなたのアカウントとの連携を依頼しました",
+      "onlyIfAsked": "あなた本人で、たった今{{surface}}で依頼した場合だけ連携してください。",
+      "digits": "チャットに表示された2桁の数字",
+      "digitsHint": "{{surface}}に表示された2桁の数字を入力してください。入力できるのは1回だけです。",
       "workspace": "{{workspace}}で応答します",
       "confirm": "はい、連携します",
       "notMe": "自分ではありません",
@@ -2635,6 +2643,11 @@
       "unlinkTitle": "{{surface}}の連携を解除しますか？",
       "unlinkText": "{{assistant}}はそちらで返信しなくなります。いつでも再び連携できます。",
       "unlinked": "{{surface}}の連携を解除しました"
+    },
+    "workspace": {
+      "title": "応答するワークスペース",
+      "hint": "{{surface}} では、一度に 1 つのワークスペースとやり取りします。",
+      "choose": "ワークスペースを選択"
     },
     "nudge": {
       "title": "未読のリマインダー",
@@ -2658,50 +2671,24 @@
       "gone": "この取り消しリンクはもう使えません",
       "sender": "その送信者"
     },
-    "page": {
-      "opening": "ページを開いています",
-      "gone": "このリンクはもう使えません",
-      "lead": "承認するには PIN を入力してください。",
-      "leadFirst": "承認するには 6 桁の PIN を設定してください。{{surface}} からのこうした操作の確認に使います。",
-      "choosePin": "PIN を設定",
-      "repeatPin": "もう一度入力",
-      "pin": "PIN",
-      "mismatch": "2 つの PIN が一致しません。2 つ目をもう一度入力してください。",
-      "approve": "承認",
-      "refuse": "拒否",
-      "forgot": "PIN を忘れた場合",
-      "emailed": "リンクをメールで送りました。そこで PIN を設定してから、このページに戻ってください。",
-      "notYours": "{{who}} がアプリで判断します。",
-      "notYoursSomeone": "承認できる人がアプリで判断します。",
-      "approved": "承認しました",
-      "refused": "拒否しました",
-      "expired": "このリクエストは期限切れです",
-      "back": "{{surface}} に戻ってください。アシスタントがそちらで続けます。",
-      "setFirst": "まず PIN を設定してください",
-      "setFirstLead": "{{surface}} から承認するには PIN が必要ですが、チャットのリンクだけでは設定できません。サインインしたアプリで設定してから、このページに戻ってください。",
-      "setFirstLeadEmail": "{{surface}} から承認するには PIN が必要ですが、チャットのリンクだけでは設定できません。サインインしたアプリか、メールでお送りするリンクで設定してから、このページに戻ってください。",
-      "openApp": "アプリで設定",
-      "emailMe": "リンクをメールで送る"
-    },
-    "pinReset": {
-      "title": "PIN を設定",
-      "lead": "6 桁の数字です。チャットアプリから依頼した操作を承認するときに入力します。",
-      "button": "PIN を保存",
-      "done": "PIN を保存しました",
-      "doneLead": "{{surface}} から開いたページに戻り、この PIN で承認してください。",
-      "gone": "このリンクはもう使えません"
-    },
     "via": "{{surface}}経由",
     "viaTip": "{{person}}が{{surface}}から送信",
     "forwarded": "{{surface}}から転送",
     "forwardedTip": "{{person}}が{{surface}}から転送しました。ほかの人の言葉です。",
-    "pin": {
-      "set": "PIN を設定",
-      "change": "PIN を変更",
-      "title": "{{surface}} の PIN",
-      "row": "PIN",
-      "text": "{{surface}} から依頼した操作を承認するときに入力する 6 桁の数字です。チャットで送信されることはありません。",
-      "save": "PIN を保存"
+    "approval": {
+      "sendEmail": "新しいメールを送信",
+      "merge": "GitHubのプルリクエストをマージ",
+      "deleteBranches": "GitHubのブランチを削除",
+      "deleteSecret": "Vaultの項目を削除",
+      "text": "本文",
+      "name": "名前",
+      "branch": "ブランチ",
+      "repository": "リポジトリ",
+      "pullRequest": "プルリクエスト",
+      "method": "マージ方法",
+      "commitTitle": "コミットのタイトル",
+      "commitMessage": "コミットメッセージ",
+      "empty": "（空）"
     }
   },
   "team": {
@@ -4045,7 +4032,7 @@
     "risky": {
       "title": "リスクのあるものだけ",
       "text": "削除、送信、支払いの前に確認します。",
-      "when": "リスクがあるときだけ"
+      "when": "リスクのあるものだけ"
     },
     "never": {
       "title": "確認しない",
@@ -5304,18 +5291,35 @@
     "skip": "スキップ",
     "skipFailed": "質問をスキップできませんでした。もう一度お試しください。",
     "dismissed": "{{name}}がこの質問をスキップしました。",
-    "dismissedByYou": "この質問をスキップしました。"
+    "dismissedByYou": "この質問をスキップしました。",
+    "location": {
+      "group": "{{agent}}からの位置情報のリクエスト",
+      "share": "共有",
+      "decline": "断る",
+      "blocked": "ブラウザでこのサイトの位置情報を許可してから、もう一度お試しください。",
+      "unavailable": "位置情報を取得できませんでした。もう一度お試しください。",
+      "failed": "位置情報を共有できませんでした。もう一度お試しください。",
+      "declineFailed": "断ることができませんでした。もう一度お試しください。",
+      "shared": "共有済み",
+      "sharedBy": "{{name}}が共有",
+      "approximate": "おおよその位置",
+      "declinedByYou": "あなたが断りました",
+      "declined": "{{name}}が断りました",
+      "answeredInChat": "会話で回答済み"
+    }
   },
   "ask": {
     "kindOther": {
       "approval": "承認を求めています",
+      "location": "位置情報を求めています",
       "browser": "ブラウザで誰かの操作が必要です",
       "desktop": "コンピューターで誰かの操作が必要です"
     },
     "kind": {
       "approval": "承認を求めています",
       "secret": "シークレットを求めています",
-      "question": "質問しています",
+      "question": "質問",
+      "location": "あなたの位置情報を求めています",
       "browser": "ブラウザであなたの操作が必要です",
       "desktop": "コンピューターであなたの操作が必要です",
       "proposal": "変更を提案しています",
@@ -5323,6 +5327,24 @@
       "team": "チームを提案",
       "firstTask": "最初のタスク",
       "code": "コードセッションを提案しています"
+    },
+    "kindDone": {
+      "approval": "承認を求めました",
+      "secret": "シークレットを求めました",
+      "question": "質問しました",
+      "location": "あなたの位置情報を求めました",
+      "browser": "ブラウザであなたの操作が必要でした",
+      "desktop": "コンピューターであなたの操作が必要でした",
+      "proposal": "変更を提案しました",
+      "agent": "新しいエージェントを提案しました",
+      "team": "チームを提案しました",
+      "code": "コードセッションを提案しました"
+    },
+    "kindDoneOther": {
+      "approval": "承認を求めました",
+      "location": "位置情報を求めました",
+      "browser": "ブラウザで誰かの操作が必要でした",
+      "desktop": "コンピューターで誰かの操作が必要でした"
     },
     "waitingYou": "あなたの対応待ち",
     "waitingFor": "{{name}}の対応待ち",
@@ -5333,6 +5355,7 @@
       "approval": "<b>{{name}}</b>があなたの承認を待っています",
       "secret": "<b>{{name}}</b>がシークレットを待っています",
       "question": "<b>{{name}}</b>が回答を待っています",
+      "location": "<b>{{name}}</b>があなたの位置情報を待っています",
       "browser": "<b>{{name}}</b>がブラウザであなたの操作を必要としています",
       "desktop": "<b>{{name}}</b>がコンピューターであなたの操作を必要としています",
       "proposal": "<b>{{name}}</b>が変更を提案しています",
@@ -5411,6 +5434,7 @@
       "doneRoutine": "承認しました。{{routine}}は今後これを確認しません。",
       "undoRoutine": "取り消すには、ルーティンの設定を開いてください。"
     },
+    "valueLine": "{{label}}：{{value}}",
     "email": {
       "from": "差出人",
       "to": "宛先",
@@ -7862,7 +7886,6 @@
   "members": {
     "column": {
       "label": "#{{channel}} のメンバー",
-      "group": "{{name}} — {{count}}",
       "ownerTitle": "ワークスペースのオーナー",
       "more": "さらに {{count}} 件表示",
       "find": "人とエージェントを検索"
@@ -7874,6 +7897,7 @@
     "rolesAdd": "ロールを追加",
     "rolesChange": "ロールを変更",
     "moreOf": "{{name}} のその他の操作",
+    "talk": "チャット",
     "outside": {
       "chip": "外部",
       "title": "外部協力者"
@@ -8051,6 +8075,7 @@
       "mine": "あなたの提案",
       "label": "{{email}}の提案",
       "waiting": "管理者の対応待ち · {{when}}",
+      "cancel": "提案を取り消す",
       "cancelOf": "{{email}}の提案を取り消す",
       "cancelled": "提案を取り消しました。"
     },
@@ -10713,6 +10738,7 @@
       "editTitle": "繰り返しの予定を変更",
       "deleteTitle": "繰り返しの予定を削除",
       "body": "この予定は繰り返します。どれを変更しますか？",
+      "deleteBody": "この予定は繰り返します。どれを削除しますか？",
       "this": "この予定",
       "following": "この予定以降",
       "all": "すべての予定"
@@ -16336,14 +16362,8 @@
       "taken": "その送信者は別の agentes.chat アカウントに連携されています。そちらで連携を解除してから、新しいコードを送ってください。",
       "undoGone": "この取り消しリンクは使用済みか、期限切れです。通知の設定から連携を解除してください。",
       "codeGone": "このコードは間違っているか、使用済みか、10分で期限切れになりました。新しいコードを作って、もう一度送ってください。",
-      "pageGone": "このリンクは期限切れです。チャットでアシスタントに新しいリンクを頼んでください。",
-      "pageElsewhere": "このリンクは別の端末で開かれました。チャットでアシスタントに新しいリンクを頼んでください。",
-      "pinWrong": "PIN が違います。残り回数: {{left}}。",
-      "pinLocked": "PIN の誤りが多すぎます。しばらくしてからもう一度お試しいただくか、アプリで新しい PIN を設定してください。",
-      "pinShape": "PIN は 6 桁です。",
-      "pinResetGone": "このリンクは使用済みか期限切れです。「PIN を忘れた場合」から新しいリンクを依頼してください。",
-      "pinUnset": "まず PIN を設定してください。サインインしたアプリで設定できます。",
-      "emailUnverified": "メールアドレスがまだ確認されていません。アプリで PIN を設定してください。"
+      "digitsWrong": "数字が正しくなかったため、依頼は取り消されました。チャットアプリからもう一度依頼するか、ここでコードを作成してください。",
+      "digitsNeeded": "チャットアプリに表示された2桁の数字を入力してから、確認してください。"
     },
     "wallpaper": {
       "notYours": "その写真はあなたのものではありません。",
@@ -19380,6 +19400,42 @@
       "notDone": "{{to}}は完了できませんでした。{{from}}が書いています",
       "handedOff": "{{to}}は{{from}}から任された作業をしています"
     },
+    "consultLine": {
+      "answering": "{{name}}に回答中",
+      "helping": "{{name}}を手伝っています",
+      "yourApproval": "あなたの承認を待っています",
+      "yourAnswer": "あなたの回答を待っています",
+      "waitingApproval": "承認を待っています",
+      "waitingInput": "回答を待っています",
+      "waitingComputer": "コンピューターを待っています",
+      "waitingProvider": "AIが応答していません · 自動で再試行します",
+      "waitingAgents": "一部を引き継ぎ、返事を待っています",
+      "queued": "順番待ちです",
+      "answered": "書いています。{{name}}が回答しました",
+      "done": "書いています。{{name}}が完了しました",
+      "notDone": "書いています。{{name}}は完了できませんでした",
+      "writing": "書いています"
+    },
+    "talkCard": {
+      "state": {
+        "answering": "回答中",
+        "working": "作業中",
+        "waitingApproval": "承認待ち",
+        "waitingInput": "回答待ち",
+        "waitingComputer": "コンピューター待ち",
+        "waitingProvider": "AIが応答していません",
+        "waitingYourApproval": "あなたの承認待ち",
+        "waitingYourAnswer": "あなたの回答待ち",
+        "queued": "順番待ち",
+        "handedOn": "ほかのエージェント待ち",
+        "noAnswer": "回答なし",
+        "notFinished": "完了せず",
+        "stopped": "停止",
+        "neverStarted": "未着手",
+        "noReply": "返信せずに終了",
+        "someAnswered": "{{total}}件中{{done}}件回答"
+      }
+    },
     "consultation": {
       "answered": "{{name}}が回答しました",
       "expired": "{{name}}は時間内に回答しませんでした",
@@ -19585,6 +19641,7 @@
         "checkingCalendar": "カレンダーを確認しました",
         "schedulingEvent": "カレンダーに予定を入れました",
         "askingQuestion": "質問しました",
+        "askingLocation": "位置情報を求めました",
         "reacting": "メッセージにリアクションしました",
         "sendingGif": "GIFを送りました",
         "sendingSticker": "スタンプを送りました",
@@ -19710,6 +19767,7 @@
       "checkingCalendar": "カレンダーを確認中",
       "schedulingEvent": "予定を設定中",
       "askingQuestion": "質問を準備中",
+      "askingLocation": "位置情報をリクエスト中",
       "reacting": "リアクション中",
       "sendingGif": "GIFを送信中",
       "sendingSticker": "スタンプを送信中",
@@ -20020,6 +20078,10 @@
     "ask_user": {
       "label": "人に質問",
       "description": "短い質問をして、回答を待ちます。"
+    },
+    "ask_location": {
+      "label": "位置情報を尋ねる",
+      "description": "依頼された内容（近くの場所、経路など）のために、現在地を一度だけ共有するよう本人に求めます。"
     },
     "vault_list": {
       "label": "Vaultを確認",
@@ -21254,11 +21316,20 @@
     "owner": "担当者",
     "usage": "今月",
     "spentOf": "{{spent}} / {{limit}}",
-    "tasks": "最近のタスク",
+    "pictureNow": "たった今更新",
+    "pictureAt": "{{time}} に更新",
     "usingBrowser": "Chrome を使用中",
     "usingScreen": "コンピューターを使用中",
     "screenOff": "画面はオフです",
     "screenOffHelp": "誰かが見ると画面がオンになります。"
+  },
+  "sideColumn": {
+    "title": "詳細",
+    "files": "最近のファイル",
+    "seeAllFiles": "すべて見る",
+    "filesEmpty": "この会話のファイルがここに表示されます。",
+    "you": "あなた",
+    "resize": "列の幅"
   },
   "cliTools": {
     "read": "読み取り",
@@ -21459,6 +21530,7 @@
     "state": {
       "working": "作業中",
       "ok": "あなたの対応待ち",
+      "okOther": "承認待ち",
       "answer": "回答待ち",
       "computerOffline": "コンピューター待ち",
       "plan": "プランのリセット待ち",

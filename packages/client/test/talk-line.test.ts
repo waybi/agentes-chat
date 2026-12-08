@@ -1,8 +1,14 @@
 import { describe, expect, test } from "bun:test";
+import { resources } from "@agenteschat/i18n";
+import i18next, { type TFunction } from "i18next";
 import type { AgentAction } from "../src/api/types";
-import { consultPair, consultPivot, handOffOf } from "../src/lib/consult-group";
+import { type ConsultPairItem, consultPair, consultPivot, handOffOf } from "../src/lib/consult-group";
 import { shownReceipts } from "../src/lib/shown-receipts";
 import {
+  talkCardFoot,
+  talkCardQuestion,
+  talkCardWorkFoot,
+  talkCardWorking,
   talkFolds,
   talkNoticeOf,
   talkSideParts,
@@ -10,6 +16,12 @@ import {
   talkStateOfPair,
   talkStateOfWork,
 } from "../src/lib/talk-line";
+
+function translator(lng: string): TFunction {
+  const i18n = i18next.createInstance();
+  void i18n.init({ lng, fallbackLng: "en", resources, initAsync: false, interpolation: { escapeValue: false } });
+  return i18n.t.bind(i18n) as TFunction;
+}
 
 const handOff = (askerAgentId: string, agentId: string, consultationId: string, status = "open") => ({
   notice: {
@@ -137,6 +149,78 @@ describe("the state word shows only while it isn't done", () => {
   });
 });
 
+describe("the phone's talk card", () => {
+  const t = translator("pt-BR");
+  const en = translator("en");
+  const NOW = Date.parse("2026-11-14T13:40:00.000Z");
+  const at = (ms: number) => new Date(NOW - ms).toISOString();
+  const item = (over: Partial<ConsultPairItem> = {}): ConsultPairItem => ({
+    id: "q1",
+    kind: "question",
+    agentId: "theo",
+    consultedAgentId: "atlas",
+    status: "open",
+    waiting: null,
+    question: "O **deploy** de ontem passou?",
+    answer: null,
+    expiresAt: "",
+    createdAt: at(12_000),
+    answeredAt: null,
+    ...over,
+  });
+
+  test("a question out: said of the agent answering it, no clock, that agent in its aura, the question in plain words", () => {
+    const items = [item()];
+    const pair = consultPair(items, NOW, "theo");
+    if (!pair) throw new Error("no pair");
+    expect(talkCardFoot(t, pair)).toEqual({ text: "Respondendo", tone: "live" });
+    expect(talkCardFoot(en, pair)?.text).toBe("Answering");
+    expect(talkCardWorking(items, pair)).toEqual(["atlas"]);
+    expect(talkCardQuestion(items, pair)).toBe("O deploy de ontem passou?");
+  });
+
+  test("what waits on the reader is amber; nobody is at work meanwhile", () => {
+    const items = [item()];
+    const pair = consultPair(items, NOW, "theo", "approval");
+    if (!pair) throw new Error("no pair");
+    expect(talkCardFoot(t, pair)).toEqual({ text: "Esperando sua aprovação", tone: "you" });
+    expect(talkCardWorking(items, pair)).toEqual([]);
+  });
+
+  test("came back: nothing under the question; didn't finish: red", () => {
+    const answered = [
+      item({ status: "answered", answer: "Passou. Está no ar desde 18:40.", createdAt: at(40_000), answeredAt: at(0) }),
+    ];
+    const done = consultPair(answered, NOW, "theo");
+    if (!done) throw new Error("no pair");
+    expect(talkCardFoot(t, done)).toBeNull();
+    const failed = [item({ kind: "note", status: "failed", answer: "Não consegui abrir os registros." })];
+    const bad = consultPair(failed, NOW, "theo");
+    if (!bad) throw new Error("no pair");
+    expect(talkCardFoot(t, bad)).toEqual({ text: "Não terminou", tone: "bad" });
+  });
+
+  test("two asked: one answered, the other still answering in its aura, the count", () => {
+    const items = [
+      item({ status: "answered", answer: "Passou.", answeredAt: at(2_000) }),
+      item({ id: "q2", consultedAgentId: "iris" }),
+    ];
+    const pair = consultPair(items, NOW, "theo");
+    if (!pair) throw new Error("no pair");
+    expect(talkCardFoot(t, pair)).toEqual({ text: "1 de 2 responderam", tone: "live" });
+    expect(talkCardWorking(items, pair)).toEqual(["iris"]);
+  });
+
+  test("handed work: its line's word as the card's state; done, none", () => {
+    expect(talkCardWorkFoot(t, { key: "chat.consultPair.working", tone: "working" })).toEqual({
+      text: "Trabalhando",
+      tone: "live",
+    });
+    expect(talkCardWorkFoot(t, { key: "chat.consultPair.notFinished", tone: "failed" })?.tone).toBe("bad");
+    expect(talkCardWorkFoot(t, null)).toBeNull();
+  });
+});
+
 describe("receipts under a reply (shownReceipts)", () => {
   const action = (kind: string, id = "t1") => ({ kind, target: { id } }) as unknown as AgentAction;
   test("never what it learned or how it works: its own words say that", () => {
@@ -174,5 +258,21 @@ describe("a side of the line: each agent where its name goes, the language's lis
   });
   test("the language's own words", () => {
     expect(talkSideParts("en", ["theo", "iris"], more)).toEqual([{ agentId: "theo" }, " and ", { agentId: "iris" }]);
+  });
+  test("the same line where Intl.ListFormat is missing (the phone's Hermes), never a throw", () => {
+    const listFormat = Object.getOwnPropertyDescriptor(Intl, "ListFormat") as PropertyDescriptor;
+    Reflect.deleteProperty(Intl, "ListFormat");
+    try {
+      expect(talkSideParts("pt-BR", ["theo", "iris", "ada", "bia"], more)).toEqual([
+        { agentId: "theo" },
+        ", ",
+        { agentId: "iris" },
+        " e ",
+        "mais 2",
+      ]);
+      expect(talkSideParts("en", ["theo", "iris"], more)).toEqual([{ agentId: "theo" }, " and ", { agentId: "iris" }]);
+    } finally {
+      Object.defineProperty(Intl, "ListFormat", listFormat);
+    }
   });
 });

@@ -1315,7 +1315,7 @@ describe("the agent's AI", () => {
     ).text();
     expect(screen).toContain("openConnectAi({ agentId: agent.id, plan: thinks.connect })");
     // "Quem pensa" is the one AI choice, for an agent still being made: kept here, applied once it exists.
-    expect(screen).toContain("<AiChoiceFields\n                  target={NEW_AGENT}");
+    expect(screen).toMatch(/<AiChoiceFields\s+target=\{NEW_AGENT\}/);
     expect(screen).toContain("onChange={(next) => editNewAgent({ aiPick: next, optionsBefore: null })}");
     expect(screen).not.toContain('from "./brain-pick"');
     // No last setup: a plan account of mine (one connected before I had an agent) thinks for it, as on the web.

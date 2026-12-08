@@ -14,6 +14,7 @@ import {
   grantScopes,
   openDm,
   postPersonMessage,
+  RECENT_RUNS_READ,
   suggestAccess,
 } from "../src";
 import { fakeGithubMcp } from "./fake-mcp";
@@ -161,4 +162,50 @@ test("in a DM, actions of earlier runs show up too (DMs are flat)", async () => 
   const prompt = systemText(f.provider.calls.at(-1)?.request.system ?? "");
   expect(prompt).toContain("# Recent actions in this DM");
   expect(prompt).toContain("create_issue → Created #1");
+});
+
+test("only the latest runs' steps are read: work older than RECENT_RUNS_READ runs drops out here and elsewhere", async () => {
+  const prompts: string[] = [];
+  f = await setup({
+    issueTools: true,
+    reply: (req: ModelRequest) => {
+      const last = JSON.stringify(req.messages.at(-1)?.content);
+      if (last.includes("tool_result")) return { chunks: ["Criei."] };
+      prompts.push(systemText(req.system ?? ""));
+      if (last.includes("cria uma issue"))
+        return { chunks: [], toolUses: [{ name: "create_issue", input: { title: "Relatório semanal" } }] };
+      return { chunks: ["ok"] };
+    },
+  });
+  await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "issues:write" }]);
+  const deps = { db: f.db, pubsub: f.pubsub };
+  const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+  const ask = async (channelId: string, body: string) => {
+    await postPersonMessage(deps, f.owner.id, f.org.id, channelId, { body });
+    await drainOutbox(f.db, f.handlers);
+    return prompts.at(-1) ?? "";
+  };
+  await ask(dm.id, "cria uma issue");
+  expect(await ask(f.general.id, "@dev e aí?")).toContain("create_issue → Created #1");
+  expect(await ask(dm.id, "e aí, criou?")).toContain("create_issue → Created #1");
+
+  // Newer runs of this agent in the DM, with no steps, push that one out of both reads.
+  await f.db.insert(schema.agentRuns).values(
+    Array.from({ length: RECENT_RUNS_READ }, () => {
+      const id = Bun.randomUUIDv7();
+      return {
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        channelId: dm.id,
+        threadRootId: id,
+        triggerMessageId: id,
+        trigger: "dm" as const,
+        hop: 1,
+        status: "done" as const,
+        finishedAt: new Date(),
+      };
+    }),
+  );
+  expect(await ask(dm.id, "e agora?")).not.toContain("create_issue → Created #1");
+  expect(await ask(f.general.id, "@dev e agora?")).not.toContain("create_issue → Created #1");
 });

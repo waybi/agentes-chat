@@ -15,7 +15,7 @@ import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import { Button, LineIcon, PressScale, Text, useToast } from "@/ui";
-import { AskButtons, AskCard, AskFoot, useAskStore } from "../chat/asks";
+import { AskButtons, AskCard, AskFoot, useAskStore, useAskTint } from "../chat/asks";
 import { useMessageCardFrame } from "../chat/look";
 import { openComputer } from "../computer/AgentComputerRow";
 import { IconTile } from "../connectors/ConnectorIcon";
@@ -59,6 +59,8 @@ export function HandoffCard({ handoff: fromMessage }: { handoff: BrowserHandoff 
   const opensScreen = drivesOnDesktop(h, screenQ.data);
   // Someone else helps: their page shows here only once this person asks to watch (Watch), as on the web.
   const [watching, setWatching] = useState(false);
+  // Where it asks for help, in words, as the web's card says it ("In Ada's browser").
+  const where = (name: string) => t(desktop ? "desktop.card.where" : "browser.card.where", agentGrammar(name));
 
   // Over: the same request card, what was asked still its words, and how it ended and who did it where its buttons were.
   if (state === "done" || state === "failed" || state === "expired" || state === "cancelled" || state === "withdrawn") {
@@ -72,8 +74,15 @@ export function HandoffCard({ handoff: fromMessage }: { handoff: BrowserHandoff 
         kind={desktop ? "desktop" : "browser"}
         agentId={h.agentId}
         waitsFor={null}
+        // "Needed you in the browser" for whom it was asked or who helped.
+        mine={meId !== null && (h.requestedForUserId === meId || h.controllerUserId === meId)}
+        // What it asked stays, the step in the agent's words (it has no other), and where.
         lead={h.instructions}
-        well={{ tile: <IconTile name={desktop ? "laptop" : "globe"} size={20} bare />, title: name, detail: null }}
+        well={{
+          tile: <IconTile name={desktop ? "laptop" : "globe"} size={20} bare />,
+          title: where(name),
+          detail: null,
+        }}
         answer={{
           done: state === "done" || state === "withdrawn",
           words:
@@ -137,8 +146,13 @@ export function HandoffCard({ handoff: fromMessage }: { handoff: BrowserHandoff 
             ? t("browser.card.helpingYou")
             : t("browser.card.helping", { name: helper ?? t("channel.unknownPerson") })
         }
+        mine={mine}
         lead={h.instructions}
-        well={{ tile: <IconTile name={desktop ? "laptop" : "globe"} size={20} bare />, title: name, detail: null }}
+        well={{
+          tile: <IconTile name={desktop ? "laptop" : "globe"} size={20} bare />,
+          title: where(name),
+          detail: null,
+        }}
         foot={
           mine || watching ? null : (
             <AskFoot>
@@ -226,6 +240,7 @@ function HandoffAsk({
   }, [claim, opensScreen, mine, h.id, h.status]);
 
   const notNow = useNotNow(h, () => asks?.settle(h.id));
+  const tint = useAskTint(h.agentId);
 
   return (
     <AskCard
@@ -236,7 +251,7 @@ function HandoffAsk({
       lead={h.instructions}
       well={{
         tile: <IconTile name={desktop ? "laptop" : "globe"} size={20} bare />,
-        title: name,
+        title: t(desktop ? "desktop.card.where" : "browser.card.where", agentGrammar(name)),
         detail: null,
         more: desktop
           ? null
@@ -249,10 +264,11 @@ function HandoffAsk({
         <AskFoot>
           {mine ? (
             <AskButtons
+              request
               primary={
-                <Button variant="primary" size="card" wide label={t("mobile.browser.card.open")} onPress={take} />
+                <Button variant="primary" size="ask" tint={tint} label={t("mobile.browser.card.open")} onPress={take} />
               }
-              secondary={<Button variant="secondary" size="card" wide label={t("approval.notNow")} onPress={notNow} />}
+              secondary={<Button variant="ghost" size="ask" muted label={t("approval.notNow")} onPress={notNow} />}
             />
           ) : null}
         </AskFoot>

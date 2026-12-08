@@ -1025,6 +1025,9 @@
       "account": "Twoje konto",
       "switchNote": "Możesz to później zmienić bez utraty czegokolwiek.",
       "usage": {
+        "ask": "Czy możemy zapisywać, jak korzystasz z aplikacji, razem z twoim e-⁠mailem, aby ją ulepszać? Nigdy tego, co piszesz.",
+        "allow": "Zezwól",
+        "deny": "Nie zezwalaj",
         "on": "Aby ulepszać aplikację, zapisujemy, jak z niej korzystasz, razem z twoim e-⁠mailem. Nigdy tego, co piszesz.",
         "off": "Dane o użyciu są wyłączone.",
         "turnOff": "Wyłącz",
@@ -1079,7 +1082,7 @@
       "title": "Jak nazywa się twoja przestrzeń robocza?",
       "lead": "To tu rozmawiają zespół i agenci.",
       "zone": "Strefa czasowa: {{zone}}",
-      "zoneChange": "zmień",
+      "zoneChange": "Zmień",
       "logoHelp": "Najlepiej wygląda PNG z przezroczystym tłem. Wszyscy widzą je na pasku bocznym.",
       "logoPick": "Wybierz logo",
       "logoChange": "Zmień logo",
@@ -2462,6 +2465,7 @@
     "phoneOpen": "Otwórz",
     "mac": "Aplikacja na Maca",
     "macHelp": "Gdy aplikacja jest otwarta, nawet w tle",
+    "macGet": "Pobierz",
     "on": "Włączone",
     "failed": "Nie udało się tego zapisać. Spróbuj ponownie.",
     "loadFailed": "Nie udało się teraz wczytać twoich wyborów.",
@@ -2895,6 +2899,10 @@
       "confirmTitle": "Czy to twój {{surface}}?",
       "sentBy": "Ten nadawca wysłał twój kod",
       "onlyYou": "Połącz tylko, jeśli to ty.",
+      "askedBy": "Ten nadawca poprosił o połączenie twojego konta",
+      "onlyIfAsked": "Połącz tylko, jeśli to ty i ta prośba przed chwilą wyszła od ciebie w {{surface}}.",
+      "digits": "Dwie cyfry z czatu",
+      "digitsHint": "Wpisz dwie cyfry, które pokazuje ci {{surface}}. Masz jedną próbę.",
       "workspace": "Odpowiada w {{workspace}}",
       "confirm": "Tak, połącz",
       "notMe": "To nie ja",
@@ -2912,6 +2920,11 @@
       "unlinkTitle": "Rozłączyć {{surface}}?",
       "unlinkText": "{{assistant}} przestanie ci tam odpowiadać. Możesz połączyć ponownie w każdej chwili.",
       "unlinked": "{{surface}} rozłączony"
+    },
+    "workspace": {
+      "title": "Odpowiada w",
+      "hint": "W {{surface}} rozmawiasz z jedną przestrzenią roboczą naraz.",
+      "choose": "Wybierz przestrzeń roboczą"
     },
     "nudge": {
       "title": "Przypomnienie o nieprzeczytanych",
@@ -2935,50 +2948,24 @@
       "gone": "Ten link do cofnięcia już nie działa",
       "sender": "Ten nadawca"
     },
-    "page": {
-      "opening": "Otwieranie strony",
-      "gone": "Ten link już nie działa",
-      "lead": "Wpisz PIN, aby to zatwierdzić.",
-      "leadFirst": "Wybierz 6-cyfrowy PIN, aby to zatwierdzić. Potwierdza on takie działania z {{surface}}.",
-      "choosePin": "Wybierz PIN",
-      "repeatPin": "Wpisz go ponownie",
-      "pin": "Twój PIN",
-      "mismatch": "Oba PIN-y się różnią. Wpisz drugi ponownie.",
-      "approve": "Zatwierdź",
-      "refuse": "Odrzuć",
-      "forgot": "Nie pamiętasz PIN-u?",
-      "emailed": "Wysłaliśmy Ci link e-mailem. Wybierz tam PIN, a potem wróć na tę stronę.",
-      "notYours": "{{who}} decyduje o tym w aplikacji.",
-      "notYoursSomeone": "Decyduje o tym w aplikacji osoba, która może to zatwierdzić.",
-      "approved": "Zatwierdzono",
-      "refused": "Odrzucono",
-      "expired": "Ta prośba wygasła",
-      "back": "Wróć do {{surface}}. Asystent kontynuuje tam.",
-      "setFirst": "Najpierw wybierz PIN",
-      "setFirstLead": "Zatwierdzanie z {{surface}} wymaga PIN-u, a link z czatu nie może go wybrać. Wybierz go w aplikacji po zalogowaniu, a potem wróć na tę stronę.",
-      "setFirstLeadEmail": "Zatwierdzanie z {{surface}} wymaga PIN-u, a link z czatu nie może go wybrać. Wybierz go w aplikacji po zalogowaniu albo przez link, który wyślemy Ci e-mailem. Potem wróć na tę stronę.",
-      "openApp": "Wybierz w aplikacji",
-      "emailMe": "Wyślij mi link e-mailem"
-    },
-    "pinReset": {
-      "title": "Wybierz PIN",
-      "lead": "Sześć cyfr. Wpiszesz go, aby zatwierdzać działania, o które prosisz w aplikacji czatu.",
-      "button": "Zapisz mój PIN",
-      "done": "PIN zapisany",
-      "doneLead": "Wróć na stronę otwartą z {{surface}} i zatwierdź tym PIN-em.",
-      "gone": "Ten link już nie działa"
-    },
     "via": "przez {{surface}}",
     "viaTip": "Wysłane przez {{person}} na {{surface}}",
     "forwarded": "przekazane przez {{surface}}",
     "forwardedTip": "{{person}} przekazał(a) to z {{surface}}. To słowa kogoś innego.",
-    "pin": {
-      "set": "Ustaw PIN",
-      "change": "Zmień PIN",
-      "title": "Twój PIN do {{surface}}",
-      "row": "Twój PIN",
-      "text": "Sześć cyfr, które wpisujesz, aby zatwierdzać działania, o które prosisz w {{surface}}. Nigdy nie jest wysyłany na czacie.",
-      "save": "Zapisz PIN"
+    "approval": {
+      "sendEmail": "Wyślij nowy e-mail",
+      "merge": "Wykonaj merge pull requesta na GitHubie",
+      "deleteBranches": "Usuń gałęzie na GitHubie",
+      "deleteSecret": "Usuń element z Vault",
+      "text": "Treść",
+      "name": "Nazwa",
+      "branch": "Gałąź",
+      "repository": "Repozytorium",
+      "pullRequest": "Pull request",
+      "method": "Metoda merge",
+      "commitTitle": "Tytuł commita",
+      "commitMessage": "Wiadomość commita",
+      "empty": "(puste)"
     }
   },
   "team": {
@@ -4552,7 +4539,7 @@
     "risky": {
       "title": "Tylko to, co ryzykowne",
       "text": "Pyta przed usunięciem, wysłaniem lub płatnością.",
-      "when": "Tylko przy ryzyku"
+      "when": "Tylko to, co ryzykowne"
     },
     "never": {
       "title": "Nigdy nie pytaj",
@@ -5929,18 +5916,35 @@
     "skip": "Pomiń",
     "skipFailed": "Nie udało się pominąć pytania. Spróbuj ponownie.",
     "dismissed": "Pytanie pominięte przez: {{name}}.",
-    "dismissedByYou": "Pominięto to pytanie."
+    "dismissedByYou": "Pominięto to pytanie.",
+    "location": {
+      "group": "Prośba o lokalizację od {{agent}}",
+      "share": "Udostępnij",
+      "decline": "Odmów",
+      "blocked": "Zezwól na lokalizację dla tej strony w przeglądarce i spróbuj ponownie.",
+      "unavailable": "Nie udało się ustalić twojej lokalizacji. Spróbuj ponownie.",
+      "failed": "Nie udało się udostępnić twojej lokalizacji. Spróbuj ponownie.",
+      "declineFailed": "Nie udało się odmówić. Spróbuj ponownie.",
+      "shared": "Udostępniona",
+      "sharedBy": "Udostępniona przez: {{name}}",
+      "approximate": "przybliżona",
+      "declinedByYou": "Odmówiono udostępnienia",
+      "declined": "Prośba odrzucona przez: {{name}}",
+      "answeredInChat": "Odpowiedziano w rozmowie"
+    }
   },
   "ask": {
     "kindOther": {
       "approval": "Prosi o zatwierdzenie",
+      "location": "Prosi o lokalizację",
       "browser": "Potrzebuje kogoś w przeglądarce",
       "desktop": "Potrzebuje kogoś przy komputerze"
     },
     "kind": {
       "approval": "Prosi o twoje zatwierdzenie",
       "secret": "Prosi o sekret",
-      "question": "Pyta",
+      "question": "Pytanie",
+      "location": "Prosi o twoją lokalizację",
       "browser": "Potrzebuje cię w przeglądarce",
       "desktop": "Potrzebuje cię przy komputerze",
       "proposal": "Proponuje zmianę",
@@ -5948,6 +5952,24 @@
       "team": "Proponuje zespół",
       "firstTask": "Pierwsze zadanie",
       "code": "Proponuje sesję kodu"
+    },
+    "kindDone": {
+      "approval": "Poproszono o twoje zatwierdzenie",
+      "secret": "Poproszono o sekret",
+      "question": "Zadano pytanie",
+      "location": "Poproszono o twoją lokalizację",
+      "browser": "Potrzebna była twoja pomoc w przeglądarce",
+      "desktop": "Potrzebna była twoja pomoc przy komputerze",
+      "proposal": "Zaproponowano zmianę",
+      "agent": "Zaproponowano nowego agenta",
+      "team": "Zaproponowano zespół",
+      "code": "Zaproponowano sesję kodu"
+    },
+    "kindDoneOther": {
+      "approval": "Poproszono o zatwierdzenie",
+      "location": "Poproszono o lokalizację",
+      "browser": "Potrzebna była czyjaś pomoc w przeglądarce",
+      "desktop": "Potrzebna była czyjaś pomoc przy komputerze"
     },
     "waitingYou": "czeka na ciebie",
     "waitingFor": "czeka na: {{name}}",
@@ -5958,6 +5980,7 @@
       "approval": "<b>{{name}}</b> czeka na twoje zatwierdzenie",
       "secret": "<b>{{name}}</b> czeka na sekret",
       "question": "<b>{{name}}</b> czeka na odpowiedź",
+      "location": "<b>{{name}}</b> czeka na twoją lokalizację",
       "browser": "<b>{{name}}</b> potrzebuje cię w przeglądarce",
       "desktop": "<b>{{name}}</b> potrzebuje cię przy komputerze",
       "proposal": "<b>{{name}}</b> proponuje zmianę",
@@ -6055,6 +6078,7 @@
       "doneRoutine": "Zatwierdzono. {{routine}}: już nie zapyta o to.",
       "undoRoutine": "Aby to cofnąć, przejdź do ustawień rutyny."
     },
+    "valueLine": "{{label}}: {{value}}",
     "email": {
       "from": "Od",
       "to": "Do",
@@ -8757,7 +8781,6 @@
   "members": {
     "column": {
       "label": "Członkowie #{{channel}}",
-      "group": "{{name}} — {{count}}",
       "ownerTitle": "Właściciel workspace",
       "more": "Pokaż jeszcze {{count}}",
       "find": "Szukaj osób i agentów"
@@ -8769,6 +8792,7 @@
     "rolesAdd": "Dodaj rolę",
     "rolesChange": "Zmień role",
     "moreOf": "Więcej: {{name}}",
+    "talk": "Czat",
     "outside": {
       "chip": "Zewnętrzny",
       "title": "Współpracownik zewnętrzny"
@@ -8994,6 +9018,7 @@
       "mine": "Twoje propozycje",
       "label": "Propozycja dla {{email}}",
       "waiting": "Czeka na administratora · {{when}}",
+      "cancel": "Anuluj propozycję",
       "cancelOf": "Anuluj propozycję dla {{email}}",
       "cancelled": "Anulowano propozycję."
     },
@@ -12009,6 +12034,7 @@
       "editTitle": "Zmień wydarzenie cykliczne",
       "deleteTitle": "Usuń wydarzenie cykliczne",
       "body": "To wydarzenie się powtarza. Co chcesz zmienić?",
+      "deleteBody": "To wydarzenie się powtarza. Które wydarzenia chcesz usunąć?",
       "this": "To wydarzenie",
       "following": "To i następne",
       "all": "Wszystkie wydarzenia"
@@ -18156,14 +18182,8 @@
       "taken": "Ten nadawca jest połączony z innym kontem agentes.chat. Odłącz go tam, a potem wyślij nowy kod.",
       "undoGone": "Ten link do cofnięcia został już użyty albo wygasł. Odłącz zamiast tego w ustawieniach powiadomień.",
       "codeGone": "Ten kod jest błędny, już użyty albo wygasł po 10 minutach. Utwórz nowy kod i wyślij go ponownie.",
-      "pageGone": "Ten link wygasł. Poproś asystenta na czacie o nowy.",
-      "pageElsewhere": "Ten link został otwarty na innym urządzeniu. Poproś asystenta na czacie o nowy.",
-      "pinWrong": "Błędny PIN. Pozostałe próby: {{left}}.",
-      "pinLocked": "Zbyt wiele błędnych PIN-ów. Spróbuj później albo wybierz nowy PIN w aplikacji.",
-      "pinShape": "PIN ma 6 cyfr.",
-      "pinResetGone": "Ten link został już użyty lub wygasł. Poproś o nowy przez „Nie pamiętasz PIN-u?”.",
-      "pinUnset": "Najpierw wybierz PIN. Wybierz go w aplikacji po zalogowaniu.",
-      "emailUnverified": "Twój adres e-mail nie jest jeszcze potwierdzony. Wybierz PIN w aplikacji."
+      "digitsWrong": "To nie były właściwe cyfry, więc prośba została anulowana. Poproś ponownie z aplikacji czatu albo utwórz kod tutaj.",
+      "digitsNeeded": "Wpisz dwie cyfry, które pokazuje aplikacja czatu, a potem potwierdź."
     },
     "wallpaper": {
       "notYours": "To zdjęcie nie jest twoje.",
@@ -21340,6 +21360,42 @@
       "notDone": "{{to}} nie skończył. {{from}} pisze",
       "handedOff": "{{to}} pracuje nad tym, co przekazał {{from}}"
     },
+    "consultLine": {
+      "answering": "Odpowiada agentowi {{name}}",
+      "helping": "Pomaga agentowi {{name}}",
+      "yourApproval": "Czeka na twoje zatwierdzenie",
+      "yourAnswer": "Czeka na twoją odpowiedź",
+      "waitingApproval": "Czeka na zatwierdzenie",
+      "waitingInput": "Czeka na odpowiedź",
+      "waitingComputer": "Czeka na komputer",
+      "waitingProvider": "AI nie odpowiada · ponowi próbę automatycznie",
+      "waitingAgents": "Przekazał część dalej i czeka na odpowiedź",
+      "queued": "W kolejce",
+      "answered": "Pisze, jest odpowiedź od: {{name}}",
+      "done": "Pisze, {{name}}: gotowe",
+      "notDone": "Pisze, {{name}}: nie skończono",
+      "writing": "Pisze"
+    },
+    "talkCard": {
+      "state": {
+        "answering": "Odpowiada",
+        "working": "Pracuje nad tym",
+        "waitingApproval": "Czeka na zgodę",
+        "waitingInput": "Czeka na odpowiedź",
+        "waitingComputer": "Czeka na komputer",
+        "waitingProvider": "AI nie odpowiada",
+        "waitingYourApproval": "Czeka na twoje zatwierdzenie",
+        "waitingYourAnswer": "Czeka na twoją odpowiedź",
+        "queued": "W kolejce",
+        "handedOn": "Czeka na innych agentów",
+        "noAnswer": "Nie odpowiedział",
+        "notFinished": "Nie skończył",
+        "stopped": "Zatrzymano",
+        "neverStarted": "Nie zaczęto",
+        "noReply": "Skończył bez odpowiedzi",
+        "someAnswered": "Odpowiedziało {{done}} z {{total}}"
+      }
+    },
     "consultation": {
       "answered": "Odpowiedź od: {{name}}",
       "expired": "{{name}} nie odpowiedział na czas",
@@ -21572,6 +21628,7 @@
         "checkingCalendar": "Sprawdzono kalendarz",
         "schedulingEvent": "Zaplanowano w kalendarzu",
         "askingQuestion": "Zadano pytanie",
+        "askingLocation": "Poproszono o lokalizację",
         "reacting": "Zareagowano na wiadomość",
         "sendingGif": "Wysłano GIF-a",
         "sendingSticker": "Wysłano naklejkę",
@@ -21697,6 +21754,7 @@
       "checkingCalendar": "sprawdzanie kalendarza",
       "schedulingEvent": "planowanie wydarzenia",
       "askingQuestion": "przygotowywanie pytania",
+      "askingLocation": "prośba o lokalizację",
       "reacting": "reagowanie",
       "sendingGif": "wysyłanie GIF-a",
       "sendingSticker": "wysyłanie naklejki",
@@ -22020,6 +22078,10 @@
     "ask_user": {
       "label": "Zapytaj osobę",
       "description": "Zadaje krótkie pytanie i czeka na odpowiedź."
+    },
+    "ask_location": {
+      "label": "Zapytaj o lokalizację",
+      "description": "Prosi osobę, by raz udostępniła, gdzie jest, na potrzeby tego, o co prosiła (miejsca w pobliżu, trasy)."
     },
     "vault_list": {
       "label": "Sprawdź Vault",
@@ -23334,11 +23396,20 @@
     "owner": "Osoba odpowiedzialna",
     "usage": "W tym miesiącu",
     "spentOf": "{{spent}} z {{limit}}",
-    "tasks": "Ostatnie zadania",
+    "pictureNow": "Zaktualizowano przed chwilą",
+    "pictureAt": "Zaktualizowano {{time}}",
     "usingBrowser": "Używa Chrome",
     "usingScreen": "Używa komputera",
     "screenOff": "Ekran jest wyłączony",
     "screenOffHelp": "Włącza się, gdy ktoś ogląda."
+  },
+  "sideColumn": {
+    "title": "Szczegóły",
+    "files": "Ostatnie pliki",
+    "seeAllFiles": "Zobacz wszystkie",
+    "filesEmpty": "Pliki z tej rozmowy pojawią się tutaj.",
+    "you": "Ty",
+    "resize": "Szerokość kolumny"
   },
   "cliTools": {
     "read": "Przeczytano",
@@ -23601,6 +23672,7 @@
     "state": {
       "working": "Pracuje",
       "ok": "Czeka na ciebie",
+      "okOther": "Czeka na zgodę",
       "answer": "Czeka na odpowiedź",
       "computerOffline": "Czeka na komputer",
       "plan": "Czeka na limit planu",

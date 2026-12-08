@@ -141,7 +141,16 @@
       "request": "Isi permintaan",
       "why": "Alasan",
       "service": "Layanan",
-      "nextTime": "Lain kali"
+      "nextTime": "Lain kali",
+      "asks": "{{name}} meminta persetujuanmu",
+      "asksOther": "{{name}} meminta persetujuan",
+      "asked": "{{name}} sudah meminta persetujuanmu",
+      "askedOther": "{{name}} sudah meminta persetujuan",
+      "wholeEmail": "Lihat seluruh email",
+      "emailTitle": "Email",
+      "whenAsks": "Kapan {{name}} bertanya",
+      "nextOnes": "Berlaku untuk permintaan berikutnya.",
+      "nextOnesLikeWorkspace": "Sama seperti ruang kerja. Berlaku untuk permintaan berikutnya."
     },
     "fromMailbox": "dari {{from}}",
     "details": {
@@ -426,6 +435,11 @@
       "answeredByYou": "Kamu menjawab: {{answer}}",
       "taken": "Pertanyaan ini sudah dijawab atau ditutup.",
       "closed": "Ditutup tanpa jawaban."
+    },
+    "location": {
+      "denied": "Lokasi tidak diizinkan. Ketuk Bagikan untuk mengizinkannya.",
+      "blocked": "Akses lokasi mati. Nyalakan di Pengaturan.",
+      "off": "Lokasi mati di perangkat ini. Nyalakan untuk membagikan."
     },
     "approvalPreview": "Permintaan untuk disetujui",
     "reactionLabel": "{{emoji}} {{count}}",
@@ -811,11 +825,6 @@
     "keepEditing": "Lanjut mengedit"
   },
   "newAgent": {
-    "identityQuestion": "Siapa agennya?",
-    "identityLead": "Namanya, cara memanggilnya di obrolan, dan wajahnya.",
-    "handleMention": "Sebut @{{handle}} untuk memanggilnya.",
-    "handleFromName": "Di obrolan: @{{handle}}. Diambil dari namanya. Kamu bisa menggantinya.",
-    "handleFromNameEmpty": "@ di obrolan diambil dari namanya.",
     "planHint": "Atau hubungkan paket AI-mu: {{name}} lalu berpikir dengannya, tanpa memakai kunci.",
     "partly": "Agen sudah dibuat, tapi sebagian bawaan perannya tidak berhasil masuk. Sesuaikan di profilnya.",
     "import": {
@@ -2370,7 +2379,35 @@
     },
     "machine": {
       "toolsHow": "Ketuk alat yang menyala untuk mematikannya. Untuk menyalakannya lagi: di komputer itu sendiri, atau di sini oleh orang yang menghubungkannya.",
-      "toolsHowOwner": "Ketuk alat untuk menyalakan atau mematikannya."
+      "toolsHowOwner": "Ketuk alat untuk menyalakan atau mematikannya.",
+      "agents": "Agen",
+      "seeScreen": "Lihat layar",
+      "specs": "{{cpus}} CPU · {{memoryGb}} GB · disk {{diskGb}} GB",
+      "folders": "Folder",
+      "toolsOn_other": "{{count}} aktif",
+      "toolsNone": "Tidak ada yang aktif",
+      "proxyOn": "Aktif",
+      "proxyWorkspace": "Milik ruang kerja",
+      "proxyNone": "Tidak ada",
+      "proxyNow": "Sekarang",
+      "proxyNoneLabel": "Tanpa proxy",
+      "proxyWorks": "Proxy berfungsi",
+      "proxyFailed": "Tidak berhasil",
+      "proxyTesting": "Menguji…",
+      "proxyRemove": "Hapus proxy",
+      "tasksRoom": "{{running}} berjalan · muat {{more}} lagi",
+      "tasksFull": "{{running}} berjalan · penuh untuk saat ini",
+      "helpTeam": "Bantu tim",
+      "helpOffWorkspace": "Nonaktif untuk ruang kerja",
+      "lendInternet": "Pinjamkan internetnya",
+      "lendOnly": "Hanya pakai internet ini",
+      "wifiNear": "Di Wi-Fi yang sama",
+      "pauseOutdated": "Perbarui aplikasinya untuk menjeda",
+      "browserAny": "Situs apa pun",
+      "browserOnly": "Hanya {{sites}}",
+      "browserHelping": "Seseorang sedang mengendalikan",
+      "version": "Versi",
+      "disk": "Penyimpanan"
     },
     "import": {
       "preparing": "Menyiapkan file…",

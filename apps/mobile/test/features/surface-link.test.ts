@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ApiError, type SurfaceLink, type SurfaceLinks } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { RENEW_BEFORE_MS, surfaceRowOf } from "@agenteschat/client/lib/surface-links";
+import { RENEW_BEFORE_MS, surfaceRowOf, surfaceWorkspaceChoice } from "@agenteschat/client/lib/surface-links";
 import {
   codeIsStale,
   codeLeftText,
@@ -14,6 +14,7 @@ import {
   surfaceRowText,
   surfaceSenderText,
   surfaceTagText,
+  surfaceWorkspaceText,
 } from "../../src/features/me/surface";
 import { translator } from "./fixtures";
 
@@ -35,7 +36,6 @@ const link = (over: Partial<SurfaceLink> = {}): SurfaceLink => ({
   confirmedAt: null,
   nudge: { on: true, afterHours: 4, quietFrom: 22, quietTo: 8 },
   expiresAt: new Date(NOW + 9 * 60_000).toISOString(),
-  pinSet: false,
   ...over,
 });
 const links = (list: SurfaceLink[], over: Partial<SurfaceLinks> = {}): SurfaceLinks => ({
@@ -112,7 +112,7 @@ describe("the row in Notificações", () => {
       "Lodi stops answering you there. You can link it again any time.",
     );
     const src = readFileSync(join(import.meta.dir, "../../src/features/me/SurfaceLink.tsx"), "utf8");
-    expect(src).toContain('t("surface.row.unlinkText", { assistant: assistant ?? t("rightHand.labelCapitalized") })');
+    expect(src).toContain('rightHandSays(t, "surface.row.unlinkText", assistant)');
   });
 });
 
@@ -150,7 +150,7 @@ describe("the sheet", () => {
 
   test("the consent line sits directly above Confirm, in the recorded words", async () => {
     const src = readFileSync(join(import.meta.dir, "../../src/features/me/SurfaceLink.tsx"), "utf8");
-    const consent = src.indexOf('t("surface.link.consent"');
+    const consent = src.indexOf('rightHandSays(t, "surface.link.consent"');
     const confirm = src.indexOf('label={t("surface.link.confirm")}');
     expect(consent).toBeGreaterThan(0);
     expect(confirm).toBeGreaterThan(consent);
@@ -161,6 +161,18 @@ describe("the sheet", () => {
     );
     const pt = await translator("pt-BR");
     expect(pt("surface.link.consent", { assistant: "Lodi", surface: SURFACE })).toContain("Escreva parar");
+  });
+
+  test("a link asked for from the chat app: its hint and refusals are said in words", async () => {
+    const t = await translator("en");
+    expect(t("surface.link.digitsHint", { surface: SURFACE })).toBe(
+      "Type the two digits Example Chat shows you. You get one try.",
+    );
+    for (const code of ["surface.digits_wrong", "surface.digits_needed"]) {
+      const line = errorText(t, new ApiError(403, code, "raw"));
+      expect(line).not.toBe("raw");
+      expect(line).toContain("digits");
+    }
   });
 
   test("a link confirmed on another device while the sheet is open ends it as linked", () => {
@@ -180,13 +192,11 @@ describe("the sheet", () => {
 
   test("the confirm step waits only while the agents load, then names the right hand or the generic label", () => {
     const lodi = [{ builtin: "right_hand" as const, name: "Lodi" }];
-    expect(linkAssistant({ isPending: true, data: undefined }, "Your right hand")).toBeNull();
-    expect(linkAssistant({ isPending: false, data: lodi }, "Your right hand")).toBe("Lodi");
+    expect(linkAssistant({ isPending: true, data: undefined })).toBeUndefined();
+    expect(linkAssistant({ isPending: false, data: lodi })).toBe("Lodi");
     // No right hand in that workspace, or the agents failed: the server's confirm says why if it refuses.
-    expect(linkAssistant({ isPending: false, data: [{ builtin: null, name: "Theo" }] }, "Your right hand")).toBe(
-      "Your right hand",
-    );
-    expect(linkAssistant({ isPending: false, data: undefined }, "Your right hand")).toBe("Your right hand");
+    expect(linkAssistant({ isPending: false, data: [{ builtin: null, name: "Theo" }] })).toBeNull();
+    expect(linkAssistant({ isPending: false, data: undefined })).toBeNull();
   });
 
   test("a pending link that runs out drops the confirm step and says why, one removed by Not me does not", async () => {
@@ -283,4 +293,27 @@ test("the nudge's quiet hours on the reader's clock, in every language (ADR 0234
   expect(quietHoursText(await translator("en"), "en-US", nudge)).toBe("10:00 PM to 8:00 AM");
   expect(quietHoursText(await translator("pt-BR"), "pt-BR", nudge)).toBe("22:00 às 8:00");
   expect(quietHoursText(await translator("de"), "de", nudge)).toBe("22:00 bis 8:00");
+});
+
+test("the workspace that answers: its own row for someone in several, picked in the sheet", async () => {
+  const orgs = [
+    { orgId: "o1", name: "Acme" },
+    { orgId: "o2", name: "Northwind Industries Holdings and Partners Worldwide Operations" },
+  ];
+  const active = link({ status: "active", expiresAt: null });
+  // One workspace, and it answers: no row. Another one, or the link's own gone: the row.
+  expect(surfaceWorkspaceChoice(active, orgs.slice(0, 1))).toBe(false);
+  expect(surfaceWorkspaceChoice(active, orgs)).toBe(true);
+  expect(surfaceWorkspaceChoice({ orgId: null }, orgs.slice(0, 1))).toBe(true);
+  expect(surfaceWorkspaceChoice({ orgId: null }, [])).toBe(false);
+
+  const en = await translator("en");
+  expect(en("surface.workspace.title")).toBe("Answering in");
+  expect(surfaceWorkspaceText(en, active, orgs)).toBe("Acme");
+  expect(surfaceWorkspaceText(en, { orgId: "o2" }, orgs)).toBe(orgs[1]?.name ?? "");
+  expect(surfaceWorkspaceText(en, { orgId: null }, orgs)).toBe("Choose a workspace");
+  expect(surfaceWorkspaceText(await translator("pt-BR"), { orgId: "gone" }, orgs)).toBe("Escolha um workspace");
+  expect(en("surface.workspace.hint", { surface: SURFACE })).toBe(
+    "On Example Chat you talk to one workspace at a time.",
+  );
 });

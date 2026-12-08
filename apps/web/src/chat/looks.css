@@ -150,6 +150,8 @@
 .ac-msg--own[data-look="bubbles"] > .ac-msg__body,
 .ac-msg--own.ac-msg--wide[data-look="bubbles"] > .ac-msg__body {
   --own-max: min(76%, 680px);
+  /* A tab under my bubble ends on its edge, as it starts on someone else's. */
+  --tab-side: flex-end;
 }
 /* My voice message: its player takes the card width as anyone's does (an own body is as wide as what it holds, and a
    wave has no width of its own to hold it open). */
@@ -327,14 +329,19 @@
 }
 /*
  * An event pill right under a bubble (stopped here, a request waiting or decided) is the bubble's tab: one piece with
- * it, in its color, no frame; the bubble's corner over it squares off. Its actions split by the bubble's own hairline.
+ * it, in its color, no frame, on the bubble's edge; the bubble's corner over it squares off. What it holds keeps the
+ * same room from both ends: its mark from the start, its last action's plate (or its sentence) from the end, the plate
+ * a step in from the top and bottom with the tab's corner less that step.
  */
 .ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text:has(+ .ac-eventpill) {
   border-bottom-left-radius: 4px;
 }
-.ac-msg[data-look="bubbles"] .ac-msg__body > .ac-msg__text + .ac-eventpill {
+.ac-msg[data-look="bubbles"]
+  .ac-msg__body
+  > :is(.ac-msg__text + .ac-eventpill, :is(.ac-visually-hidden, .ac-msg__head) + .rq-open) {
   width: auto;
   max-width: var(--bubble-w, 76%);
+  align-items: var(--tab-side, flex-start);
 }
 /* The cards under someone else's words are bubbles of the same message: in over-pages.css, as the cards' own sheets
    are unlayered. */
@@ -342,27 +349,48 @@
 .ac-msg.ac-msg[data-look="bubbles"] .ac-msg__body > .ac-msg__text + .ac-eventpill {
   margin-top: 1px;
 }
-.ac-msg[data-look="bubbles"] .ac-msg__text + .ac-eventpill > .ac-eventpill__frame {
-  min-height: 28px;
-  border-radius: 4px 12px 12px 12px;
+.ac-msg[data-look="bubbles"]
+  :is(.ac-msg__text + .ac-eventpill, :is(.ac-visually-hidden, .ac-msg__head) + .rq-open)
+  > .ac-eventpill__frame {
+  --tab-h: 28px;
+  --tab-r: 12px;
+  min-height: var(--tab-h);
+  padding-inline: var(--action-clear);
+  border-radius: 4px var(--tab-r) var(--tab-r);
   box-shadow: none;
   background: color-mix(in srgb, var(--msg-bubble), var(--ink) 3%);
   font-size: 13px;
-  overflow: hidden;
 }
-.ac-msg[data-look="bubbles"] .ac-msg__text + .ac-eventpill .ac-eventpill__main {
+.ac-msg[data-look="bubbles"]
+  :is(.ac-msg__text + .ac-eventpill, :is(.ac-visually-hidden, .ac-msg__head) + .rq-open)
+  .ac-eventpill__main {
   padding-block: 5px;
 }
-.ac-msg[data-look="bubbles"] .ac-msg__text + .ac-eventpill .ac-eventpill__action {
-  border-left-color: color-mix(in srgb, var(--ink) 8%, transparent);
+.ac-msg[data-look="bubbles"]
+  :is(.ac-msg__text + .ac-eventpill, :is(.ac-visually-hidden, .ac-msg__head) + .rq-open)
+  .ac-eventpill__action {
+  min-height: calc(var(--tab-h) - 2 * var(--space-1));
+  border-radius: calc(var(--tab-r) - var(--space-1));
   font-size: 12.5px;
   color: var(--ink);
 }
-.ac-msg[data-look="bubbles"] .ac-msg__text + .ac-eventpill .ac-eventpill__action:hover:not(:disabled) {
+.ac-msg[data-look="bubbles"]
+  :is(.ac-msg__text + .ac-eventpill, :is(.ac-visually-hidden, .ac-msg__head) + .rq-open)
+  .ac-eventpill__action:hover:not(:disabled) {
   background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
-.ac-msg[data-look="bubbles"] .ac-msg__text + .ac-eventpill .ac-eventpill__action--primary {
+/* Tinted at rest, its plate is what keeps the room from the end: its words a step further in. */
+.ac-msg[data-look="bubbles"]
+  :is(.ac-msg__text + .ac-eventpill, :is(.ac-visually-hidden, .ac-msg__head) + .rq-open)
+  .ac-eventpill__action--primary {
+  padding-inline: var(--space-2);
+  margin-inline: 0;
   background: color-mix(in srgb, var(--attention) 12%, transparent);
+}
+/* An offer that is its own message, under the words of the message before it: the same tab, standing alone, so every
+   corner rounds. */
+.ac-msg[data-look="bubbles"] :is(.ac-visually-hidden, .ac-msg__head) + .rq-open > .ac-eventpill__frame {
+  border-radius: var(--tab-r);
 }
 /* A narrow window: any bubble may take the row. */
 @media (max-width: 600px) {

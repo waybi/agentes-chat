@@ -3,9 +3,14 @@
 Build screens from the kit (`packages/ui/AGENTS.md`). Each rule names its check. A counter is `test/ratchets/<name>.json`,
 a count per file (`test/ratchet.ts`): CI fails when a file's count rises above the committed one. `UPDATE_RATCHETS=1 bun
 test <its test>` writes today's counts, higher or lower, so a raised count shows only in the JSON's diff: lower a count
-after a fix, never raise one. [advisory]: nothing fails yet.
+after a fix, never raise one. A UI counter (`scripts/ui-counters.ts`, the step "UI counters" of CI's `check` job) has
+no committed number: a pull request fails when it raises a counter's total over the commit it sits on, and the step names
+the new lines; moving code between files passes, and a commit line `ui-counters-accept: <counter id>` lets a
+deliberate rise (a revert) through. `bun scripts/ui-counters.ts --base "$(git merge-base HEAD origin/main)"` runs it here.
+[advisory]: nothing fails yet.
 
-- The kit's `Button`, `Input`, `Textarea`, `Checkbox`, `Select`, never a raw `<button>`, `<input>`, `<textarea>`. [advisory]
+- The kit's `Button`, `Input`, `Textarea`, `Checkbox`, `Select`, never a raw `<button>`, `<input>`, `<textarea>`, nor a
+  clickable `div`, `span`, `li` or `tr`. [UI counter `raw-elements`]
 - A modal is the kit's `Dialog` or `DetailsDialog`, wide by its `size` (never `width=`), never a `role="dialog"` of its
   own; its × is `CloseButton`. [counter `own-dialogs`, `test/dialog-primitive.test.ts`]
 - A ⋯ is `MoreMenu` [counter `icon-more`]; a fold is `Disclosure`, never `<details>` [counter `raw-details`]; a settings
@@ -13,11 +18,14 @@ after a fix, never raise one. [advisory]: nothing fails yet.
   [counter `legacy-rows`]; the three in `test/dom-guard.test.ts`. Other menus are the kit's `Menu`. [advisory]
 - Padding, margin and gap through tokens (`--space-*`, `--form-gap`, `--row-py`, `--card-pad`). [counters `spacing-raw`
   (any raw px), `spacing-offscale` (off 4/8/12/16/24/32), `hairlines` (a drawn divider), `test/spacing-ratchet.test.ts`]
-- Type `--text-*`, radius `--radius-*`, heights `--control-h-*`; colours are tokens, never hex. [advisory; no hex in
-  `components/browser`, `computer`, `desktop`: `test/stylesheet-colors.test.ts`]
+- Type `--text-*`, never a font size in px or rem [UI counter `type-raw`]; radius `--radius-*`, heights `--control-h-*`;
+  colours are tokens, never hex. [advisory; no hex in `components/browser`, `computer`, `desktop`:
+  `test/stylesheet-colors.test.ts`]
+- A width query uses the breakpoints of `responsive.css`: 640, 760, 1199 (641, 761, 1200 as a lower bound), never em or
+  rem. [UI counter `breakpoints`]
 - Text wraps, no new `text-overflow: ellipsis` [counter `ellipsis`, `test/wrap-and-fit-css.test.ts`]. App CSS never restyles
-  a kit class (`.ac-*`): change the kit. [advisory; a dialog's parts take colour only and `--dialog-pad` is never set:
-  counter `dialog-parts`, `test/dialog-primitive.test.ts`]
+  a kit class (`.ac-*`): change the kit. [UI counter `kit-boundary`; a dialog's parts take colour only and `--dialog-pad`
+  is never set: counter `dialog-parts`, `test/dialog-primitive.test.ts`]
 - A test never pins a stylesheet's value. [counter `css-value-pins`, `test/text-pin-ratchet.test.ts`]
 - Layout: CI lays out every screen the tests reach at 1280, 390 and 320 and fails on a new offender (job `geometry`,
   `scripts/geometry/rules.js`, `baseline.json` only shrinks); its "Layout shifts" step fails when a conversation moves by

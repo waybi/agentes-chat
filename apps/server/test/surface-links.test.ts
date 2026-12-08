@@ -1,6 +1,13 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
-import { desc, eq, schema } from "@agenteschat/db";
-import { enableOperatorEvents, SURFACE_PREFIX, setSurface, sha256, surfaceFromConfig } from "@agenteschat/engine";
+import { and, desc, eq, schema } from "@agenteschat/db";
+import {
+  createOrganization,
+  enableOperatorEvents,
+  SURFACE_PREFIX,
+  setSurface,
+  sha256,
+  surfaceFromConfig,
+} from "@agenteschat/engine";
 import { createLogger } from "../src/logger";
 import { operatorFetch } from "../src/operator/app";
 import { type Browser, browser, createTestServer, signUp, type TestServer } from "./harness";
@@ -62,6 +69,19 @@ async function call(path: string, json: unknown, token: string | null = BRIDGE) 
   return { status: res.status, code: body.error?.code ?? null, body };
 }
 
+/** A bridge call that is not a POST: the workspaces read, the switch. */
+async function ask(method: "GET" | "PUT", path: string, json?: unknown, token: string | null = BRIDGE) {
+  const res = await bridge(
+    new Request(`http://127.0.0.1${SURFACE_PREFIX}${path}`, {
+      method,
+      headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      ...(json === undefined ? {} : { body: JSON.stringify(json) }),
+    }),
+  );
+  const body = (await res.json()) as Record<string, unknown> & { error?: { code: string } };
+  return { status: res.status, code: body.error?.code ?? null, body };
+}
+
 const claim = (code: string, externalId = "sender-1001", token: string | null = BRIDGE) =>
   call("/links/claim", { externalId, display: "+1 555 0100", profileName: "Ana A.", code }, token);
 
@@ -77,14 +97,22 @@ const list = async (b: Browser = ana) =>
   (await (await b("/api/app/me/surface-links")).json()) as {
     surface: { name: string } | null;
     allowed: boolean;
-    links: { id: string; status: string; display: string | null; profileName: string | null; orgName: string | null }[];
+    links: {
+      id: string;
+      status: string;
+      display: string | null;
+      profileName: string | null;
+      orgName: string | null;
+      asked: boolean;
+    }[];
+    workspaces: { orgId: string; name: string }[];
   };
 
 const errorCode = async (res: Response) => ((await res.json()) as { error?: { code: string } }).error?.code;
 
 test("bridge off: the list answers the off shape, every other route surface.off, and auth-config says so", async () => {
   setSurface(null);
-  expect(await list()).toEqual({ surface: null, allowed: false, links: [] });
+  expect(await list()).toEqual({ surface: null, allowed: false, links: [], workspaces: [] });
   const minted = await mint();
   expect([minted.status, minted.body.error?.code]).toEqual([404, "surface.off"]);
   const id = Bun.randomUUIDv7();
@@ -174,6 +202,93 @@ test("claim, list, confirm and delete; each claim is audited with the sender onl
   expect((await list(carla)).links).toEqual([]);
 });
 
+test("several workspaces of one account: the bridge lists them and moves the sender's link, and so do the settings", async () => {
+  const dora = browser(t);
+  await signUp(dora, "dora@example.com");
+  const one = await workspace(dora, "Dora One");
+  // Made in the engine: the app's own route hands back a workspace still being set up.
+  const [account] = await t.db.select().from(schema.users).where(eq(schema.users.email, "dora@example.com"));
+  const two = (await createOrganization(t.db, account?.id ?? "", { name: "Dora Two", context: "" })).organization.id;
+  const claimed = await claim((await mint(dora, one)).body.code, "sender-dora");
+  const linkId = String(claimed.body.linkId);
+  expect((await dora(`/api/app/me/surface-links/${linkId}/confirm`, { json: {} })).status).toBe(200);
+  await dora(`/api/app/me/surface-links/${linkId}/nudge`, { method: "PATCH", json: { afterHours: 8, on: false } });
+
+  const listed = await ask("GET", "/senders/sender-dora/workspaces");
+  expect([listed.status, listed.body]).toEqual([
+    200,
+    {
+      linkId,
+      locale: "pt-BR",
+      workspaces: [
+        { orgId: one, name: "Dora One", current: true, unread: 0, waiting: 0 },
+        { orgId: two, name: "Dora Two", current: false, unread: 0, waiting: 0 },
+      ],
+    },
+  ]);
+  const [read] = await t.db.select().from(schema.surfaceCalls).orderBy(desc(schema.surfaceCalls.id)).limit(1);
+  expect(read).toMatchObject({ method: "GET", status: 200, linkId, orgId: one });
+  expect(read?.externalHash).toBe(sha256("sender-dora").slice(0, 16));
+  expect(JSON.stringify(read)).not.toContain("sender-dora");
+  const nobody = await ask("GET", "/senders/sender-nobody/workspaces");
+  expect([nobody.status, nobody.code]).toEqual([404, "surface.unlinked"]);
+
+  const moved = await ask("PUT", `/links/${linkId}/workspace`, { externalId: "sender-dora", orgId: two });
+  expect([moved.status, moved.body]).toEqual([
+    200,
+    { linkId, orgId: two, orgName: "Dora Two", locale: "pt-BR", workspaces: 2 },
+  ]);
+  const [audit] = await t.db.select().from(schema.surfaceCalls).orderBy(desc(schema.surfaceCalls.id)).limit(1);
+  expect(audit).toMatchObject({ method: "PUT", status: 200, linkId, orgId: two });
+  // The same link: its nudge settings are as they were.
+  expect((await list(dora)).links).toMatchObject([
+    { id: linkId, status: "active", orgName: "Dora Two", nudge: { on: false, afterHours: 8 } },
+  ]);
+
+  // Refused: a workspace of someone else's, a link that is not this sender's, a sender with none, a field it doesn't know.
+  const foreign = await ask("PUT", `/links/${linkId}/workspace`, { externalId: "sender-dora", orgId: anaOrg });
+  expect([foreign.status, foreign.code]).toEqual([409, "surface.no_workspace"]);
+  const anaLink = String((await claim((await mint()).body.code, "sender-ana-ws")).body.linkId);
+  await ana(`/api/app/me/surface-links/${anaLink}/confirm`, { json: {} });
+  const notMine = await ask("PUT", `/links/${linkId}/workspace`, { externalId: "sender-ana-ws", orgId: anaOrg });
+  expect([notMine.status, notMine.code]).toEqual([404, "surface.link_gone"]);
+  const unlinked = await ask("PUT", `/links/${linkId}/workspace`, { externalId: "sender-nobody", orgId: one });
+  expect([unlinked.status, unlinked.code]).toEqual([404, "surface.unlinked"]);
+  const extra = await ask("PUT", `/links/${linkId}/workspace`, { externalId: "sender-dora", orgId: one, userId: "x" });
+  expect([extra.status, extra.code]).toEqual([400, "invalid_request"]);
+  for (const token of [null, OPERATOR]) {
+    const res = await ask("PUT", `/links/${linkId}/workspace`, { externalId: "sender-dora", orgId: one }, token);
+    expect([res.status, res.code]).toEqual([401, "unauthorized"]);
+  }
+  expect((await list(dora)).links[0]?.orgName).toBe("Dora Two");
+
+  // In the settings: my own link only, and only to a workspace of mine.
+  const back = await dora(`/api/app/me/surface-links/${linkId}/workspace`, { method: "PUT", json: { orgId: one } });
+  expect(back.status).toBe(200);
+  expect(await back.json()).toMatchObject({ id: linkId, status: "active", orgId: one, orgName: "Dora One" });
+  const theirs = await ana(`/api/app/me/surface-links/${linkId}/workspace`, { method: "PUT", json: { orgId: anaOrg } });
+  expect([theirs.status, await errorCode(theirs)]).toEqual([404, "surface.link_gone"]);
+  const away = await dora(`/api/app/me/surface-links/${linkId}/workspace`, { method: "PUT", json: { orgId: anaOrg } });
+  expect([away.status, await errorCode(away)]).toEqual([409, "surface.no_workspace"]);
+  expect((await browser(t)(`/api/app/me/surface-links/${linkId}/workspace`, { method: "PUT", json: {} })).status).toBe(
+    401,
+  );
+  await ana(`/api/app/me/surface-links/${anaLink}`, { method: "DELETE" });
+
+  // What the settings offer to pick: the workspaces the link can answer in, and none for an account with no link.
+  expect((await list(dora)).workspaces).toEqual([
+    { orgId: one, name: "Dora One" },
+    { orgId: two, name: "Dora Two" },
+  ]);
+  expect((await list()).workspaces).toEqual([]);
+  // A workspace whose assistant is gone can't answer: it is no longer offered.
+  await t.db
+    .update(schema.agents)
+    .set({ archivedAt: new Date() })
+    .where(and(eq(schema.agents.orgId, two), eq(schema.agents.builtin, "right_hand")));
+  expect((await list(dora)).workspaces).toEqual([{ orgId: one, name: "Dora One" }]);
+});
+
 test("unlink through the bridge: unlinked, then none", async () => {
   const minted = await mint();
   const claimed = await claim(minted.body.code, "sender-unlink");
@@ -251,6 +366,123 @@ test("the linked email's undo: public, once, then surface.undo_gone; 429 past 10
   expect([over.status, await errorCode(over)]).toEqual([429, "rate_limited"]);
 });
 
+const request = (email: string, externalId: string, token: string | null = BRIDGE) =>
+  call("/link-requests", { externalId, display: "+1 555 0142", profileName: "Iris D.", email }, token);
+
+const requestEmails = async () =>
+  (await t.db.select().from(schema.outbox).where(eq(schema.outbox.kind, "email.send")))
+    .map((j) => j.payload as { to: string[]; template: { kind: string; url?: string } })
+    .filter((p) => p.template.kind === "surface_request");
+
+test("a link asked for from the surface: the bridge answers the same whatever the address, and tells nothing of it", async () => {
+  const iris = browser(t);
+  await signUp(iris, "iris@example.com");
+  const org = await workspace(iris, "Iris Co");
+  const fabio = browser(t);
+  await signUp(fabio, "fabio@example.com");
+  await workspace(fabio, "Fabio Co");
+  setSurface({
+    id: "example chat",
+    name: "Example Chat",
+    openUrl: "https://chat.example.com/open?text={text}",
+    only: ["iris@example.com", "ana@example.com"],
+  });
+  await t.db.delete(schema.surfaceCalls);
+
+  const answers = {
+    account: await request("Iris@Example.com", "sender-iris"),
+    none: await request("nobody@example.com", "sender-ask-1"),
+    notAllowed: await request("fabio@example.com", "sender-ask-2"),
+    waiting: await request("iris@example.com", "sender-iris"),
+    notAnAddress: await request("not an address", "sender-ask-4"),
+  };
+  // Three more from one sender: the day's fourth is past its limit.
+  for (let i = 0; i < 3; i++) await request(`nobody-${i}@example.com`, "sender-ask-5");
+  const overLimit = await request("ana@example.com", "sender-ask-5");
+  for (const answer of [...Object.values(answers), overLimit]) {
+    expect(answer.status).toBe(202);
+    expect(Object.keys(answer.body).sort()).toEqual(["digits", "expiresAt"]);
+    expect(String(answer.body.digits)).toMatch(/^[1-9]\d$/);
+    const left = Date.parse(String(answer.body.expiresAt)) - Date.now();
+    expect(left > 9 * 60_000 && left <= 10 * 60_000).toBe(true);
+    expect(JSON.stringify(answer.body)).not.toMatch(/example\.com|iris|fabio|ana/i);
+  }
+
+  // Recorded for the one account that may link, and for nobody else.
+  expect((await list(iris)).links).toMatchObject([
+    { status: "pending", display: "+1 555 0142", profileName: "Iris D.", orgName: "Iris Co", asked: true },
+  ]);
+  expect((await list()).links.filter((l) => l.asked)).toEqual([]);
+  const sent = await requestEmails();
+  expect(sent.map((p) => p.to)).toEqual([["iris@example.com"]]);
+  expect(sent[0]?.template.url).toBe(
+    `${t.config.PUBLIC_URL.replace(/\/$/, "")}/org/${org}/settings/notifications?link=1`,
+  );
+
+  // The calls' rows hold whom a recorded request touched, the sender as a hash, and never the address.
+  const rows = await t.db.select().from(schema.surfaceCalls).orderBy(schema.surfaceCalls.id);
+  expect(rows.every((r) => r.route === `${SURFACE_PREFIX}/link-requests` && r.status === 202)).toBe(true);
+  expect(rows[0]?.externalHash).toBe(sha256("sender-iris").slice(0, 16));
+  expect(rows.map((r) => r.linkId !== null)).toEqual([true, false, false, false, false, false, false, false, false]);
+  expect(JSON.stringify(rows)).not.toMatch(/example\.com|sender-iris/);
+});
+
+test("only the signed-in owner of the account confirms an asked link, with the right digits, in one try", async () => {
+  const gil = browser(t);
+  await signUp(gil, "gil@example.com");
+  const org = await workspace(gil, "Gil Co");
+  const asked = await request("gil@example.com", "sender-gil");
+  const digits = String(asked.body.digits);
+  const [link] = (await list(gil)).links;
+  const confirm = (b: Browser, json: unknown) => b(`/api/app/me/surface-links/${link?.id}/confirm`, { json });
+
+  // Another signed-in account, even holding the digits, finds no such link.
+  const other = await confirm(ana, { digits });
+  expect([other.status, await errorCode(other)]).toEqual([404, "surface.link_gone"]);
+  const stranger = await confirm(browser(t), { digits });
+  expect(stranger.status).toBe(401);
+  // Neither a missing nor a misshapen number is a try.
+  const none = await confirm(gil, {});
+  expect([none.status, await errorCode(none)]).toEqual([409, "surface.digits_needed"]);
+  const shape = await confirm(gil, { digits: "7" });
+  expect([shape.status, await errorCode(shape)]).toEqual([400, "invalid_request"]);
+  // Nothing above spent the try.
+  const done = await confirm(gil, { digits });
+  expect(done.status).toBe(200);
+  expect(await done.json()).toMatchObject({ id: link?.id, status: "active", orgId: org, asked: false });
+
+  // One try: wrong digits end the request, and the right ones then find nothing.
+  const hugo = browser(t);
+  await signUp(hugo, "hugo@example.com");
+  await workspace(hugo, "Hugo Co");
+  const third = await request("hugo@example.com", "sender-hugo");
+  const right = String(third.body.digits);
+  const [waiting] = (await list(hugo)).links;
+  const path = `/api/app/me/surface-links/${waiting?.id}/confirm`;
+  const wrong = await hugo(path, { json: { digits: right === "10" ? "11" : "10" } });
+  expect([wrong.status, await errorCode(wrong)]).toEqual([403, "surface.digits_wrong"]);
+  expect((await list(hugo)).links).toEqual([]);
+  const late = await hugo(path, { json: { digits: right } });
+  expect([late.status, await errorCode(late)]).toEqual([404, "surface.link_gone"]);
+});
+
+test("a link request refuses a wrong token, the operator token, unknown fields and a missing address", async () => {
+  for (const token of [null, "w".repeat(48), OPERATOR]) {
+    const res = await request("ana@example.com", "sender-refused-ask", token);
+    expect([res.status, res.code]).toEqual([401, "unauthorized"]);
+  }
+  const body = { externalId: "sender-refused-ask", display: null, profileName: null, email: "ana@example.com" };
+  for (const bad of [
+    { ...body, orgId: anaOrg },
+    { ...body, email: "" },
+    { ...body, email: undefined },
+  ]) {
+    const res = await call("/link-requests", bad);
+    expect([res.status, res.code]).toEqual([400, "invalid_request"]);
+    expect(JSON.stringify(res.body)).not.toContain("ana@example.com");
+  }
+});
+
 test("one sender's refused claims don't spend the cap shared by every sender", async () => {
   for (let i = 0; i < 130; i++) {
     const res = await claim("AAAA-AAAA", "sender-flood");
@@ -274,4 +506,23 @@ test("past 120 claims an hour across senders: surface.busy, and one operator eve
     .from(schema.operatorEvents)
     .where(eq(schema.operatorEvents.type, "surface.cap_reached"));
   expect(events.map((e) => e.data)).toEqual([{ cap: "claims" }]);
+});
+
+test("nothing of the page or the PIN answers anymore, and the links name neither", async () => {
+  const doc = (await (await t.app.request("/api/openapi.json")).json()) as { paths: Record<string, unknown> };
+  const paths = Object.keys(doc.paths).filter((p) => p.includes("surface"));
+  expect(paths.length).toBeGreaterThan(0);
+  expect(paths.filter((p) => /pin|page/.test(p))).toEqual([]);
+  expect(JSON.stringify(Object.entries(doc.paths).filter(([p]) => p.includes("surface")))).not.toMatch(/\bPIN\b/i);
+  for (const [path, method] of [
+    ["/api/app/surface-page/open", "POST"],
+    ["/api/app/surface-page/decide", "POST"],
+    ["/api/app/surface-page/pin-email", "POST"],
+    ["/api/app/surface-pin", "POST"],
+    [`/api/app/me/surface-links/${crypto.randomUUID()}/pin`, "PUT"],
+  ] as const) {
+    const res = await ana(path, { method, json: { token: "x".repeat(32), pin: "482913" } });
+    expect([path, res.status]).toEqual([path, 404]);
+  }
+  expect(JSON.stringify(await list())).not.toMatch(/pin/i);
 });

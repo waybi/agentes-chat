@@ -13,6 +13,7 @@ const meta = {
         "components/ai/ConnectAiSteps.tsx",
         "components/ai/CliMissing.tsx",
         "components/ai/EndpointForm.tsx",
+        "components/ai/BandDialog.tsx",
       ],
     },
   },

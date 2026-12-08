@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
-import { screen } from "../app";
-import { newcomer, settingUp, withoutAi } from "./setup";
+import { ORG_ID, screen } from "../app";
+import { newcomer, settingUp, usageNoted, withoutAi } from "./setup";
 
 const meta = {
   title: "Web/Onboarding/Workspace onboarding",
@@ -32,6 +32,9 @@ const click = async (name: string | RegExp) =>
 /** Step 1: who the workspace is for. */
 export const WhoIsItFor: StoryObj = screen("/onboarding", { state: () => newcomer() });
 export const WhoIsItForOnCloud: StoryObj = screen("/onboarding", { state: () => newcomer(true) });
+/** Product analytics, on from the start, and the question where the law asks first. */
+export const UsageDataOn: StoryObj = screen("/onboarding", { state: () => usageNoted(false) });
+export const UsageDataAsked: StoryObj = screen("/onboarding", { state: () => usageNoted(true) });
 
 /** "For my team": its name, a logo and the time zone. */
 export const NameYourWorkspace: StoryObj = screen("/onboarding", {
@@ -109,3 +112,12 @@ export const BringYourAiAskedToLeave: StoryObj = screen("/onboarding", {
 export const TeamPhoto: StoryObj = screen("/onboarding", {
   state: () => withoutAi(settingUp({ area: "support", step: "ai" })),
 });
+
+/** Back from the workspace's plan page (`/org/<id>/onboarding`): the onboarding again, where it was left. */
+export const BackFromThePlanPage: StoryObj = {
+  ...screen(`/org/${ORG_ID}/onboarding`, { state: () => settingUp({ cloud: true }) }),
+  parameters: { layout: "fullscreen", covers: { route: "/org/$orgId/onboarding" } },
+};
+
+/** The same address for a workspace set up meanwhile: it opens as it is. */
+export const BackWhenAlreadySetUp: StoryObj = screen(`/org/${ORG_ID}/onboarding`);

@@ -58,8 +58,8 @@ export function ReturnLine({
           </span>
         ))}
       </span>
-      {first.held && canAnswer ? <WaitMark /> : <Icon name="clock" size={14} className="ac-typing__rest-mark" />}
-      <span ref={text} className="ac-typing__text ac-typing__rest">
+      {first.held && canAnswer ? <WaitMark /> : <Icon name="clock" size={14} tone="faint" />}
+      <span ref={text} className="ac-typing__text chat-typing__rest">
         {/* The name gives way, never the time after it. A new sentence fades in. */}
         <span key={words} className="ac-typing__said">
           {markedPieces(words).map((p, i) =>

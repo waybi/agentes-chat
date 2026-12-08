@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { editMatters, matches, parseIntent } from "./intent";
+import { editMatters, glob, matches, parseIntent } from "./intent";
 
 describe("intent", () => {
   test.each([
@@ -37,6 +37,27 @@ describe("intent", () => {
     [[], false],
   ])("%p matches the button's long label: %p", (patterns, want) => {
     expect(matches(patterns, button)).toBe(want);
+  });
+
+  test.each([
+    ["a*a", "aa", true],
+    ["a*a", "a", false],
+    ["*b", "ab", true],
+    ["a*b*c", "axbxc", true],
+    ["a*b*c", "axcxb", false],
+    ["ab*ba", "aba", false],
+    ["a*", "a", true],
+    ["x", "x", true],
+    ["x", "xy", false],
+  ])("glob %p over %p: %p", (pattern, text, want) => {
+    expect(glob(pattern, text)).toBe(want);
+  });
+
+  test("a pattern of many stars against a long title answers at once", () => {
+    const started = performance.now();
+    const story = { id: "x", title: "a".repeat(5000), name: "c" };
+    expect(matches([`${"*a".repeat(30)}*b`], story)).toBe(false);
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 
   test("a star stands for anything, slashes included", () => {

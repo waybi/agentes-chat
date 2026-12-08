@@ -152,6 +152,13 @@ export const quietForPeople = (meta: Record<string, unknown>) =>
   isQuietNotice(meta) || Boolean(meta.workUpdate) || Boolean(meta.sayNow);
 
 /**
+ * A card of one of the agent's own flows that waits on a person (a question, an approval, a secret request): told by
+ * that flow, never as a message.
+ */
+export const waitsOnPerson = (meta: Record<string, unknown>) =>
+  Boolean(meta.questionId || meta.approvalId || meta.secretRequestId);
+
+/**
  * Job `notifications.message` (enqueued in the message's own statement):
  * people mentioned (`mention`), the other person of a DM (`dm`), the person
  * an agent answers (`agent_reply`, merged per conversation, ADR 0071), and
@@ -167,7 +174,7 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
     .where(and(eq(messages.orgId, orgId), eq(messages.id, messageId)));
   if (!message || message.deletedAt) return;
   const meta = message.meta;
-  if (meta.questionId || meta.approvalId || meta.secretRequestId) return;
+  if (waitsOnPerson(meta)) return;
   // An agent's sticker or GIF after its own reply (ADR 0091) is silent: the reply already told whoever it was for.
   if (isMediaAfterReply(meta)) return;
   if (quietForPeople(meta)) return;

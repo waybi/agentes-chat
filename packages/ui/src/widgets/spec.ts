@@ -747,11 +747,13 @@ export function chartBlockToWidgetSpec(chart: unknown): { title: string; spec: W
   return checked.ok ? { title, spec: checked.spec } : null;
 }
 
+/** A ```chart fence in a message body: its first group is the JSON text. */
+export const CHART_FENCE = /```chart[^\S\n]*\n([\s\S]*?)\n?```/g;
+
 /** The ```chart fences of a message body, in order (their JSON text). */
 export function chartBlocksOf(body: string): string[] {
   const out: string[] = [];
-  const fence = /```chart[^\S\n]*\n([\s\S]*?)\n?```/g;
-  for (const m of body.matchAll(fence)) if (m[1]?.trim()) out.push(m[1].trim());
+  for (const m of body.matchAll(CHART_FENCE)) if (m[1]?.trim()) out.push(m[1].trim());
   return out;
 }
 

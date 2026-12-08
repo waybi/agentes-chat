@@ -314,13 +314,15 @@ fn build(app: &AppHandle, page: Option<Url>) -> Result<(), String> {
         // (`renderer`, and Linux's `system` facts: graphics.rs), and that this computer's settings are the app's own
         // screens (`settings`, ADR 0265: the site lists them and asks for one with `this_mac` `settings`), and for its
         // error reports the system's version (macOS: a web view's user agent says 10.15.7 on every one) and the
-        // chip the app runs on; nothing else.
+        // chip the app runs on, and that the app says when its window can be seen (`seen`, Windows: seen.rs);
+        // nothing else.
         .initialization_script(format!(
-            "window.__agentesDesktop = Object.freeze({{ version: {version:?}, platform: {PLATFORM:?}, servers: true, files: true, connectorReturn: true, signedInLink: true, workspaces: true, appIcon: true, settings: 1, renderer: {renderer:?}, system: {system}, osVersion: {os_version}, arch: {arch:?} }});",
+            "window.__agentesDesktop = Object.freeze({{ version: {version:?}, platform: {PLATFORM:?}, servers: true, files: true, connectorReturn: true, signedInLink: true, workspaces: true, appIcon: true, settings: 1, renderer: {renderer:?}, system: {system}, osVersion: {os_version}, arch: {arch:?}, seen: {seen} }});",
             renderer = crate::graphics::renderer(),
             system = serde_json::to_string(&crate::graphics::system()).unwrap_or_else(|_| "null".into()),
             os_version = serde_json::to_string(&crate::prepare::system_version()).unwrap_or_else(|_| "null".into()),
             arch = std::env::consts::ARCH,
+            seen = cfg!(target_os = "windows"),
         ))
         .on_navigation(move |url| match route_now(&on_nav, url) {
             Route::Stay => true,
@@ -420,6 +422,10 @@ fn build(app: &AppHandle, page: Option<Url>) -> Result<(), String> {
     {
         let app = app.clone();
         let _ = built.with_webview(move |view| reload_when_renderer_ends(app, &view));
+    }
+    #[cfg(target_os = "windows")]
+    if let Ok(hwnd) = built.hwnd() {
+        crate::seen::follow(app, hwnd.0 as isize);
     }
     // A new window starts with the bundle's icon on Windows and Linux: the person's pick (ADR 0179).
     crate::app_icon::show(app);
@@ -535,6 +541,8 @@ static PAGE_TOLD: Mutex<Option<(String, bool)>> = Mutex::new(None);
 /// A whole page loaded: it hears the zoom and full screen again. Not as it starts loading: a resize meanwhile is told
 /// to the page being replaced, and the new one would never hear it.
 fn page_loaded() {
+    #[cfg(target_os = "windows")]
+    crate::seen::page_loaded();
     *PAGE_TOLD.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 

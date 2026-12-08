@@ -1297,8 +1297,11 @@
 }
 .dlp__bar-end {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 8px;
+  min-width: 0;
 }
 .dlp__main {
   display: flex;
@@ -1437,6 +1440,9 @@
   letter-spacing: -0.01em;
 }
 @media (max-width: 760px) {
+  .dlp__bar {
+    padding-inline: var(--space-4);
+  }
   .dlp__main {
     padding: 32px 16px 56px;
   }

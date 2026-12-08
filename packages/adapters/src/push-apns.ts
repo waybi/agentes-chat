@@ -79,25 +79,37 @@ export const APNS_CHANNEL_ID = /^[A-Za-z0-9+/]{8,256}={0,2}$/;
 export const LIVE_ACTIVITY_CHANNEL_STORAGE = 1;
 
 /**
+ * A `thread-id` or an `apns-collapse-id` as the server makes them (ids and a kind), within Apple's 64 bytes for the
+ * collapse id; the relay refuses anything else, and a message with another is sent without it.
+ */
+export const APNS_GROUP_ID = /^[A-Za-z0-9:._-]{1,64}$/;
+
+/**
  * One message's APNs request: its headers and JSON body. An alert with the title, the text and the default
  * sound; the deep link data under `body`, where expo-notifications reads a notification's data; `category`
- * names the buttons the app registered for it. Always priority 10: Apple delivers 5 when it suits the phone's
- * battery, which may be minutes later, and every push here is something a person is told about. A day's
+ * names the buttons the app registered for it. Priority 10: Apple delivers 5 when it suits the phone's battery,
+ * which may be minutes later. A quiet message (ADR 0071, addendum of 2026-12-07) is the exception: no sound, no
+ * banner, the screen left dark, and priority 5, since nobody waits on it. `thread-id` groups a conversation's
+ * notifications; `apns-collapse-id` makes a later push of the same notification replace this one. A day's
  * expiration, so a phone that was away still gets it.
  */
 export function apnsRequest(m: PushMessage, topic: string, now = Date.now()) {
+  const collapse = m.collapseId && APNS_GROUP_ID.test(m.collapseId) ? m.collapseId : null;
+  const thread = m.thread && APNS_GROUP_ID.test(m.thread) ? m.thread : null;
   return {
     headers: {
       "apns-topic": topic,
       "apns-push-type": "alert",
-      "apns-priority": "10",
+      "apns-priority": m.quiet ? "5" : "10",
       "apns-expiration": String(Math.floor(now / 1000) + APNS_TTL_SECONDS),
+      ...(collapse ? { "apns-collapse-id": collapse } : {}),
       "content-type": "application/json",
     } as Record<string, string>,
     body: {
       aps: {
         alert: { title: m.title, body: m.body },
-        sound: "default",
+        ...(m.quiet ? { "interruption-level": "passive" } : { sound: "default" }),
+        ...(thread ? { "thread-id": thread } : {}),
         ...(m.category ? { category: m.category } : {}),
       },
       body: m.data,

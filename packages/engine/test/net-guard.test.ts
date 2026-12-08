@@ -181,6 +181,26 @@ test("publicHttpsFetch hands a redirect back unfollowed when asked with redirect
   expect(https.sent).toHaveLength(1);
 });
 
+test("publicHttpsFetch: bytes that arrive after the reader stopped are dropped, not thrown", async () => {
+  const res = Object.assign(new EventEmitter(), {
+    statusCode: 200,
+    headers: {},
+    pause: () => {},
+    resume: () => {},
+    destroy: () => {},
+  });
+  const request = ((_options: unknown, callback: (answer: unknown) => void) =>
+    Object.assign(new EventEmitter(), {
+      destroy: () => {},
+      end: () => callback(res),
+    })) as unknown as typeof httpsRequest;
+  const guarded = publicHttpsFetch({ resolve: async () => [{ address: "93.184.216.34", family: 4 }], request });
+  const answer = await guarded("https://files.acme.example/page");
+  await answer.body?.cancel();
+  expect(() => res.emit("data", Buffer.from("late"))).not.toThrow();
+  expect(() => res.emit("end")).not.toThrow();
+});
+
 test("outboundFetch checks the address at every request, with the caller's DNS", async () => {
   allowPrivateOutbound(false);
   const https = fakeHttps({ status: 200, body: "ok" });

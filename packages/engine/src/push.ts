@@ -8,10 +8,11 @@ import {
   type WebPushSender,
 } from "@agenteschat/adapters";
 import { and, asc, type Database, eq, gt, inArray, isNull, lte, notInArray, or, schema } from "@agenteschat/db";
+import { approvalTitleIn, approvalWordingOn } from "./approval-wording";
 import { errorNumber } from "./errors";
 import { mediaOf } from "./media";
 import { voiceOf } from "./message-preview";
-import { type NoticePrefs, noticeOn, readNoticePrefs } from "./notice-prefs";
+import { type NoticeCategory, type NoticePrefs, noticeCategoryOf, noticeOn, readNoticePrefs } from "./notice-prefs";
 import type { NotificationActor, NotificationLatest, NotificationSource } from "./notifications";
 import { enqueue } from "./outbox";
 import { type PushTextInput, pushLocale, renderPush } from "./push-messages";
@@ -300,6 +301,42 @@ export interface PushDelivery {
   held?: boolean;
 }
 
+/** Categories whose pushes come quietly (`pushIsQuiet`). */
+const QUIET_CATEGORIES: ReadonlySet<NoticeCategory> = new Set(["routines", "tasks", "reactions"]);
+/** Kinds of a loud category that come quietly too: a plan whose reset isn't known asks nothing of the person. */
+const QUIET_KINDS: ReadonlySet<string> = new Set(["plan_reset_unknown"]);
+
+/**
+ * Whether a push comes quietly (ADR 0071, addendum of 2026-12-07): news of background work and of the team that asks
+ * nothing of the person (routines and missions, tasks, reactions, a plan whose reset isn't known) goes to the phone's
+ * notification list with no sound or banner and the screen left dark. What waits on them, what was said to them, the
+ * answer or failure of what they asked, a computer joining the workspace and a device in use still ring.
+ */
+export function pushIsQuiet(kind: string, waiting: boolean): boolean {
+  if (waiting) return false;
+  if (QUIET_KINDS.has(kind)) return true;
+  const category = noticeCategoryOf(kind, waiting);
+  return category !== null && QUIET_CATEGORIES.has(category);
+}
+
+/**
+ * How a push groups on an iPhone (ADR 0071, addendum of 2026-12-07): `thread`, its conversation (a thread, else a
+ * channel or DM, else its kind), so one conversation's pushes stack together; `collapseId`, what a later push replaces.
+ * An agent's answers replace each other per conversation, so the list holds its latest answer there, not each one; any
+ * other notification replaces only its own earlier push (a reminder, a snooze's wake).
+ */
+export function pushGrouping(
+  row: Pick<NotificationRow, "id" | "kind">,
+  source: Pick<NotificationSource, "channelId" | "threadId">,
+): { thread: string; collapseId: string } {
+  const conversation = source.threadId ?? source.channelId;
+  const place = source.threadId ? `t:${source.threadId}` : source.channelId ? `c:${source.channelId}` : null;
+  return {
+    thread: place ?? `k:${row.kind}`,
+    collapseId: row.kind === "agent_reply" && conversation ? `reply:${conversation}` : row.id,
+  };
+}
+
 /** Same rule as the web's approval card: production, irreversible or external actions are high risk. */
 export function approvalIsHighRisk(approval: { tool: string; scope: string }): boolean {
   const text = `${approval.tool} ${approval.scope}`.toLowerCase();
@@ -307,7 +344,8 @@ export function approvalIsHighRisk(approval: { tool: string; scope: string }): b
   if (text.includes("rollback")) return true;
   if (text.includes("deploy") || text.includes("workflow") || text.includes("actions.run")) return true;
   if (/delete|remove|destroy|drop|purge/.test(text)) return true;
-  return /send|email|mail\b|sms/.test(text) && !text.includes("post_message");
+  // Nor the app's own message to a person of the workspace: it leaves nothing.
+  return /send|email|mail\b|sms/.test(text) && !text.includes("post_message") && !text.startsWith("send_dm ");
 }
 
 async function actorName(db: Database, orgId: string, actor: NotificationActor | undefined) {
@@ -470,6 +508,12 @@ export async function deliverPush(
       .where(and(eq(approvals.orgId, row.orgId), eq(approvals.id, source.approvalId)));
     highRisk = approval ? approvalIsHighRisk(approval) : true;
   }
+  // What is asked, in each device's language. Not for a title the notification keeps none of (a confidential thread).
+  // `approvals.ts` imports this file's callers: imported here at load, modules on that loop run before their imports.
+  const asked =
+    row.kind === "approval" && source.approvalId && latest.title && approvalWordingOn()
+      ? await (await import("./approvals")).getApproval(db, row.userId, row.orgId, source.approvalId).catch(() => null)
+      : null;
   const data: Record<string, unknown> = { orgId: row.orgId, kind: row.kind, notificationId: row.id };
   if (deps.server) data.server = deps.server;
   // Whose it is: a phone or browser signed in to this server with several accounts opens it as theirs (ADR 0183).
@@ -491,6 +535,7 @@ export async function deliverPush(
     media: await sentMediaOf(db, row.orgId, row.kind, source, latest),
     suggestedBy: latest.suggestedBy ?? null,
     highRisk,
+    titleIn: asked ? (locale) => approvalTitleIn(locale, asked) : null,
     routine: latest.origin?.kind === "routine" ? latest.origin.routineName : null,
     screen: source.screen ?? null,
     reminder: latest.reminder === true,
@@ -508,6 +553,9 @@ export async function deliverPush(
   let phoneRequestFailed = false;
 
   if (deps.push && phones.length > 0) {
+    // How it presents and groups on an iPhone; Android takes neither.
+    const quiet = pushIsQuiet(row.kind, row.waiting);
+    const grouping = pushGrouping(row, source);
     const messages: PushMessage[] = phones.map((d) => ({
       to: d.token,
       platform: d.platform === "ios" ? "ios" : "android",
@@ -520,6 +568,7 @@ export async function deliverPush(
       priority: row.waiting ? "high" : "default",
       // A device's notice has buttons on the lock screen (Stop; Allow once, Always, No), by its kind.
       ...(row.kind.startsWith("device.") ? { category: row.kind } : {}),
+      ...(d.platform === "ios" ? { ...grouping, ...(quiet ? { quiet: true } : {}) } : {}),
     }));
     try {
       const results = await deps.push.send(messages);

@@ -116,7 +116,7 @@ const VERBS = new Set([
   "trigger",
 ]);
 
-const words = (name: string) =>
+export const nameWords = (name: string) =>
   name
     .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
     .toLowerCase()
@@ -136,7 +136,7 @@ const singular = (w: string) =>
  * a name that always leads with its verb (Composio's slugs), so `publish_post` publishes a post, not posts a publish.
  */
 export function partsOf(name: string, prefix: string | null = null, verbFirst = false) {
-  let w = words(name);
+  let w = nameWords(name);
   if (prefix && w[0] === prefix && w.length > 1) w = w.slice(1);
   const last = w.length - 1;
   const v =
@@ -151,6 +151,9 @@ export function partsOf(name: string, prefix: string | null = null, verbFirst = 
   const rest = v >= 0 ? w.filter((_, i) => i !== v) : w;
   return { verb, words: rest, subject: rest[0] ? singular(rest[0]) : "other" };
 }
+
+/** The first verb a name holds, wherever it is: `trello_delete_list` deletes, though `partsOf` reads its last word. */
+export const firstVerb = (name: string) => nameWords(name).find((w) => VERBS.has(w)) ?? null;
 
 /** Verbs whose object reads in the plural ("Listar campanhas"). */
 const MANY = new Set(["list", "search", "add", "assign", "export", "sync"]);

@@ -1,6 +1,7 @@
 import type { Approval, RunStep } from "../api/types";
 import { approvalAction, approvalTraits } from "./approval-kind";
 import { approvalLetter, approvalReadsOnly } from "./approval-words";
+import { sentLine } from "./text";
 import { toolKey } from "./tool-labels";
 
 /**
@@ -23,7 +24,7 @@ export function approvalText(a: Pick<Approval, "params" | "email">): { key: stri
   return best;
 }
 
-const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+const str = (v: unknown) => (typeof v === "string" && v.trim() ? sentLine(v) : null);
 const num = (v: unknown) =>
   typeof v === "number" ? String(v) : typeof v === "string" && /^\d+$/.test(v.trim()) ? v.trim() : null;
 
@@ -49,7 +50,9 @@ export type ApprovalEffect = "external" | "production" | "unsent" | "readsOnly";
 /** Whether it can be undone. */
 export type ApprovalUndo = "irreversible" | "reversible" | "deletable";
 
-export function approvalEffects(a: Pick<Approval, "tool" | "scope" | "params" | "connector">): {
+export function approvalEffects(
+  a: Pick<Approval, "tool" | "scope" | "params" | "connector"> & Partial<Pick<Approval, "title">>,
+): {
   effect: ApprovalEffect | null;
   undo: ApprovalUndo | null;
 } {

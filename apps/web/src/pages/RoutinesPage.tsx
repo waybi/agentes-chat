@@ -88,6 +88,7 @@ import {
   onceParts,
   routineHookUrl,
   timezoneName,
+  zoneOf,
 } from "@agenteschat/client/lib/routines";
 import { formatDuration } from "@agenteschat/client/lib/work";
 import {
@@ -659,7 +660,7 @@ function useNextText() {
         when: m ? t("routines.hoursMinutes", { h, m }) : t("format.inHours", { count: h }),
       });
     }
-    return t("routines.next", { when: nextLabel(i18n.language, r.nextRunAt) });
+    return t("routines.next", { when: nextLabel(i18n.language, r.nextRunAt, zoneOf(r)) });
   };
 }
 
@@ -1171,7 +1172,7 @@ function RoutineHorizon({
   const later = scheduled.filter((r) => futureOf(r).length === 0).length;
   const hours = HORIZON_AHEAD / 3_600_000;
   const pos = (d: Date) => ((d.getTime() - from.getTime()) / (to.getTime() - from.getTime())) * 100;
-  const scale: { at: Date; label: string; day: boolean }[] = [];
+  const scale: { at: Date; label: string; day: boolean; minor: boolean }[] = [];
   const first = new Date(from);
   first.setMinutes(0, 0, 0);
   first.setHours(Math.ceil(first.getHours() / 3) * 3);
@@ -1182,6 +1183,8 @@ function RoutineHorizon({
     scale.push({
       at: d,
       day: midnight,
+      // Every 6 hours stays where 3-hourly labels would run into each other (a phone).
+      minor: d.getHours() % 6 !== 0,
       label: midnight
         ? new Intl.DateTimeFormat(i18n.language, { weekday: "short" }).format(d).replace(/\./g, "")
         : formatTime(i18n.language, d.toISOString()),
@@ -1201,7 +1204,11 @@ function RoutineHorizon({
       <span />
       <div className="routines-horizon__scale" aria-hidden="true">
         {scale.map((s) => (
-          <span key={s.at.getTime()} style={{ left: `${pos(s.at)}%` }} className={cx(s.day && "is-day")}>
+          <span
+            key={s.at.getTime()}
+            style={{ left: `${pos(s.at)}%` }}
+            className={cx(s.day && "is-day", s.minor && "is-minor")}
+          >
             {s.label}
           </span>
         ))}
@@ -1556,7 +1563,7 @@ function RoutineDetails({
                 !done && (
                   <div className="routine-details__nexts">
                     {nexts.map((iso) => (
-                      <span key={iso}>{nextLabel(i18n.language, iso)}</span>
+                      <span key={iso}>{nextLabel(i18n.language, iso, zoneOf(r))}</span>
                     ))}
                   </div>
                 )
@@ -1606,7 +1613,7 @@ function RoutineDetails({
                         </Link>
                         <small>
                           {t(a.status === "approved" ? "routines.ahead.approved" : "routines.ahead.pending", {
-                            when: nextLabel(i18n.language, a.runAt),
+                            when: nextLabel(i18n.language, a.runAt, zoneOf(r)),
                           })}
                         </small>
                       </span>
@@ -1637,7 +1644,7 @@ function RoutineDetails({
                   {t("routines.noRuns")}
                   {nexts[0] &&
                     !done &&
-                    ` ${t("routines.panel.firstRun", { when: nextLabel(i18n.language, nexts[0]) })}`}
+                    ` ${t("routines.panel.firstRun", { when: nextLabel(i18n.language, nexts[0], zoneOf(r)) })}`}
                 </p>
               )}
             </DetailsSection>
@@ -2597,8 +2604,6 @@ function ruleOf(r: Routine | undefined, zone: string): RecurrenceRule {
     count: null,
   };
 }
-const zoneOf = (r: Routine | undefined) =>
-  r && (r.trigger.type === "schedule" || r.trigger.type === "once") ? r.trigger.timezone || "UTC" : "";
 
 /** The email trigger a routine has (new, or another kind: none picked yet, the inbox). */
 const emailDraftOf = (r: Routine | undefined): EmailTriggerDraft =>
@@ -2881,7 +2886,9 @@ function RoutineDialog({
             const next = (saved as Routine | undefined)?.nextRunAt;
             toast.show(
               next
-                ? t("routines.form.saved", { next: t("routines.next", { when: nextLabel(i18n.language, next) }) })
+                ? t("routines.form.saved", {
+                    next: t("routines.next", { when: nextLabel(i18n.language, next, zoneOf(saved as Routine)) }),
+                  })
                 : t("routines.form.savedNoNext"),
             );
             onSaved?.();

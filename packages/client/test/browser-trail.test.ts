@@ -5,6 +5,7 @@ import {
   browserTrailKind,
   browserTrailLines,
   browserTrailOf,
+  browserTrailOpened,
   browserTrailPages,
   browserTrailSpanMs,
 } from "../src/browser/trail";
@@ -45,6 +46,18 @@ describe("where the agent browsed (meta.browser)", () => {
     expect(pages[2]?.steps[1]?.failed).toBe(true);
     expect(browserTrailHosts(steps)).toEqual(["airbnb.com.br"]);
     expect(browserTrailSpanMs(steps)).toBe(6 * 60_000);
+  });
+
+  test("a site's icon is asked for only where the browser opened it", () => {
+    const steps = browserTrailOf({
+      browser: {
+        steps: [
+          step("browser_open", "10", "asked.example.com/a"),
+          { ...step("browser_open", "11", "open.example.com/a"), opened: true },
+        ],
+      },
+    });
+    expect(browserTrailHosts(steps).map((h) => browserTrailOpened(steps, h))).toEqual([false, true]);
   });
 
   test("only a plain host becomes a link", () => {

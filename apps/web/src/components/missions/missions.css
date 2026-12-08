@@ -575,7 +575,8 @@ a.mi-ref:hover code {
   .mh__files-label {
     display: none;
   }
-  .mh__strip {
+  .mh__strip,
+  .mh__note {
     grid-column: 1 / -1;
   }
 }

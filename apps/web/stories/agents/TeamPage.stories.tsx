@@ -17,6 +17,8 @@ const meta = {
         "components/team/TeamUsage.tsx",
         "components/team/AgentsBulk.tsx",
         "components/team/ReportsTo.tsx",
+        "components/ai/AiChoiceDialog.tsx",
+        "components/ai/UseOnAgents.tsx",
       ],
     },
   },
@@ -158,6 +160,19 @@ export const BulkChangeAi: StoryObj = screen(TEAM, {
     await userEvent.click(pick as HTMLElement);
     await userEvent.click(await body().findByRole("button", { name: "Change AI" }, { timeout: 5000 }));
     await body().findByRole("dialog", {}, { timeout: 5000 });
+  },
+});
+
+/** "Change AI" for two agents: one AI for both, each with what it would take. */
+export const BulkChangeAiForTwo: StoryObj = screen(TEAM, {
+  state: (s) => withSectors(s),
+  play: async () => {
+    for (const name of ["Select Ada", "Select Atlas"]) {
+      const [pick] = await body().findAllByRole("checkbox", { name }, { timeout: 5000 });
+      await userEvent.click(pick as HTMLElement);
+    }
+    await userEvent.click(await body().findByRole("button", { name: "Change AI" }, { timeout: 5000 }));
+    await body().findByRole("dialog", { name: "Change AI for 2 agents" }, { timeout: 5000 });
   },
 });
 

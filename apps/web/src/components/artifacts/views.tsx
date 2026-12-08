@@ -8,7 +8,7 @@ import { LiveBlock } from "@/components/blocks/LiveBlock";
 import { PollCard } from "@/components/blocks/PollCard";
 import { SpecBlock } from "@/components/blocks/SpecBlock";
 import { FileSummary, FileView } from "./FileView";
-import { HtmlFrame } from "./HtmlFrame";
+import { HtmlPage } from "./HtmlFrame";
 import { MermaidOrCode } from "./Mermaid";
 
 /** Read-only view of one artifact version, per kind. `source`: which artifact and version (uploaded files load from it). */
@@ -17,12 +17,15 @@ export function ArtifactContentView({
   title,
   source,
   onSwipe,
+  htmlZoom,
 }: {
   content: ArtifactContent;
   title: string;
   source?: { id: string; version: number; agentId?: string };
   /** A picture: a finger's sideways swipe moves to the next or previous one. */
   onSwipe?: ((dir: 1 | -1) => void) | undefined;
+  /** An HTML page: its zoom on the viewer's bar, 1 being 100%. */
+  htmlZoom?: number | undefined;
 }) {
   const { t } = useTranslation();
   switch (content.kind) {
@@ -42,9 +45,9 @@ export function ArtifactContentView({
       return <MermaidOrCode text={content.mermaid} />;
     case "html":
       return (
-        <div className="stack-4" style={{ gap: 8, height: "100%" }}>
+        <div className="artifact-page">
           <p className="small muted">{t("artifacts.htmlNote")}</p>
-          <HtmlFrame html={content.html} title={t("artifacts.htmlFrame", { title })} />
+          <HtmlPage html={content.html} title={t("artifacts.htmlFrame", { title })} zoom={htmlZoom ?? 1} />
         </div>
       );
     case "block":

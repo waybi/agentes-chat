@@ -31,13 +31,13 @@ export const codeLeftText = (t: TFunction, deadline: number, now: number) =>
   t("openOnPhone.validFor", { time: formatTimeLeft(Math.max(0, deadline - now)) });
 
 /**
- * Who the consent line and the sheet name: null only while the agents load. A workspace with no right hand, or agents
- * that failed to load, gets the generic label, and the server's confirm says why when it refuses.
+ * Who the consent line and the sheet name: undefined only while the agents load. A workspace with no right hand, or
+ * agents that failed to load, gets null (the generic label), and the server's confirm says why when it refuses.
  */
-export const linkAssistant = (
-  agents: { isPending: boolean; data?: readonly Pick<Agent, "builtin" | "name">[] | undefined },
-  fallback: string,
-) => (agents.isPending ? null : (rightHandName(agents.data) ?? fallback));
+export const linkAssistant = (agents: {
+  isPending: boolean;
+  data?: readonly Pick<Agent, "builtin" | "name">[] | undefined;
+}) => (agents.isPending ? undefined : rightHandName(agents.data));
 
 /** A pending link whose 10 minutes ran out on this device's clock; a link removed by "Not me" has not. */
 export const linkRanOut = (link: Pick<SurfaceLink, "expiresAt">, now: number) =>
@@ -69,6 +69,16 @@ export function surfaceRowText(
   }
   return { ...(assistant ? { hint: t("surface.row.none", { assistant }) } : {}), value: t("surface.row.link") };
 }
+
+/**
+ * The workspace that answers on the surface, as its row shows it: its name among the ones the link can answer in
+ * (`surfaceWorkspacesOf`), and "Choose a workspace" once it is none of them.
+ */
+export const surfaceWorkspaceText = (
+  t: TFunction,
+  link: Pick<SurfaceLink, "orgId">,
+  workspaces: readonly { orgId: string; name: string }[],
+) => workspaces.find((w) => w.orgId === link.orgId)?.name ?? t("surface.workspace.choose");
 
 /**
  * The tag on a person's message written on the surface, or null. `data`: the links answer, for the surface's name.

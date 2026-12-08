@@ -1,6 +1,7 @@
 import type { DeviceJoinRequest } from "@agenteschat/client";
 import { defaultLinkAudience, joinFacts, joinLends } from "@agenteschat/client/lib/devices";
 import { errorText } from "@agenteschat/client/lib/errors";
+import { newName } from "@agenteschat/client/lib/format";
 import { computerKind } from "@agenteschat/client/lib/machines";
 import {
   Button,
@@ -44,7 +45,7 @@ export function RenameDeviceDialog({
     setValue(name);
     setError(null);
   }, [open, name]);
-  const clean = value.trim();
+  const clean = newName(value, name);
   return (
     <Dialog
       open={open}

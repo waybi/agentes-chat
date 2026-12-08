@@ -1,5 +1,6 @@
 import { type NoticeCategory, useNoticePrefs, useSetNoticePref } from "@agenteschat/client";
-import { Button, Card, CardHeader, Chip, SettingRow, SettingRows, Switch } from "@agenteschat/ui";
+import { Button, Card, CardHeader, Chip, Icon, SettingRow, SettingRows, Switch } from "@agenteschat/ui";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LoadingLine } from "@/components/Loading";
@@ -64,7 +65,16 @@ export function NoticePrefsSection() {
                 </Button>
               ))}
           </SettingRow>
-          <SettingRow id="notice-mac" title={t("noticePrefs.mac")} hint={t("noticePrefs.macHelp")} />
+          <SettingRow id="notice-mac" title={t("noticePrefs.mac")} hint={t("noticePrefs.macHelp")}>
+            {!inDesktopApp() && (
+              <Button asChild size="sm">
+                <Link to="/org/$orgId/settings/$section" params={{ orgId: org.id, section: "download" }}>
+                  <Icon name="download" />
+                  {t("noticePrefs.macGet")}
+                </Link>
+              </Button>
+            )}
+          </SettingRow>
           <SurfacePrefRow />
         </SettingRows>
         <OpenOnPhoneDialog open={phoneCode} onClose={() => setPhoneCode(false)} />

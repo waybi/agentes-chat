@@ -105,7 +105,7 @@ const click = (el: HTMLElement) => act(async () => fireEvent.click(el));
 const one = () => screen().getByRole("group", { name: "Proposta de mudança de Atlas" });
 const many = () => screen().getByRole("group", { name: "Proposta de mudança de Atlas para 2 agentes" });
 /** How the card ended, without the review's line under it. */
-const ending = (card: HTMLElement) => card.querySelector(".rq__answer-text")?.firstChild?.textContent;
+const ending = (card: HTMLElement) => card.querySelector(".rq__result-text")?.textContent;
 /** Nothing on a card to decide it with: no Accept, Refuse, Edit or "Ask an admin", no switches. */
 function noDecision(card: HTMLElement) {
   for (const name of [/^Aceitar/, /^Recusar/, "Editar", "Pedir a um admin"])
@@ -142,9 +142,9 @@ describe("a skill proposed in the chat", () => {
     const card = one();
     expect(card.classList.contains("rq--ended")).toBe(true);
     expect(card.querySelector(".rq__state--other")).toBeNull();
-    expect(card.querySelector(".rq-done__mark[data-done]")).not.toBeNull();
+    expect(card.querySelector(".rq__result-mark[data-done]")).not.toBeNull();
     expect(ending(card)).toBe("Aplicado pelo Atlas");
-    expect(card.querySelector(".rq__answer-note")?.textContent).toBe(
+    expect(card.querySelector(".rq__result-note")?.textContent).toBe(
       "Uma preferência clara do time, que ainda não estava nas instruções.",
     );
     noDecision(card);
@@ -155,7 +155,7 @@ describe("a skill proposed in the chat", () => {
     // Put back: the same card says who did it, with nothing left to undo.
     const back = one();
     expect(ending(back)).toBe("Desfeito por você");
-    expect(back.querySelector(".rq-done__mark[data-done]")).toBeNull();
+    expect(back.querySelector(".rq__result-mark[data-done]")).toBeNull();
     expect(within(back).queryByRole("button", { name: "Desfazer" })).toBeNull();
   });
 
@@ -188,9 +188,9 @@ describe("a change proposed in the chat, one row", () => {
     await openCard([adaRole("p-role", leftOut())]);
     const card = one();
     expect(card.classList.contains("rq--ended")).toBe(true);
-    expect(card.querySelector(".rq-done__mark[data-done]")).toBeNull();
+    expect(card.querySelector(".rq__result-mark[data-done]")).toBeNull();
     expect(ending(card)).toBe("Não aplicado pelo Atlas");
-    expect(card.querySelector(".rq__answer-note")?.textContent).toBe("Já está dito nas instruções.");
+    expect(card.querySelector(".rq__result-note")?.textContent).toBe("Já está dito nas instruções.");
     expect(within(card).queryByRole("button", { name: "Desfazer" })).toBeNull();
     noDecision(card);
   });
@@ -270,8 +270,8 @@ describe("a change proposed for several agents in the chat", () => {
     const card = many();
     expect(card.classList.contains("rq--ended")).toBe(true);
     expect(card.querySelector(".rq__lead")?.textContent).toBe("Atlas propõe · instruções de 2 agentes");
-    expect(card.querySelector(".rq__answer-text")?.textContent).toBe("Aplicado pelo Atlas");
-    expect(card.querySelector(".rq-done__mark[data-done]")).not.toBeNull();
+    expect(card.querySelector(".rq__result-text")?.textContent).toBe("Aplicado pelo Atlas");
+    expect(card.querySelector(".rq__result-mark[data-done]")).not.toBeNull();
     expect([...card.querySelectorAll(".proposal-row__status")].map((s) => s.textContent)).toEqual([
       "Aplicado pelo Atlas",
       "Aplicado pelo Atlas",
@@ -288,7 +288,7 @@ describe("a change proposed for several agents in the chat", () => {
     expect(undone(state)).toEqual(["p-atlas"]);
     // One put back, one still applied: the footer counts, each row says how it ended.
     const after = many();
-    expect(after.querySelector(".rq__answer-text")?.textContent).toBe("1 de 2 aplicadas");
+    expect(after.querySelector(".rq__result-text")?.textContent).toBe("1 de 2 aplicadas");
     expect([...after.querySelectorAll(".proposal-row__status")].map((s) => s.textContent)).toEqual([
       "Aplicado pelo Atlas",
       "Desfeito por você",
@@ -301,7 +301,7 @@ describe("a change proposed for several agents in the chat", () => {
     const card = many();
     expect(card.textContent).toContain("Atlas propõe · mudanças em 2 agentes");
     expect(card.textContent).toContain("Função: Dev → Revisora de código");
-    expect(card.querySelector(".rq__answer-text")?.textContent).toBe("1 de 3 aplicadas");
+    expect(card.querySelector(".rq__result-text")?.textContent).toBe("1 de 3 aplicadas");
     expect([...card.querySelectorAll(".proposal-row__status")].map((s) => s.textContent)).toEqual([
       "Aplicado pelo Atlas",
       "Não aplicado pelo Atlas",

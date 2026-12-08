@@ -44,7 +44,9 @@ describe("a switch moves as it is tapped", () => {
 
   test("a computer whose tasks start on room: Automatic with what fits, and its owner's Push harder switch", () => {
     const computer = flat("features/devices/ComputerSection.tsx");
-    expect(computer).toContain("status={tasksAutoText(t, d) ?? undefined}");
+    // What runs and what still fits, in one line under the row's name.
+    expect(computer).toContain("status={tasksLine}");
+    expect(computer).toContain('t("mobile.settings.machine.tasksRoom", { running, more: d.taskRoom.more })');
     expect(computer).toContain(
       "const pushing = (push.isPending ? push.variables : undefined) ?? d.taskRoom?.pushHarder ?? false;",
     );

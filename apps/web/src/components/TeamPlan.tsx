@@ -349,7 +349,7 @@ export function TeamPlanCardView({ message, card }: { message: Message; card: Te
           time: card.decidedAt ? whenAt(t, i18n.language, card.decidedAt) : undefined,
           action:
             undoable || landing ? (
-              <span className="rq__answer-acts">
+              <span className="ac-acts">
                 {undoable && (
                   <Button
                     size="sm"

@@ -20,6 +20,7 @@ export {
   ACCESSORY_REACH,
   AGENT_GRADIENTS,
   accessoryTop,
+  actionTone,
   BODY_CUT,
   BODY_RADIUS,
   bodyPath,
@@ -114,7 +115,7 @@ export {
   type BrainPortraitState,
 } from "./components/Brain";
 export { BulkBar, type BulkBarProps, useSelection } from "./components/BulkBar";
-export { Button, type ButtonProps, type ButtonVariant, SwapLabel } from "./components/Button";
+export { Button, type ButtonProps, ButtonTint, type ButtonVariant, SwapLabel } from "./components/Button";
 export { CardHorizon, horizonCrest, horizonHeight, horizonTones } from "./components/CardHorizon";
 export { type CardCut, CardMore, useCardCut } from "./components/CardMore";
 export { Carousel, type CarouselProps } from "./components/Carousel";
@@ -395,6 +396,7 @@ export {
   skeletonOnScreen,
   useDelayed,
 } from "./components/Skeleton";
+export { Fill, type LayoutGap, Row, Stack } from "./components/Stack";
 export { StepTrack, type StepTrackState, type StepTrackStep } from "./components/StepTrack";
 export {
   Alert,
@@ -512,7 +514,7 @@ export { useNow } from "./hooks/useNow";
 export { useScrollEdges } from "./hooks/useScrollEdges";
 export { type ScrollSides, useScrollSides } from "./hooks/useScrollSides";
 export { Icon, type IconName, type IconProps, iconNames, icons } from "./icons/Icon";
-export { arriveAfter, crossFade, glideHeight, MorphRoom, useMorph } from "./motion";
+export { arriveAfter, crossFade, glideHeight, MorphRoom, scrollMotion, useMorph } from "./motion";
 export { driveFolder, initialsOf, isIdHandle } from "./names";
 export {
   BGS as PERSON_BACKGROUNDS,
@@ -548,7 +550,16 @@ export {
   zonedInstant,
 } from "./recurrence";
 export { fold, matchesWords } from "./search";
-export { IDLE_MS, lastInputAt, onSight, type Sight, sight, watchSight } from "./sight";
+export {
+  IDLE_MS,
+  lastInputAt,
+  onSight,
+  outOfSight,
+  type Sight,
+  setWindowSeen,
+  sight,
+  watchSight,
+} from "./sight";
 export { workspaceSky } from "./sky/accent";
 export { pixelBurst, pixelConfetti, pixelVeil } from "./sky/burst";
 export { ditherCells, ditherSvg, ditherTones, ditherUrl } from "./sky/dither";
@@ -557,6 +568,7 @@ export {
   holdSkies,
   prefersReducedMotion,
   redrawSkies,
+  SKY_FRAME_MS,
   type SkyBlob,
   type SkyFrame,
   type SkyOptions,

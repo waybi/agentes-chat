@@ -23,9 +23,6 @@
   font-size: 13px;
   color: var(--muted);
 }
-.vlt-tabnote .ac-icon {
-  color: var(--faint);
-}
 .vlt-kind {
   min-width: 150px;
 }

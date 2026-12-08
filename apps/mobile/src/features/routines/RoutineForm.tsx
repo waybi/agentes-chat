@@ -548,7 +548,9 @@ function Form({ routine }: { routine: Routine | undefined }) {
             toast({
               ...toastParts(
                 next
-                  ? t("routines.form.saved", { next: t("routines.next", { when: nextLabel(i18n.language, next) }) })
+                  ? t("routines.form.saved", {
+                      next: t("routines.next", { when: nextLabel(i18n.language, next, zoneOf(saved as Routine)) }),
+                    })
                   : t("routines.form.savedNoNext"),
               ),
               agentId: d.agentId,

@@ -1,5 +1,5 @@
 import { Popover as RPopover } from "radix-ui";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { cx } from "../cx";
 import { focusHeld } from "../device";
 import { EDGE_ROOM, pullToFit } from "../floating";
@@ -27,6 +27,7 @@ export function Popover({
   moveFocus = hover?.open !== "hover",
   sideOffset = 6,
   anchor = false,
+  placeBy,
 }: {
   /** A focusable element (a button with an accessible name). */
   trigger: ReactNode;
@@ -54,6 +55,11 @@ export function Popover({
    * keeps doing its own thing. Focus goes back to the trigger's button as it closes.
    */
   anchor?: boolean;
+  /**
+   * The box it opens beside instead of its trigger, which still opens it. Read each time the card renders: pass one ref
+   * object for good, filled by the time the card opens, not a new object each render.
+   */
+  placeBy?: RefObject<HTMLElement | null>;
 }) {
   const anchorBox = useRef<HTMLSpanElement>(null);
   // How far it moves over its trigger to fit the window (`pullToFit`): only ever for a card the room on its side cuts.
@@ -129,6 +135,7 @@ export function Popover({
           {trigger}
         </RPopover.Trigger>
       )}
+      {placeBy && <RPopover.Anchor virtualRef={placeBy as RefObject<HTMLElement>} />}
       <RPopover.Portal>
         <RPopover.Content
           className={cx("ac-menu ac-popover", className)}

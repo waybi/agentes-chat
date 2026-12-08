@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
-import { and, eq, schema } from "@agenteschat/db";
+import { readFileSync } from "node:fs";
+import { and, eq, schema, sql } from "@agenteschat/db";
 import { systemText } from "@agenteschat/providers";
 import {
   AI_PLAN_ANSWER,
@@ -27,6 +28,7 @@ import {
   openPersonAgentDm,
   postPersonMessage,
   RIGHT_HAND,
+  RIGHT_HAND_DEFAULTS,
   RIGHT_HAND_GRANTS,
   reflectThread,
   rightHandPrompt,
@@ -63,11 +65,31 @@ test("every workspace comes with one right hand, Lodi, owned by its owner", asyn
     monthlyBudgetNanoUsd: null,
     audienceMode: "everyone",
     machineId: null,
-    appearance: { color: "teal", eyes: "happy", accessory: "headset" },
+    appearance: { color: "sky", eyes: "round", accessory: "headset" },
   });
   // Again changes nothing.
   expect(await ensureRightHand(f.db, f.org.id)).toBeNull();
   expect(await rightHandOf(f.org.id)).toHaveLength(1);
+});
+
+test("the move to the icon's look: one still in the look it was made with takes it, a chosen look and any other agent keep theirs", async () => {
+  f = await setup({ rightHand: true });
+  const made = { color: "teal", eyes: "happy", accessory: "headset" };
+  const chosen = { color: "rose", eyes: "wide", accessory: "crown" };
+  const other = await addUser(f.db, "bia");
+  const { organization: theirs } = await createOrganization(f.db, other.id, { name: "Theirs" });
+  const rightHandIn = (orgId: string) => and(eq(schema.agents.orgId, orgId), eq(schema.agents.builtin, RIGHT_HAND));
+  const setLook = (where: ReturnType<typeof and>, appearance: typeof made) =>
+    f.db.update(schema.agents).set({ appearance }).where(where);
+  await setLook(rightHandIn(f.org.id), made);
+  await setLook(rightHandIn(theirs.id), chosen);
+  await setLook(eq(schema.agents.id, f.agent.id), made);
+  const migration = new URL("../../db/migrations/0405_lodi_brand_look.sql", import.meta.url);
+  await f.db.execute(sql.raw(readFileSync(migration, "utf8")));
+  expect((await rightHandOf(f.org.id))[0]?.appearance).toEqual(RIGHT_HAND_DEFAULTS.appearance);
+  expect((await rightHandOf(theirs.id))[0]?.appearance).toEqual(chosen);
+  const [agent] = await f.db.select().from(schema.agents).where(eq(schema.agents.id, f.agent.id));
+  expect(agent?.appearance).toEqual(made);
 });
 
 test("the boot backfill gives older workspaces theirs, not one being deleted, and takes the next free handle", async () => {

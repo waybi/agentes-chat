@@ -5,8 +5,8 @@
  *   bun scripts/ui-check.ts --hook         a Claude Code PostToolUse hook: the edited file from the hook's JSON on stdin
  *
  * Only lines the branch adds count (against its merge base with origin/main; a new file, or no such base, counts whole),
- * so an old file's debts stay out of the way. It reports and never fails: the exit code is always 0. The counters in
- * apps/web/test/ratchets are what CI holds.
+ * so an old file's debts stay out of the way. It reports and never fails: the exit code is always 0. What CI holds are
+ * the counters in apps/web/test/ratchets and scripts/ui-counters.ts.
  */
 import { readFileSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
@@ -32,11 +32,11 @@ export type Tokens = ReturnType<typeof tokensByPx>;
  * a `*` is inside a string (`accept="image/*"`), not a comment.
  */
 const blank = (s: string) => s.replace(/[^\n]/g, " ");
-const withoutComments = (text: string, tsx: boolean) => {
+export const withoutComments = (text: string, tsx: boolean) => {
   const css = text.replace(/(?<![\w"'`*])\/\*[\s\S]*?\*\//g, blank);
   return tsx ? css.replace(/(?<![:"'`\\])\/\/[^\n]*/g, blank) : css;
 };
-const lineAt = (text: string, index: number) => text.slice(0, index).split("\n").length;
+export const lineAt = (text: string, index: number) => text.slice(0, index).split("\n").length;
 const pxValues = (value: string) => [...value.matchAll(/(-?\d*\.?\d+)px\b/g)].map((m) => Math.abs(Number(m[1])));
 
 function cssFindings(css: string, tokens: Tokens): Finding[] {

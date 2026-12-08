@@ -99,8 +99,9 @@ export function AppProviders({ children }: { children: ReactNode }) {
     };
   }, [scope]);
   useEffect(() => {
-    frameClock.setPaused(AppState.currentState !== "active");
-    const sub = AppState.addEventListener("change", (s) => frameClock.setPaused(s !== "active"));
+    // Not while `inactive` (Control Center, a permission prompt): the app still shows, and a frozen loader reads as hung.
+    frameClock.setPaused(AppState.currentState === "background");
+    const sub = AppState.addEventListener("change", (s) => frameClock.setPaused(s === "background"));
     return () => sub.remove();
   }, []);
 

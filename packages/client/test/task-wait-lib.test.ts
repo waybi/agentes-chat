@@ -3,6 +3,7 @@ import type { TFunction } from "i18next";
 import type { ManagedTask, TaskWait } from "../src/api/types";
 import {
   agentCardLine,
+  agentSummary,
   CAUSES_SHOWN,
   causeWords,
   computerRoomText,
@@ -19,6 +20,7 @@ import {
   taskWaitWords,
   taskWhere,
   waitCauses,
+  waitsOnYou,
 } from "../src/lib/task-manager";
 
 /** Says the key and its values, so a test reads which words were picked. */
@@ -47,6 +49,23 @@ const words = (x: ManagedTask, at = now) => taskWaitWords(t, "en", x, at);
 
 test("not waiting: nothing to say", () => {
   expect(words(task(null, null, { status: "running" }))).toBeNull();
+});
+
+test("someone else's ok isn't yours: it waits for approval, and no count says it waits on you", () => {
+  type State = NonNullable<ManagedTask["work"]>["state"];
+  const work = (state: State) => ({ state, since: "2026-11-05T09:00:00.000Z", card: null });
+  const yours = task(null, null, { status: "waiting_approval", work: work("you") });
+  const theirs = task(null, null, { runId: "r2", status: "waiting_approval", work: work("approval") });
+  const asked = task(null, null, { runId: "r3", status: "waiting_input", work: work("answer") });
+  expect(words(yours)?.state).toBe("taskManager.state.ok");
+  expect(words(theirs)?.state).toBe("taskManager.state.okOther");
+  expect(words(theirs)?.next).toBe("taskManager.wait.okNext");
+  expect([yours, theirs, asked].map(waitsOnYou)).toEqual([true, false, false]);
+  expect(agentSummary([yours, theirs, asked])).toEqual({ tasks: 3, working: 0, waiting: 1 });
+  // An older server sends no `work`: its wait on a person reads as before.
+  const older = task(null, null, { runId: "r4", status: "waiting_approval" });
+  expect(waitsOnYou(older)).toBe(true);
+  expect(words(older)?.state).toBe("taskManager.state.ok");
 });
 
 test("a pause says how far along and when it's back; past the reset, a moment; unknown, when it renews", () => {

@@ -227,6 +227,7 @@ describe("releasing a login", () => {
       description: steer,
       username: steer,
       website: "https://console.cloud.example.com",
+      match: "exact",
       secret: "cloud-pw-1234",
       access: access({ agentIds: [v.infra.id] }),
     });
@@ -243,6 +244,7 @@ describe("releasing a login", () => {
       scope: "personal",
       title: steer,
       website: "https://empty.example.com",
+      match: "exact",
     });
     // Ana's own login and key, for any agent she asks.
     const mail = await createVaultItem(v.deps, v.ana.id, v.f.org.id, {

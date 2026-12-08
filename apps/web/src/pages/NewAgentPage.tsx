@@ -1066,7 +1066,9 @@ function NewAgentFlow({ channelId = null }: { channelId?: string | null }) {
                       {/* Its name on top and what it does under it, as an agent shows everywhere: a role in a
                           sentence ("Agenda e lembretes") is too long for the cards' big title. */}
                       {roleHead(
-                        <AgentAvatar name={s.name} appearance={s.look} size="lg" className="newag__role-agent" />,
+                        <span className="newag__role-face">
+                          <AgentAvatar name={s.name} appearance={s.look} size="fill" className="newag__role-agent" />
+                        </span>,
                         s.name,
                         t(`teamTemplates.agents.${s.id}.role`),
                       )}
@@ -1105,12 +1107,14 @@ function NewAgentFlow({ channelId = null }: { channelId?: string | null }) {
                           <Icon name="check" size={14} />
                         </span>
                         {roleHead(
-                          <AgentAvatar
-                            name={t(`newAgent.roles.${id}.agent`)}
-                            appearance={preset.look}
-                            size="lg"
-                            className="newag__role-agent"
-                          />,
+                          <span className="newag__role-face">
+                            <AgentAvatar
+                              name={t(`newAgent.roles.${id}.agent`)}
+                              appearance={preset.look}
+                              size="fill"
+                              className="newag__role-agent"
+                            />
+                          </span>,
                           t(`newAgent.roles.${id}.name`),
                           t("newAgent.startsAs", { name: t(`newAgent.roles.${id}.agent`) }),
                         )}

@@ -256,6 +256,13 @@ describe("a board's page", () => {
     };
     await pick("Renomear");
     const rename = screen().getByRole("dialog", { name: "Renomear" });
+    const save = within(rename).getByRole("button", { name: "Salvar" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    const about = within(rename).getByRole("textbox", { name: /descri/i });
+    await act(async () => fireEvent.change(about, { target: { value: "O que vale para 2027" } }));
+    expect(save.disabled).toBe(false);
+    await act(async () => fireEvent.change(about, { target: { value: "" } }));
+    expect(save.disabled).toBe(true);
     await act(async () => fireEvent.change(within(rename).getByLabelText("Nome"), { target: { value: "Metas 2027" } }));
     await click(within(rename).getByRole("button", { name: "Salvar" }));
     await settle(4);

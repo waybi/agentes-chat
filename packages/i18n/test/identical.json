@@ -1,6 +1,8 @@
 {
   "app": {
     "pt-BR": [
+      "surface.approval.branch",
+      "surface.approval.pullRequest",
       "rightHand.place.online",
       "devices.threads",
       "surface.nudge.hours",
@@ -376,6 +378,7 @@
       "machines.access.tool.pi"
     ],
     "es": [
+      "surface.approval.pullRequest",
       "surface.nudge.hours",
       "aiHub.modes.roles",
       "devices.iphone.path.general",
@@ -696,6 +699,7 @@
       "machines.access.tool.pi"
     ],
     "fr": [
+      "surface.approval.pullRequest",
       "devices.threads",
       "agentPage.facts.budget",
       "surface.nudge.hours",
@@ -1259,6 +1263,10 @@
       "channel.routineKind"
     ],
     "de": [
+      "surface.approval.text",
+      "surface.approval.name",
+      "surface.approval.branch",
+      "surface.approval.repository",
       "rightHand.place.online",
       "devices.permission.names.automation",
       "agentPage.facts.budget",
@@ -1685,6 +1693,7 @@
       "routines.setup.sentry.url",
       "browser.live.emulated.tablet",
       "browser.live.emulated.desktop",
+      "sideColumn.title",
       "team.chart.supervisor",
       "team.sectors.supervisor",
       "share.agent",
@@ -1803,6 +1812,9 @@
       "channel.routineKind"
     ],
     "it": [
+      "surface.approval.branch",
+      "surface.approval.repository",
+      "surface.approval.pullRequest",
       "rightHand.place.online",
       "devices.threads",
       "devices.cores",
@@ -2240,6 +2252,9 @@
       "channel.routineKind"
     ],
     "nl": [
+      "surface.approval.branch",
+      "surface.approval.repository",
+      "surface.approval.pullRequest",
       "rightHand.place.online",
       "devices.threads",
       "devices.permission.names.camera",
@@ -2788,6 +2803,7 @@
       "routines.setup.sentry.url",
       "browser.live.emulated.tablet",
       "browser.live.emulated.desktop",
+      "sideColumn.title",
       "team.chart.supervisor",
       "team.map.band",
       "team.sectors.supervisor",
@@ -3541,6 +3557,8 @@
       "machines.access.tool.pi"
     ],
     "id": [
+      "surface.approval.branch",
+      "surface.approval.pullRequest",
       "rightHand.place.online",
       "drive.folder",
       "drive.folders",
@@ -3913,6 +3931,7 @@
       "machines.access.tool.pi"
     ],
     "tr": [
+      "surface.approval.pullRequest",
       "live.canvas.inspector.model",
       "live.canvas.sizes.short.s",
       "live.canvas.sizes.short.m",
@@ -4154,6 +4173,7 @@
       "machines.access.tool.pi"
     ],
     "pl": [
+      "surface.approval.pullRequest",
       "rightHand.place.online",
       "drive.folder",
       "storage.computer.part.system",
@@ -4926,7 +4946,9 @@
       "calendar.participantsCount",
       "voice.nowPlayingFile",
       "chats.view.sections",
-      "sections.title"
+      "sections.title",
+      "settings.machine.agents",
+      "settings.machine.version"
     ],
     "de": [
       "dashboards.example.status1",
@@ -5011,7 +5033,8 @@
       "aiHub.limits",
       "aiHub.choice.api",
       "voice.nowPlayingFile",
-      "taskManager.routine"
+      "taskManager.routine",
+      "settings.machine.version"
     ],
     "it": [
       "dashboards.example.rank3",
@@ -5176,7 +5199,8 @@
       "aiHub.missionAi",
       "taskManager.sections.later",
       "taskManager.routine",
-      "voice.nowPlayingFile"
+      "voice.nowPlayingFile",
+      "settings.machine.agents"
     ],
     "ja": [
       "devices.os.android",

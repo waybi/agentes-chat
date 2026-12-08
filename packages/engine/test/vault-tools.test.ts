@@ -412,7 +412,7 @@ test("what each item says reaches the model as data: its own block, markers neut
   const blocks = out.content.match(/<external_data source="vault item">/g) ?? [];
   expect(blocks).toHaveLength(3);
   expect(out.content).toContain(
-    `- ${v.items.login.id} (team, kept in the Vault), on acme.example:\n<external_data source="vault item">`,
+    `- ${v.items.login.id} (team, kept in the Vault), anywhere on acme.example:\n<external_data source="vault item">`,
   );
   // The text can't close its block early.
   const login = out.content.slice(out.content.indexOf(v.items.login.id));
@@ -441,12 +441,12 @@ test("a saved login is typed by the browser, sealed to a one-use key of the agen
   expect(out.isError).toBeFalsy();
   // The computer made one key, and the box opened only with the rule it was sealed for.
   expect(v.computer.calls.filter((c) => c.op === "vault.key")).toHaveLength(1);
-  expect(v.computer.opened).toEqual([{ use: "fill:exact:https://acme.example", value: PASSWORD }]);
+  expect(v.computer.opened).toEqual([{ use: "fill:site:acme.example", value: PASSWORD }]);
   expect(v.computer.keys.size).toBe(0);
   const typed = v.computer.calls
     .flatMap((c) => (c.op === "browser.batch" ? c.commands : c.op === "browser.act" ? [c] : []))
     .find((c) => c.command === "agentes:type_vault");
-  expect(typed?.args.slice(0, 2)).toEqual(["@e2", "exact:https://acme.example"]);
+  expect(typed?.args.slice(0, 2)).toEqual(["@e2", "site:acme.example"]);
   // The value went only inside the box: never in a request, a result or a step.
   expect(JSON.stringify(v.computer.calls)).not.toContain(PASSWORD);
   expect(out.content).not.toContain(PASSWORD);
@@ -526,8 +526,13 @@ test("the runner's refusals become clear errors, and nothing is recorded", async
   // Chrome didn't confirm the guard against a password in an address before the fill: nothing was typed.
   const unguarded = runnerFailureText("typed nothing", "unguarded");
   expect(unguarded).toContain("nothing was typed");
-  expect(unguarded).toContain("won't change that");
+  expect(unguarded).toContain("Try once more");
   expect(unguarded).toContain(ASK_PERSON_TOOL);
+  // The runner restarted the browser: the agent goes on by itself, and a login's step says the same.
+  const restarted = runnerFailureText("typed nothing", "browser_restarted");
+  expect(restarted).toContain("read the page again");
+  expect(restarted).not.toContain(ASK_PERSON_TOOL);
+  expect(vaultTypingRefusal(restarted, "acme.example")).toBe(restarted);
   expect(runnerFailureText("no such ref", undefined)).toBe("The browser said: no such ref");
   expect(vaultTypingRefusal("The browser said: not_password_field", "acme.example")).toContain(
     "isn't a password field",
@@ -838,7 +843,7 @@ test("in a shared browser profile, a login is typed only when every agent grante
     .where(eq(schema.vaultItems.id, v.items.login.id));
   const typed = await v.call(ana, "browser_type_secret", { target: "e2", login: v.items.login.id });
   expect(typed.isError).toBeFalsy();
-  expect(v.computer.opened).toEqual([{ use: "fill:exact:https://acme.example", value: PASSWORD }]);
+  expect(v.computer.opened).toEqual([{ use: "fill:site:acme.example", value: PASSWORD }]);
   const inProfile = v.computer.calls.find(
     (c) => (c.op === "browser.batch" || c.op === "browser.act") && c.profile?.id === profile.id,
   );
@@ -1233,7 +1238,7 @@ test("with a password manager connected, the tools say where a login is kept and
 
   const list = await v.call(ana, "vault_list", { kind: "login" });
   expect(list.content).toContain(`- ${login.id} (team, kept in FakePass · "Agents"), anywhere on `);
-  expect(list.content).toContain(`(team, kept in the Vault), on acme.example:`);
+  expect(list.content).toContain(`(team, kept in the Vault), anywhere on acme.example:`);
   expect(list.content).toContain('- FakePass · "Agents": takes new logins');
 
   // The person named the Vault: there, and the answer says so.

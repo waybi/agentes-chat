@@ -106,8 +106,27 @@
         "fixture-where--host": () => {
           root.innerHTML = `<p>Walter, signed in on ${location.host}</p>`;
         },
+        // What follows the system rather than the page's theme: drawn as the plain story only when the system's colour
+        // scheme is the page's theme and motion is reduced.
+        "fixture-media--system": () => {
+          const system = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+          root.innerHTML =
+            system === theme && matchMedia("(prefers-reduced-motion: reduce)").matches
+              ? "<h1>Acme</h1><p>Walter added Ada to the channel.</p>"
+              : "<p>Another colour scheme or motion</p>";
+        },
         "fixture-broken--throws": () => {
           throw new Error("Acme exploded");
+        },
+        // Its play function fails on a look's first load in a tab and passes when the same look loads again next, as a
+        // wait that runs out on a busy machine does. `window.name` belongs to the tab and outlives a navigation in it;
+        // the capture never sets it, and the page's own variables start over on every load.
+        "fixture-flaky--once": () => {
+          root.innerHTML = "<p>Ada's session</p>";
+          const look = `${location.search} ${innerWidth}`;
+          const again = window.name === look;
+          window.name = look;
+          if (!again) throw Object.assign(new Error("no session header"), { play: true });
         },
         // Renders, then a script that never yields takes the page: nothing asked of it answers again.
         "fixture-hang--forever": () => {
@@ -125,7 +144,10 @@
         channel.emit("storyRendered", id);
         channel.emit("storyFinished", { storyId: id, status: "success", reporters: [] });
       } catch (error) {
-        channel.emit("storyThrewException", { name: error.name, message: error.message });
+        channel.emit(error.play ? "playFunctionThrewException" : "storyThrewException", {
+          name: error.name,
+          message: error.message,
+        });
         document.body.classList.add("sb-show-errordisplay");
         channel.emit("storyFinished", { storyId: id, status: "error", reporters: [] });
       }

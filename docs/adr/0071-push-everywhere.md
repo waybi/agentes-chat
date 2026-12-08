@@ -43,3 +43,23 @@ Phone push changes (sending straight to Firebase and Apple, a push relay for sel
 
 ADR 0162: the web's dialog of examples is gone. Our ask is a card under the first answer from an agent the person
 wrote to, then once more under the first request waiting on them, never on arrival and never on a billing hold.
+
+## Amendment (2026-12-07): what rings on an iPhone, and how pushes group
+
+Every push to an iPhone played the default sound and lit the screen, a routine's failure the same as a question
+waiting on the person, and each one added a line to the phone's list.
+
+1. **News nobody has to act on comes quietly** (`pushIsQuiet`). Routines and missions, tasks, reactions and a plan
+   whose reset isn't known go with `interruption-level: passive` and priority 5: into the notification list, with no
+   sound, no banner and the screen left dark. What waits on the person, what was said to them (mentions, DMs, thread
+   replies, an agent's answer), a request of theirs that failed, a computer joining the workspace and a device in use
+   still ring. The categories the person turns on or off (§8) are unchanged.
+2. **Grouped by conversation** (`pushGrouping`). `thread-id` is the thread, else the channel or DM, else the kind, so
+   one conversation's pushes stack together in the list.
+3. **An agent's answers replace each other.** `apns-collapse-id` is the conversation for an agent's answer, so the
+   list holds its latest answer there instead of one line per answer; any other push takes its notification's id, so
+   a reminder or a snooze's wake replaces that notification's earlier push.
+4. **Through the relay.** `quiet`, `thread` and `collapseId` travel with an iPhone's message (ids of up to 64 letters,
+   digits and `:._-`). A relay from before this drops them, and its pushes ring and stack as before. Android takes
+   none of them.
+

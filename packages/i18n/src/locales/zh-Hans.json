@@ -962,6 +962,9 @@
       "account": "你的账号",
       "switchNote": "之后可以随时切换，不会丢失任何内容。",
       "usage": {
+        "ask": "为了改进应用，我们可以记录你的使用方式，并附上你的邮箱吗？绝不记录你写的内容。",
+        "allow": "允许",
+        "deny": "不允许",
         "on": "为了改进应用，我们会记录你的使用方式，并附上你的邮箱。绝不记录你写的内容。",
         "off": "使用数据已关闭。",
         "turnOff": "关闭",
@@ -2233,6 +2236,7 @@
     "phoneOpen": "打开",
     "mac": "Mac 应用",
     "macHelp": "应用打开时，即使在后台也会收到",
+    "macGet": "下载",
     "on": "开启",
     "failed": "无法保存。请重试。",
     "loadFailed": "暂时无法加载你的选择。",
@@ -2618,6 +2622,10 @@
       "confirmTitle": "这是你的{{surface}}吗？",
       "sentBy": "这个发送者发来了你的代码",
       "onlyYou": "只有这是你本人时才关联。",
+      "askedBy": "这个发送者请求关联你的账号",
+      "onlyIfAsked": "只有这是你本人，并且你刚刚在{{surface}}上发起了请求时才关联。",
+      "digits": "聊天中显示的两位数字",
+      "digitsHint": "输入{{surface}}显示给你的两位数字。你只有一次机会。",
       "workspace": "在{{workspace}}中回复",
       "confirm": "是，关联",
       "notMe": "不是我",
@@ -2635,6 +2643,11 @@
       "unlinkTitle": "要取消关联{{surface}}吗？",
       "unlinkText": "{{assistant}}将不再在那里回复你。你随时可以重新关联。",
       "unlinked": "已取消关联{{surface}}"
+    },
+    "workspace": {
+      "title": "回复所在的工作区",
+      "hint": "在 {{surface}} 中，你一次只与一个工作区对话。",
+      "choose": "选择工作区"
     },
     "nudge": {
       "title": "未读提醒",
@@ -2658,50 +2671,24 @@
       "gone": "这个撤销链接已失效",
       "sender": "该发送者"
     },
-    "page": {
-      "opening": "正在打开页面",
-      "gone": "此链接已失效",
-      "lead": "输入你的 PIN 以批准。",
-      "leadFirst": "设置一个 6 位 PIN 来批准。它用于确认来自 {{surface}} 的此类操作。",
-      "choosePin": "设置 PIN",
-      "repeatPin": "再输入一次",
-      "pin": "你的 PIN",
-      "mismatch": "两次输入的 PIN 不一致。请重新输入第二个。",
-      "approve": "批准",
-      "refuse": "拒绝",
-      "forgot": "忘记 PIN？",
-      "emailed": "我们已通过邮件发送链接。请在那里设置 PIN，然后回到此页面。",
-      "notYours": "由 {{who}} 在应用中决定。",
-      "notYoursSomeone": "由有权批准的人在应用中决定。",
-      "approved": "已批准",
-      "refused": "已拒绝",
-      "expired": "此请求已过期",
-      "back": "回到 {{surface}}，你的助手会在那里继续。",
-      "setFirst": "请先设置 PIN",
-      "setFirstLead": "通过 {{surface}} 批准需要 PIN，而聊天中的链接无法设置它。请在已登录的应用中设置，然后回到此页面。",
-      "setFirstLeadEmail": "通过 {{surface}} 批准需要 PIN，而聊天中的链接无法设置它。请在已登录的应用中设置，或通过我们发到你邮箱的链接设置，然后回到此页面。",
-      "openApp": "在应用中设置",
-      "emailMe": "通过邮件发送链接"
-    },
-    "pinReset": {
-      "title": "设置你的 PIN",
-      "lead": "六位数字。你在聊天应用中请求的操作需要输入它来批准。",
-      "button": "保存我的 PIN",
-      "done": "PIN 已保存",
-      "doneLead": "回到从 {{surface}} 打开的页面，用它来批准。",
-      "gone": "此链接已失效"
-    },
     "via": "通过 {{surface}}",
     "viaTip": "由 {{person}} 通过 {{surface}} 发送",
     "forwarded": "通过 {{surface}} 转发",
     "forwardedTip": "{{person}} 从 {{surface}} 转发了这条消息。这是别人的话。",
-    "pin": {
-      "set": "设置 PIN",
-      "change": "更改 PIN",
-      "title": "你的 {{surface}} PIN",
-      "row": "你的 PIN",
-      "text": "你在 {{surface}} 中请求的操作需要输入这六位数字来批准。它永远不会在聊天中发送。",
-      "save": "保存 PIN"
+    "approval": {
+      "sendEmail": "发送新邮件",
+      "merge": "合并 GitHub 上的拉取请求",
+      "deleteBranches": "删除 GitHub 上的分支",
+      "deleteSecret": "从 Vault 中删除一个项目",
+      "text": "正文",
+      "name": "名称",
+      "branch": "分支",
+      "repository": "仓库",
+      "pullRequest": "拉取请求",
+      "method": "合并方式",
+      "commitTitle": "提交标题",
+      "commitMessage": "提交说明",
+      "empty": "（空）"
     }
   },
   "team": {
@@ -4047,7 +4034,7 @@
     "risky": {
       "title": "仅有风险的操作",
       "text": "删除、发送或付款前先询问。",
-      "when": "仅在有风险时"
+      "when": "仅有风险的操作"
     },
     "never": {
       "title": "从不询问",
@@ -5303,18 +5290,35 @@
     "skip": "跳过",
     "skipFailed": "无法跳过此问题，请重试。",
     "dismissed": "{{name}}跳过了此问题。",
-    "dismissedByYou": "你跳过了此问题。"
+    "dismissedByYou": "你跳过了此问题。",
+    "location": {
+      "group": "来自 {{agent}} 的位置请求",
+      "share": "共享",
+      "decline": "拒绝",
+      "blocked": "请在浏览器中允许此网站使用位置，然后重试。",
+      "unavailable": "无法获取你的位置，请重试。",
+      "failed": "无法共享你的位置，请重试。",
+      "declineFailed": "无法拒绝，请重试。",
+      "shared": "已共享",
+      "sharedBy": "{{name}} 已共享",
+      "approximate": "大致位置",
+      "declinedByYou": "你已拒绝",
+      "declined": "{{name}} 已拒绝",
+      "answeredInChat": "已在对话中回答"
+    }
   },
   "ask": {
     "kindOther": {
       "approval": "请求审批",
+      "location": "请求位置",
       "browser": "需要有人在浏览器中操作",
       "desktop": "需要有人在电脑上操作"
     },
     "kind": {
       "approval": "请求你的审批",
       "secret": "请求机密信息",
-      "question": "提问",
+      "question": "问题",
+      "location": "请求你的位置",
       "browser": "需要你在浏览器中操作",
       "desktop": "需要你在电脑上操作",
       "proposal": "提议一项更改",
@@ -5322,6 +5326,24 @@
       "team": "提议一个团队",
       "firstTask": "第一个任务",
       "code": "建议开一个代码会话"
+    },
+    "kindDone": {
+      "approval": "已请求你的审批",
+      "secret": "已请求机密信息",
+      "question": "已提问",
+      "location": "已请求你的位置",
+      "browser": "曾需要你在浏览器中操作",
+      "desktop": "曾需要你在电脑上操作",
+      "proposal": "已提议一项更改",
+      "agent": "已提议创建新智能体",
+      "team": "已提议一个团队",
+      "code": "已建议开一个代码会话"
+    },
+    "kindDoneOther": {
+      "approval": "已请求审批",
+      "location": "已请求位置",
+      "browser": "曾需要有人在浏览器中操作",
+      "desktop": "曾需要有人在电脑上操作"
     },
     "waitingYou": "等你处理",
     "waitingFor": "等待 {{name}}",
@@ -5332,6 +5354,7 @@
       "approval": "<b>{{name}}</b> 正在等你审批",
       "secret": "<b>{{name}}</b> 正在等待机密信息",
       "question": "<b>{{name}}</b> 正在等待回答",
+      "location": "<b>{{name}}</b> 正在等待你的位置",
       "browser": "<b>{{name}}</b> 需要你在浏览器中操作",
       "desktop": "<b>{{name}}</b> 需要你在电脑上操作",
       "proposal": "<b>{{name}}</b> 提议一项更改",
@@ -5411,6 +5434,7 @@
       "doneRoutine": "已批准。{{routine}}不会再询问此操作。",
       "undoRoutine": "如需撤销，请前往例行工作的设置。"
     },
+    "valueLine": "{{label}}：{{value}}",
     "email": {
       "from": "发件人",
       "to": "收件人",
@@ -7899,7 +7923,6 @@
   "members": {
     "column": {
       "label": "#{{channel}} 的成员",
-      "group": "{{name}} — {{count}}",
       "ownerTitle": "工作区所有者",
       "more": "再显示 {{count}} 个",
       "find": "查找人员和智能体"
@@ -7911,6 +7934,7 @@
     "rolesAdd": "添加角色",
     "rolesChange": "更改角色",
     "moreOf": "{{name}} 的更多操作",
+    "talk": "聊天",
     "outside": {
       "chip": "外部",
       "title": "外部协作者"
@@ -8088,6 +8112,7 @@
       "mine": "你的推荐",
       "label": "对 {{email}} 的推荐",
       "waiting": "等待管理员处理 · {{when}}",
+      "cancel": "取消推荐",
       "cancelOf": "取消对 {{email}} 的推荐",
       "cancelled": "推荐已取消。"
     },
@@ -10756,6 +10781,7 @@
       "editTitle": "修改重复日程",
       "deleteTitle": "删除重复日程",
       "body": "这个日程会重复。你想修改哪些？",
+      "deleteBody": "这个日程会重复。你想删除哪些？",
       "this": "仅此日程",
       "following": "此日程及之后的日程",
       "all": "所有日程"
@@ -16405,14 +16431,8 @@
       "taken": "该发送者已关联到另一个 agentes.chat 账号。请先在那里取消关联，再发送新代码。",
       "undoGone": "此撤销链接已被使用或已过期。请改在通知设置中取消关联。",
       "codeGone": "此代码错误、已被使用或已在 10 分钟后过期。请生成新代码并重新发送。",
-      "pageGone": "此链接已过期。请在聊天中向助手要一个新链接。",
-      "pageElsewhere": "此链接已在另一台设备上打开。请在聊天中向助手要一个新链接。",
-      "pinWrong": "PIN 错误。剩余次数：{{left}}。",
-      "pinLocked": "错误的 PIN 次数过多。请稍后再试，或在应用中设置新的 PIN。",
-      "pinShape": "PIN 为 6 位数字。",
-      "pinResetGone": "此链接已使用或已过期。请通过“忘记 PIN？”重新获取。",
-      "pinUnset": "请先设置 PIN。请在已登录的应用中设置。",
-      "emailUnverified": "你的邮箱地址尚未验证。请在应用中设置 PIN。"
+      "digitsWrong": "数字不正确，请求已取消。请在聊天应用中重新发起请求，或在这里生成代码。",
+      "digitsNeeded": "输入聊天应用显示的两位数字，然后确认。"
     },
     "wallpaper": {
       "notYours": "这张照片不是你的。",
@@ -19444,6 +19464,42 @@
       "notDone": "{{to}} 没有完成。{{from}} 正在撰写",
       "handedOff": "{{to}} 正在处理 {{from}} 交给它的工作"
     },
+    "consultLine": {
+      "answering": "正在回答 {{name}}",
+      "helping": "正在协助 {{name}}",
+      "yourApproval": "正在等你批准",
+      "yourAnswer": "正在等你回答",
+      "waitingApproval": "正在等待批准",
+      "waitingInput": "正在等待回答",
+      "waitingComputer": "正在等待电脑",
+      "waitingProvider": "AI 没有响应 · 会自动重试",
+      "waitingAgents": "把部分工作交了出去，正在等待回复",
+      "queued": "正在排队",
+      "answered": "正在撰写，{{name}} 已回答",
+      "done": "正在撰写，{{name}} 已完成",
+      "notDone": "正在撰写，{{name}} 没有完成",
+      "writing": "正在撰写"
+    },
+    "talkCard": {
+      "state": {
+        "answering": "正在回答",
+        "working": "处理中",
+        "waitingApproval": "等待批准",
+        "waitingInput": "等待回答",
+        "waitingComputer": "等待电脑",
+        "waitingProvider": "AI 没有响应",
+        "waitingYourApproval": "等你批准",
+        "waitingYourAnswer": "等你回答",
+        "queued": "排队中",
+        "handedOn": "等待其他智能体",
+        "noAnswer": "未回答",
+        "notFinished": "未完成",
+        "stopped": "已停止",
+        "neverStarted": "未开始",
+        "noReply": "结束了，没有回复",
+        "someAnswered": "{{total}} 个中 {{done}} 个已回答"
+      }
+    },
     "consultation": {
       "answered": "{{name}} 已回答",
       "expired": "{{name}} 没有及时回答",
@@ -19660,6 +19716,7 @@
         "checkingCalendar": "查看了日历",
         "schedulingEvent": "在日历中安排了日程",
         "askingQuestion": "提了一个问题",
+        "askingLocation": "请求了位置",
         "reacting": "回应了消息",
         "sendingGif": "发送了 GIF",
         "sendingSticker": "发送了贴纸",
@@ -19785,6 +19842,7 @@
       "checkingCalendar": "查看日历",
       "schedulingEvent": "安排日程",
       "askingQuestion": "准备问题",
+      "askingLocation": "请求位置",
       "reacting": "回应",
       "sendingGif": "发送 GIF",
       "sendingSticker": "发送贴纸",
@@ -20096,6 +20154,10 @@
     "ask_user": {
       "label": "询问成员",
       "description": "提出一个简短的问题并等待回答。"
+    },
+    "ask_location": {
+      "label": "询问位置",
+      "description": "请对方为其所请求的事（附近地点、路线）共享一次所在位置。"
     },
     "vault_list": {
       "label": "查看 Vault",
@@ -21423,11 +21485,20 @@
     "owner": "负责人",
     "usage": "本月",
     "spentOf": "{{spent}} / {{limit}}",
-    "tasks": "最近的任务",
+    "pictureNow": "刚刚更新",
+    "pictureAt": "更新于 {{time}}",
     "usingBrowser": "正在使用 Chrome",
     "usingScreen": "正在使用电脑",
     "screenOff": "屏幕已关闭",
     "screenOffHelp": "有人观看时屏幕会打开。"
+  },
+  "sideColumn": {
+    "title": "详情",
+    "files": "最近的文件",
+    "seeAllFiles": "查看全部",
+    "filesEmpty": "此对话中的文件会显示在这里。",
+    "you": "你",
+    "resize": "栏宽"
   },
   "cliTools": {
     "read": "读取了",
@@ -21642,6 +21713,7 @@
     "state": {
       "working": "工作中",
       "ok": "等你处理",
+      "okOther": "等待批准",
       "answer": "等待回答",
       "computerOffline": "等待电脑",
       "plan": "等待套餐重置",

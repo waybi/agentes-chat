@@ -15,7 +15,7 @@ import {
   taskWaitGroups,
   taskWaitGroupText,
   taskWaitWords,
-  waitsOnPerson,
+  waitsOnYou,
 } from "@agenteschat/client/lib/task-manager";
 import { callLogo } from "@agenteschat/client/lib/work";
 import { Button, Chip, cx, Icon, Input, Locked, PixelStop, Popover, ProviderLogo, Spinner, Tip } from "@agenteschat/ui";
@@ -141,18 +141,18 @@ export function SayWhy({
 
 /**
  * A wait: what holds the task and what comes next, in as many lines as they take ("Pausada: plano a 99% da semana",
- * "Volta sáb às 18:00"). Amber only for what waits on a person; a computer, a plan or a budget stay grey. `line`: only
- * what holds it, on one line (a table's row, whose tip says what comes next).
+ * "Volta sáb às 18:00"). Amber only for what waits on you; someone else's ok or answer, a computer, a plan or a budget
+ * stay grey. `line`: only what holds it, on one line (a table's row, whose tip says what comes next).
  */
 function WaitState({ task, line = false }: { task: ManagedTask; line?: boolean }) {
   const { t, i18n } = useTranslation();
   const now = useNow(30_000);
   const words = taskWaitWords(t, i18n.language, task, now);
   if (!words) return null;
-  const person = waitsOnPerson(task);
+  const yours = waitsOnYou(task);
   return (
-    <span className="tm-state ac-iconline" data-wait={person || undefined}>
-      {person ? <WaitMark /> : <Icon name={task.wait?.code === "usage_pause" ? "pause" : "clock"} size={14} />}
+    <span className="tm-state ac-iconline" data-wait={yours || undefined}>
+      {yours ? <WaitMark /> : <Icon name={task.wait?.code === "usage_pause" ? "pause" : "clock"} size={14} />}
       <span className="tm-state__text">
         <b>{words.state}</b>
         {words.next && !line && <small>{words.next}</small>}
@@ -251,7 +251,7 @@ export function TaskMark({ task, besideFace = false }: { task: ManagedTask; besi
     <span className="tm-mark" aria-hidden="true">
       {state === "working" ? (
         <WorkingFace agentId={task.agentId} />
-      ) : state === "waiting" && waitsOnPerson(task) ? (
+      ) : state === "waiting" && waitsOnYou(task) ? (
         <WaitMark />
       ) : (
         <Icon name="clock" size={14} />

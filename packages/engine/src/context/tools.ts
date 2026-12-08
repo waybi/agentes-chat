@@ -1,3 +1,4 @@
+import type { SearchKind } from "@agenteschat/adapters";
 import {
   and,
   arrayContained,
@@ -57,7 +58,7 @@ import { closedRefusal } from "../standing";
 import { noAgentText } from "../team";
 import type { ToolContext, ToolDefinition, ToolSource } from "../tools/types";
 import { neutralizeUntrusted, untrustedBlock } from "../untrusted";
-import { wikiHitsForAgent } from "../wiki";
+import { agentCanSearchWiki, searchKindsForWikiAccess, wikiHitsForAgent } from "../wiki";
 import { inWorkspaceWords } from "../workspace-mode";
 import { recordContextUse } from "./feedback";
 import {
@@ -221,40 +222,45 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         additionalProperties: false,
       },
       async execute(input, ctx) {
-        const [{ channels, own: ownScope, asker }, person, reader] = await Promise.all([
+        const rawKinds = Array.isArray(input.kinds) ? (input.kinds as SearchKind[]) : undefined;
+        const mayNeedWiki = !rawKinds || rawKinds.length === 0 || rawKinds.includes("wiki");
+        const [{ channels, own: ownScope, asker }, person, reader, canSearchWiki] = await Promise.all([
           recallScope(ctx),
           personRequester(ctx),
           rightHandReader(ctx),
+          mayNeedWiki ? agentCanSearchWiki(ctx.db, ctx.orgId, ctx.agentId) : Promise.resolve(false),
         ]);
         const dm = await agentsDmReads(ctx.db, ctx.orgId, ctx.channelId, () => readerOfCall(ctx));
         // Only where no person reads the answer: a channel never gets what someone said in their DM.
         const theirDm = dm ? await dmWithRunPerson(ctx) : null;
         const handed = !reader && !dm && person ? await handedReach(ctx, person) : [];
-        const kinds = Array.isArray(input.kinds) ? (input.kinds as never[]) : undefined;
+        const searchKinds = searchKindsForWikiAccess(rawKinds, canSearchWiki);
         const limit = typeof input.limit === "number" ? input.limit : 8;
         const wordsOnly = ctx.confidential === true;
         const [usual, steps, handedHits] = await Promise.all([
-          (reader
-            ? searchForUser(deps, reader, ctx.orgId, {
-                text: str(input.query),
-                kinds,
-                limit,
-                reach: channels,
-                wordsOnly,
-              })
-            : searchVisible(deps, {
-                orgId: ctx.orgId,
-                text: str(input.query),
-                visibleChannelIds: theirDm && !channels.includes(theirDm) ? [...channels, theirDm] : channels,
-                kinds,
-                limit,
-                wordsOnly,
-              })
-          ).then(async (found) => wikiHitsForAgent(ctx.db, await wikiActorOfCall(ctx), found)),
-          kinds
+          searchKinds === null
+            ? []
+            : (reader
+                ? searchForUser(deps, reader, ctx.orgId, {
+                    text: str(input.query),
+                    kinds: searchKinds,
+                    limit,
+                    reach: channels,
+                    wordsOnly,
+                  })
+                : searchVisible(deps, {
+                    orgId: ctx.orgId,
+                    text: str(input.query),
+                    visibleChannelIds: theirDm && !channels.includes(theirDm) ? [...channels, theirDm] : channels,
+                    kinds: searchKinds,
+                    limit,
+                    wordsOnly,
+                  })
+              ).then(async (found) => wikiHitsForAgent(ctx.db, await wikiActorOfCall(ctx), found, ctx.orgId)),
+          rawKinds
             ? []
             : ownPastSteps(ctx.db, ctx.orgId, ctx.agentId, ctx.runId, ownScope ?? channels, str(input.query), dm),
-          handed.length > 0 && person && (!kinds || kinds.includes("message" as never))
+          handed.length > 0 && person && (!rawKinds || rawKinds.includes("message"))
             ? searchHandedFor(deps, ctx, handed, person, { text: str(input.query), limit, wordsOnly })
             : [],
         ]);

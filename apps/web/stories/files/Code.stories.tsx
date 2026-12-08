@@ -1,6 +1,8 @@
 import type { CodeSession } from "@agenteschat/client";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { userEvent, within } from "storybook/test";
 import { ADA_ID, ATLAS_ID, ENG_ID, NOW, ORG_ID } from "../../test/fake-api";
+import { dialogOpen, onPage, press } from "../plays";
 import { filesScreen, inEng } from "./page";
 
 const meta = {
@@ -14,6 +16,9 @@ const meta = {
         "components/code/CodePanel.tsx",
         "components/code/CodeFiles.tsx",
         "components/code/CodeGit.tsx",
+        "components/code/CodeBetaDialog.tsx",
+        "components/code/CodeHome.tsx",
+        "components/code/CodeSessionView.tsx",
       ],
     },
   },
@@ -78,8 +83,9 @@ const SESSIONS: CodeSession[] = [
 ];
 
 /** Starts the Code page with agents that can code and the sessions above. */
-const withSessions = (path: string, sessions: CodeSession[], seen = true) =>
+const withSessions = (path: string, sessions: CodeSession[], seen = true, play?: StoryObj["play"]) =>
   filesScreen(path, {
+    play,
     state: (s) => {
       s.codeWork = true;
       s.messages.push(
@@ -123,7 +129,10 @@ export const BetaNotice: StoryObj = withSessions(code, SESSIONS, false);
 export const HomeEmpty: StoryObj = withSessions(code, []);
 
 /** A session that is running, with its plan on top. */
-export const SessionWorking: StoryObj = withSessions(`${code}/s-working`, SESSIONS);
+export const SessionWorking: StoryObj = {
+  ...withSessions(`${code}/s-working`, SESSIONS),
+  parameters: { layout: "fullscreen", covers: { route: "/org/$orgId/code/$sessionId" } },
+};
 
 /** A session waiting on the person, with a pull request open. */
 export const SessionWithPullRequest: StoryObj = withSessions(`${code}/s-pr`, SESSIONS);
@@ -139,3 +148,16 @@ export const SessionLongNames: StoryObj = {
   ...withSessions(`${code}/s-long`, SESSIONS),
   tags: ["long-text"],
 };
+
+/** Where to work: the agent's repositories, with a search. */
+export const RepoPicker: StoryObj = withSessions(code, SESSIONS, true, async () => {
+  await press(/^Where to work/);
+  await dialogOpen("Where to work");
+});
+
+/** A session's ⋯: its pull request and Close session. */
+export const SessionMenu: StoryObj = withSessions(`${code}/s-pr`, SESSIONS, true, async () => {
+  const head = await onPage(".code-head");
+  await userEvent.click(await within(head).findByRole("button", { name: "More" }, { timeout: 5000 }));
+  await within(document.body).findByRole("menu", {}, { timeout: 5000 });
+});

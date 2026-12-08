@@ -275,8 +275,10 @@ html:not([data-pointer]) .pins-pop__item:has(> .thread-pop__row:focus-visible) {
   height: 24px;
   color: var(--faint);
 }
-/* "DM com Theo · 4 respostas · há 2 min": the place may shorten, the count and time never do. */
-.thread-head__meta {
+/* "DM com Theo · 4 respostas · há 2 min", and the thread's own "#eng · Closed" (`.thread-head__place`): the place
+   may shorten, the rest never does. */
+.thread-head__meta,
+.thread-head__place {
   --meta-gap: 6px;
   display: flex;
   align-items: baseline;
@@ -284,10 +286,12 @@ html:not([data-pointer]) .pins-pop__item:has(> .thread-pop__row:focus-visible) {
   min-width: 0;
   white-space: nowrap;
 }
-.thread-head__meta > * {
+.thread-head__meta > *,
+.thread-head__place > * {
   flex: none;
 }
-.thread-head__meta > .thread-head__where {
+.thread-head__meta > .thread-head__where,
+.thread-head__place > .thread-head__where {
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
@@ -296,6 +300,70 @@ html:not([data-pointer]) .pins-pop__item:has(> .thread-pop__row:focus-visible) {
 /* A "·" inside the place's own words: the line's gap on each side, as between the line's parts. */
 .thread-head__dot {
   margin-inline: var(--meta-gap);
+}
+/* The thread's own header (`ThreadHeader`), two rows: the bar (back, faces, where it lives and its state, the glyphs)
+   and the title under it, at the header's width. A phone keeps its top's safe area and the header's sides. */
+.channel__header.thread-head--rows {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: var(--space-2);
+  padding-block: var(--space-3);
+}
+@media (max-width: 760px) {
+  .channel__header.thread-head--rows {
+    padding-block: calc(env(safe-area-inset-top, 0px) + var(--space-2)) var(--space-3);
+  }
+  /* The phone's header starts 8 in, for the back's glyph: the title starts at its words, 12 in as on the right. */
+  .thread-head--rows > .thread-title {
+    padding-inline-start: var(--space-1);
+  }
+}
+.thread-head__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 28px;
+}
+/* Nothing beside the faces to rise to: they centre on the bar's line. */
+.thread-head__bar > .thread-head__who {
+  align-self: center;
+}
+/* Its ⋯, full screen and × stand 8 apart, as every header's glyphs: the bar's own gap is wider from the words. */
+.thread-head__bar > .ac-btn + .ac-btn {
+  margin-inline-start: calc(var(--space-2) - var(--space-3));
+}
+/* Where it lives takes the bar's room, pushing the glyphs to its end. */
+.thread-head__place {
+  flex: 1;
+}
+/* The state in words, in its colour, never a pill: closed is done, archived is put away. */
+.thread-head__state--closed {
+  color: var(--ok);
+}
+.thread-head__state--archived {
+  color: var(--faint);
+}
+/* The title under the bar, the conversation's size: two lines at most, then "…". The whole of it is the thread's
+   first message, right below. */
+.thread-head--rows > .thread-title {
+  display: block;
+  font-size: var(--text-lg);
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+.thread-head--rows .thread-title__text,
+.thread-head--rows .thread-title__button {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+/* The title's line while the thread loads (`ChannelSkeleton`), as tall as the title's. */
+.channel__skeleton-title.thread-head__skeleton-title {
+  height: 22px;
 }
 /* A phone: the back and the actions keep the top row, and the faces, the title and its line take the row under it,
    whole. Beside the back and three actions the line had 42px at 320 and cut its replies and time. */
@@ -901,11 +969,6 @@ html:not([data-pointer]) .thread-line:focus-visible {
   display: inline-flex;
   flex: none;
 }
-/* Framed faces, agents and people one size: they barely overlap, so none is cut. Not after a person's initials, which
-   fill their tile (the kit's `.ac-avatar-stack` keeps the next face past it). */
-.thread-line__who .ac-avatar-stack > .ac-avatar:where(:not([data-kind="person"]:not(:has(img)))) + .ac-avatar {
-  margin-left: -3px;
-}
 .thread-line__state {
   display: inline-flex;
   align-items: center;
@@ -1036,13 +1099,13 @@ html:not([data-pointer]) .thread-line:focus-visible {
   overflow-y: auto;
 }
 /*
- * What opens in a panel (an agent's page, a task, Auditoria's details, an agent's side in a DM) is the panel's width,
- * its sides even: the room the kit's scrollbar takes at the scroller's end comes back out of the view's own end, under
- * the scrollbar. That room is the panel's width (100cqw, the panel being the nearest container) less the scroller's
- * content box (100%) and its side padding (`--pane-x`), so it is 0 wherever a scrollbar takes none (a touch screen,
- * overlay scrollbars, the geometry check's Chromium) and follows the scrollbar as it comes and goes.
+ * What opens in a panel (an agent's page, a task, Auditoria's details, a conversation's right column) is the panel's
+ * width, its sides even: the room the kit's scrollbar takes at the scroller's end comes back out of the view's own end,
+ * under the scrollbar. That room is the panel's width (100cqw, the panel being the nearest container) less the
+ * scroller's content box (100%) and its side padding (`--pane-x`), so it is 0 wherever a scrollbar takes none (a touch
+ * screen, overlay scrollbars, the geometry check's Chromium) and follows the scrollbar as it comes and goes.
  */
-:is(.thread-panel, .members-side) > :is(.thread-panel__page, .dm-side__scroll) > * {
+:is(.thread-panel, .members-side) > :is(.thread-panel__page, .side-col__scroll) > * {
   margin-inline-end: calc(100% + 2 * var(--pane-x, 0px) - 100cqw);
 }
 /* The agent's page needs more room than a thread: wider, and its narrow rules follow this width. */

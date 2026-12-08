@@ -36,7 +36,7 @@ import { useOrg } from "@/providers/org";
 import { AgentAvatar, Button, Icon, LineIcon, Text, useTheme } from "@/ui";
 import { router } from "@/ui/navigation";
 import { openConnectAi } from "../ai/NoAiCard";
-import { type AskAnswer, AskButtons, AskCard, AskFoot, useAskStore } from "../chat/asks";
+import { ASK_FACE, type AskAnswer, AskButtons, AskCard, AskFoot, useAskStore } from "../chat/asks";
 import { requestComposerText } from "../chat/composer-request";
 import { ConnectorIcon } from "../connectors/ConnectorIcon";
 import { chatHref } from "../links/logic";
@@ -167,7 +167,7 @@ export function AgentProposalView({
               {byRightHand ? delegateUndo : null}
               {status === "created" && card.agentId ? (
                 <Button
-                  variant="ghost"
+                  variant="text"
                   size="card"
                   label={t("newAgent.openProfile")}
                   onPress={() => router.push(`/agent/${encodeURIComponent(card.agentId ?? "")}` as never)}
@@ -179,7 +179,7 @@ export function AgentProposalView({
                 // Not made with it (the agent wasn't where it reports yet): made from here once it is, by who made the
                 // agent (its owner) or who may make a routine for it (ADR 0085 addendum of 2026-11-17).
                 <Button
-                  variant="ghost"
+                  variant="text"
                   size="card"
                   label={t("newAgent.routineKeep", { name: draft.routine?.name })}
                   disabled={makeRoutine.isPending}
@@ -198,7 +198,7 @@ export function AgentProposalView({
       answer={answer}
       lead={(byRightHand && delegate?.reason) || why || t("actionCard.agentProposal.title", { agent: proposer })}
       well={{
-        tile: <AgentAvatar agent={fullLook(draft.appearance)} size={20} name={draft.name} live={false} />,
+        tile: <AgentAvatar agent={fullLook(draft.appearance)} size={ASK_FACE} name={draft.name} live={false} />,
         title: draft.name,
         detail: [`@${draft.handle}`, draft.role].filter(Boolean).join(" · "),
         more: {

@@ -26,6 +26,12 @@ describe("the channel header, as Discord's", () => {
     const line = header.querySelector(":scope > .ac-actline.channel__line") as HTMLElement;
     expect(line.firstElementChild?.matches(".channel__head-text")).toBe(true);
     expect(line.lastElementChild?.matches(".channel__acts")).toBe(true);
+    // Their clear plate at rest is the kit ghost's: no app rule draws it.
+    for (const b of header.querySelectorAll(".channel__acts > .channel__icon"))
+      expect([b.getAttribute("aria-label"), b.classList.contains("ac-btn--ghost")]).toEqual([
+        b.getAttribute("aria-label"),
+        true,
+      ]);
     const icons = [...header.querySelectorAll<HTMLElement>(".channel__acts > .channel__icon")]
       .filter((b) => !b.classList.contains("channel__search-icon"))
       .map((b) => b.getAttribute("aria-label"));

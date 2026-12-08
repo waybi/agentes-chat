@@ -323,6 +323,22 @@ export function landOn(href: Href) {
   else router.replace(href);
 }
 
+/**
+ * Closes the screens and sheets over the tabs, down to Conversas, when any are open: what a workspace leaves behind
+ * when another one comes on screen. Each of them reads the workspace on screen, so one left there shows the new
+ * workspace's nothing (a conversation with no name and no messages). True when something was closed.
+ */
+export function closeToHome(): boolean {
+  try {
+    if (!router.canDismiss()) return false;
+    router.dismissTo("/");
+    return true;
+  } catch {
+    // The router isn't up yet: nothing is pushed.
+    return false;
+  }
+}
+
 /** `<Redirect>` for a screen with nothing to show: it lands (`landOn`) where it sends the person. */
 export function LandOn({ href }: { href: Href }) {
   useFocusEffect(useCallback(() => landOn(href), [href]));

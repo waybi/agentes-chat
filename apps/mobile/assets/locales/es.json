@@ -3,6 +3,7 @@
     "NSPhotoLibraryUsageDescription": "Para enviar imágenes en tus conversaciones.",
     "NSCameraUsageDescription": "Para tomar fotos para tus conversaciones y escanear códigos QR.",
     "NSPhotoLibraryAddUsageDescription": "Para guardar imágenes de tus conversaciones en Fotos.",
-    "NSMicrophoneUsageDescription": "Para grabar mensajes de voz en tus conversaciones."
+    "NSMicrophoneUsageDescription": "Para grabar mensajes de voz en tus conversaciones.",
+    "NSLocationWhenInUseUsageDescription": "Para compartir tu ubicación con un agente, solo cuando tocas Compartir en su solicitud."
   }
 }

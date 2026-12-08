@@ -303,7 +303,14 @@ export function createMockArtifacts(
     answerChoices: async (_orgId, id, picks, _clientId, others) => ({
       choices: {
         id,
-        answer: { userId: "me", picks, messageId: null, at: new Date().toISOString(), ...(others ? { others } : {}) },
+        // The signed-in person answers, as on the server.
+        answer: {
+          userId: (await me()).id,
+          picks,
+          messageId: null,
+          at: new Date().toISOString(),
+          ...(others ? { others } : {}),
+        },
       },
       messageId: mockId("msg"),
     }),

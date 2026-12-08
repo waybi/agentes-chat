@@ -2,7 +2,7 @@ import type { ApiClient } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { shownWhole } from "@agenteschat/client/lib/message-length";
 import { isAppLocale } from "@agenteschat/i18n/locale";
-import { redrawSkies, seededRandom, trackInput } from "@agenteschat/ui";
+import { redrawSkies, SKY_FRAME_MS, seededRandom, trackInput } from "@agenteschat/ui";
 import type { StoryContext, StoryObj } from "@storybook/react-vite";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { AppProviders, type AppServices } from "@/app/providers";
@@ -14,7 +14,9 @@ import { routeTree } from "@/routeTree.gen";
 import { createFakeApi, type FakeState, fakeLiveOf, NOW, seedState } from "../test/fake-api";
 import { createFakeAuth } from "../test/fake-auth";
 import { FakeSocket, fakeSockets } from "../test/fake-socket";
+import { type DesktopApp, openInDesktopApp } from "./desktop";
 import { englishAnswers, inEnglish } from "./english";
+import { forgetStorage } from "./fresh";
 
 export { ADA_ID, ATLAS_ID, ENG_ID, GENERAL_ID, NOW, ORG_ID } from "../test/fake-api";
 
@@ -32,6 +34,8 @@ type ScreenOptions = {
   play?: StoryObj["play"];
   /** The story pictures the root's crash or not-found screen: any other story that lands on one fails. */
   notice?: boolean;
+  /** The page inside the desktop app's main window (`desktop.ts`), on a Mac with `{}`. */
+  desktop?: DesktopApp;
 };
 
 /**
@@ -77,10 +81,9 @@ async function startApp(path: string, options: ScreenOptions, globals: StoryCont
     isAppLocale(globals.locale) && globals.locale !== "en" ? globals.locale : (options.locale ?? "en");
   const theme = globals.theme === "dark" ? "dark" : "light";
   // What a browser keeps between visits is the app's start here: each story starts like a fresh browser, or one
-  // story's saved view (a sidebar section folded, a list picked over cards) is the next one's picture. Storybook's own
-  // keys share the origin and stay.
-  for (const area of [localStorage, sessionStorage])
-    for (const key of Object.keys(area)) if (!/storybook/i.test(key)) area.removeItem(key);
+  // story's saved view (a sidebar section folded, a list picked over cards) is the next one's picture. Again here, for
+  // a story opened after another without a page load (the catalog's preview forgets it on each load).
+  forgetStorage();
   shownWhole.clear();
   // The app follows the person's picks (this browser's and the server's) over the catalog's toolbar: they are the
   // toolbar's here. The fake server's Walter picked Portuguese otherwise.
@@ -94,6 +97,7 @@ async function startApp(path: string, options: ScreenOptions, globals: StoryCont
   englishAnswers(api);
   await options.prepare?.(api);
   const i18n = await loadI18n(locale);
+  openInDesktopApp(options.desktop, i18n, state);
   const toasts = createToastStore();
   const queryClient = createQueryClient({
     onUnauthorized: () => {},
@@ -131,8 +135,9 @@ const frame = () => new Promise((ok) => requestAnimationFrame(ok));
 // Taken before any story runs: a story may stop `performance.now` to hold its skies still.
 const clock = performance.now.bind(performance);
 /**
- * One second in: the same instant on every run, and before any story's play ends. Never ahead of the page's frames: a
- * sky that wakes compares their times with this clock, and one ahead of them never draws (blank after a resize).
+ * One second in: the instant every picture is held at. The workspace sky's stars twinkle from the clock, so a page held
+ * at any other instant shows them in another phase. Never ahead of the page's frames: a sky that wakes compares their
+ * times with this clock, and one ahead of them draws late (blank after a resize).
  */
 const STILL_AT = 1000;
 
@@ -209,8 +214,9 @@ async function arrived(app: App, notice = false) {
 async function holdStill() {
   const ending = document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity);
   await Promise.all(ending.map((a) => a.finished.catch(() => undefined)));
-  const still = Math.min(clock(), STILL_AT);
-  performance.now = () => still;
+  // A fast machine ends a play before then: the page's frames reach the instant first, a sky's frame past it after.
+  while (clock() < STILL_AT + SKY_FRAME_MS) await frame();
+  performance.now = () => STILL_AT;
   redrawSkies();
   await frame();
   await frame();

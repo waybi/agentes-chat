@@ -20,7 +20,7 @@ We want a phone app with the same identity and behavior as the web. Today all cl
   - `realtimeUrl(base: string | { protocol: string; host: string }, orgId)` and `RealtimeConnection({ url, createSocket, ... })`, where `createSocket` is injected (the app passes a factory that adds headers).
   - Subpath exports: `@agenteschat/client` (root: api, types, keys, queries, realtime) and `@agenteschat/client/lib/<name>` for each moved helper.
 - `@agenteschat/i18n` (`packages/i18n`): `ptBR`, `en`, `type Translations`, and `resources` (i18next shape, one namespace). It keeps the parity guard.
-- `@agenteschat/tokens` (`packages/tokens`): `light` and `dark` color maps with the CSS variable names in camelCase (`bg`, `raised`, `sunken`, `glass`, `line`, `line2`, `ink`, `ink2`, `muted`, `faint`, `agent`, `agent2`, `ok`, `warn`, `danger`, …), `shadows` (`e1`, `e2`, `e3` as layer lists `{ x, y, blur, spread, color }`), `radius`, `fonts` (`sans` Onest, `display` Funnel Display, `dot` Doto) and `motion` (bezier curves, spring). `docs/design/design-system/tokens.css` stays the source of truth, and a test keeps the TS values equal to it.
+- `@agenteschat/tokens` (`packages/tokens`): `light` and `dark` color maps with the CSS variable names in camelCase (`bg`, `raised`, `sunken`, `glass`, `line`, `line2`, `ink`, `ink2`, `muted`, `faint`, `agent`, `agent2`, `ok`, `warn`, `danger`, …), `shadows` (`e1`, `e2`, `e3` as layer lists `{ x, y, blur, spread, color }`), `radius`, `fonts` (`sans` Onest, `display` Funnel Display, `dot` Doto) and `motion` (bezier curves, spring). `packages/ui/src/styles/tokens.css` is the source of truth; the TS values are generated from it (`bun run tokens`).
 - The agent engine stays single. `@agenteschat/ui` exports `./agent/engine` (the existing `engine.js`) and the DOM-free sky math. The app draws through a small adapter from the engine's `Ctx2D` subset to React Native Skia. The sky and the fuse in the app are a Skia shader whose output a test compares against the shared math.
 
 **3. App sessions without browser CSRF.**
@@ -302,3 +302,28 @@ gesture, so it carries nothing else around it (`features/you-sky`).
   pull, and You comes in with the push's crossfade, with no cover.
 - **Switch.** `SWIPE_TO_YOU` in `features/you-sky/logic.ts` turns it off, which brings back the plain push from the
   mark. It also stays off where the device can't compile the shader. The mark stays the screen reader's way to You.
+
+## Addendum (2026-12-07): Android's crashes on a pop and on coming back to the foreground
+
+Four of five crash reports on the Play Store (45 of 55 from November to December 6) were "The specified child already
+has a parent", from mounting a view's move (react-native-screens#5202). A popped screen holds its subtree in view
+transitions so that its content stays during the exit animation, and that starts on a `post` that runs before the frame
+mounting the transactions pulled just before the pop. expo-router dispatches `back()` one commit after the state update
+of the same press, so a press that changes a wrapper's `pointerEvents` or style (Fabric flattens or unflattens it, which
+moves its child) or reorders keyed children, then goes back, left the moved view held by its old parent. Upstream keeps
+it in Stack v4, so our react-native-screens patch handles it:
+
+- **Moves are known before they mount.** The screen removal listener, which already reads every pulled transaction,
+  tells Java of each view a transaction removes and inserts again without deleting it (`PendingMoves`). The popped
+  screen leaves such a view out of its transition while its move isn't mounted: a move to another parent until the
+  view is that parent's child, a move within one parent for a second. Only that view can leave the exit animation
+  early, and only in that race. No screen has to keep its views from moving around a back.
+- **The tabs wait for the FragmentManager.** Coming back to the foreground, a tab's fragment sends an event from
+  `onStart`, Reanimated mounts at once and the tabs' selection would commit while the FragmentManager is still
+  running that start ("FragmentManager is already executing transactions", react-native-screens#4199). The tabs'
+  update then runs on the next turn of the main thread.
+- **Proof on the emulator.** `app/preview/pop` (measuring builds) pushes a screen and leaves it in the same turn as an
+  update that moves one of its views, 24 times; android.yml's `screens` with `tours: preview/pop` runs it, and the walk
+  says "pop-end" only if the app is still up.
+- **Readable reports.** The production build sends R8's map with the bundle: without it the Play Store showed renamed
+  classes and filed one crash under two issues.

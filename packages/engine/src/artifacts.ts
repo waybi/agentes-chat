@@ -194,7 +194,7 @@ export type ArtifactContent =
   | LiveContent;
 
 /**
- * One question of a choice card (ADR 0124): its options are shown as A, B, C…, and after them "Outra resposta", a
+ * One question of a choice card (ADR 0124): its options are shown as 1, 2, 3…, and after them "Outra resposta", a
  * written answer (picked as the index past the last option).
  */
 export interface ChoiceQuestion {
@@ -210,15 +210,13 @@ export interface ChoiceQuestion {
 const OTHER_OPTION =
   /^(?:outr[ao]|other|otr[ao])(?:\s+(?:op[cç][aã]o|resposta|coisa|option|answer|opci[oó]n|respuesta))?(?:\s*\(.*\))?[\s.…:!?]*$/iu;
 
-/** A choice card as text, for the model and for search: each question with its lettered options. */
+/** A choice card as text, for the model and for search: each question with its numbered options. */
 export function choicesText(questions: ChoiceQuestion[]): string {
   return questions
     .map((q, i) =>
       [
         questions.length > 1 ? `${i + 1}. ${q.question}` : q.question,
-        ...q.options.map(
-          (o, j) => `${String.fromCharCode(65 + j)}. ${o.label}${o.description ? ` (${o.description})` : ""}`,
-        ),
+        ...q.options.map((o, j) => `${j + 1}) ${o.label}${o.description ? ` (${o.description})` : ""}`),
       ].join("\n"),
     )
     .join("\n\n");

@@ -35,8 +35,8 @@ import type {
   WebhookProvider,
   WebhookSetup,
 } from "@agenteschat/client";
-import { nextOccurrences } from "@agenteschat/ui";
-import { fromApiRule } from "@/lib/recurrence";
+import { nextOccurrences } from "@agenteschat/ui/recurrence";
+import { fromApiRule } from "../../src/lib/recurrence";
 import { clone, type MockContext, MockNotFoundError, minutesAgo, mockId, perOrg } from "./context";
 
 const DAY_LABEL = [
@@ -159,6 +159,14 @@ export function parseSchedulePhrase(phrase: string, timezone = "America/Sao_Paul
   if (!phrase.trim()) return { ok: false, error: "Escreva quando a rotina deve rodar." };
   if (!rule) return { ok: false, error: UNREADABLE };
   return { ok: true, cron: cronOf(rule), description: describeOf(rule), timezone };
+}
+
+/** A schedule's next run: by its rule, in the rule's zone, like the server; an old cron-only one by its cron. */
+function nextScheduleRun(trigger: Routine["trigger"], from: Date): string | null {
+  if (trigger.type !== "schedule") return null;
+  if (trigger.rule)
+    return nextOccurrences(fromApiRule(trigger.rule, localYmd(from)), from, 1)[0]?.toISOString() ?? null;
+  return nextCronRun(trigger.cron, from)?.toISOString() ?? null;
 }
 
 /** Next time a `m h dom * dow` cron fires after `from` (local time). */
@@ -367,8 +375,7 @@ export function createMockPlanning(
         ...over,
       };
       if (!r.active) r.state = "paused";
-      if (r.active && r.trigger.type === "schedule")
-        r.nextRunAt = nextCronRun(r.trigger.cron, now)?.toISOString() ?? null;
+      if (r.active) r.nextRunAt = nextScheduleRun(r.trigger, now);
       return r;
     };
     const sched = (phrase: string) => {
@@ -893,7 +900,7 @@ export function createMockPlanning(
           target: input.target,
           trigger,
           active: true,
-          nextRunAt: trigger.type === "schedule" ? (nextCronRun(trigger.cron, ctx.now())?.toISOString() ?? null) : null,
+          nextRunAt: nextScheduleRun(trigger, ctx.now()),
           createdAt: ctx.now().toISOString(),
           access: "act",
           report: input.report ?? "when_new",
@@ -927,10 +934,7 @@ export function createMockPlanning(
         } else if (patch.trigger?.type === "connector")
           r.trigger = { ...patch.trigger, status: "active", lastError: null };
         else if (patch.trigger) r.trigger = patch.trigger;
-        r.nextRunAt =
-          r.active && r.trigger.type === "schedule"
-            ? (nextCronRun(r.trigger.cron, ctx.now())?.toISOString() ?? null)
-            : null;
+        r.nextRunAt = r.active ? nextScheduleRun(r.trigger, ctx.now()) : null;
         return clone(r);
       },
       remove: async (orgId, id) => {
@@ -960,10 +964,7 @@ export function createMockPlanning(
         record("routines.setActive", id, active);
         const r = await findRoutine(orgId, id);
         setActive(r, active);
-        r.nextRunAt =
-          active && r.trigger.type === "schedule"
-            ? (nextCronRun(r.trigger.cron, ctx.now())?.toISOString() ?? null)
-            : null;
+        r.nextRunAt = active ? nextScheduleRun(r.trigger, ctx.now()) : null;
         return clone(r);
       },
       runNow: async (orgId, id) => {

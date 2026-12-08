@@ -86,3 +86,43 @@ export function contentBox({ width, height, channels, pixels }: Image) {
   if (right < 0) return "flat";
   return { x: left, y: top, width: right - left + 1, height: bottom - top + 1 };
 }
+
+/** Where two pictures differ: the box around the pixels that differ, and how many do. */
+export type Difference = { x: number; y: number; width: number; height: number; pixels: number };
+
+/**
+ * Where `b` differs from `a`, or null when they are the same. Pictures of two sizes are laid over each other from the
+ * top left: a pixel only one of them has differs.
+ */
+export function difference(a: Image, b: Image): Difference | null {
+  const width = Math.max(a.width, b.width);
+  const height = Math.max(a.height, b.height);
+  const rgba = (img: Image, x: number, y: number) => {
+    if (x >= img.width || y >= img.height) return -1;
+    const i = (y * img.width + x) * img.channels;
+    const p = img.pixels;
+    return (
+      (((p[i] as number) << 24) |
+        ((p[i + 1] as number) << 16) |
+        ((p[i + 2] as number) << 8) |
+        (img.channels === 4 ? (p[i + 3] as number) : 255)) >>>
+      0
+    );
+  };
+  let left = width;
+  let top = height;
+  let right = -1;
+  let bottom = -1;
+  let pixels = 0;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (rgba(a, x, y) === rgba(b, x, y)) continue;
+      pixels++;
+      if (x < left) left = x;
+      if (x > right) right = x;
+      if (y < top) top = y;
+      bottom = y;
+    }
+  }
+  return pixels ? { x: left, y: top, width: right - left + 1, height: bottom - top + 1, pixels } : null;
+}

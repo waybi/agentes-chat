@@ -161,6 +161,9 @@ export const auditLog = pgTable(
     index().on(t.orgId, t.createdAt),
     index().on(t.orgId, t.id),
     index().on(t.orgId, t.actorType, t.actorId, t.id),
+    // A run's rows of one action (`othersPersonalTools`, whenever a run's steps are opened): the org's indexes read
+    // every row of the workspace for it. Built concurrently: every tool call is a row here.
+    index("audit_log_run_action_idx").on(t.runId, t.action).where(sql`${t.runId} is not null`).concurrently(),
   ],
 );
 

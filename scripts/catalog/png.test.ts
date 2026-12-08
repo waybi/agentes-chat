@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { deflateSync } from "node:zlib";
-import { contentBox, decode, type Image } from "./png";
+import { contentBox, decode, difference, type Image } from "./png";
 
 /**
  * A PNG of `image`, row `y` written with filter `filterOf(y)`, its data split over `parts` IDAT chunks. CRCs are left
@@ -124,4 +124,29 @@ test("a part touching an edge reaches that edge", () => {
     width: 5,
     height: 10,
   });
+});
+
+test("two takes alike differ nowhere", () => {
+  const a = page(40, 30, [{ x: 5, y: 6, w: 10, h: 4, rgb: [0, 0, 0] }]);
+  expect(difference(a, page(40, 30, [{ x: 5, y: 6, w: 10, h: 4, rgb: [0, 0, 0] }]))).toBeNull();
+});
+
+test("where two takes differ: the box around every differing pixel, and how many differ", () => {
+  const a = page(40, 30, [{ x: 30, y: 2, w: 4, h: 4, rgb: [237, 238, 252] }]);
+  const b = page(40, 30, [
+    { x: 30, y: 2, w: 4, h: 4, rgb: [241, 243, 253] },
+    { x: 8, y: 25, w: 1, h: 1, rgb: [254, 255, 255] },
+  ]);
+  expect(difference(a, b)).toEqual({ x: 8, y: 2, width: 26, height: 24, pixels: 17 });
+});
+
+test("takes of two sizes: what only the larger has differs", () => {
+  const rgba = (width: number, height: number) => ({
+    width,
+    height,
+    channels: 4,
+    pixels: new Uint8Array(width * height * 4).fill(255),
+  });
+  expect(difference(rgba(10, 8), rgba(10, 10))).toEqual({ x: 0, y: 8, width: 10, height: 2, pixels: 20 });
+  expect(difference(rgba(10, 8), page(10, 8, []))).toBeNull();
 });

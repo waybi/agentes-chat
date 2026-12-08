@@ -9,12 +9,7 @@ test("words and their actions wrap as the web's .ac-actline: the words from thei
   expect(line).toContain('row: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-start" }');
   expect(line).toContain('text: { flexGrow: 1, flexShrink: 1, flexBasis: "auto", minWidth: 0 }');
   // Not an approval's requests on a card of several: their buttons always go under their words (`chat/cards.tsx`).
-  for (const user of [
-    "ui/SectionHeader.tsx",
-    "features/agents/ImportAgents.tsx",
-    "features/agents/NewAgentScreen.tsx",
-    "features/push/PushOfferLine.tsx",
-  ])
+  for (const user of ["ui/SectionHeader.tsx", "features/agents/ImportAgents.tsx", "features/push/PushOfferLine.tsx"])
     expect(readFileSync(join(SRC, user), "utf8")).toContain("ACT_LINE.row");
 });
 

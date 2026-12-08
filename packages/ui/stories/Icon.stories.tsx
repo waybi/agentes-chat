@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Icon, type IconName, iconNames } from "../src/icons/Icon";
+import { Icon, type IconName, type IconTone, iconNames } from "../src/icons/Icon";
 
 const row = { display: "flex", gap: 16, alignItems: "center" } as const;
 
@@ -50,6 +50,20 @@ export const Colored: Story = {
     <div style={{ ...row, color: "var(--danger, #b42a20)" }}>
       <Icon {...args} />
       <span>Inherits the text color</span>
+    </div>
+  ),
+};
+const TONES: IconTone[] = ["faint", "muted", "ink", "ink2", "ok", "warn", "danger"];
+export const Tones: Story = {
+  render: (args) => (
+    <div style={{ display: "grid", gap: 8 }}>
+      {TONES.map((tone) => (
+        <div key={tone} style={{ ...row, gap: 8 }}>
+          <Icon {...args} tone={tone} />
+          <Icon name="spinner" size={16} tone={tone} />
+          <span>{tone}</span>
+        </div>
+      ))}
     </div>
   ),
 };

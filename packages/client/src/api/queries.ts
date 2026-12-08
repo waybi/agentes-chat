@@ -76,6 +76,7 @@ import { replyOf } from "../lib/reply";
 import { firstVisitOf, teamAnswered } from "../lib/right-hand";
 import { type LodiPrefs, type LodiPrefsPatch, legacyPatch } from "../lib/right-hand-prefs";
 import { usagePauseRefetchMs } from "../lib/routine-view";
+import { zoneOf } from "../lib/routines";
 import { withRead } from "../lib/seen";
 import {
   knownToolOrder,
@@ -193,6 +194,7 @@ import type {
   JevKey,
   JevKeyInput,
   JoinRequest,
+  LinkPreview,
   LocalSpeech,
   Machine,
   MachineAccessReduce,
@@ -593,26 +595,53 @@ function onQueryEvent(cache: QueryCache, hash: string, types: readonly QueryEven
 }
 export const useAuthConfig = () => useQuery(authConfigQuery(useApi()));
 
+/** When this app started: a `me` from before it is the device's snapshot (`snapshot.ts`), not the server's answer. */
+const STARTED_AT = Date.now();
+
+/**
+ * Who the apps' trackers run for (ADR 0274), as the server said since this app started: the snapshot's `me` may be from
+ * before they turned it off elsewhere, or from a place where nobody asks first. `personId` undefined: not known yet
+ * (the server didn't answer); null: nobody is signed in.
+ */
+export function useAnalyticsPerson() {
+  const { data, dataUpdatedAt } = useMe();
+  const known = data !== undefined && dataUpdatedAt >= STARTED_AT;
+  const user = data?.user;
+  return {
+    personId: known ? (user?.id ?? null) : undefined,
+    allows: user?.productAnalytics !== false,
+    unasked: user?.productAnalyticsAsk === true,
+  };
+}
+
 /**
  * The person's product analytics switch (ADR 0274; the onboarding's line, the account's settings): `shown` only where
- * the server collects, `on` as `me` says it. Turning it off stops at once, before the server answers; a save that fails
- * puts it back.
+ * the server collects, `on` as `me` says it, `ask` while the law wants their yes first and they didn't answer. Turning it
+ * off stops at once, before the server answers (a save that fails puts it back); turning it on waits for the server to
+ * have their yes.
  */
 export function useAnalyticsSwitch() {
   const api = useApi();
   const qc = useQueryClient();
-  const shown = Boolean(useAuthConfig().data?.productAnalytics);
-  const on = useMe().data?.user.productAnalytics !== false;
-  const put = (value: boolean) => {
+  const shown = Boolean(useAuthConfig().data?.analytics);
+  const user = useMe().data?.user;
+  const on = user?.productAnalytics !== false;
+  const ask = user?.productAnalyticsAsk === true;
+  const put = (choice: Pick<Me["user"], "productAnalytics" | "productAnalyticsAsk">) => {
     const now = qc.getQueryData<Me>(keys.me);
-    if (now) qc.setQueryData<Me>(keys.me, { ...now, user: { ...now.user, productAnalytics: value } });
+    if (now) qc.setQueryData<Me>(keys.me, { ...now, user: { ...now.user, ...choice } });
   };
+  const chosen = (value: boolean) => put({ productAnalytics: value, productAnalyticsAsk: false });
   const save = useMutation({
     mutationFn: (value: boolean) => api.account.setProductAnalytics(value),
-    onMutate: (value) => put(value),
-    onError: (_e, value) => put(!value),
+    onMutate: (value) => {
+      if (!value) chosen(false);
+      return { productAnalytics: on, productAnalyticsAsk: ask };
+    },
+    onSuccess: (_r, value) => chosen(value),
+    onError: (_e, _value, was) => was && put(was),
   });
-  return { shown, on, set: (value: boolean) => save.mutate(value), saving: save.isPending };
+  return { shown, on, ask, set: (value: boolean) => save.mutate(value), saving: save.isPending };
 }
 
 /**
@@ -641,10 +670,12 @@ function useSurfaceLinkMutation<T, R>(run: (input: T) => Promise<R>) {
   });
 }
 
-/** "This is me": the pending link becomes active. */
+/** "This is me": the pending link becomes active. `digits`: the two the surface's chat shows, for a link asked for there. */
 export function useConfirmSurfaceLink() {
   const api = useApi();
-  return useSurfaceLinkMutation((linkId: string) => api.surfaces.confirm(linkId));
+  return useSurfaceLinkMutation((input: { linkId: string; digits?: string }) =>
+    api.surfaces.confirm(input.linkId, input.digits),
+  );
 }
 
 /** Cancels a pending link or unlinks an active one. */
@@ -653,64 +684,20 @@ export function useRemoveSurfaceLink() {
   return useSurfaceLinkMutation((linkId: string) => api.surfaces.remove(linkId));
 }
 
+/** Chooses the workspace my link on the surface answers in; the links are read again after. */
+export function useSetSurfaceWorkspace() {
+  const api = useApi();
+  return useSurfaceLinkMutation((input: { linkId: string; orgId: string }) =>
+    api.surfaces.setWorkspace(input.linkId, input.orgId),
+  );
+}
+
 /** Changes my unread nudge on the surface (ADR 0234); the links are read again after. */
 export function useSetSurfaceNudge() {
   const api = useApi();
   return useSurfaceLinkMutation((input: { linkId: string } & Partial<SurfaceNudge>) => {
     const { linkId, ...nudge } = input;
     return api.surfaces.setNudge(linkId, nudge);
-  });
-}
-
-/** Chooses my PIN in the app (ADR 0226), the signed-in session being what lets it. */
-export function useSetSurfacePin() {
-  const api = useApi();
-  return useSurfaceLinkMutation((input: { linkId: string; pin: string }) =>
-    api.surfaces.setPin(input.linkId, input.pin),
-  );
-}
-
-/**
- * A page the surface linked to (ADR 0226), opened once by its token. Read again only when the person comes back to it
- * while it waits on a PIN chosen elsewhere (the app, or the emailed link).
- */
-export function useSurfacePage(token: string | undefined) {
-  const api = useApi();
-  return useQuery({
-    queryKey: ["surface-page", token ?? ""],
-    queryFn: () => api.surfaces.openPage(token ?? ""),
-    enabled: Boolean(token),
-    retry: false,
-    staleTime: Number.POSITIVE_INFINITY,
-    refetchOnWindowFocus: (q) => (q.state.data && !q.state.data.pin.set ? "always" : false),
-    meta: { quiet: true },
-  });
-}
-
-/** Approve with the PIN, or refuse, on that page: the answer is the page as it is now. */
-export function useDecideSurfacePage(token: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (input: { decision: "approve" | "refuse"; pin?: string }) =>
-      api.surfaces.decidePage(token, input.decision, input.pin),
-    meta: { silent: true },
-    onSuccess: (page) => qc.setQueryData(["surface-page", token], page),
-  });
-}
-
-/** "Email me a link" (no PIN yet) or "Forgot your PIN?": a link to choose it, to the account's verified address. */
-export function useEmailSurfacePin(token: string) {
-  const api = useApi();
-  return useMutation({ mutationFn: () => api.surfaces.emailPin(token), meta: { silent: true } });
-}
-
-/** The PIN email's link chooses the PIN; works signed out. */
-export function usePinFromEmail() {
-  const api = useApi();
-  return useMutation({
-    mutationFn: (input: { token: string; pin: string }) => api.surfaces.pinFromEmail(input.token, input.pin),
-    meta: { silent: true },
   });
 }
 
@@ -6834,6 +6821,16 @@ export const useRoutines = (orgId: string) => {
   return useQuery({ ...routinesQuery(api, orgId), refetchInterval: (q) => usagePauseRefetchMs(q.state.data) });
 };
 
+/**
+ * The zone the routine `id` runs in, so a time of one of its runs shown elsewhere (an action approved ahead) reads as
+ * on its page. "" (the device's clock) with no id, or when this person's list of routines doesn't have it.
+ */
+export const useRoutineZone = (orgId: string, id: string | null | undefined) => {
+  const api = useApi();
+  const { data } = useQuery({ ...routinesQuery(api, orgId), enabled: Boolean(id) });
+  return id ? zoneOf(data?.find((r) => r.id === id)) : "";
+};
+
 export const useRoutineRuns = (orgId: string, id: string | null) => {
   const api = useApi();
   return useQuery({
@@ -9118,7 +9115,8 @@ function part<
     | "actions"
     | "actionCards"
     | "agentForYou"
-    | "gifs",
+    | "gifs"
+    | "links",
 >(api: ApiClient, name: K): NonNullable<ApiClient[K]> {
   const value = api[name];
   if (!value) throw new Error(`This API client has no ${name}`);
@@ -9986,6 +9984,30 @@ export function useGifSearch(
     // The words already on screen stay while the next search loads (no flash of the empty state).
     placeholderData: (prev) => prev,
   });
+}
+
+/** How long a link's card is kept by the app: the server keeps it a day, and a page's words rarely change. */
+const LINK_PREVIEW_KEPT_MS = 60 * 60_000;
+
+/**
+ * The card of an address in a message (ADR 0278), read through our server; null while it comes, when there is nothing
+ * to show, and where this server has no previews. Asked once an hour at most per address and message, never again on a
+ * refusal.
+ */
+export function useLinkPreview(orgId: string | null | undefined, url: string, messageId: string): LinkPreview | null {
+  const api = useApi();
+  const { data } = useQuery({
+    queryKey: keys.linkPreview(orgId ?? "", url, messageId),
+    queryFn: () => part(api, "links").preview(orgId ?? "", url, messageId),
+    enabled: Boolean(orgId && api.links),
+    staleTime: LINK_PREVIEW_KEPT_MS,
+    gcTime: LINK_PREVIEW_KEPT_MS,
+    retry: false,
+    refetchOnWindowFocus: false,
+    // A card that doesn't come is no error the person needs to see.
+    meta: { quiet: true },
+  });
+  return data?.preview ?? null;
 }
 
 // ── Databases (ADR 0039) ────────────────────────────────────────────────────

@@ -670,7 +670,9 @@ describe("The order (Cargos' Ordenar), people and new cargos", () => {
     expect(memberActions(true, true, true)).toEqual(["roles", "leave"]);
     expect(memberActions(false, false)).toEqual([]);
     expect(withAddresses([], "ana@example.com")).toEqual([{ email: "ana@example.com", valid: true }]);
-    expect(read("features/members/MembersPage.tsx")).toContain("roles: () => router.push(rolesHref.person(m.userId))");
+    expect(read("features/members/MembersPage.tsx")).toContain(
+      'if (a === "roles") router.push(rolesHref.person(m.userId));',
+    );
     expect(read("features/roles/RoleScreen.tsx")).toContain("params: { role: role.id }");
     const invite = read("features/members/InvitePeople.tsx");
     // The form starts on the cargo, which brings its channels and agents; every address in the send gets it, the one

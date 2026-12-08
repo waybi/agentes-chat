@@ -98,10 +98,11 @@ describe("secret requests (ADR 0027)", () => {
     const aad = secretAad({ requestId: secretRequest.id, orgId: ORG_ID, name: "NPM_TOKEN", target: { kind: "env" } });
     expect(await openSecret(pair.privateKey, box, aad)).toBe("npm_live_abc123");
 
-    // Once sent, the card folds to which secret and one line of how it ended (ADR 0273, addendum of 2026-12-03).
+    // Once sent, the card folds to which secret and one line of how it ended, in the color of what went through
+    // (ADR 0273, addendum of 2026-12-03; ADR 0277).
     const done = screen().getByRole("group", { name: "Pedido de segredo de Ada" });
     expect(done.classList.contains("rq--ended")).toBe(true);
-    expect(done.querySelector(".rq-done__mark[data-done]")).not.toBeNull();
+    expect(done.querySelector(".rq__result-mark[data-done]")).not.toBeNull();
     expect(done.querySelector(".rq__heading b")?.textContent).toBe(KEY_LABEL);
     expect(done.querySelector(".rq__result-line")?.textContent).toContain("Entregue por você");
     expect(within(done).queryByRole("button")).toBeNull();
@@ -151,7 +152,7 @@ describe("secret requests (ADR 0027)", () => {
     expect(state.calls.some((c) => c.method === "secrets.decline")).toBe(true);
     const done = screen().getByRole("group", { name: "Pedido de segredo de Ada" });
     expect(done.textContent).toContain("Recusado. Ada segue sem isso.");
-    expect(done.querySelector(".rq-done__mark[data-done]")).toBeNull();
+    expect(done.querySelector(".rq__result-mark[data-done]")).toBeNull();
   });
 
   // Real time passes in it (the request's own timer), so it gets more than the default 5 s.
@@ -181,11 +182,12 @@ describe("secret requests (ADR 0027)", () => {
     });
     const card = screen().getByRole("group", { name: "Pedido de segredo de Ada" });
     expect(card.textContent).not.toContain("LIA_GOOGLE_PASSWORD");
-    // What is asked, where and with which account, then right under it the reason (ADR 0273).
+    // The agent's reason in its words, then right under it what is asked, where and with which account (ADR 0273,
+    // ADR 0277: the words first, as a message).
     const heading = card.querySelector(".rq__heading") as HTMLElement;
     expect(heading.querySelector("b")?.textContent).toBe("Senha da Conta Google");
     expect(heading.textContent).toContain("accounts.google.com · conta lia@agentes.chat");
-    expect(heading.nextElementSibling?.textContent).toBe("Preciso entrar na minha Conta Google.");
+    expect(heading.previousElementSibling?.textContent).toBe("Preciso entrar na minha Conta Google.");
     expect(within(card).getByLabelText("Senha da Conta Google")).not.toBeNull();
     // The Vault line asks nothing more: no username field on the card.
     expect(within(card).queryByLabelText("Usuário")).toBeNull();
@@ -193,7 +195,7 @@ describe("secret requests (ADR 0027)", () => {
 
   test("what the card says isn't cut: its title, where it goes and its ended line wrap", () => {
     const css = readFileSync(new URL("../src/components/request-card.css", import.meta.url), "utf8");
-    for (const selector of [".rq__wt b,\n.rq__wt small", ".rq-done__text", ".rq__answer-text", ".rq__result-line"]) {
+    for (const selector of [".rq__wt b,\n.rq__wt small", ".rq-done__text", ".rq__result-line"]) {
       const rule = css.slice(css.indexOf(`${selector} {`), css.indexOf("}", css.indexOf(`${selector} {`)));
       expect(rule).toContain("overflow-wrap: anywhere");
       expect(rule).not.toContain("ellipsis");

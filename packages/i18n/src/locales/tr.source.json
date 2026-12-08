@@ -2427,6 +2427,15 @@
   "onboarding.flow.switchNote": {
     "value": "You can switch later without losing anything."
   },
+  "onboarding.flow.usage.ask": {
+    "value": "To improve the app, can we record how you use it, along with your email? Never what you write."
+  },
+  "onboarding.flow.usage.allow": {
+    "value": "Allow"
+  },
+  "onboarding.flow.usage.deny": {
+    "value": "Don't allow"
+  },
   "onboarding.flow.usage.on": {
     "value": "To improve the app, we record how you use it, along with your email. Never what you write."
   },
@@ -2545,7 +2554,7 @@
     "value": "Time zone: {{zone}}"
   },
   "onboarding.workspace.zoneChange": {
-    "value": "change"
+    "value": "Change"
   },
   "onboarding.workspace.logoHelp": {
     "value": "A PNG with a transparent background looks best. It shows in the sidebar for everyone."
@@ -5722,6 +5731,9 @@
   "noticePrefs.macHelp": {
     "value": "While the app is open, even in the background"
   },
+  "noticePrefs.macGet": {
+    "value": "Download"
+  },
   "noticePrefs.on": {
     "value": "On"
   },
@@ -6730,6 +6742,18 @@
   "surface.link.onlyYou": {
     "value": "Link it only if this is you."
   },
+  "surface.link.askedBy": {
+    "value": "This sender asked to link your account"
+  },
+  "surface.link.onlyIfAsked": {
+    "value": "Link it only if this is you and you asked for it on {{surface}} just now."
+  },
+  "surface.link.digits": {
+    "value": "The two digits from the chat"
+  },
+  "surface.link.digitsHint": {
+    "value": "Type the two digits {{surface}} shows you. You get one try."
+  },
   "surface.link.workspace": {
     "value": "Answers in {{workspace}}"
   },
@@ -6774,6 +6798,15 @@
   },
   "surface.row.unlinked": {
     "value": "{{surface}} unlinked"
+  },
+  "surface.workspace.title": {
+    "value": "Answering in"
+  },
+  "surface.workspace.hint": {
+    "value": "On {{surface}} you talk to one workspace at a time."
+  },
+  "surface.workspace.choose": {
+    "value": "Choose a workspace"
   },
   "surface.nudge.title": {
     "value": "Unread reminder"
@@ -6829,93 +6862,6 @@
   "surface.undo.sender": {
     "value": "That sender"
   },
-  "surface.page.opening": {
-    "value": "Opening the page"
-  },
-  "surface.page.gone": {
-    "value": "This link no longer works"
-  },
-  "surface.page.lead": {
-    "value": "Type your PIN to approve it."
-  },
-  "surface.page.leadFirst": {
-    "value": "Choose a 6-digit PIN to approve it. It confirms actions like this one from {{surface}}."
-  },
-  "surface.page.choosePin": {
-    "value": "Choose a PIN"
-  },
-  "surface.page.repeatPin": {
-    "value": "Type it again"
-  },
-  "surface.page.pin": {
-    "value": "Your PIN"
-  },
-  "surface.page.mismatch": {
-    "value": "The two PINs don't match. Type the second one again."
-  },
-  "surface.page.approve": {
-    "value": "Approve"
-  },
-  "surface.page.refuse": {
-    "value": "Refuse"
-  },
-  "surface.page.forgot": {
-    "value": "Forgot your PIN?"
-  },
-  "surface.page.emailed": {
-    "value": "We emailed you a link. Choose your PIN there, then come back to this page."
-  },
-  "surface.page.notYours": {
-    "value": "{{who}} decides this in the app."
-  },
-  "surface.page.notYoursSomeone": {
-    "value": "Someone who can approve it decides this in the app."
-  },
-  "surface.page.approved": {
-    "value": "Approved"
-  },
-  "surface.page.refused": {
-    "value": "Refused"
-  },
-  "surface.page.expired": {
-    "value": "This request ran out"
-  },
-  "surface.page.back": {
-    "value": "Go back to {{surface}}. Your assistant goes on there."
-  },
-  "surface.page.setFirst": {
-    "value": "Set your PIN first"
-  },
-  "surface.page.setFirstLead": {
-    "value": "Approving from {{surface}} takes a PIN, and a link from the chat can't choose one. Choose it in the app, signed in, then come back to this page."
-  },
-  "surface.page.setFirstLeadEmail": {
-    "value": "Approving from {{surface}} takes a PIN, and a link from the chat can't choose one. Choose it in the app, signed in, or with a link we email you. Then come back to this page."
-  },
-  "surface.page.openApp": {
-    "value": "Choose it in the app"
-  },
-  "surface.page.emailMe": {
-    "value": "Email me a link"
-  },
-  "surface.pinReset.title": {
-    "value": "Choose your PIN"
-  },
-  "surface.pinReset.lead": {
-    "value": "Six digits. You'll type it to approve actions you ask for from your chat app."
-  },
-  "surface.pinReset.button": {
-    "value": "Save my PIN"
-  },
-  "surface.pinReset.done": {
-    "value": "PIN saved"
-  },
-  "surface.pinReset.doneLead": {
-    "value": "Go back to the page from {{surface}} and approve with it."
-  },
-  "surface.pinReset.gone": {
-    "value": "This link no longer works"
-  },
   "surface.via": {
     "value": "via {{surface}}"
   },
@@ -6928,23 +6874,44 @@
   "surface.forwardedTip": {
     "value": "{{person}} forwarded this from {{surface}}. The words are someone else's."
   },
-  "surface.pin.set": {
-    "value": "Set PIN"
+  "surface.approval.sendEmail": {
+    "value": "Send a new email"
   },
-  "surface.pin.change": {
-    "value": "Change PIN"
+  "surface.approval.merge": {
+    "value": "Merge a pull request on GitHub"
   },
-  "surface.pin.title": {
-    "value": "Your {{surface}} PIN"
+  "surface.approval.deleteBranches": {
+    "value": "Delete branches on GitHub"
   },
-  "surface.pin.row": {
-    "value": "Your PIN"
+  "surface.approval.deleteSecret": {
+    "value": "Delete an item from the Vault"
   },
-  "surface.pin.text": {
-    "value": "Six digits you type to approve actions you ask for from {{surface}}. It's never sent in the chat."
+  "surface.approval.text": {
+    "value": "Text"
   },
-  "surface.pin.save": {
-    "value": "Save PIN"
+  "surface.approval.name": {
+    "value": "Name"
+  },
+  "surface.approval.branch": {
+    "value": "Branch"
+  },
+  "surface.approval.repository": {
+    "value": "Repository"
+  },
+  "surface.approval.pullRequest": {
+    "value": "Pull request"
+  },
+  "surface.approval.method": {
+    "value": "Merge method"
+  },
+  "surface.approval.commitTitle": {
+    "value": "Commit title"
+  },
+  "surface.approval.commitMessage": {
+    "value": "Commit message"
+  },
+  "surface.approval.empty": {
+    "value": "(empty)"
   },
   "team.title": {
     "value": "Team"
@@ -7661,7 +7628,7 @@
     "value": "Loading earlier messages…"
   },
   "channel.routineTag": {
-    "value": "Routine «{{name}}»"
+    "value": "Routine “{{name}}”"
   },
   "channel.routineTagTip": {
     "value": "Open the routine"
@@ -10382,7 +10349,7 @@
     "value": "Asks before deleting, sending or paying."
   },
   "approvalsLevel.risky.when": {
-    "value": "Only when risky"
+    "value": "Only what is risky"
   },
   "approvalsLevel.never.title": {
     "value": "Never ask"
@@ -13569,8 +13536,50 @@
   "question.dismissedByYou": {
     "value": "You skipped this question."
   },
+  "question.location.group": {
+    "value": "Location request from {{agent}}"
+  },
+  "question.location.share": {
+    "value": "Share"
+  },
+  "question.location.decline": {
+    "value": "Decline"
+  },
+  "question.location.blocked": {
+    "value": "Allow location for this site in your browser, then try again."
+  },
+  "question.location.unavailable": {
+    "value": "Couldn't get your location. Try again."
+  },
+  "question.location.failed": {
+    "value": "Couldn't share your location. Try again."
+  },
+  "question.location.declineFailed": {
+    "value": "Couldn't decline. Try again."
+  },
+  "question.location.shared": {
+    "value": "Shared"
+  },
+  "question.location.sharedBy": {
+    "value": "Shared by {{name}}"
+  },
+  "question.location.approximate": {
+    "value": "approximate"
+  },
+  "question.location.declinedByYou": {
+    "value": "You declined"
+  },
+  "question.location.declined": {
+    "value": "{{name}} declined"
+  },
+  "question.location.answeredInChat": {
+    "value": "Answered in the conversation"
+  },
   "ask.kindOther.approval": {
     "value": "Asks for approval"
+  },
+  "ask.kindOther.location": {
+    "value": "Asks for a location"
   },
   "ask.kindOther.browser": {
     "value": "Needs someone in the browser"
@@ -13585,7 +13594,10 @@
     "value": "Asks for a secret"
   },
   "ask.kind.question": {
-    "value": "Asks"
+    "value": "Question"
+  },
+  "ask.kind.location": {
+    "value": "Asks for your location"
   },
   "ask.kind.browser": {
     "value": "Needs you in the browser"
@@ -13607,6 +13619,48 @@
   },
   "ask.kind.code": {
     "value": "Suggests a code session"
+  },
+  "ask.kindDone.approval": {
+    "value": "Asked for your approval"
+  },
+  "ask.kindDone.secret": {
+    "value": "Asked for a secret"
+  },
+  "ask.kindDone.question": {
+    "value": "Asked"
+  },
+  "ask.kindDone.location": {
+    "value": "Asked for your location"
+  },
+  "ask.kindDone.browser": {
+    "value": "Needed you in the browser"
+  },
+  "ask.kindDone.desktop": {
+    "value": "Needed you on the computer"
+  },
+  "ask.kindDone.proposal": {
+    "value": "Proposed a change"
+  },
+  "ask.kindDone.agent": {
+    "value": "Proposed a new agent"
+  },
+  "ask.kindDone.team": {
+    "value": "Proposed a team"
+  },
+  "ask.kindDone.code": {
+    "value": "Suggested a code session"
+  },
+  "ask.kindDoneOther.approval": {
+    "value": "Asked for approval"
+  },
+  "ask.kindDoneOther.location": {
+    "value": "Asked for a location"
+  },
+  "ask.kindDoneOther.browser": {
+    "value": "Needed someone in the browser"
+  },
+  "ask.kindDoneOther.desktop": {
+    "value": "Needed someone on the computer"
   },
   "ask.waitingYou": {
     "value": "waiting for you"
@@ -13631,6 +13685,9 @@
   },
   "ask.bar.question": {
     "value": "<b>{{name}}</b> is waiting for an answer"
+  },
+  "ask.bar.location": {
+    "value": "<b>{{name}}</b> is waiting for your location"
   },
   "ask.bar.browser": {
     "value": "<b>{{name}}</b> needs you in the browser"
@@ -13702,13 +13759,13 @@
     "value": "Reason: {{reason}}"
   },
   "approval.origin.routine": {
-    "value": "Asked by the routine «{{name}}» while nobody was watching"
+    "value": "Asked by the routine “{{name}}” while nobody was watching"
   },
   "approval.origin.unattended": {
     "value": "Asked while nobody was watching"
   },
   "approval.originShort.routine": {
-    "value": "routine «{{name}}»"
+    "value": "routine “{{name}}”"
   },
   "approval.originShort.unattended": {
     "value": "nobody watching"
@@ -13826,6 +13883,9 @@
   },
   "approval.always.undoRoutine": {
     "value": "To undo it, go to the routine's settings."
+  },
+  "approval.valueLine": {
+    "value": "{{label}}: {{value}}"
   },
   "approval.email.from": {
     "value": "From"
@@ -19967,9 +20027,6 @@
   "members.column.label": {
     "value": "Members of #{{channel}}"
   },
-  "members.column.group": {
-    "value": "{{name}} — {{count}}"
-  },
   "members.column.ownerTitle": {
     "value": "Workspace owner"
   },
@@ -19999,6 +20056,9 @@
   },
   "members.moreOf": {
     "value": "More for {{name}}"
+  },
+  "members.talk": {
+    "value": "Chat"
   },
   "members.outside.chip": {
     "value": "Outside"
@@ -20497,6 +20557,9 @@
   },
   "members.suggest.waiting": {
     "value": "Waiting for an admin · {{when}}"
+  },
+  "members.suggest.cancel": {
+    "value": "Cancel suggestion"
   },
   "members.suggest.cancelOf": {
     "value": "Cancel the suggestion for {{email}}"
@@ -27141,6 +27204,9 @@
   },
   "calendar.series.body": {
     "value": "This event repeats. What do you want to change?"
+  },
+  "calendar.series.deleteBody": {
+    "value": "This event repeats. Which events do you want to delete?"
   },
   "calendar.series.this": {
     "value": "This event"
@@ -41606,29 +41672,11 @@
   "errors.surface.codeGone": {
     "value": "This code is wrong, used or ran out after 10 minutes. Make a new code and send it again."
   },
-  "errors.surface.pageGone": {
-    "value": "This link ran out. Ask your assistant in the chat for a new one."
+  "errors.surface.digitsWrong": {
+    "value": "Those weren't the right digits, so the request was canceled. Ask again from the chat app, or make a code here."
   },
-  "errors.surface.pageElsewhere": {
-    "value": "This link was opened on another device. Ask your assistant in the chat for a new one."
-  },
-  "errors.surface.pinWrong": {
-    "value": "Wrong PIN. Tries left: {{left}}."
-  },
-  "errors.surface.pinLocked": {
-    "value": "Too many wrong PINs. Try again later, or choose a new PIN in the app."
-  },
-  "errors.surface.pinShape": {
-    "value": "Your PIN has 6 digits."
-  },
-  "errors.surface.pinResetGone": {
-    "value": "This link was already used or ran out. Ask for a new one with “Forgot your PIN?”."
-  },
-  "errors.surface.pinUnset": {
-    "value": "Set your PIN first. Choose it in the app, signed in."
-  },
-  "errors.surface.emailUnverified": {
-    "value": "Your email address isn't verified yet. Choose your PIN in the app instead."
+  "errors.surface.digitsNeeded": {
+    "value": "Type the two digits the chat app shows you, then confirm."
   },
   "errors.wallpaper.notYours": {
     "value": "That photo isn't yours."
@@ -49303,6 +49351,96 @@
   "chat.consult.handedOff": {
     "value": "{{to}} is working on what {{from}} handed off"
   },
+  "chat.consultLine.answering": {
+    "value": "Answering {{name}}"
+  },
+  "chat.consultLine.helping": {
+    "value": "Helping {{name}}"
+  },
+  "chat.consultLine.yourApproval": {
+    "value": "Waiting for your approval"
+  },
+  "chat.consultLine.yourAnswer": {
+    "value": "Waiting for your answer"
+  },
+  "chat.consultLine.waitingApproval": {
+    "value": "Waiting for an approval"
+  },
+  "chat.consultLine.waitingInput": {
+    "value": "Waiting for an answer"
+  },
+  "chat.consultLine.waitingComputer": {
+    "value": "Waiting for the computer"
+  },
+  "chat.consultLine.waitingProvider": {
+    "value": "The AI isn't answering · retries by itself"
+  },
+  "chat.consultLine.waitingAgents": {
+    "value": "Handed part of it on, waiting to hear back"
+  },
+  "chat.consultLine.queued": {
+    "value": "In line"
+  },
+  "chat.consultLine.answered": {
+    "value": "Writing, {{name}} answered"
+  },
+  "chat.consultLine.done": {
+    "value": "Writing, {{name}} is done"
+  },
+  "chat.consultLine.notDone": {
+    "value": "Writing, {{name}} didn't finish"
+  },
+  "chat.consultLine.writing": {
+    "value": "Writing"
+  },
+  "chat.talkCard.state.answering": {
+    "value": "Answering"
+  },
+  "chat.talkCard.state.working": {
+    "value": "Working on it"
+  },
+  "chat.talkCard.state.waitingApproval": {
+    "value": "Waiting for approval"
+  },
+  "chat.talkCard.state.waitingInput": {
+    "value": "Waiting for an answer"
+  },
+  "chat.talkCard.state.waitingComputer": {
+    "value": "Waiting for its computer"
+  },
+  "chat.talkCard.state.waitingProvider": {
+    "value": "AI not answering"
+  },
+  "chat.talkCard.state.waitingYourApproval": {
+    "value": "Waiting for your approval"
+  },
+  "chat.talkCard.state.waitingYourAnswer": {
+    "value": "Waiting for your answer"
+  },
+  "chat.talkCard.state.queued": {
+    "value": "In line"
+  },
+  "chat.talkCard.state.handedOn": {
+    "value": "Waiting on other agents"
+  },
+  "chat.talkCard.state.noAnswer": {
+    "value": "Didn't answer"
+  },
+  "chat.talkCard.state.notFinished": {
+    "value": "Didn't finish"
+  },
+  "chat.talkCard.state.stopped": {
+    "value": "Stopped"
+  },
+  "chat.talkCard.state.neverStarted": {
+    "value": "Never started"
+  },
+  "chat.talkCard.state.noReply": {
+    "value": "Ended without replying"
+  },
+  "chat.talkCard.state.someAnswered": {
+    "value": "{{done}} of {{total}} answered"
+  },
   "chat.consultation.answered": {
     "value": "{{name}} answered"
   },
@@ -49505,7 +49643,7 @@
     "value": "Part of this message couldn't be shown"
   },
   "chat.notice.routineHandoff": {
-    "value": "Routine «{{routine}}» delivered a report"
+    "value": "Routine “{{routine}}” delivered a report"
   },
   "chat.notice.routineHandoffAnon": {
     "value": "A routine delivered a report"
@@ -49592,10 +49730,10 @@
     "value": "{{who}} closed issue #{{number}} ({{repo}}) on GitHub"
   },
   "chat.notice.github.checkFailed": {
-    "value": "Check «{{check}}» didn't pass on PR #{{number}} ({{repo}}) on GitHub"
+    "value": "Check “{{check}}” didn't pass on PR #{{number}} ({{repo}}) on GitHub"
   },
   "chat.notice.github.checkFailedCommit": {
-    "value": "Check «{{check}}» didn't pass on commit {{commit}} ({{repo}}) on GitHub"
+    "value": "Check “{{check}}” didn't pass on commit {{commit}} ({{repo}}) on GitHub"
   },
   "chat.notice.github.ask": {
     "value": "Ask for a reply"
@@ -49850,6 +49988,9 @@
   },
   "chat.work.step.askingQuestion": {
     "value": "Asked a question"
+  },
+  "chat.work.step.askingLocation": {
+    "value": "Asked for the location"
   },
   "chat.work.step.reacting": {
     "value": "Reacted to the message"
@@ -50216,6 +50357,9 @@
   },
   "chat.activity.askingQuestion": {
     "value": "preparing a question"
+  },
+  "chat.activity.askingLocation": {
+    "value": "asking for the location"
   },
   "chat.activity.reacting": {
     "value": "reacting"
@@ -51116,6 +51260,12 @@
   },
   "builtinTools.ask_user.description": {
     "value": "Asks a short question and waits for the answer."
+  },
+  "builtinTools.ask_location.label": {
+    "value": "Ask for the location"
+  },
+  "builtinTools.ask_location.description": {
+    "value": "Asks the person to share where they are, once, for what they asked (places nearby, routes)."
   },
   "builtinTools.vault_list.label": {
     "value": "Look in the Vault"
@@ -53729,8 +53879,11 @@
   "agentSide.spentOf": {
     "value": "{{spent}} of {{limit}}"
   },
-  "agentSide.tasks": {
-    "value": "Recent tasks"
+  "agentSide.pictureNow": {
+    "value": "Updated just now"
+  },
+  "agentSide.pictureAt": {
+    "value": "Updated {{time}}"
   },
   "agentSide.usingBrowser": {
     "value": "Using Chrome"
@@ -53743,6 +53896,24 @@
   },
   "agentSide.screenOffHelp": {
     "value": "It turns on when someone watches."
+  },
+  "sideColumn.title": {
+    "value": "Details"
+  },
+  "sideColumn.files": {
+    "value": "Recent files"
+  },
+  "sideColumn.seeAllFiles": {
+    "value": "See all"
+  },
+  "sideColumn.filesEmpty": {
+    "value": "Files from this conversation show up here."
+  },
+  "sideColumn.you": {
+    "value": "You"
+  },
+  "sideColumn.resize": {
+    "value": "Column width"
   },
   "cliTools.read": {
     "value": "Read"
@@ -54284,6 +54455,9 @@
   "taskManager.state.ok": {
     "value": "Waiting for you"
   },
+  "taskManager.state.okOther": {
+    "value": "Waits for approval"
+  },
   "taskManager.state.answer": {
     "value": "Waits for an answer"
   },
@@ -54393,7 +54567,7 @@
     "value": "Direct conversation"
   },
   "taskManager.where.routine": {
-    "value": "Routine «{{name}}»"
+    "value": "Routine “{{name}}”"
   },
   "taskManager.where.background": {
     "value": "In the background"
@@ -54546,7 +54720,7 @@
     "value": "{{name}} stopped {{agent}}"
   },
   "taskManager.stopped.reason": {
-    "value": "Reason: «{{reason}}»"
+    "value": "Reason: “{{reason}}”"
   },
   "taskManager.stopped.sayWhy": {
     "value": "Add a reason"

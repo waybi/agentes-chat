@@ -5,6 +5,7 @@ import {
   ACCESSORY_REACH,
   AGENT_GRADIENTS,
   accessoryTop,
+  actionTone,
   bodyPath,
   bodyTones,
   contrastOf,
@@ -177,6 +178,19 @@ describe("what an accessory reaches above the body", () => {
     expect(accessoryTop("none")).toBe(0);
     expect(accessoryTop("scarf")).toBe(0);
     expect(Math.max(...Object.keys(ACCESSORIES).map(accessoryTop))).toBe(ACCESSORY_REACH.top);
+  });
+});
+
+describe("an agent's action tone", () => {
+  const colors = [...Object.keys(AGENT_GRADIENTS), "#ffff00", "#00ffff", "#ff0000", "#101010", "#808080", "#f0f0f0"];
+
+  test("white words on it pass WCAG AA, for every preset and for custom colors at the extremes", () => {
+    for (const color of colors) expect([color, contrastOf(actionTone(color), "#ffffff") >= 4.5]).toEqual([color, true]);
+  });
+
+  test("its sky's deep tone when white already reads on it, and each agent keeps its own", () => {
+    expect(actionTone("indigo")).toBe(gradientOf("indigo")[1]);
+    expect(actionTone("rose")).not.toBe(actionTone("teal"));
   });
 });
 

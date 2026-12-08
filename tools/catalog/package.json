@@ -6,7 +6,7 @@
   "scripts": {
     "build": "storybook build --config-dir .storybook --output-dir dist --quiet --disable-telemetry",
     "dev": "storybook dev --config-dir .storybook --port 6006 --no-open --disable-telemetry",
-    "typecheck:stories": "tsc -p tsconfig.kit.json && tsc -p tsconfig.web.json"
+    "typecheck:stories": "tsc -p tsconfig.kit.json && tsc -p tsconfig.web.json && tsc -p tsconfig.desktop.json && tsc -p ../../scripts/catalog/tsconfig.emails.json"
   },
   "license": "AGPL-3.0-only",
   "devDependencies": {
@@ -16,6 +16,7 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "storybook": "11.0.2",
+    "storybook-addon-pseudo-states": "11.0.2",
     "typescript": "7.0.2",
     "vite": "8.3.4"
   }

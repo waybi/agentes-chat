@@ -1,11 +1,11 @@
 /**
- * Carries a person's decisions on changed pictures from the private review service to GitHub: the commit status
- * `Pictures` and the pull request's comment, then tells the service they arrived. Keeps no state of its own: a decision
+ * Carries a person's decisions on changed pictures from the private review service to GitHub: the commit statuses
+ * (`contexts` in report.ts) and the pull request's comment, then tells the service they arrived. Keeps no state of its own: a decision
  * not acknowledged comes again next time. Needs PICTURES_URL, PICTURES_TOKEN, GITHUB_TOKEN and GITHUB_REPOSITORY.
  *
  *   bun scripts/catalog/decisions.ts
  */
-import { commentHead, github, HttpError, optedIn, parseComment, site, statusOf } from "./report";
+import { commentHead, contexts, github, HttpError, optedIn, parseComment, site, statusOf } from "./report";
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 type Env = Record<string, string | undefined>;
@@ -35,18 +35,19 @@ export async function carry(env: Env, fetch: Fetch, log: (line: string) => void)
   for (const d of mine) {
     try {
       const pr = await gh.pull(d.repo, d.pr);
-      if (optedIn(env, pr.body)) {
-        const found = await gh.findComment(d.repo, d.pr);
-        const { data, rest } = parseComment(found?.body ?? "");
-        const same = data?.commit === d.commit ? data : null;
-        const status = statusOf(d.state, same?.changed ?? null);
-        await gh.status(d.repo, d.commit, status, same?.url ?? null);
-        // A comment about a newer commit stays as it is: this decision is about an older one.
-        if (found && same) {
-          const note = d.state === "sent_back" && d.note ? d.note : undefined;
-          const body = `${commentHead(same, status.description, note)}${rest}`;
-          await gh.putComment(d.repo, d.pr, body, false);
-        }
+      const found = optedIn(env, pr.body) ? await gh.findComment(d.repo, d.pr) : null;
+      const { data, rest } = parseComment(found?.body ?? "");
+      const same = data?.commit === d.commit ? data : null;
+      // The same added and broken counts as the run's own status, so a decision changes only what it decides.
+      const more = { added: same?.added ?? 0, broken: same?.broken ?? 0 };
+      const status = statusOf(d.state, same?.changed ?? null, 0, "", more);
+      for (const context of contexts(env, pr.body))
+        await gh.status(d.repo, d.commit, status, same?.url ?? null, context);
+      // A comment about a newer commit stays as it is: this decision is about an older one.
+      if (found && same) {
+        const note = d.state === "sent_back" && d.note ? d.note : undefined;
+        const body = `${commentHead(same, status.description, note)}${rest}`;
+        await gh.putComment(d.repo, d.pr, body, false);
       }
       done.push(d.id);
     } catch (e) {

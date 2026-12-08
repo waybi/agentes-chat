@@ -266,7 +266,14 @@ const styles = StyleSheet.create({
   actions: { flexDirection: "row", alignItems: "stretch", minHeight: ACTION_H },
   actionsWrap: { flexWrap: "wrap", justifyContent: "center" },
   slot: { flexDirection: "row", alignItems: "stretch", minHeight: ACTION_H },
-  action: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 12 },
+  // The primary's tint and a press are a plate of their own: the kit's corner, 30% of the height.
+  action: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 12,
+    borderRadius: Math.round(ACTION_H * 0.3),
+  },
   // A word under the sentence: no plate of its own but the press, 16 between two.
   actionUnder: { paddingHorizontal: 0, minHeight: ACTION_UNDER_H, borderRadius: 6 },
   slotUnder: { flexDirection: "row", marginHorizontal: UNDER_SLOP_X },

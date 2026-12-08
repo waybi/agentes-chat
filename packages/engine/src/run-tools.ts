@@ -166,6 +166,8 @@ export interface BrowserTrailStep {
   detail?: string;
   at: string;
   failed?: true;
+  /** An open its browser ran, so the site was asked already: not one refused, or waiting for an approval. */
+  opened?: true;
   /** It ran in a shared browser profile (ADR 0110): its id and its name then (a renamed one still reads). */
   profileId?: string;
   profileName?: string;
@@ -198,11 +200,12 @@ const withTrail = (list: BrowserTrailStep[] | undefined, more: BrowserTrailStep[
  * Adds a browser or desktop call to `t`'s trail of that screen; any other tool
  * leaves it as it is. A plan (`browser_do`, `desktop_do`) isn't one step: its
  * steps come in its result (`absorbToolData`), each as the tool it stands for.
+ * `failed` null: it hasn't run (it waits for a person).
  */
 export function absorbBrowserCall(
   t: ToolSideEffects,
   call: { name: string; input: unknown },
-  failed: boolean,
+  failed: boolean | null,
   at = new Date(),
 ) {
   const found = screenTool(call.name);
@@ -211,7 +214,13 @@ export function absorbBrowserCall(
   const { tool, screen } = found;
   const detail = toolDetail(tool, call.input as Record<string, unknown> | undefined);
   t[screen] = withTrail(t[screen], [
-    { tool, ...(detail ? { detail } : {}), at: at.toISOString(), ...(failed ? { failed: true as const } : {}) },
+    {
+      tool,
+      ...(detail ? { detail } : {}),
+      at: at.toISOString(),
+      ...(failed ? { failed: true as const } : {}),
+      ...(tool === "browser_open" && failed === false ? { opened: true as const } : {}),
+    },
   ]);
 }
 
@@ -291,7 +300,7 @@ export function absorbToolData(t: ToolSideEffects, data: Record<string, unknown>
     const list = data[TRAIL_DATA[screen].data];
     if (!Array.isArray(list)) continue;
     const steps = list.flatMap((s): BrowserTrailStep[] => {
-      const step = s as { tool?: unknown; detail?: unknown; failed?: unknown };
+      const step = s as { tool?: unknown; detail?: unknown; failed?: unknown; opened?: unknown };
       if (typeof step.tool !== "string" || !step.tool.startsWith(`${screen}_`)) return [];
       return [
         {
@@ -299,6 +308,7 @@ export function absorbToolData(t: ToolSideEffects, data: Record<string, unknown>
           ...(typeof step.detail === "string" ? { detail: step.detail } : {}),
           at,
           ...(step.failed === true ? { failed: true as const } : {}),
+          ...(step.opened === true ? { opened: true as const } : {}),
         },
       ];
     });
@@ -392,7 +402,7 @@ async function recordBridgeEffects(
   outcome: InvokeResult,
 ) {
   const effects: ToolSideEffects = {};
-  absorbBrowserCall(effects, call, outcome.type === "result" && outcome.output.isError === true);
+  absorbBrowserCall(effects, call, outcome.type === "result" ? outcome.output.isError === true : null);
   const update = outcome.type === "result" ? absorbToolData(effects, outcome.output.data) : null;
   // Its line on the way (`say_now`, ADR 0207) is talk, never counted as work done.
   const executed = outcome.type === "result" && !isSayNow(call.name) ? 1 : 0;
@@ -835,6 +845,8 @@ export interface PauseRequests {
     /** The person the agent said it is for; else `impliedAddressee` reads it from the run. */
     requestedForUserId?: string | null;
     why?: string;
+    /** `location`: `ask_location`, the person shares their location once (ADR 0277). */
+    kind?: "location";
   }[];
   secretRequestIds: string[];
 }
@@ -992,10 +1004,13 @@ export async function postPauseCards(tx: Executor, run: RunRow, requests: PauseR
   const reader = async (userId: string | null | undefined) =>
     userId && (await readableChannelIds(tx, run.orgId, userId, [asked.channelId])).size > 0 ? userId : null;
   for (const ask of requests.questions) {
+    // A location is the asker's alone to share (ADR 0277): never the room's, even where they can't read it.
     const requestedForUserId =
-      (await reader(ask.requestedForUserId)) ??
-      (await impliedAddressee(tx, run, asked, ask.text)) ??
-      (await reader(work?.asker));
+      ask.kind === "location"
+        ? (ask.requestedForUserId ?? null)
+        : ((await reader(ask.requestedForUserId)) ??
+          (await impliedAddressee(tx, run, asked, ask.text)) ??
+          (await reader(work?.asker)));
     const [inserted] = await tx
       .insert(agentQuestions)
       .values({
@@ -1008,7 +1023,8 @@ export async function postPauseCards(tx: Executor, run: RunRow, requests: PauseR
         threadId: asked.threadId,
         toolUseId: ask.toolUseId,
         text: ask.text,
-        choices: ask.choices,
+        choices: ask.kind === "location" ? null : ask.choices,
+        ...(ask.kind === "location" ? { kind: "location" as const } : {}),
         requestedForUserId,
         expiresAt: new Date(Date.now() + QUESTION_TTL_MS),
       })
@@ -1168,6 +1184,7 @@ export async function suspendRunForTool(
                 choices: gated.choices,
                 requestedForUserId: gated.requestedForUserId,
                 why: gated.why,
+                ...(gated.kind ? { kind: gated.kind } : {}),
               },
             ]
           : [],

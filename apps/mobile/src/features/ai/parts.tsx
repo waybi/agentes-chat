@@ -6,11 +6,10 @@ import { planHoldOf, planHoldPhoneLine } from "@agenteschat/client/lib/no-ai";
 import { can } from "@agenteschat/client/lib/permissions";
 import { type CodingPlan, planReplies } from "@agenteschat/client/lib/plans";
 import * as Clipboard from "expo-clipboard";
-import { openBrowserAsync } from "expo-web-browser";
 import type { TFunction } from "i18next";
 import type { ReactElement, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Linking, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Alert, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { paysHere } from "@/lib/store";
 import {
   Button,
@@ -29,6 +28,7 @@ import {
 } from "@/ui";
 import { BUTTON_SIZES } from "@/ui/Button";
 import { router } from "@/ui/navigation";
+import { openLink } from "../links/open-link";
 import { usePersonalView } from "../settings/hooks";
 import { useColors } from "../shared/hooks";
 
@@ -293,9 +293,9 @@ export function StepText({ children }: { children: ReactNode }) {
   );
 }
 
-/** Opens a maker's own page (a sign-in, its settings, where a key is made) in the in-app browser. */
+/** Opens a maker's own page (a sign-in, its settings, where a key is made) in the in-app browser's sheet (`openLink`). */
 export function openPage(href: string) {
-  void openBrowserAsync(href).catch(() => Linking.openURL(href));
+  openLink(href);
 }
 
 /** A stored key its provider refused: why, in the provider's words too, and the page that fixes it. */

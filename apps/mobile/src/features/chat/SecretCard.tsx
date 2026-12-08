@@ -19,7 +19,7 @@ import { chatHref } from "../links/logic";
 import { useColors, useOrgId, useWhen } from "../shared/hooks";
 import { successHaptic } from "../shared/parts";
 import { codeComplete, codeLength, secretToVaultInput, vaultSaveOffered } from "../vault/logic";
-import { type AskAnswer, AskCard, AskFoot, useAskStore, useExpired } from "./asks";
+import { type AskAnswer, AskButtons, AskCard, AskFoot, useAskStore, useAskTint, useExpired } from "./asks";
 import { useRowDirectory, useRowMeId } from "./row-data";
 
 /** How long a failed save keeps the typed value for "Try again" (ADR 0144), at most. */
@@ -50,6 +50,7 @@ export function SecretCard({ request }: { request: SecretRequest }) {
   const c = useColors();
   const toast = useToast();
   const asks = useAskStore();
+  const tint = useAskTint(request.agentId);
   const saveToVault = useSaveSecretToVault(orgId);
   // What this phone did to it (the message's copy changes only when the server says so).
   const [answered, setAnswered] = useState<SecretRequest | null>(null);
@@ -185,7 +186,7 @@ export function SecretCard({ request }: { request: SecretRequest }) {
         time: endedAt ? when.short(endedAt) : undefined,
         note: kept === "saved" ? t("mobile.vault.card.saved") : null,
         actions: r.supersededBy ? (
-          <Button variant="ghost" size="card" label={t("secret.seeNewer")} onPress={() => void showNewer()} />
+          <Button variant="text" size="card" label={t("secret.seeNewer")} onPress={() => void showNewer()} />
         ) : null,
       };
   // Who will use it is the agent that asked: the line says so, and the card asks nothing more (ADR 0273).
@@ -284,25 +285,32 @@ export function SecretCard({ request }: { request: SecretRequest }) {
         foot={
           <AskFoot>
             {mine ? (
-              // "Send" and "Decline" side by side, each its own width, as an approval's.
-              <View style={styles.acts}>
-                <Button
-                  variant="primary"
-                  size="card"
-                  label={t("secret.send")}
-                  loading={busy === "send"}
-                  disabled={busy !== null}
-                  onPress={() => void send()}
-                />
-                <Button
-                  variant="secondary"
-                  size="card"
-                  label={t("secret.decline")}
-                  loading={busy === "decline"}
-                  disabled={busy !== null}
-                  onPress={() => void decline()}
-                />
-              </View>
+              // The request cards' decision: "Send" in the agent's color, then "Decline" as words, each its own width.
+              <AskButtons
+                request
+                primary={
+                  <Button
+                    variant="primary"
+                    size="ask"
+                    tint={tint}
+                    label={t("secret.send")}
+                    loading={busy === "send"}
+                    disabled={busy !== null}
+                    onPress={() => void send()}
+                  />
+                }
+                secondary={
+                  <Button
+                    variant="ghost"
+                    size="ask"
+                    muted
+                    label={t("secret.decline")}
+                    loading={busy === "decline"}
+                    disabled={busy !== null}
+                    onPress={() => void decline()}
+                  />
+                }
+              />
             ) : (
               <Text variant="small" tone="muted">
                 {t("secret.waitingFor", { person })}
@@ -349,7 +357,6 @@ const styles = StyleSheet.create({
   // "Save to the Vault": one line, its box on the words' first line.
   save: { flexDirection: "row", alignItems: "flex-start", gap: 8, paddingTop: 4 },
   box: { width: 18, height: 18, borderRadius: 5, alignItems: "center", justifyContent: "center" },
-  acts: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
   retry: { flexDirection: "row", alignItems: "center", gap: 6 },
   pressed: { opacity: 0.6 },
 });

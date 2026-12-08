@@ -187,3 +187,15 @@ export const DetailsDialogOpen: StoryObj = screen(ENG, {
 
 /** An agent's page in the panel beside the conversation. */
 export const AgentPanel: StoryObj = screen(`${ENG}?agent=${ADA_ID}`);
+
+/** A finger held on a message: the message's menu as a phone opens it, with no hover bar. */
+export const MessageLongPress: StoryObj = screen(ENG, {
+  play: async () => {
+    const [question] = await page().findAllByText(/login has been answering/, {}, { timeout: 5000 });
+    const target = question as HTMLElement;
+    await userEvent.pointer({ keys: "[TouchA>]", target });
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    await userEvent.pointer({ keys: "[/TouchA]", target });
+    await expect(await page().findByRole("menu", {}, { timeout: 5000 })).toBeVisible();
+  },
+});

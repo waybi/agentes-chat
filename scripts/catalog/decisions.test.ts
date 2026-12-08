@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { carry, type Decision } from "./decisions";
 import { fakeFetch } from "./fake-fetch";
-import { commentHead, parseComment } from "./report";
+import { BOT, commentHead, OLD_CONTEXT, parseComment } from "./report";
 
 const ENV = {
   PICTURES_URL: "https://pictures.example.com",
@@ -27,7 +27,7 @@ function service(decisions: Decision[], body: string | null, comments: { id: num
     "GET /api/ci/decisions": () => ({ decisions }),
     "POST /api/ci/decisions/ack": () => ({}),
     "GET /repos/acme/app/pulls/\\d+": () => ({ body, head: { repo: { full_name: "acme/app" } } }),
-    "GET /repos/acme/app/issues/\\d+/comments": () => comments,
+    "GET /repos/acme/app/issues/\\d+/comments": () => comments.map((c) => ({ user: { login: BOT }, ...c })),
     "POST /repos/acme/app/statuses/\\w+": () => ({}),
     "PATCH /repos/acme/app/issues/comments/\\d+": () => ({}),
   });
@@ -50,15 +50,14 @@ describe("decisions", () => {
     );
     const lines: string[] = [];
     await carry(ENV, fetch, (l) => lines.push(l));
-    expect(calls.find((c) => c.url.includes("/statuses/"))).toMatchObject({
-      url: "https://api.github.com/repos/acme/app/statuses/head2222abc",
-      body: {
-        context: "Pictures",
-        state: "failure",
-        description: "12 changed. Sent back with a note.",
-        target_url: data.url,
-      },
-    });
+    const statuses = calls.filter((c) => c.url.includes("/statuses/"));
+    expect(statuses.map((c) => (c.body as { context: string }).context)).toEqual([OLD_CONTEXT, "Pictures"]);
+    for (const status of statuses) {
+      expect(status).toMatchObject({
+        url: "https://api.github.com/repos/acme/app/statuses/head2222abc",
+        body: { state: "failure", description: "12 changed. Sent back with a note.", target_url: data.url },
+      });
+    }
     const body = (calls.find((c) => c.method === "PATCH")?.body as { body: string } | undefined)?.body ?? "";
     expect(body).toContain("**Pictures:** 12 changed. Sent back with a note.");
     expect(body).toContain("Note: The menu's edge moved by 2 px.");
@@ -92,11 +91,30 @@ describe("decisions", () => {
     expect(calls.some((c) => c.method === "PATCH")).toBe(false);
   });
 
-  test("a pull request that didn't opt in stays silent; another repository's decision waits", async () => {
+  test("accepted: the status keeps the run's added and broken counts", async () => {
+    const counted = commentHead(
+      { ...data, added: 2, broken: 1 },
+      "12 changed. Waiting for a person. (2 added, 1 broken)",
+    );
+    const { fetch, calls } = service([decision({})], "Pictures: none", [{ id: 42, body: counted }]);
+    await carry(ENV, fetch, () => {});
+    const described = calls
+      .filter((c) => c.url.includes("/statuses/"))
+      .map((c) => (c.body as { description: string }).description);
+    expect(described).toEqual([
+      "12 changed. Accepted by a maintainer. (2 added, 1 broken)",
+      "12 changed. Accepted by a maintainer. (2 added, 1 broken)",
+    ]);
+  });
+
+  test("a pull request that didn't opt in gets the earlier status name only; another repository's decision waits", async () => {
     const { fetch, calls } = service([decision({}), decision({ id: "d2", repo: "acme/other" })], "Fixes it.", []);
     const lines: string[] = [];
     await carry(ENV, fetch, (l) => lines.push(l));
-    expect(calls.some((c) => c.url.includes("/statuses/") || c.url.includes("/comments"))).toBe(false);
+    expect(calls.filter((c) => c.url.includes("/statuses/")).map((c) => c.body)).toEqual([
+      { context: OLD_CONTEXT, state: "success", description: "Accepted by a maintainer." },
+    ]);
+    expect(calls.some((c) => c.url.includes("/comments"))).toBe(false);
     expect(calls.at(-1)?.body).toEqual({ ids: ["d1"] });
     expect(lines.at(-1)).toContain("1 for other repositories left");
   });

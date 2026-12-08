@@ -17,6 +17,7 @@ const meta = {
         "components/browser/MachineBrowserCard.tsx",
         "components/browser/BrowserProfiles.tsx",
         "components/ComputerQueue.tsx",
+        "pages/agent/Work.tsx",
       ],
     },
   },

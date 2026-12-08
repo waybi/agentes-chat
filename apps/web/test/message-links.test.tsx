@@ -117,11 +117,14 @@ describe("a message link in a message is a pill", () => {
     expect(screen().queryByRole("link", { name: /Mensagem sem acesso/ })).toBeNull();
   });
 
-  test("another server's link stays a plain link", async () => {
+  test("another server's link stays a link out: its site's pill, never a message's", async () => {
     const link = `https://elsewhere.example${messagePath(ORG_ID, { id: TARGET, channelId: ENG_ID })}`;
     await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api: createFakeApi(withLinks(link)) });
     await settle(6);
-    expect(screen().getByRole("link", { name: link }).getAttribute("target")).toBe("_blank");
+    const out = document.querySelector(`a[href="${link}"]`);
+    expect(out?.getAttribute("target")).toBe("_blank");
+    expect(out?.classList.contains("link-pill--site")).toBe(true);
+    expect(document.querySelector(".message-ref")).toBeNull();
   });
 });
 

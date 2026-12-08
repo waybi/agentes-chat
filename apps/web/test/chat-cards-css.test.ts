@@ -84,9 +84,10 @@ test("nothing in a message wears the hover plate's own gray: cards a step up, we
     expect([selector, value(selector, "background")]).toEqual([selector, "var(--surface-raised)"]);
     expect([selector, value(selector, "box-shadow")]).toEqual([selector, "var(--card-shadow)"]);
   }
-  // A request (an agent's proposal with Revisar/Recusar, an approval, a question) is a face with its hairline.
-  expect(value(".rq", "background")).toBe("var(--raised)");
-  expect(value(".rq", "box-shadow")).toBe("0 0 0 1px var(--line2)");
+  // A request (an agent's proposal with Review/Decline, an approval, a question) reads as one of the agent's
+  // messages: the bubbles' fill, no hairline (ADR 0277).
+  expect(value(".rq", "background")).toBe("var(--msg-bubble,var(--raised))");
+  expect(value(".rq", "box-shadow")).toBeUndefined();
   // No card in a message sits on the well: the well is the hover plate's tint.
   for (const selector of [".ag-rc", ".ag-rcg", ".ac-tools", ".correction-ask", ".ac-approval", ".rq"])
     expect(`${selector} ${value(selector, "background")}`).not.toMatch(/sunken|msg-well|plate/);

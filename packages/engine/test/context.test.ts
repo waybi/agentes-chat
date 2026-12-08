@@ -106,6 +106,40 @@ test("toTurns: a routine's call reads as the routine's; an agent's message about
   ]);
 });
 
+test("toTurns: a line the server posted in the agent's name reads as its own, with what it is", () => {
+  const names = new Map([["u1", "Ana"]]);
+  const turns = toTurns(
+    [
+      msg({ authorUserId: "u1", body: "oi" }),
+      msg({
+        authorAgentId: "me",
+        agentRunId: null,
+        body: "How the team's day went",
+        meta: { bodyCode: "team_week", bodyParams: { period: "day" } },
+      }),
+      msg({ authorAgentId: "me", agentRunId: null, body: "I'll write less often.", meta: { bodyCode: "lodi_slowed" } }),
+      msg({ authorUserId: "u1", body: "what daily summaries?" }),
+      // A reply its run wrote, even one worded from a code, is no automatic line.
+      msg({ authorAgentId: "me", agentRunId: "run", body: "The card.", meta: { bodyCode: "agent_proposal" } }),
+      msg({ authorUserId: "u1", body: "ok" }),
+    ],
+    "me",
+    names,
+  );
+  expect(turns.map((t) => t.role)).toEqual(["user", "assistant", "user", "assistant", "user", "assistant", "user"]);
+  expect(turns[1]?.content).toBe("How the team's day went");
+  expect(turns[2]?.content).toBe(
+    "[You posted the message above on your own: your daily summary card ('Resumo do dia'), on its schedule. It is yours: asked about it, explain it; never say you didn't send it.]",
+  );
+  expect(turns[3]?.content).toBe("I'll write less often.");
+  expect(String(turns[4]?.content)).toContain(
+    "your daily summary slowed down a step by itself after 3 in a row went unread",
+  );
+  expect(String(turns[4]?.content)).toEndWith("[Ana]: what daily summaries?");
+  expect(turns[5]?.content).toBe("The card.");
+  expect(turns[6]?.content).toBe("[Ana]: ok");
+});
+
 test("toTurns: with older unanswered messages, the one being answered is marked current", () => {
   const names = new Map([["u1", "Ana"]]);
   const older = msg({ id: "m1", authorUserId: "u1", body: "alguém viu o deploy?" });

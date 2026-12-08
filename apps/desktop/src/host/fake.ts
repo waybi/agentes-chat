@@ -68,6 +68,7 @@ import type { TrayState } from "../control/tray";
 import { acmeSeed, FAKE_LINKS, FAKE_SERVER, FakeRunner, horizonteSeed } from "../dev/fake-runner";
 import { createFakeSite, type FakeSite } from "../dev/fake-site";
 import type { ReportFacts } from "../report/report";
+import { backupFileName, lastNightAt } from "../ui/time";
 import type {
   AppInfo,
   CompatMode,
@@ -302,7 +303,7 @@ export function createFakeHost(
             nightly: here.backup !== "off",
             copyTo: null,
             files: [
-              { path: "/Users/voce/.agentes/backups/agentes-2026-10-25-030000.tar.gz", at: Date.UTC(2026, 9, 25, 6) },
+              { path: `/Users/voce/.agentes/backups/${backupFileName(lastNightAt())}`, at: lastNightAt().getTime() },
             ],
             problem: here.backup === "failed" ? "backup" : here.backup === "copy" ? "copy" : null,
           },
@@ -921,9 +922,10 @@ export function createFakeHost(
     },
     backupLocalServer: async () => {
       await wait(1100);
-      const path = "/Users/voce/.agentes/backups/agentes-2026-10-25-101500.tar.gz";
+      const at = new Date();
+      const path = `/Users/voce/.agentes/backups/${backupFileName(at)}`;
       setLocal({
-        backups: { ...local.backups, files: [{ path, at: Date.now() }, ...local.backups.files].slice(0, 2) },
+        backups: { ...local.backups, files: [{ path, at: at.getTime() }, ...local.backups.files].slice(0, 2) },
       });
       return path;
     },

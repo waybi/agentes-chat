@@ -203,3 +203,33 @@ export const SwapLabels: Story = {
     </div>
   ),
 };
+/** Hover, keyboard focus and press, forced by the pseudo-states addon on the buttons each one names. */
+export const States: Story = {
+  parameters: {
+    layout: "padded",
+    pseudo: {
+      hover: ["#hover-default", "#hover-primary", "#hover-ghost"],
+      focusVisible: ["#focus-default"],
+      active: ["#active-primary"],
+    },
+  },
+  render: (args) => (
+    <div style={ROW}>
+      <Button {...args} id="hover-default">
+        Hover
+      </Button>
+      <Button {...args} id="hover-primary" variant="primary">
+        Hover
+      </Button>
+      <Button {...args} id="hover-ghost" variant="ghost">
+        Hover
+      </Button>
+      <Button {...args} id="focus-default">
+        Focus
+      </Button>
+      <Button {...args} id="active-primary" variant="primary">
+        Pressed
+      </Button>
+    </div>
+  ),
+};

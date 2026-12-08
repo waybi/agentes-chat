@@ -182,7 +182,7 @@ export function ReviewWhy({ why }: { why: string | null }) {
 /**
  * Undo on a change that was applied (ADR 0219), by whoever may make it: the row comes back undone, and the agents are
  * read again (what it put back). `row`: the word under a row's words, at their start (`styles.under`); else the card's
- * ghost button.
+ * words.
  */
 export function UndoProposal({ id, row = false }: { id: string; row?: boolean }) {
   const { t } = useTranslation();
@@ -200,13 +200,13 @@ export function UndoProposal({ id, row = false }: { id: string; row?: boolean })
       <RowAction strong label={t("teamWeek.undo")} disabled={undo.isPending} onPress={onPress} />
     </View>
   ) : (
-    <Button variant="ghost" size="card" label={t("rightHand.card.undo")} loading={undo.isPending} onPress={onPress} />
+    <Button variant="text" size="card" label={t("rightHand.card.undo")} loading={undo.isPending} onPress={onPress} />
   );
 }
 
 /**
  * "Apply anyway" on a change the agent's review left out, by whoever may make it: applied as them, the row then reads
- * applied by them. `row`: the word under a row's words, at their start (`styles.under`); else the card's ghost button.
+ * applied by them. `row`: the word under a row's words, at their start (`styles.under`); else the card's words.
  */
 export function ApplyProposal({ id, row = false }: { id: string; row?: boolean }) {
   const { t } = useTranslation();
@@ -219,13 +219,7 @@ export function ApplyProposal({ id, row = false }: { id: string; row?: boolean }
       <RowAction strong label={t("proposals.applyAnyway")} disabled={apply.isPending} onPress={onPress} />
     </View>
   ) : (
-    <Button
-      variant="ghost"
-      size="card"
-      label={t("proposals.applyAnyway")}
-      loading={apply.isPending}
-      onPress={onPress}
-    />
+    <Button variant="text" size="card" label={t("proposals.applyAnyway")} loading={apply.isPending} onPress={onPress} />
   );
 }
 

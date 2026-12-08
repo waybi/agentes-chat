@@ -152,7 +152,7 @@ describe("Requests in the inbox (ADR 0218)", () => {
       {
         ...merge,
         id: "ap-trace",
-        tool: "sentry_execute_tool",
+        tool: "sentry_execute_sentry_tool",
         scope: "custom:conn-sentry:write",
         title: "Sentry: Execute sentry tool",
         connector: "custom:conn-sentry",
@@ -172,7 +172,9 @@ describe("Requests in the inbox (ADR 0218)", () => {
       d.querySelector("dt")?.textContent,
       d.querySelector("dd")?.textContent,
     ]);
+    expect(values).toContainEqual(["Name", "get_event_stacktrace"]);
     expect(values).toContainEqual(["Issue", "ACME-177"]);
+    expect(details.querySelector(".ap-exact__via code")?.textContent).toBe("sentry_execute_sentry_tool");
     expect(details.querySelector(".ap-exact__tech pre")?.textContent).toContain("get_event_stacktrace");
   });
 

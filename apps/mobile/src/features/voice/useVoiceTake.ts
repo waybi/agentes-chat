@@ -657,13 +657,14 @@ export function useVoiceTake(target: VoiceTarget) {
     return () => sub.remove();
   }, [pause]);
 
-  // Leaving the conversation: a recording nobody finished is kept nowhere.
+  // Leaving the conversation: a recording nobody finished is kept nowhere. One being sent still goes: its files are
+  // the send's, which queues them once what goes with it is uploaded (`prepare`).
   useEffect(
     () => () => {
       stopTimer();
       if (phaseRef.current !== "idle" || warming.current) {
         void recorderRef.current?.stop().catch(() => undefined);
-        for (const s of stretches.current) removeFile(s.uri);
+        if (phaseRef.current !== "sending") for (const s of stretches.current) removeFile(s.uri);
         void appAudio();
       }
     },

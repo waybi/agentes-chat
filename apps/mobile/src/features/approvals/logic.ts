@@ -45,12 +45,12 @@ export function waitingApprovals(list: Approval[], now = Date.now()): Approval[]
 /**
  * The details table of a request: where it goes
  * (`via`: the connector and its account) first, then the exact values it runs with, in words and one level
- * into objects (the web's `approvalValues`: a tool run by name shows its arguments, not `name`). Only what
+ * into objects (the web's `approvalValues`: one sent empty has an empty value, which its row says). Only what
  * the request carries; nothing is made up. `label: null` is the "Por onde" row (its label is translated).
  * `long`: every value whole (the request's sheet); else values over 60 characters stay out (cards).
  */
 export function approvalTable(
-  a: Pick<Approval, "params" | "connector" | "connectorAccount" | "email">,
+  a: Pick<Approval, "tool" | "params" | "connector" | "connectorAccount" | "email">,
   max = 3,
   connectorName: (id: string) => string = (id) => id,
   long = false,

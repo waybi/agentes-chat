@@ -200,6 +200,10 @@ const NAMES = {
   "Pacific/Auckland": "Auckland",
 } satisfies Record<string, string>;
 
+/** The zone a routine runs in ("" for one started by an event, an email or a webhook call). */
+export const zoneOf = (r: Routine | undefined) =>
+  r && (r.trigger.type === "schedule" || r.trigger.type === "once") ? r.trigger.timezone || "UTC" : "";
+
 /** The browser's zone, if it has one. */
 export function browserTimezone(): string | null {
   try {

@@ -1,5 +1,5 @@
 {
-  "apps/web/src/components/arrival/arrival.css": 11,
+  "apps/web/src/components/arrival/arrival.css": 10,
   "apps/web/src/components/arrival/welcome-wizard.css": 8,
   "apps/web/src/components/computer-queue.css": 2,
   "apps/web/src/components/computer/computer.css": 14,
@@ -9,7 +9,6 @@
   "apps/web/src/components/live/live.css": 1,
   "apps/web/src/components/new-agent/new-agent-card.css": 1,
   "apps/web/src/components/vault/vault.css": 5,
-  "apps/web/src/components/who-sees.css": 1,
   "apps/web/src/components/wiki/vault.css": 1,
   "apps/web/src/components/workspace-mode.css": 1,
   "apps/web/src/layout.css": 14,

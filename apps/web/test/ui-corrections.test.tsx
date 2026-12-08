@@ -334,7 +334,7 @@ describe("agent faces in a line of text", () => {
 
   test(".ac-who: the face sits a word's space apart on both sides, none before it where it opens the line", async () => {
     const css = await sheet("packages/ui/src/styles/components.css");
-    expect(value(css, ".ac-who > .ac-avatar", "margin-inline")).toBe("0.2em 0.4em");
+    expect(value(css, ".ac-who > .ac-avatar", "margin-inline")).toBe("0.2em var(--who-gap, 0.4em)");
     expect(value(css, ".ac-who[data-lead] > .ac-avatar", "margin-inline-start")).toBe("0");
     await renderPage(
       <>

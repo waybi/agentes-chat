@@ -66,6 +66,7 @@
 }
 .routines-horizon__scale {
   position: relative;
+  container-type: inline-size;
   height: 18px;
   font-size: 11px;
   color: var(--faint);
@@ -80,6 +81,12 @@
 .routines-horizon__scale span.is-day {
   font-weight: 650;
   color: var(--ink2);
+}
+/* Eight 3-hourly times need about 60px each ("12:00 PM"): narrower, every 6 hours. */
+@container (max-width: 480px) {
+  .routines-horizon__scale span.is-minor {
+    display: none;
+  }
 }
 .routines-horizon__lane {
   display: contents;

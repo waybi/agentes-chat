@@ -153,7 +153,16 @@
       "request": "La richiesta",
       "why": "Perché",
       "service": "Servizio",
-      "nextTime": "La prossima volta"
+      "nextTime": "La prossima volta",
+      "asks": "{{name}} chiede la tua approvazione",
+      "asksOther": "{{name}} chiede un'approvazione",
+      "asked": "{{name}} ha chiesto la tua approvazione",
+      "askedOther": "{{name}} ha chiesto un'approvazione",
+      "wholeEmail": "Vedi l'email intera",
+      "emailTitle": "L'email",
+      "whenAsks": "Quando {{name}} chiede",
+      "nextOnes": "Vale per le prossime richieste.",
+      "nextOnesLikeWorkspace": "Come lo spazio di lavoro. Vale per le prossime richieste."
     },
     "fromMailbox": "da {{from}}",
     "details": {
@@ -458,6 +467,11 @@
       "answeredByYou": "Hai risposto: {{answer}}",
       "taken": "A questa domanda è già stata data risposta o è stata chiusa.",
       "closed": "Chiusa senza risposta."
+    },
+    "location": {
+      "denied": "La posizione non è stata consentita. Tocca Condividi per consentirla.",
+      "blocked": "L'accesso alla posizione è disattivato. Attivalo in Impostazioni.",
+      "off": "La localizzazione è disattivata su questo dispositivo. Attivala per condividere."
     },
     "approvalPreview": "Richiesta da approvare",
     "reactionLabel": "{{emoji}} {{count}}",
@@ -859,11 +873,6 @@
     "keepEditing": "Continua a modificare"
   },
   "newAgent": {
-    "identityQuestion": "Chi è l'agente?",
-    "identityLead": "Il nome, come chiamarlo in chat e il volto.",
-    "handleMention": "Menziona @{{handle}} per chiamarlo.",
-    "handleFromName": "In chat: @{{handle}}. Viene dal nome. Puoi cambiarlo.",
-    "handleFromNameEmpty": "Il suo @ in chat viene dal nome.",
     "planHint": "Oppure collega il tuo piano di IA: così {{name}} pensa con quello, senza consumare la chiave.",
     "partly": "L'agente è stato creato, ma una parte di ciò che porta il suo ruolo non è andata a buon fine. Sistemala nel suo profilo.",
     "import": {
@@ -2588,7 +2597,37 @@
     },
     "machine": {
       "toolsHow": "Tocca uno strumento attivo per disattivarlo. Per riattivarlo: sul computer stesso, o qui da chi lo ha collegato.",
-      "toolsHowOwner": "Tocca uno strumento per attivarlo o disattivarlo."
+      "toolsHowOwner": "Tocca uno strumento per attivarlo o disattivarlo.",
+      "agents": "Agenti",
+      "seeScreen": "Vedi schermo",
+      "specs": "{{cpus}} CPU · {{memoryGb}} GB · {{diskGb}} GB di disco",
+      "folders": "Cartelle",
+      "toolsOn_one": "{{count}} attivo",
+      "toolsOn_many": "{{count}} attivi",
+      "toolsOn_other": "{{count}} attivi",
+      "toolsNone": "Nessuno attivo",
+      "proxyOn": "Attivo",
+      "proxyWorkspace": "Dello spazio di lavoro",
+      "proxyNone": "Nessuno",
+      "proxyNow": "Ora",
+      "proxyNoneLabel": "Nessun proxy",
+      "proxyWorks": "Funziona bene",
+      "proxyFailed": "Non ha funzionato",
+      "proxyTesting": "Test in corso…",
+      "proxyRemove": "Rimuovi proxy",
+      "tasksRoom": "{{running}} in corso · c'è posto per altri {{more}}",
+      "tasksFull": "{{running}} in corso · pieno per ora",
+      "helpTeam": "Aiutare il team",
+      "helpOffWorkspace": "Disattivato per lo spazio di lavoro",
+      "lendInternet": "Prestare la sua connessione",
+      "lendOnly": "Usare solo questa connessione",
+      "wifiNear": "Sulla stessa Wi-Fi",
+      "pauseOutdated": "Aggiorna la sua app per metterlo in pausa",
+      "browserAny": "Qualsiasi sito",
+      "browserOnly": "Solo {{sites}}",
+      "browserHelping": "Una persona ha il controllo",
+      "version": "Versione",
+      "disk": "Disco"
     },
     "import": {
       "preparing": "Preparazione del file…",

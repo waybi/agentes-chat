@@ -43,12 +43,16 @@ export const RIGHT_HAND = "right_hand" as const;
 
 export const isRightHand = (a: { builtin?: string | null } | null | undefined) => a?.builtin === RIGHT_HAND;
 
-/** What it starts with. The name is the same in every language; admins may rename it and change its look. */
+/**
+ * What it starts with. The name is the same in every language; admins may rename it and change its look. The look is
+ * the product icon's agent (its blue, the logo's eyes), so the icon and this agent read as one character, wearing the
+ * headset: without it, it is the look of an agent made from scratch or with none of its own.
+ */
 export const RIGHT_HAND_DEFAULTS = {
   name: "Lodi",
   handle: "lodi",
   model: AUTO_MODEL,
-  appearance: { color: "teal", eyes: "happy", accessory: "headset" },
+  appearance: { color: "sky", eyes: "round", accessory: "headset" },
 } as const;
 
 /** What "Automático" reads of it (`chooseAutoModel`): the cheap tier only for a turn that only answers. */

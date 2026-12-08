@@ -63,6 +63,20 @@ export function nightAt(): Date {
   return at;
 }
 
+/** The last night's backup time: today's 3:00 once it has passed, else yesterday's. */
+export function lastNightAt(): Date {
+  const at = nightAt();
+  if (at.getTime() > Date.now()) at.setDate(at.getDate() - 1);
+  return at;
+}
+
+/** "agentes-2026-10-14-030000.tar.gz": a backup's file name, as the server here names one made at `at` (local time). */
+export function backupFileName(at: Date): string {
+  const two = (n: number) => String(n).padStart(2, "0");
+  const day = `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+  return `agentes-${day}-${two(at.getHours())}${two(at.getMinutes())}${two(at.getSeconds())}.tar.gz`;
+}
+
 /** "Ada, Bento e Lia" / "Ada, Bento and Lia". */
 export function listNames(names: readonly string[], locale: string): string {
   try {

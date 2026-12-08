@@ -155,6 +155,8 @@ import { ApprovalInline, QuestionCard, ThreadLink, ThreadReplyingLink } from "./
 import { FeedbackOfferRow } from "./FeedbackOffer";
 import { HandedTaskChips, IssueWorkCard } from "./issue-work";
 import { keepOpen, keptOpen } from "./kept-sizes";
+import { LinkPreviews } from "./LinkPreviews";
+import { LocationCard } from "./LocationCard";
 import { cacheContinued } from "./live";
 import {
   approvalIdOf,
@@ -765,6 +767,7 @@ function RowBody({
               ) : null}
               {lead}
               {body ? player : null}
+              {body && !m.local ? <LinkPreviews body={body} messageId={m.id} align="end" /> : null}
               {body && media ? (
                 <View style={styles.meFiles}>
                   <ChatMedia media={media} align="end" liveId={m.id} />
@@ -895,8 +898,7 @@ function RowBody({
           {agent.role}
         </Text>
       ) : null}
-      {/* A message that is only a request dates itself on its card (`askOnly`). */}
-      {inBubble || compact || askOnly ? null : (
+      {inBubble || compact ? null : (
         <Text
           variant="footnote"
           tone="faint"
@@ -1015,10 +1017,9 @@ function RowBody({
   // A DM's bubbles name nobody (`look.names` off): a card that comes alone (a question, the browser) carries no name
   // line either, unless a tag has something to say.
   const nameLine = !grouped && !(bubbled && !look.names && !tagged);
-  // A message that is only a request (an approval, a question, a secret) dates itself on its card
-  // (`BubbleHeadContext`): the time it was asked while it waits, when it ended once it has, never both, so its name
-  // line keeps none. In bubbles it is a bubble of its own: its name leads the card's top line, not a line above it.
-  // Compact keeps its times on the pull, as every row of it.
+  // A message that is only a request (an approval, a question, a secret): in bubbles it is a bubble of its own, its
+  // name leading the card's first line (`BubbleHeadContext`), not a line above it. Its card says no time (it reads as
+  // a message); the name line over it keeps the message's, and a bubble's is on the pull, as every bubble's.
   const askOnly =
     nameLine &&
     !body &&
@@ -1027,7 +1028,7 @@ function RowBody({
     !voiceOf(meta) &&
     [approvalId, question, secret].filter(Boolean).length === 1;
   const askAlone = bubbled && askOnly;
-  const bubbleHead = askOnly && !compact ? { who: askAlone ? who(true) : null, time: when.time(m.createdAt) } : null;
+  const bubbleHead = askAlone && !compact ? { who: who(true) } : null;
   const nameOrWords = Boolean(inBubble || (nameLine && !askAlone) || pinLine || reportOpened || opener || words);
   // In bubbles, the cards under these words are bubbles of the same message: its fill (`BubblePartContext`), the one
   // gap under it (`cardTop`).
@@ -1168,6 +1169,7 @@ function RowBody({
                   </View>
                 ) : null}
                 {media ? <ChatMedia media={media} liveId={m.id} /> : null}
+                {body && words && !m.local ? <LinkPreviews body={body} messageId={m.id} /> : null}
                 {voiceOf(meta) && !voiced ? <VoiceMessage message={m} /> : null}
                 {isAgent && meta?.speedFallback === true ? <SpeedFallbackLine message={m} /> : null}
                 {isAgent && standIn ? <ModelStandInLine message={m} text={standIn} /> : null}
@@ -1258,7 +1260,9 @@ function RowBody({
                 {isAgent && teamWeekCardOf(meta) ? <TeamWeek message={m} /> : null}
                 {approvalId ? <ApprovalInline approvalId={approvalId} messageId={m.id} /> : null}
                 {handoff ? <HandoffCard handoff={handoff} /> : null}
-                {question ? (
+                {question?.kind === "location" ? (
+                  <LocationCard key={`${question.id}:${question.status}`} question={question} />
+                ) : question ? (
                   <QuestionCard
                     key={`${question.id}:${question.status}`}
                     question={question}
@@ -1716,7 +1720,7 @@ const AMBER_TINT = 0x21 / 0xff;
 
 /**
  * A row's parts' context: how far a card stands off what is above it (`RowPartContext`), in bubbles that it is a
- * bubble of this message (`BubblePartContext`), and for a request alone the message's time and, in bubbles, its name
+ * bubble of this message (`BubblePartContext`), and for a request alone in bubbles the message's name
  * (`BubbleHeadContext`).
  */
 function RowParts({

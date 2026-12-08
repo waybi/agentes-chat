@@ -143,8 +143,8 @@ describe("an agent's proposal of a new agent, in the chat", () => {
     const after = screen().getByRole("group", { name: "Atlas propõe um novo agente" });
     expect(after.classList.contains("rq--ended")).toBe(true);
     expect(after.querySelector(".rq__wt b")?.textContent).toBe("Nina");
-    expect(after.querySelector(".rq__answer-text")?.textContent).toBe("Recusado por você");
-    expect(after.querySelector(".rq-done__mark[data-done]")).toBeNull();
+    expect(after.querySelector(".rq__result-text")?.textContent).toBe("Recusado por você");
+    expect(after.querySelector(".rq__result-mark[data-done]")).toBeNull();
     expect(within(after).queryByRole("button", { name: "Recusar" })).toBeNull();
     expect(document.querySelector('[data-ask-id="p-1"]')).toBeNull();
   });
@@ -194,7 +194,7 @@ describe("an agent's proposal of a new agent, in the chat", () => {
     expect(within(open as HTMLElement).queryByRole("button", { name: "Recusar" })).toBeNull();
     const [made] = cardOf("Otto");
     expect(made?.textContent).toContain("Criado");
-    expect(made?.querySelector(".rq-done__mark[data-done]")).not.toBeNull();
+    expect(made?.querySelector(".rq__result-mark[data-done]")).not.toBeNull();
     // The draft and the way to the agent stay on the card.
     expect(made?.textContent).toContain("@otto");
     expect(made?.textContent).toContain("Sem IA ainda. Conecte uma depois de criar");
@@ -205,7 +205,7 @@ describe("an agent's proposal of a new agent, in the chat", () => {
     ).toBe(`/org/${ORG_ID}/agents/${ATLAS_ID}`);
     const [old] = cardOf("Vera");
     expect(old?.textContent).toContain("Expirou");
-    expect(old?.querySelector(".rq-done__mark[data-done]")).toBeNull();
+    expect(old?.querySelector(".rq__result-mark[data-done]")).toBeNull();
     // Refused or expired there is no agent to go to.
     expect(old?.textContent).toContain("@vera");
     expect(within(old as HTMLElement).queryByRole("link", { name: "Abrir perfil" })).toBeNull();
@@ -242,7 +242,7 @@ describe("an agent's proposal of a new agent, in the chat", () => {
     );
     await settle(3);
     const [card] = cardOf("Nina");
-    expect(card?.querySelector(".rq__answer-text")?.textContent).toBe("Criado por João");
+    expect(card?.querySelector(".rq__result-text")?.textContent).toBe("Criado por João");
     expect(within(card as HTMLElement).queryByRole("link", { name: "Revisar" })).toBeNull();
     expect(
       within(card as HTMLElement)
@@ -307,7 +307,7 @@ describe("one request, one card: what it gets, created in one click", () => {
     expect(state.calls.some((c) => c.method === "agents.create")).toBe(false);
     const [made] = cardOf("Nina");
     if (!made) throw new Error("no card");
-    expect(made.querySelector(".rq__answer-text")?.textContent).toBe("Criado por você");
+    expect(made.querySelector(".rq__result-text")?.textContent).toBe("Criado por você");
     // What it got stays on the card, with the way to the agent.
     expect(within(made).getByRole("link", { name: "Abrir perfil" })).toBeTruthy();
     // What it got takes a check; João's mailbox waits for him.

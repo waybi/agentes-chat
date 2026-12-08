@@ -267,6 +267,15 @@ export const visibleText = (text: string) =>
     })
     .join("");
 
+/** Characters that only set a text's direction: they can make a value read in another order than it is sent in. */
+const DIRECTION = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+
+/** A value as it is sent, its direction characters written out (`visibleText`). Its line breaks stay. */
+export const sentText = (text: string) => text.replace(DIRECTION, visibleText);
+
+/** `sentText` on one line, for a title or a label: a line break in a value never starts a line of its own there. */
+export const sentLine = (text: string) => sentText(text).replace(/\s+/g, " ").trim();
+
 const oneSpaced = (text: string) => text.replace(/\s+/g, " ").trim();
 
 /** From this length a text found word for word is the same text, wherever it was cut. */

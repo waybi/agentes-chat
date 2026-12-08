@@ -546,8 +546,8 @@ describe("the task manager", () => {
     await f.db.update(schema.agentRuns).set({ status: "running", startedAt }).where(eq(schema.agentRuns.id, run.id));
     expect(await workOf(caio.id)).toEqual({ state: "working", since: startedAt.toISOString(), card: null });
 
-    // Parked on a card Bia decides (she owns its approvals), as the workspace's owner does: theirs. Caio's waits on
-    // someone else, since the card was posted, however long it worked before.
+    // Parked on a card asked of Bia (she owns its approvals): hers. The workspace's owner may decide it but wasn't
+    // asked: for them, as for Caio, it waits on someone else, since the card was posted, however long it worked before.
     await f.db
       .update(schema.agentRuns)
       .set({ status: "waiting_approval", updatedAt: new Date() })
@@ -572,7 +572,7 @@ describe("the task manager", () => {
       messageId: run.triggerMessageId,
     });
     expect((await workOf(bia.id))?.state).toBe("you");
-    expect((await workOf(f.owner.id))?.state).toBe("you");
+    expect((await workOf(f.owner.id))?.state).toBe("approval");
     // Its row opens at the card.
     expect(await workOf(caio.id)).toEqual({
       state: "approval",

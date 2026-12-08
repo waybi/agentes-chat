@@ -132,11 +132,15 @@ describe("channel permissions (ADR 0134)", () => {
     expect(screen().queryByRole("combobox", { name: "Mensagem para #eng" })).toBeNull();
   });
 
-  test("the members column has one title, Members, over its groups", async () => {
+  test("the members column: its groups are its sections, under the channel's recent files, with no title over them", async () => {
     await go();
-    const column = document.querySelector(".members-side");
-    expect(column?.querySelector(".members-side__title")?.textContent).toBe("Membros");
-    expect(within(column as HTMLElement).queryByText("Quem pode ver este canal")).toBeNull();
+    const column = document.querySelector(".members-side") as HTMLElement;
+    expect(within(column).queryByRole("heading", { name: "Membros" })).toBeNull();
+    // The seeded files are #eng's: they come first, the groups under them.
+    const files = within(column).getByRole("region", { name: "Arquivos recentes" });
+    const groups = column.querySelector(".members-side__groups") as HTMLElement;
+    expect(files.compareDocumentPosition(groups) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(column).queryByText("Quem pode ver este canal")).toBeNull();
   });
 
   test("Membros says who the list is by access: open to the workspace when public, who can see it otherwise", async () => {

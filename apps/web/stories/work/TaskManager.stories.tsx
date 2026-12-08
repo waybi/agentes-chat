@@ -1,13 +1,15 @@
 import type { EndedTask, ManagedTask, TaskManagerView, TaskSteps } from "@agenteschat/client";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, userEvent, within } from "storybook/test";
 import { ADA_ID, ATLAS_ID, ENG_ID, NOW, ORG_ID, screen } from "../app";
+import { dialogOpen, openMenu, openMenuInView, press } from "../plays";
 
 const meta = {
   title: "Web/Work/Task manager",
   parameters: {
     covers: {
       route: "/org/$orgId/task-manager",
-      files: ["components/tasks/TaskPanel.tsx"],
+      files: ["components/tasks/TaskPanel.tsx", "components/tasks/TaskBits.tsx"],
     },
   },
 } satisfies Meta;
@@ -80,7 +82,7 @@ const busy = (): TaskManagerView => ({
       status: "waiting_approval",
       label: "Review PR #231",
       requester: { userId: "u-joao", name: "João" },
-      now: using("github_merge_pull_request", "PR #231", "github", "GitHub"),
+      now: using("github_merge_pull_request", "PR #231", "GitHub", "github"),
       startedAt: ago(18),
       createdAt: ago(18),
     }),
@@ -145,4 +147,58 @@ export const StepsOpen: StoryObj = screen(`${path}?task=r-link`, {
 
 export const NothingRunning: StoryObj = screen(path, {
   state: { taskManager: { tasks: [], ended: [], activity: {} } },
+});
+
+const menus = {
+  layout: "fullscreen",
+  covers: {
+    route: "/org/$orgId/task-manager",
+    files: ["pages/TaskManagerPage.tsx", "components/tasks/TaskBits.tsx"],
+  },
+};
+
+/** An agent's row ⋯: stop everything it is doing. */
+export const AgentMenu: StoryObj = {
+  ...screen(path, {
+    state: { taskManager: busy() },
+    play: async () => {
+      await openMenu("More actions: Ada");
+    },
+  }),
+  parameters: menus,
+};
+
+/** Stop everything of Ada asks first, under the ⋯: what happens, and why, for her to read. */
+export const StopAllAsks: StoryObj = {
+  ...screen(path, {
+    state: { taskManager: busy() },
+    play: async () => {
+      await openMenu("More actions: Ada");
+      await press("Stop everything of Ada", "menuitem");
+      await dialogOpen(/of Ada\?$/);
+    },
+  }),
+  parameters: menus,
+};
+
+/** A task's ⋯: open it in its conversation, see its steps, stop it. */
+export const TaskMenu: StoryObj = {
+  ...screen(`${path}?agent=${ADA_ID}`, {
+    state: { taskManager: busy() },
+    play: async () => {
+      await openMenuInView("More actions: Fix the cancel link");
+    },
+  }),
+  parameters: menus,
+};
+
+/** Ada's card chosen, and "Stop everything of Ada" asking first: what happens, and a reason she reads. */
+export const StopEverythingConfirm: StoryObj = screen(`${path}?agent=${ADA_ID}`, {
+  state: { taskManager: busy() },
+  play: async () => {
+    const page = within(document.body);
+    const [stop] = await page.findAllByRole("button", { name: "Stop everything of Ada" }, { timeout: 5000 });
+    await userEvent.click(stop as HTMLElement);
+    await expect(await page.findByRole("dialog", {}, { timeout: 5000 })).toBeVisible();
+  },
 });

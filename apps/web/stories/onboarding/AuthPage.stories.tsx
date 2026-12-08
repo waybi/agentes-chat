@@ -23,7 +23,10 @@ const page = () => within(document.body);
 export const SignIn: StoryObj = screen("/login", { state: out(HAS_PASSWORD, BOTH) });
 
 /** /signup: the same flow worded for someone new. */
-export const SignUp: StoryObj = screen("/signup", { state: out(NEW_EMAIL, BOTH) });
+export const SignUp: StoryObj = {
+  ...screen("/signup", { state: out(NEW_EMAIL, BOTH) }),
+  parameters: { layout: "fullscreen", covers: { route: "/signup" } },
+};
 
 export const EmailOnlyNoSocial: StoryObj = screen("/login", {
   state: out(HAS_PASSWORD, { socialProviders: { google: false, github: false } }),

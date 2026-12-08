@@ -171,6 +171,8 @@ const HERE = new Set([
   "send_gif",
   "send_sticker",
   "ask_user",
+  // A location request (ADR 0277): a card here only the person behind the run answers.
+  "ask_location",
   "show_block",
   "start_poll",
   "ask_choices",
@@ -420,6 +422,7 @@ export const REFUSALS = {
 /** Tools that speak here whose refusal in a routine says what it does instead, by name; any other: `routineHere`. */
 const ROUTINE_HERE_REFUSAL: Readonly<Record<string, string>> = {
   ask_user: REFUSALS.routineAskUser,
+  ask_location: REFUSALS.routineAskUser,
   react: REFUSALS.routineReact,
   say_now: REFUSALS.routineSayNow,
   send_gif: REFUSALS.routineMedia,
