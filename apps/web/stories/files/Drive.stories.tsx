@@ -14,6 +14,7 @@ const meta = {
         "components/drive/DriveTrash.tsx",
         "components/live/NewFile.tsx",
         "components/artifacts/ArtifactViewer.tsx",
+        "components/artifacts/HtmlFrame.tsx",
       ],
     },
   },
@@ -136,6 +137,14 @@ export const Trash: StoryObj = screen(drive, {
 export const Viewer: StoryObj = screen(drive, {
   play: async () => {
     await press("Most asked for in reviews");
+    await dialogOpen();
+  },
+});
+
+/** A page opened in the viewer: it fills the window, and − 100% + on its bar zoom it. */
+export const PageViewer: StoryObj = screen(drive, {
+  play: async () => {
+    await press(/This week's errors/);
     await dialogOpen();
   },
 });

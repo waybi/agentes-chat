@@ -4309,6 +4309,19 @@ html:not([data-pointer]) .ac-back:focus-visible {
   /* biome-ignore lint/suspicious/noDuplicateProperties: dvh with a vh fallback for older browsers */
   height: calc(100dvh - 48px - var(--window-top));
 }
+/* The whole window, under the app's bar: a page looked at on its own, no margin and no rounding. After `--fill`, which
+   is a smaller height. Phones' full-screen sheet below already says the same, and its slide stays theirs. */
+.ac-details--full {
+  left: 0;
+  top: var(--window-top);
+  transform: none;
+  width: 100%;
+  height: calc(100vh - var(--window-top));
+  /* biome-ignore lint/suspicious/noDuplicateProperties: dvh with a vh fallback for older browsers */
+  height: calc(100dvh - var(--window-top));
+  max-height: none;
+  border-radius: 0;
+}
 .ac-details:focus {
   outline: none;
 }
@@ -5836,6 +5849,13 @@ html:not([data-pointer]) .ac-switch:focus-visible {
   }
   .ac-details[data-state="open"] {
     animation: ac-dialog-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  /* The whole window only fades: the centred entrance's translate would drag it half a window sideways first. */
+  .ac-details--full[data-state="open"] {
+    animation-name: ac-fade-in;
+  }
+  .ac-details--full[data-state="closed"] {
+    animation-name: ac-fade-out;
   }
   /* Menus, selects and popovers grow from their trigger with a 4 px slide. */
   .ac-menu[data-state="open"],

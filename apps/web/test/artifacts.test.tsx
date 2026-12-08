@@ -421,6 +421,32 @@ describe("artifact viewer", () => {
     expect(document.body.innerHTML).not.toContain("Erros da semana</h1>");
     expect(document.querySelectorAll("script").length).toBe(0);
   });
+
+  test("a page opens over the whole window, its bar zooming it from 100% in steps", async () => {
+    await openChannel();
+    const dialog = await openCard("Painel de erros da semana");
+    await settle(3);
+    // A page reads on its own: the dialog takes the whole window, without a margin.
+    expect(dialog.className).toContain("ac-details--full");
+    const bar = within(dialog).getByRole("toolbar", { name: "Zoom" });
+    const stage = dialog.querySelector(".artifact-page__stage") as HTMLElement;
+    const zoom = () => stage.style.getPropertyValue("--artifact-page-zoom");
+    const level = () => within(bar).getByRole("button", { name: "Tamanho real" }).textContent;
+    expect(zoom()).toBe("1");
+    expect(level()).toBe("100%");
+    await click(within(bar).getByRole("button", { name: "Ampliar" }));
+    expect(zoom()).toBe("1.1");
+    expect(level()).toBe("110%");
+    await click(within(bar).getByRole("button", { name: "Reduzir" }));
+    expect(zoom()).toBe("1");
+    // The level puts it back at 100% from anywhere.
+    await click(within(bar).getByRole("button", { name: "Ampliar" }));
+    await click(within(bar).getByRole("button", { name: "Ampliar" }));
+    expect(level()).toBe("120%");
+    await click(within(bar).getByRole("button", { name: "Tamanho real" }));
+    expect(zoom()).toBe("1");
+    expect(level()).toBe("100%");
+  });
 });
 
 describe("versions and editing", () => {

@@ -1,5 +1,5 @@
 import { isolatedPage, PAGE_SANDBOX } from "@agenteschat/client/lib/isolated-page";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 /**
@@ -133,5 +133,18 @@ export function HtmlFrame({
       {failed && <p className="small muted">{t("artifacts.htmlFailed")}</p>}
       {error && !failed && <p className="small muted">{t("artifacts.htmlError", { message: error })}</p>}
     </>
+  );
+}
+
+/**
+ * A page read on its own in the viewer: it fills the box under its note, and `zoom` lays it out in the smaller box it
+ * is drawn in, the way a browser's own zoom does, so its text stays crisp at every level instead of a stretched picture.
+ * 1 is 100%.
+ */
+export function HtmlPage({ html, title, zoom = 1 }: { html: string; title: string; zoom?: number }) {
+  return (
+    <div className="artifact-page__stage" style={{ "--artifact-page-zoom": zoom } as CSSProperties}>
+      <HtmlFrame html={html} title={title} className="artifact-html artifact-page__frame" />
+    </div>
   );
 }
