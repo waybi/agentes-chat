@@ -613,8 +613,8 @@ const GESTURE_MS = 1500;
 const IDLE_CATCH_UP_MS = 20_000;
 /** Older messages per scroll-up page. */
 const OLDER_PAGE = 50;
-/** Rows drawn at an open, and the rows each scroll-up reveals (P1-0): the page reads thirty, mounts a screenful. */
-const FIRST_ROWS = 10;
+/** Rows drawn at an open, and the rows each scroll-up reveals (P1-0): the page reads thirty, mounts a first screen. */
+const FIRST_ROWS = 4;
 const REVEAL_ROWS = 40;
 /** Messages a conversation pinned to its end keeps (`trimNow`): older ones come back as pages on scrolling up. */
 export const MESSAGES_KEPT = 300;
@@ -1724,10 +1724,10 @@ function ChannelView({
   useEffect(() => setWindowStart(null), [channel.id, thread?.id]);
   const revealHeight = useRef<number | null>(null);
   const windowFrom = useMemo(() => {
-    if (!opensAtEnd || thread) return 0;
+    if (!opensAtEnd) return 0;
     const at = windowStart ? timeline.findIndex((i) => i.key === windowStart) : -1;
     return at >= 0 ? at : Math.max(0, timeline.length - FIRST_ROWS);
-  }, [timeline, windowStart, opensAtEnd, thread]);
+  }, [timeline, windowStart, opensAtEnd]);
   // The rows just above mount, and the list keeps the row being read where it was: a page loaded above moves the
   // window's start with it (a key, not a count), so what is mounted stays what is being read.
   const revealMore = () => {
@@ -1737,6 +1737,22 @@ function ChannelView({
     revealHeight.current = el.scrollHeight;
     setWindowStart(timeline[next]?.key ?? null);
   };
+  // A conversation whose first page is shorter than the list cannot scroll, so the scroll that reveals the rows
+  // above or reads the older page never happens. Fill the first screen instead: mount what is loaded, then read
+  // older pages until the list scrolls or its history ends.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the mounted window, its rows or the older page change
+  useEffect(() => {
+    if (!opensAtEnd || !serverRead || !rowsPainted || gap) return;
+    const el = scroller.current;
+    if (!el) return;
+    const id = requestAnimationFrame(() => {
+      const now = scroller.current;
+      if (!now || now.scrollHeight > now.clientHeight + 1) return;
+      if (windowFrom > 0) revealMore();
+      else if (olderState === "idle") loadOlder();
+    });
+    return () => cancelAnimationFrame(id);
+  }, [opensAtEnd, serverRead, rowsPainted, gap, windowFrom, olderState, older.length, timeline.length]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per window move, after its rows mounted
   useLayoutEffect(() => {
     const el = scroller.current;
