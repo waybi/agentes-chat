@@ -1,6 +1,6 @@
 # 会话打开 200ms 优化方案
 
-- 状态：v11，review 004 修复；review 005 判“有条件通过”（私聊 p95 208.2 未严格过线）；本批已修应修 1/4 与文档。v10 的 A 层不是稳定通过：18:27 的 20 样本私聊 p95 211.6、话题 p50 259.1 未过，18:38 的 20 样本五条全过；两次都压线。v11 把首帧从 10 行降到 4 行、话题面板也按首帧窗口挂载、列表不可滚动时自动揭示并补旧页，修掉 PGlite 低队列连续优先和补账把缓存写入当成已读。性能分支 `perf/conversation-open-200ms` 已合并 main `1c17edac60` 并推 origin；审查修复在 `fix/open-review-004`（`a29d6e4e2c`、`bd18b0123d` 与一份文档提交），已推 origin，未合并。4310 服务端是 main `1c17edac60`（20:25 启动）；网页 dist 在 22:44 从 main 重建，入口 `main-B2rwai-f.js`，服务端/网页一致；4311 副本已停
+- 状态：v11，review 004 修复；review 005 判“有条件通过”（私聊 p95 208.2 未严格过线）；本批已修应修 1、补应修 2 的失败/取消反例测试、修应修 4 与文档。v10 的 A 层不是稳定通过：18:27 的 20 样本私聊 p95 211.6、话题 p50 259.1 未过，18:38 的 20 样本五条全过；两次都压线。v11 把首帧从 10 行降到 4 行、话题面板也按首帧窗口挂载、列表不可滚动时自动揭示并补旧页，修掉 PGlite 低队列连续优先和补账把缓存写入当成已读。性能分支 `perf/conversation-open-200ms` 已合并 main `1c17edac60` 并推 origin；审查修复在 `fix/open-review-004`（`a29d6e4e2c`、`bd18b0123d` 与一份文档提交），已推 origin，未合并。4310 服务端是 main `1c17edac60`（20:25 启动）；网页 dist 在 22:44 从 main 重建，入口 `main-B2rwai-f.js`，服务端/网页一致；4311 副本已停
 - 日期：2026-12-07（v1–v7）；2026-12-08（v8、Phase 0 复测、v9、v10、v11）
 - 代码基线：`0.1.27`，`main`（含本机自定义改动）
 - 目标环境：自部署单机（桌面端 → `127.0.0.1:<port>`），PGlite，`SERVER_ROLE=all`
@@ -1118,7 +1118,7 @@ Phase 0 的隔离实例（v8）从 `c1123056e6` 的干净 worktree 构建，不�
 | 提交 | `a29d6e4e2c fix(web): mount four rows at an open and fill a short first screen`；`bd18b0123d fix(client,db): keep one queued page read before low work, and catch up by a list's own read` | `fix/open-review-004` |
 | 未完成 | fix 分支已推 origin（HEAD 以 `git ls-remote --heads origin fix/open-review-004` 为准），但未合并 main；review 未重写；DM 还差一次静窗 20 样本；短列表自动补页未真实复现；手机首屏未实测 | 本文、§10 |
 
-### D.14 v11 收口（2026-12-09：review 005 应修 1/4 与文档）
+### D.14 v11 收口（2026-12-09：review 005 应修 1/2/4 与文档）
 
 review 005 判“有条件通过”：A 层 5 条过 4 条，私聊 p95 208.2 差 8.2ms；条件是在合并当天或之后补一次安静窗口 20 样本、文档不得写“A 层通过”、应修 1 的两条无界循环先修或作为合并后第一笔。
 
@@ -1127,8 +1127,9 @@ review 005 判“有条件通过”：A 层 5 条过 4 条，私聊 p95 208.2 �
 | 应修 1：失败无退避 | `loadOlder` 失败后记 `olderRetryAt = now + 1s`，自动补页等到期再重试；不再按帧重发 | `ChannelPage.tsx`、`channel-open.test.tsx` |
 | 应修 1：trim 拉锯 | 首屏靠 older 页填充时保留它们；不可滚列表也不清 older，避免每约 10 秒重读同一页、重置 `windowStart` | `ChannelPage.tsx`、`channel-open.test.tsx` |
 | 应修 4：自动补页没有测试 | 新增 3 项：短首页补一页并挂出最早行、失败后先退避再只重试一次、trim 后不重读 | `apps/web/test/channel-open.test.tsx` |
+| 应修 2：在途读失败/取消 | 新增 2 项反例：在途读失败、被取消都不算已读，补账回退直读并保留读到的消息；`packages/client/test` 2359 过 0 失败 | `packages/client/test/cache-message.test.ts` |
 | 文档：v10 p50 | 三处 185.5 → 184.5（§0、§6、D.13） | 本文 |
 | 文档：4310 状态 | 22:50 前后 → 22:44 从 main 重建；删除“当前仍是 main 服务端 + fix 网页”的旧状态 | §0 状态、§0 v11 |
 | 文档：v10 数据文件 | `.json` → `.json.json`（`open-final-2026-12-08.json.json`、`open-final2-2026-12-08.json.json`） | §0 |
 | 文档：对照入册 | 补 8 行两次 20 样本（243.2 / 230.6）、8 行 10 样本（188.9）、page20（236.9、max 362.4） | §0 |
-| 未完成 | 应修 2 的“在途读失败/被取消”测试仍未补；静窗 20 样本未跑；review 的建议项未逐条处理 | `review.md`、本文 |
+| 未完成 | 应修 2 的“读早于订阅建立”窗口仍在，review 判其窄且本修复仍优于旧版；静窗 20 样本未跑；review 的建议项未逐条处理 | `review.md`、本文 |
