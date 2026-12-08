@@ -145,6 +145,52 @@ test("catching up: a list already reading when it begins is not read again", asy
   off();
 });
 
+test("catching up: a cache write while another list reads does not stand for this list's read", async () => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const topKey = keys.messages("o1", "c1");
+  const threadKey = keys.thread("o1", "c1", "root");
+  const top = msg({ id: "top" });
+  qc.setQueryData(topKey, [top]);
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let directReads = 0;
+  const api = {
+    chat: {
+      messages: async () => {
+        directReads += 1;
+        return [top];
+      },
+    },
+  } as unknown as ApiClient;
+  const topObserver = new QueryObserver<Message[]>(qc, {
+    queryKey: topKey,
+    queryFn: async () => [top],
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  const threadObserver = new QueryObserver<Message[]>(qc, {
+    queryKey: threadKey,
+    queryFn: async () => {
+      await gate;
+      return [msg({ id: "root" })];
+    },
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  const offTop = topObserver.subscribe(() => {});
+  const offThread = threadObserver.subscribe(() => {});
+  await tick();
+  // The thread's read is on its way; a live message lands in the top list while the catch-up waits for it.
+  const catching = catchUpChannel(api, qc, "o1", "c1");
+  cacheMessage(qc, "o1", msg({ id: "live" }));
+  release();
+  await catching;
+  // `cacheMessage` moved the top list's dataUpdatedAt, but that is not a read: the catch-up still asks the server.
+  expect(directReads).toBe(1);
+  offThread();
+  offTop();
+});
+
 test("catching up: only a reply it added refreshes the thread lists", async () => {
   const qc = new QueryClient();
   const key = keys.thread("o1", "c1", "root");

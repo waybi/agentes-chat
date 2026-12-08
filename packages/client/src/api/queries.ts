@@ -2177,8 +2177,8 @@ export const useChannelMembers = (orgId: string, channelId: string, enabled = tr
 };
 
 /**
- * Messages per page: the latest page, then older pages on scroll-up. Thirty is the first screen the timeline draws
- * (`FIRST_ROWS`); a hundred mounted before that frame in a warm open, so the page holds what that frame shows.
+ * Messages per page: the latest page, then older pages on scroll-up. Web and phone read the same page; the first
+ * screen mounts fewer rows than this (`FIRST_ROWS` in the web timeline), and a short first screen fills as it goes.
  */
 export const MESSAGES_PAGE = 30;
 /**
@@ -2662,6 +2662,8 @@ export async function catchUpChannel(
     rootId: string | null;
     page: number;
     before: number;
+    /** It was already reading when this catch-up began: only its own read, not a cache write, may stand for it. */
+    fetching: boolean;
   };
   const lists: OpenMessageList[] = qc
     .getQueryCache()
@@ -2669,9 +2671,25 @@ export async function catchUpChannel(
     .flatMap<OpenMessageList>((query) => {
       const [, , , , list, rootId] = query.queryKey;
       if (list === "messages")
-        return [{ query: query as Query<Message[]>, rootId: null, page: MESSAGES_PAGE, before: query.state.dataUpdatedAt }];
+        return [
+          {
+            query: query as Query<Message[]>,
+            rootId: null,
+            page: MESSAGES_PAGE,
+            before: query.state.dataUpdatedAt,
+            fetching: query.state.fetchStatus === "fetching",
+          },
+        ];
       if (list === "thread" && typeof rootId === "string")
-        return [{ query: query as Query<Message[]>, rootId, page: THREAD_PAGE, before: query.state.dataUpdatedAt }];
+        return [
+          {
+            query: query as Query<Message[]>,
+            rootId,
+            page: THREAD_PAGE,
+            before: query.state.dataUpdatedAt,
+            fetching: query.state.fetchStatus === "fetching",
+          },
+        ];
       return [];
     });
   const knownBefore = idsInLists(qc, prefix);
@@ -2693,10 +2711,11 @@ export async function catchUpChannel(
       return reached ? latest : ask(page);
     });
   };
-  const reads = lists.flatMap(({ query, rootId, page, before }) => {
+  const reads = lists.flatMap(({ query, rootId, page, before, fetching }) => {
     const state = query.state;
-    // It read while this catch-up waited for it: that answer is in the list, not read again.
-    if (state.data !== undefined && state.dataUpdatedAt > before && state.status === "success") return [];
+    // It read while this catch-up waited for it: that answer is in the list, not read again. A cache write moves
+    // `dataUpdatedAt` too, but not `fetchStatus`, so only a read that was already on its way may stand for this one.
+    if (fetching && state.data !== undefined && state.dataUpdatedAt > before && state.status === "success") return [];
     return [read(rootId, page)];
   });
   const settled = await Promise.allSettled(reads);
@@ -2704,15 +2723,19 @@ export async function catchUpChannel(
   // reload: the lists read again through the query client, which tries again.
   if (settled.some((r) => r.status === "rejected"))
     void qc.invalidateQueries({ queryKey: prefix, predicate: (q) => isMessageList(q.queryKey) });
-  const refreshed = lists.flatMap(({ query, before }) =>
-    query.state.data !== undefined && query.state.dataUpdatedAt > before && query.state.status === "success"
+  const refreshed = lists.flatMap(({ query, before, fetching }) =>
+    fetching && query.state.data !== undefined && query.state.dataUpdatedAt > before && query.state.status === "success"
       ? query.state.data
       : [],
   );
   const got = [...settled.flatMap((r) => (r.status === "fulfilled" ? r.value : [])), ...refreshed];
   const known = knownBefore;
   const seen = new Set<string>();
-  const added = got.filter((m) => !known.has(m.id) && !seen.has(m.id) && (seen.add(m.id), true));
+  const added = got.filter((m) => {
+    if (known.has(m.id) || seen.has(m.id)) return false;
+    seen.add(m.id);
+    return true;
+  });
   for (const m of added) cacheMessage(qc, orgId, m);
   // Only what it added: this runs on every channel opened, and a reconnect reads the thread lists on its own.
   for (const threadId of new Set(added.flatMap((m) => m.threadId ?? []))) refreshRepliedThread(qc, orgId, threadId);

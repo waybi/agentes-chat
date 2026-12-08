@@ -6,6 +6,7 @@ import {
   createHttpApi,
   createRequester,
   keys,
+  MESSAGES_PAGE,
   messagesQuery,
   NetworkError,
   openConversation,
@@ -214,7 +215,7 @@ test("a list a screen kept current reads only what came after its newest message
   server.sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
   await read();
   expect(asked.slice(4).map((a) => a !== undefined)).toEqual([true, false]);
-  expect(qc.getQueryData<Message[]>(key)).toHaveLength(100);
+  expect(qc.getQueryData<Message[]>(key)).toHaveLength(MESSAGES_PAGE);
 
   // Its screen closed: whatever happened meanwhile reached no one, so the next read is whole, even once it opens again.
   close();

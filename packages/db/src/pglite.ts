@@ -233,6 +233,8 @@ class FolderPGlite extends PGlite {
   #low: Turn<unknown>[] = [];
   #running = false;
   #started = false;
+  /** A low turn just went first: the next turn is high, so a queue of old low work can't keep the page behind it. */
+  #lowGoesFirst = false;
 
   constructor(
     folder: string,
@@ -264,10 +266,9 @@ class FolderPGlite extends PGlite {
     if (this.#running || !this.#started) return;
     const now = Date.now();
     const waitingLow = this.#low[0];
-    const turn =
-      waitingLow && now - waitingLow.at >= LOW_PROMOTES_AFTER_MS
-        ? this.#low.shift()
-        : (this.#high.shift() ?? this.#low.shift());
+    const lowFirst = Boolean(waitingLow && !this.#lowGoesFirst && now - waitingLow.at >= LOW_PROMOTES_AFTER_MS);
+    const turn = lowFirst ? this.#low.shift() : (this.#high.shift() ?? this.#low.shift());
+    this.#lowGoesFirst = lowFirst;
     if (!turn) return;
     this.#running = true;
     nextTurn()
