@@ -108,6 +108,43 @@ test("a live reply to a thread open on a read that failed: it reads again, nothi
   off();
 });
 
+test("catching up: a list already reading when it begins is not read again", async () => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const key = keys.messages("o1", "c1");
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let queryReads = 0;
+  let directReads = 0;
+  const api = {
+    chat: {
+      messages: async () => {
+        directReads += 1;
+        return [msg({ id: "m1" })];
+      },
+    },
+  } as unknown as ApiClient;
+  const observer = new QueryObserver<Message[]>(qc, {
+    queryKey: key,
+    queryFn: async () => {
+      queryReads += 1;
+      await gate;
+      return [msg({ id: "m1" })];
+    },
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  const off = observer.subscribe(() => {});
+  await tick();
+  const catching = catchUpChannel(api, qc, "o1", "c1");
+  release();
+  await catching;
+  expect(queryReads).toBe(1);
+  expect(directReads).toBe(0);
+  expect(qc.getQueryData<Message[]>(key)?.map((m) => m.id)).toEqual(["m1"]);
+  off();
+});
+
 test("catching up: only a reply it added refreshes the thread lists", async () => {
   const qc = new QueryClient();
   const key = keys.thread("o1", "c1", "root");

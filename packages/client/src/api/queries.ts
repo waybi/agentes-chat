@@ -2664,6 +2664,27 @@ export async function catchUpChannel(
   { recent, heard }: { recent?: number; heard?: ReadonlySet<string> } = {},
 ): Promise<Message[]> {
   const prefix = ["org", orgId, "channel", channelId];
+  // The lists open now. One already reading when this begins lands before the rest (`refetchQueries` below): its own
+  // read is the answer this catch-up would ask for, and asking again reads a whole page twice (the click that opens a
+  // conversation makes one such read, and its subscription confirmation this catch-up).
+  type OpenMessageList = {
+    query: Query<Message[]>;
+    rootId: string | null;
+    page: number;
+    before: number;
+  };
+  const lists: OpenMessageList[] = qc
+    .getQueryCache()
+    .findAll({ queryKey: prefix, type: "active" })
+    .flatMap<OpenMessageList>((query) => {
+      const [, , , , list, rootId] = query.queryKey;
+      if (list === "messages")
+        return [{ query: query as Query<Message[]>, rootId: null, page: MESSAGES_PAGE, before: query.state.dataUpdatedAt }];
+      if (list === "thread" && typeof rootId === "string")
+        return [{ query: query as Query<Message[]>, rootId, page: THREAD_PAGE, before: query.state.dataUpdatedAt }];
+      return [];
+    });
+  const knownBefore = idsInLists(qc, prefix);
   await qc.refetchQueries({ queryKey: prefix, fetchStatus: "fetching" }, { cancelRefetch: false });
   const held = recent ? idsInLists(qc, prefix) : null;
   const read = (rootId: string | null, page: number) => {
@@ -2682,24 +2703,26 @@ export async function catchUpChannel(
       return reached ? latest : ask(page);
     });
   };
-  const reads = qc
-    .getQueryCache()
-    .findAll({ queryKey: prefix, type: "active" })
-    .flatMap(({ queryKey: [, , , , list, rootId] }) =>
-      list === "messages"
-        ? [read(null, MESSAGES_PAGE)]
-        : list === "thread" && typeof rootId === "string"
-          ? [read(rootId, THREAD_PAGE)]
-          : [],
-    );
+  const reads = lists.flatMap(({ query, rootId, page, before }) => {
+    const state = query.state;
+    // It read while this catch-up waited for it: that answer is in the list, not read again.
+    if (state.data !== undefined && state.dataUpdatedAt > before && state.status === "success") return [];
+    return [read(rootId, page)];
+  });
   const settled = await Promise.allSettled(reads);
   // A read that failed (a deploy, a dropped connection) would leave its list without what it came for until a
   // reload: the lists read again through the query client, which tries again.
   if (settled.some((r) => r.status === "rejected"))
     void qc.invalidateQueries({ queryKey: prefix, predicate: (q) => isMessageList(q.queryKey) });
-  const got = settled.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
-  const known = idsInLists(qc, prefix);
-  const added = got.filter((m) => !known.has(m.id));
+  const refreshed = lists.flatMap(({ query, before }) =>
+    query.state.data !== undefined && query.state.dataUpdatedAt > before && query.state.status === "success"
+      ? query.state.data
+      : [],
+  );
+  const got = [...settled.flatMap((r) => (r.status === "fulfilled" ? r.value : [])), ...refreshed];
+  const known = knownBefore;
+  const seen = new Set<string>();
+  const added = got.filter((m) => !known.has(m.id) && !seen.has(m.id) && (seen.add(m.id), true));
   for (const m of added) cacheMessage(qc, orgId, m);
   // Only what it added: this runs on every channel opened, and a reconnect reads the thread lists on its own.
   for (const threadId of new Set(added.flatMap((m) => m.threadId ?? []))) refreshRepliedThread(qc, orgId, threadId);
