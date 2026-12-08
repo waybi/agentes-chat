@@ -191,6 +191,85 @@ test("catching up: a cache write while another list reads does not stand for thi
   offTop();
 });
 
+test("catching up: a list whose read fails while it waits is read directly", async () => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const key = keys.messages("o1", "c1");
+  const known = msg({ id: "m1" });
+  qc.setQueryData(key, [known]);
+  let fail = (_: Error) => {};
+  const gate = new Promise<void>((_, reject) => {
+    fail = reject;
+  });
+  let queryReads = 0;
+  let directReads = 0;
+  const fresh = msg({ id: "m2", createdAt: "2026-10-16T04:30:00.000Z" });
+  const api = {
+    chat: {
+      messages: async () => {
+        directReads += 1;
+        return [known, fresh];
+      },
+    },
+  } as unknown as ApiClient;
+  const observer = new QueryObserver<Message[]>(qc, {
+    queryKey: key,
+    queryFn: async () => {
+      queryReads += 1;
+      await gate;
+      return [];
+    },
+    staleTime: 0,
+  });
+  const off = observer.subscribe(() => {});
+  await tick();
+  const catching = catchUpChannel(api, qc, "o1", "c1");
+  fail(new Error("down"));
+  await catching;
+  // The read that failed is no answer for the catch-up: it asks the server itself and keeps what it read.
+  expect(queryReads).toBe(1);
+  expect(directReads).toBe(1);
+  expect(qc.getQueryData<Message[]>(key)?.map((m) => m.id)).toEqual(["m1", "m2"]);
+  off();
+});
+
+test("catching up: a list whose read is cancelled while it waits is read directly", async () => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const key = keys.messages("o1", "c1");
+  const known = msg({ id: "m1" });
+  qc.setQueryData(key, [known]);
+  let directReads = 0;
+  let queries = 0;
+  const fresh = msg({ id: "m2", createdAt: "2026-10-16T04:30:00.000Z" });
+  const api = {
+    chat: {
+      messages: async () => {
+        directReads += 1;
+        return [known, fresh];
+      },
+    },
+  } as unknown as ApiClient;
+  const observer = new QueryObserver<Message[]>(qc, {
+    queryKey: key,
+    queryFn: ({ signal }) => {
+      queries += 1;
+      return new Promise<Message[]>((_, reject) => {
+        signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+      });
+    },
+    staleTime: 0,
+  });
+  const off = observer.subscribe(() => {});
+  await tick();
+  const catching = catchUpChannel(api, qc, "o1", "c1");
+  await qc.cancelQueries({ queryKey: key });
+  await catching;
+  // A cancelled read never landed: the catch-up reads the page itself rather than counting it as read.
+  expect(queries).toBe(1);
+  expect(directReads).toBe(1);
+  expect(qc.getQueryData<Message[]>(key)?.map((m) => m.id)).toEqual(["m1", "m2"]);
+  off();
+});
+
 test("catching up: only a reply it added refreshes the thread lists", async () => {
   const qc = new QueryClient();
   const key = keys.thread("o1", "c1", "root");
