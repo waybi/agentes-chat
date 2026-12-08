@@ -40,9 +40,14 @@ export function prefetchShell(qc: QueryClient, api: ApiClient, orgId: string) {
   void qc.prefetchQuery(rolesQuery(api, orgId));
 }
 
-/** What a conversation opens with, all at once instead of one after another. */
-export function prefetchConversation(qc: QueryClient, api: ApiClient, orgId: string, channelId: string) {
+/**
+ * What a conversation opens with. A hover or a route only reads the messages: members and threads wait behind the
+ * conversation's first frame (its fence), and warming them early would spend the open's budget on rows not yet drawn.
+ * The idle prefetch (`usePrefetchRecent`, `whole`) asks for all of them: those opens are meant to be instant.
+ */
+export function prefetchConversation(qc: QueryClient, api: ApiClient, orgId: string, channelId: string, extras = true) {
   void qc.prefetchQuery(messagesQuery(api, orgId, channelId));
+  if (!extras) return;
   void qc.prefetchQuery(channelMembersQuery(api, orgId, channelId));
   void qc.prefetchQuery(channelThreadsQuery(api, orgId, channelId, "all"));
   void qc.prefetchQuery(channelThreadsQuery(api, orgId, channelId, "archived"));
@@ -57,12 +62,12 @@ export function prefetchConversation(qc: QueryClient, api: ApiClient, orgId: str
 export function prefetchChannel(qc: QueryClient, api: ApiClient, orgId: string, channelId: string) {
   const channels = qc.getQueryData<Channel[]>(keys.channels(orgId));
   if (channels) {
-    if (channels.some((c) => c.id === channelId && c.isMember)) prefetchConversation(qc, api, orgId, channelId);
+    if (channels.some((c) => c.id === channelId && c.isMember)) prefetchConversation(qc, api, orgId, channelId, false);
     void qc.prefetchQuery(channelsQuery(api, orgId));
     return;
   }
   void qc.prefetchQuery(channelsQuery(api, orgId));
-  prefetchConversation(qc, api, orgId, channelId);
+  prefetchConversation(qc, api, orgId, channelId, false);
 }
 
 /** The DM page's own query (`DmPage`): which conversation a DM with this agent or person is. */
@@ -83,7 +88,7 @@ export function prefetchDm(qc: QueryClient, api: ApiClient, orgId: string, kind:
   }
   const key = dmKey(orgId, kind, id);
   if (qc.getQueryData(key) === undefined) qc.setQueryData(key, { channelId: known.channelId });
-  prefetchConversation(qc, api, orgId, known.channelId);
+  prefetchConversation(qc, api, orgId, known.channelId, false);
 }
 
 /** A thread's header and state (`useThreadInfo`), read on the link's hover. */

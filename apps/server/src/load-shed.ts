@@ -76,8 +76,12 @@ export function watchLoad(
   };
 }
 
-/** 5 to 15 seconds: clients turned away together don't all come back in the same second. */
-export const retryAfterSeconds = (random = Math.random) => 5 + Math.floor(random() * 11);
+/**
+ * 1 to 2 seconds: a single-process deployment has no second process to send the read to, so a long wait would only
+ * turn a short block into a blank page. The jitter keeps clients turned away together from returning in the same
+ * second; the client's own opening retry is capped at 1.5 s (see `openingRetryDelay`).
+ */
+export const retryAfterSeconds = (random = Math.random) => 1 + Math.floor(random() * 2);
 
 /** The answer of an overloaded process: try again later, here or (behind a proxy) at another process. */
 export const busyResponse = () =>

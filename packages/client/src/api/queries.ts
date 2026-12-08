@@ -31,6 +31,7 @@ import { artifactRefs } from "../lib/artifacts";
 import { callChannelOf } from "../lib/audience";
 import { planMoveTargets } from "../lib/billing";
 import { newerBlockState, stateChanges, stateForPage } from "../lib/blocks";
+import { openingRetryDelay, retryOpening } from "../lib/busy-retry";
 import type { ChatPrefs } from "../lib/chat-look";
 import type { ChoiceAnswer } from "../lib/choices";
 import { newerSetup } from "../lib/computer";
@@ -1340,9 +1341,14 @@ export const useTeam = (orgId: string) => {
   });
 };
 
-export const useModels = () => {
+export const useModels = (enabled = true) => {
   const api = useApi();
-  const models = useQuery({ queryKey: keys.models, queryFn: () => api.agents.models(), staleTime: 10 * 60_000 });
+  const models = useQuery({
+    queryKey: keys.models,
+    queryFn: () => api.agents.models(),
+    staleTime: 10 * 60_000,
+    enabled,
+  });
   if (models.data?.planModels) learnPlanModels(models.data.planModels);
   return models;
 };
@@ -2170,8 +2176,11 @@ export const useChannelMembers = (orgId: string, channelId: string, enabled = tr
   return useQuery({ ...channelMembersQuery(api, orgId, channelId), enabled });
 };
 
-/** Messages per page: the latest page, then older pages on scroll-up. */
-export const MESSAGES_PAGE = 100;
+/**
+ * Messages per page: the latest page, then older pages on scroll-up. Thirty is the first screen the timeline draws
+ * (`FIRST_ROWS`); a hundred mounted before that frame in a warm open, so the page holds what that frame shows.
+ */
+export const MESSAGES_PAGE = 30;
 /**
  * A conversation's next page loads while this many screens are still left to scroll, web and phone: asked for only at
  * its edge, a quick scroll stopped there and waited for it.
@@ -2271,7 +2280,13 @@ export const cardsInto = (qc: QueryClient, orgId: string) => (cards: MessageCard
 
 export const useMessages = (orgId: string, channelId: string, enabled = true) => {
   const api = useApi();
-  return useQuery({ ...messagesQuery(api, orgId, channelId), enabled });
+  return useQuery({
+    ...messagesQuery(api, orgId, channelId),
+    enabled,
+    // The person is waiting on this one: fail in seconds, with the error and its button, not after a minute of nothing.
+    retry: retryOpening,
+    retryDelay: openingRetryDelay,
+  });
 };
 
 const NO_MESSAGES: readonly Message[] = [];
@@ -2639,6 +2654,27 @@ export async function catchUpChannel(
   { recent, heard }: { recent?: number; heard?: ReadonlySet<string> } = {},
 ): Promise<Message[]> {
   const prefix = ["org", orgId, "channel", channelId];
+  // The lists open now. One already reading when this begins lands before the rest (`refetchQueries` below): its own
+  // read is the answer this catch-up would ask for, and asking again reads a whole page twice (the click that opens a
+  // conversation makes one such read, and its subscription confirmation this catch-up).
+  type OpenMessageList = {
+    query: Query<Message[]>;
+    rootId: string | null;
+    page: number;
+    before: number;
+  };
+  const lists: OpenMessageList[] = qc
+    .getQueryCache()
+    .findAll({ queryKey: prefix, type: "active" })
+    .flatMap<OpenMessageList>((query) => {
+      const [, , , , list, rootId] = query.queryKey;
+      if (list === "messages")
+        return [{ query: query as Query<Message[]>, rootId: null, page: MESSAGES_PAGE, before: query.state.dataUpdatedAt }];
+      if (list === "thread" && typeof rootId === "string")
+        return [{ query: query as Query<Message[]>, rootId, page: THREAD_PAGE, before: query.state.dataUpdatedAt }];
+      return [];
+    });
+  const knownBefore = idsInLists(qc, prefix);
   await qc.refetchQueries({ queryKey: prefix, fetchStatus: "fetching" }, { cancelRefetch: false });
   const held = recent ? idsInLists(qc, prefix) : null;
   const read = (rootId: string | null, page: number) => {
@@ -2657,24 +2693,26 @@ export async function catchUpChannel(
       return reached ? latest : ask(page);
     });
   };
-  const reads = qc
-    .getQueryCache()
-    .findAll({ queryKey: prefix, type: "active" })
-    .flatMap(({ queryKey: [, , , , list, rootId] }) =>
-      list === "messages"
-        ? [read(null, MESSAGES_PAGE)]
-        : list === "thread" && typeof rootId === "string"
-          ? [read(rootId, THREAD_PAGE)]
-          : [],
-    );
+  const reads = lists.flatMap(({ query, rootId, page, before }) => {
+    const state = query.state;
+    // It read while this catch-up waited for it: that answer is in the list, not read again.
+    if (state.data !== undefined && state.dataUpdatedAt > before && state.status === "success") return [];
+    return [read(rootId, page)];
+  });
   const settled = await Promise.allSettled(reads);
   // A read that failed (a deploy, a dropped connection) would leave its list without what it came for until a
   // reload: the lists read again through the query client, which tries again.
   if (settled.some((r) => r.status === "rejected"))
     void qc.invalidateQueries({ queryKey: prefix, predicate: (q) => isMessageList(q.queryKey) });
-  const got = settled.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
-  const known = idsInLists(qc, prefix);
-  const added = got.filter((m) => !known.has(m.id));
+  const refreshed = lists.flatMap(({ query, before }) =>
+    query.state.data !== undefined && query.state.dataUpdatedAt > before && query.state.status === "success"
+      ? query.state.data
+      : [],
+  );
+  const got = [...settled.flatMap((r) => (r.status === "fulfilled" ? r.value : [])), ...refreshed];
+  const known = knownBefore;
+  const seen = new Set<string>();
+  const added = got.filter((m) => !known.has(m.id) && !seen.has(m.id) && (seen.add(m.id), true));
   for (const m of added) cacheMessage(qc, orgId, m);
   // Only what it added: this runs on every channel opened, and a reconnect reads the thread lists on its own.
   for (const threadId of new Set(added.flatMap((m) => m.threadId ?? []))) refreshRepliedThread(qc, orgId, threadId);
@@ -4126,9 +4164,9 @@ export function useWorkspaceUsesApi(orgId: string) {
   return workspaceUsesApi(agents, ai, overview?.budgetUsedPercent ?? 0);
 }
 
-export const useSettings = (orgId: string) => {
+export const useSettings = (orgId: string, enabled = true) => {
   const api = useApi();
-  return useQuery({ queryKey: keys.settings(orgId), queryFn: () => api.orgs.settings(orgId) });
+  return useQuery({ queryKey: keys.settings(orgId), queryFn: () => api.orgs.settings(orgId), enabled });
 };
 
 /** What `orgs.updateSettings` takes: the settings that change, each optional. */
@@ -6154,8 +6192,11 @@ export const useArtifact = (orgId: string, id: string | null, version?: number) 
     queryKey: keys.artifact(orgId, id ?? "", version),
     queryFn: () => api.artifacts.get(orgId, id ?? "", version),
     enabled: Boolean(id),
-    // Old versions never change.
-    staleTime: version ? Number.POSITIVE_INFINITY : 0,
+    // Old versions never change. The live one is what a message's cards read: the channel's first page already brings
+    // the newest 40 (`include=cards`), so mounting a row must not read it again — a hundred rows did, one request each.
+    // Its changes arrive as the events that invalidate this key (`FileConversation`), and a read older than this window
+    // still refreshes on the next mount.
+    staleTime: version ? Number.POSITIVE_INFINITY : 15_000,
   });
 };
 
@@ -8294,6 +8335,8 @@ export function useThreadInfo(orgId: string, threadId: string | null | undefined
     // Every opening reads it, as its replies: the open thread clears its unread in this cache before this query
     // mounts, which would pass for a fresh read, and its count and people kept what they were when it last read.
     refetchOnMount: "always",
+    retry: retryOpening,
+    retryDelay: openingRetryDelay,
     placeholderData: () => (threadId ? cachedThreadInfo(qc, orgId, threadId) : undefined),
   });
 }
@@ -8330,6 +8373,8 @@ export function useThreadMessages(orgId: string, channelId: string | undefined, 
     // Every opening reads it: a reply heard live keeps the list looking fresh while it may lack what was said when
     // this channel wasn't listened to.
     refetchOnMount: "always",
+    retry: retryOpening,
+    retryDelay: openingRetryDelay,
   });
 }
 
@@ -8515,12 +8560,13 @@ export const useNotificationCount = (orgId: string) => {
  * "Esperando você" (ADR 0172): what waits on me in this workspace, oldest first. Live through the inbox's own events
  * (`applyNotificationEvent`).
  */
-export const useWaitingOnMe = (orgId: string) => {
+export const useWaitingOnMe = (orgId: string, enabled = true) => {
   const api = useApi();
   return useQuery({
     queryKey: keys.waiting(orgId),
     queryFn: () => api.notifications.waiting(orgId),
     staleTime: 60_000,
+    enabled,
     meta: { quiet: true },
   });
 };

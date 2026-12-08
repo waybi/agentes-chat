@@ -1,6 +1,13 @@
 import { expect, test } from "bun:test";
 import { ApiError, createRequester, NetworkError } from "../src/api/http";
-import { BUSY_RETRIES, busyRetryDelay, RESTART_RETRIES, retryBusy } from "../src/lib/busy-retry";
+import {
+  BUSY_RETRIES,
+  busyRetryDelay,
+  openingRetryDelay,
+  RESTART_RETRIES,
+  retryBusy,
+  retryOpening,
+} from "../src/lib/busy-retry";
 
 const busy = new ApiError(503, "server_busy", "busy", undefined, 7_000);
 
@@ -38,4 +45,20 @@ test("a busy server's Retry-After reaches the ApiError", async () => {
   const error = await createRequester({ fetch })("/a").catch((e: unknown) => e);
   expect(error).toBeInstanceOf(ApiError);
   expect((error as ApiError).retryAfterMs).toBe(9_000);
+});
+
+test("a conversation opening tries once for a busy server and twice for a restart, never a minute of blank screen", () => {
+  const busy = new ApiError(503, "server_busy", "busy", undefined, 7_000);
+  expect(retryOpening(0, busy)).toBe(true);
+  expect(retryOpening(1, busy)).toBe(false);
+  const restart = new NetworkError(new Error("cut"));
+  expect(retryOpening(0, restart)).toBe(true);
+  expect(retryOpening(1, restart)).toBe(true);
+  expect(retryOpening(2, restart)).toBe(false);
+  // Anything the route answered for itself is shown at once.
+  expect(retryOpening(0, new ApiError(404, "not_found", "x"))).toBe(false);
+  // The opening's wait is short, whatever the busy server asked for.
+  expect(openingRetryDelay(0, busy)).toBe(1_500);
+  expect(openingRetryDelay(0, new ApiError(503, "server_busy", "busy"))).toBe(800);
+  expect(openingRetryDelay(2, restart)).toBe(4_000);
 });

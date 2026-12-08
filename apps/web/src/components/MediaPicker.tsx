@@ -46,11 +46,11 @@ export interface MediaTabs {
  * the composer writes to. GIFs only where this server has GIF search and the workspace has them on; stickers where
  * the workspace has them on and has agents. Neither: null, and the button is the emoji picker it always was.
  */
-export function useMediaTabs(onSend: (media: MessageMedia) => void): MediaTabs | null {
+export function useMediaTabs(onSend: (media: MessageMedia) => void, enabled = true): MediaTabs | null {
   const { t } = useTranslation();
   const { org } = useOrg();
   const api = useApi();
-  const settings = useSettings(org.id).data;
+  const settings = useSettings(org.id, enabled).data;
   const dir = useDirectory(org.id);
   const open = mediaTabsOf(settings, dir.agents.length, Boolean(api.gifs));
   const gifs = open.includes("gifs");

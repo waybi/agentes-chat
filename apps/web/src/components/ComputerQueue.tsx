@@ -65,9 +65,9 @@ export function useAgentMachineId(agentId: string | null | undefined) {
 }
 
 /** The computer most of these agents share (a channel's agents nearly always share one). */
-export function useAgentsMachineId(agentIds: readonly string[]) {
+export function useAgentsMachineId(agentIds: readonly string[], enabled = true) {
   const { org } = useOrg();
-  const machines = useMachines(org.id, agentIds.length > 0);
+  const machines = useMachines(org.id, enabled && agentIds.length > 0);
   // ponytail: one computer per conversation; a channel whose agents split over several shows the busiest share only.
   let best: { id: string; n: number } | null = null;
   for (const m of machines.data ?? []) {

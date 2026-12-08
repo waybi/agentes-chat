@@ -32,3 +32,18 @@ export const retryBusy =
 /** A query's `retryDelay`: the server's `Retry-After` when it gave one, else React Query's own doubling. */
 export const busyRetryDelay = (failureCount: number, error: unknown) =>
   busy(error) && error.retryAfterMs ? error.retryAfterMs : Math.min(1000 * 2 ** failureCount, 30_000);
+
+/**
+ * A conversation opening is a read the person is waiting on with a blank screen: one more try, not six. Six tries of a
+ * server that asked for 5–15 s each is a minute of nothing happening, which reads as a click that did not work; failing
+ * in a couple of seconds shows the error, and its button, instead.
+ */
+export const retryOpening = (failureCount: number, error: unknown) => {
+  if (busy(error)) return failureCount < 1;
+  if (restarting(error)) return failureCount < 2;
+  return !(error instanceof ApiError && error.status < 500) && failureCount < 2;
+};
+
+/** `retryOpening`'s wait: short, whatever the busy server asked for (its `Retry-After` is for the background). */
+export const openingRetryDelay = (failureCount: number, error: unknown) =>
+  busy(error) ? Math.min(error.retryAfterMs ?? 800, 1500) : Math.min(1000 * 2 ** failureCount, 4000);

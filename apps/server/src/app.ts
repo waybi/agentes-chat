@@ -10,6 +10,7 @@ import {
 import { helpDocsUrl } from "@agenteschat/i18n/help";
 import { appLocale } from "@agenteschat/i18n/locale";
 import type { AgentesModule, Edition, ModuleContext } from "@agenteschat/modules";
+import { dbLane } from "@agenteschat/db";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { Scalar } from "@scalar/hono-api-reference";
 import { serveStatic } from "hono/bun";
@@ -214,6 +215,13 @@ export function createApp(options: AppOptions) {
     registerFeedbackInbox(api, deps);
     api.use("/app/organizations/:orgId/agents/:agentId/:part", agentDetailsGate(deps));
     api.use("/app/organizations/:orgId/*", readOnlyWhileDeleting(deps));
+    // The page a person is opening goes before the same page's ten other reads (`dbLane`): its messages are what the
+    // first frame waits for, and a thread's own header is what its messages wait for. Everything else on the app's
+    // HTTP side is low, promoted once it has waited too long.
+    api.use("/app/*", async (c, next) => {
+      const opening = /\/channels\/[^/]+\/messages$/.test(c.req.path) || /\/threads\/[^/]+$/.test(c.req.path);
+      return dbLane.run(opening ? "high" : "low", next);
+    });
     api.route("/app", accountRoutes(deps));
     // A workspace's first screen in one read, each part through its own route on this app (ADR 0268).
     api.route(

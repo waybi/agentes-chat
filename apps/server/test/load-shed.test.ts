@@ -51,14 +51,14 @@ test("watchLoad: a slow database (an unanswered select 1 counts as it waits) and
   }
 });
 
-test("busyResponse: a 503 with a Retry-After of 5 to 15 seconds", async () => {
-  expect(retryAfterSeconds(() => 0)).toBe(5);
-  expect(retryAfterSeconds(() => 0.9999)).toBe(15);
+test("busyResponse: a 503 with a Retry-After of 1 to 2 seconds", async () => {
+  expect(retryAfterSeconds(() => 0)).toBe(1);
+  expect(retryAfterSeconds(() => 0.9999)).toBe(2);
   const res = busyResponse();
   expect(res.status).toBe(503);
   const wait = Number(res.headers.get("retry-after"));
-  expect(wait).toBeGreaterThanOrEqual(5);
-  expect(wait).toBeLessThanOrEqual(15);
+  expect(wait).toBeGreaterThanOrEqual(1);
+  expect(wait).toBeLessThanOrEqual(2);
   expect(((await res.json()) as { error: { code: string } }).error.code).toBe("server_busy");
 });
 
@@ -86,7 +86,7 @@ test("overloaded: reads, new sockets and the health check answer 503, writes and
   overloaded = "event_loop";
   const read = await owner(`/api/app/organizations/${orgId}/channels`);
   expect(read.status).toBe(503);
-  expect(Number(read.headers.get("retry-after"))).toBeGreaterThanOrEqual(5);
+  expect(Number(read.headers.get("retry-after"))).toBeGreaterThanOrEqual(1);
   // A container's check, a deploy's wait and an uptime monitor see it up; only a proxy's `?load=1` sees it busy.
   const health = await t.app.request("/api/health");
   expect([health.status, ((await health.json()) as { status: string }).status]).toEqual([200, "overloaded"]);

@@ -29,3 +29,6 @@ tools/catalog/emails/
 
 # Translation work files (bun run i18n:missing)
 i18n-work/
+
+# Open-latency runs (scripts/perf/open-latency.ts)
+perf-out/

@@ -1,4 +1,5 @@
 import { Database as SQLite } from "bun:sqlite";
+import { AsyncLocalStorage } from "node:async_hooks";
 import fs, { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PGlite, type QueryOptions, type Results, type Transaction } from "@electric-sql/pglite";
@@ -199,14 +200,38 @@ class DurableNodeFS extends NodeFS {
 
 const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
 
+/** A low turn waiting this long goes before the high queue once: a busy screen never starves a worker. */
+const LOW_PROMOTES_AFTER_MS = 200;
+
+/**
+ * Which queue a statement joins: `high` is a request someone is waiting on (the app's own HTTP reads), `low` is
+ * background work (agents, workers). Outside `dbLane.run` it is low, as every caller was before the two queues.
+ */
+export type DbLane = "high" | "low";
+export const dbLane = new AsyncLocalStorage<DbLane>();
+
+type Turn<T> = {
+  work: () => Promise<T>;
+  resolve: (value: T) => void;
+  reject: (reason: unknown) => void;
+  /** When it started waiting: a low turn this old goes before a high one, so a busy page never starves the rest. */
+  at: number;
+};
+
 /**
  * The database of one folder. PGlite answers within the same turn of the event loop, and hands its next
  * waiter the turn at once, so queries queued together (a page's requests, a migration, a busy worker) would
  * hold timers and sockets back until they all end: each query and transaction starts a turn after the one
  * before it, and so does each query inside a transaction. Closing it lets another process open the folder.
+ *
+ * Two queues: a person's request goes before a worker's, so the rows they are opening do not wait behind a
+ * page's ten other reads (or an agent's). A low turn waiting `LOW_PROMOTES_AFTER_MS` goes first once, so no
+ * worker starves. A transaction holds the lane it started in for its whole length (`#inTurn`).
  */
 class FolderPGlite extends PGlite {
-  #last: Promise<unknown> = Promise.resolve();
+  #high: Turn<unknown>[] = [];
+  #low: Turn<unknown>[] = [];
+  #running = false;
   #started = false;
 
   constructor(
@@ -217,6 +242,7 @@ class FolderPGlite extends PGlite {
     this.waitReady.then(
       () => {
         this.#started = true;
+        this.#pump();
       },
       () => undefined,
     );
@@ -227,9 +253,30 @@ class FolderPGlite extends PGlite {
     // an early one would wait for a start that waits for the queries behind it. PGlite holds them all
     // until it has started.
     if (!this.#started) return work();
-    const run = this.#last.then(nextTurn).then(work);
-    this.#last = run.catch(() => undefined);
-    return run;
+    return new Promise<T>((resolve, reject) => {
+      const turn = { work, resolve: resolve as (value: unknown) => void, reject, at: Date.now() };
+      (dbLane.getStore() === "high" ? this.#high : this.#low).push(turn);
+      this.#pump();
+    });
+  }
+
+  #pump() {
+    if (this.#running || !this.#started) return;
+    const now = Date.now();
+    const waitingLow = this.#low[0];
+    const turn =
+      waitingLow && now - waitingLow.at >= LOW_PROMOTES_AFTER_MS
+        ? this.#low.shift()
+        : (this.#high.shift() ?? this.#low.shift());
+    if (!turn) return;
+    this.#running = true;
+    nextTurn()
+      .then(turn.work)
+      .then(turn.resolve, turn.reject)
+      .finally(() => {
+        this.#running = false;
+        this.#pump();
+      });
   }
 
   override query<T>(query: string, params?: unknown[], options?: QueryOptions): Promise<Results<T>> {

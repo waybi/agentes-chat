@@ -16,11 +16,17 @@ import "./threads/threads.css";
  * The pinned bar under a conversation's header (channel, DM or thread), only while something is pinned there: the
  * latest pin (who wrote it, its first line) and how many there are. A click opens every pin (`PinsPopover`).
  */
-export function ChannelPinnedBar(props: { channelId: string; channelName?: string; threadId?: string }) {
+export function ChannelPinnedBar(props: {
+  channelId: string;
+  channelName?: string;
+  threadId?: string;
+  /** The conversation's rows are on screen: the bar is not what the opening waits for. */
+  enabled?: boolean;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  const pins = pinsIn(usePins(org.id, props.channelId).data ?? [], props.threadId);
+  const pins = pinsIn(usePins(org.id, props.channelId, props.enabled !== false).data ?? [], props.threadId);
   const latest = pins[0];
   if (!latest) return null;
   return (
