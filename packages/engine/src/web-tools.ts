@@ -332,7 +332,8 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
           content: results
             .map((r, i) => `${i + 1}. ${r.title || r.url}\n   ${r.url}${r.snippet ? `\n   ${r.snippet}` : ""}`)
             .join("\n"),
-          data: { provider: p.id, results: results.length },
+          // `urls`: the results' own addresses, never their text, which may repeat the query (`mayPreviewLink`).
+          data: { provider: p.id, results: results.length, urls: results.map((r) => r.url) },
         };
       }
       return {
@@ -363,7 +364,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       const page = await getPage(asked, ctx);
       await record(ctx, "fetch");
       if (!page.ok) return { content: page.text, isError: true, data: { url: asked } };
-      return { content: page.text, data: { url: page.url, status: page.status } };
+      return { content: page.text, data: { url: page.url, status: page.status, urls: [asked, page.url] } };
     },
   };
 

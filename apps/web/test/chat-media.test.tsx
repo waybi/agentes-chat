@@ -120,6 +120,31 @@ describe("the composer's picker: Emojis, GIFs and Figurinhas (ADR 0091)", () => 
     expect(within(plain).getByRole("searchbox", { name: "Buscar emoji" })).toBeTruthy();
   });
 
+  test("the picker opens once the menu is gone, and takes the focus", async () => {
+    // Opened while the menu still faded out, it landed under the pointer on top of the menu; the menu's item got a
+    // pointer leave, the menu took the focus back and the picker closed at once, so the item seemed to do nothing.
+    await open();
+    // In the order things entered and left the page: was the menu still there when the picker came in?
+    const has = (n: Node, role: string) =>
+      n instanceof Element && (n.matches(`[role="${role}"]`) || n.querySelector(`[role="${role}"]`) !== null);
+    let menuOpen = false;
+    const seen: { menuUnder?: boolean } = {};
+    const watch = new MutationObserver((records) => {
+      for (const r of records) {
+        for (const n of r.removedNodes) if (has(n, "menu")) menuOpen = false;
+        for (const n of r.addedNodes) {
+          if (has(n, "menu")) menuOpen = true;
+          if (seen.menuUnder === undefined && has(n, "dialog")) seen.menuUnder = menuOpen;
+        }
+      }
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+    const dialog = await openPicker();
+    watch.disconnect();
+    expect(seen.menuUnder).toBe(false);
+    expect(dialog.contains(document.activeElement)).toBe(true);
+  });
+
   test("the reaction picker stays emoji only", async () => {
     await open();
     const bar = within(row("m-1")).getByRole("toolbar", { name: "Ações da mensagem de João" });

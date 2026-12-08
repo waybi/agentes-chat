@@ -11,9 +11,10 @@ const SITE_INK = "#111111";
 const PLAIN_HOST = /^[a-z0-9.-]+(:\d+)?$/i;
 
 /**
- * A site's own icon (its `/favicon.ico`), or its first letter when it has none or `letterOnly` (an app on the desktop):
- * one 18-point tile either way, so the line never shifts (the web's `SiteIcon`). Decorative: the words beside name it.
- * The agent's browser draws it by the page it is on, and a table by each site a cell links to.
+ * A site's own icon (its `/favicon.ico`), or its first letter when it has none or `letterOnly`: an app on the desktop, and
+ * any host an agent only wrote (a host can carry what it read, so the reader's app never asks it for anything). One
+ * 18-point tile either way, so the line never shifts (the web's `SiteIcon`). Decorative: the words beside name it. The
+ * agent's browser draws it by the page it is on, and a table, letter only, by each site a cell links to.
  */
 export function SiteIcon({ host, letterOnly = false }: { host: string; letterOnly?: boolean }) {
   const c = useColors();

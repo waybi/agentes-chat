@@ -165,6 +165,18 @@ export const featureKeysEn = {
       why: "Why",
       service: "Service",
       nextTime: "Next time",
+      /** The request's sheet, its first line after the agent's face: who asks, and once decided who asked. */
+      asks: "{{name}} asks for your approval",
+      asksOther: "{{name}} asks for approval",
+      asked: "{{name}} asked for your approval",
+      askedOther: "{{name}} asked for approval",
+      /** The row that opens an email whole, on its own sheet, and that sheet's title. */
+      wholeEmail: "See the whole email",
+      emailTitle: "The email",
+      /** In the request's details, for who manages its agent: the group with when it asks, and the line under it. */
+      whenAsks: "When {{name}} asks",
+      nextOnes: "Applies to the next requests.",
+      nextOnesLikeWorkspace: "Same as the workspace. Applies to the next requests.",
     },
     /** Under an email's title on its card and its screen: the mailbox it goes from. */
     fromMailbox: "from {{from}}",
@@ -491,6 +503,15 @@ export const featureKeysEn = {
       answeredByYou: "You answered: {{answer}}",
       taken: "This question was already answered or closed.",
       closed: "Closed without an answer.",
+    },
+    /**
+     * Why the phone can't give the person's location to an agent's request (`ask_location`, ADR 0277): one line under
+     * the agent's words. The card's other words are the shared `question.location`.
+     */
+    location: {
+      denied: "Location wasn't allowed. Tap Share to allow it.",
+      blocked: "Location access is off. Turn it on in Settings.",
+      off: "Location is off on this device. Turn it on to share.",
     },
     approvalPreview: "Request to approve",
     reactionLabel: "{{emoji}} {{count}}",
@@ -910,13 +931,6 @@ export const featureKeysEn = {
     keepEditing: "Keep editing",
   },
   newAgent: {
-    /** The second step asks who the agent is: a question and one line, as the other steps. */
-    identityQuestion: "Who is the agent?",
-    identityLead: "Its name, how to call it in the chat, and its face.",
-    handleMention: "Mention @{{handle}} to call it.",
-    /** Under the name while it is typed: the @ follows the name until the person changes it. */
-    handleFromName: "In the chat: @{{handle}}. It comes from the name. You can change it.",
-    handleFromNameEmpty: "Its @ in the chat comes from the name.",
     planHint: "Or connect your AI plan: {{name}} then thinks with it, without spending the key.",
     planHint_female: "Or connect your AI plan: {{name}} then thinks with it, without spending the key.",
     partly: "The agent was created, but part of what its role brings didn't go through. Adjust it on its profile.",
@@ -2748,6 +2762,47 @@ export const featureKeysEn = {
         "Tap a tool that's on to turn it off. To turn it back on: on the computer itself, or here by whoever connected it.",
       /** For whoever connected the computer: a tap turns an off tool on, and one that is on off. */
       toolsHowOwner: "Tap a tool to turn it on or off.",
+      /** A computer's page (ADR 0025): its sections, each a row that opens its own screen, every line on one line. */
+      agents: "Agents",
+      /** An agent's row: opens its computer's screen, full screen. */
+      seeScreen: "View screen",
+      /** The workspace's own computer under its portrait: its size, short enough for one line. */
+      specs: "{{cpus}} CPUs · {{memoryGb}} GB · {{diskGb}} GB disk",
+      folders: "Folders",
+      toolsOn_one: "{{count}} on",
+      toolsOn_other: "{{count}} on",
+      toolsNone: "None on",
+      /** The proxy row's value: this computer's own proxy, the workspace's, or none. */
+      proxyOn: "On",
+      proxyWorkspace: "Workspace's",
+      proxyNone: "None",
+      /** The proxy's screen: what agents go out through now. */
+      proxyNow: "Now",
+      proxyNoneLabel: "No proxy",
+      proxyWorks: "It works",
+      proxyFailed: "It didn't work",
+      proxyTesting: "Testing…",
+      proxyRemove: "Remove proxy",
+      /** Tasks at once, where tasks start on room: what runs and what still fits. */
+      tasksRoom: "{{running}} running · room for {{more}} more",
+      tasksFull: "{{running}} running · full for now",
+      /** An admin on someone else's computer: whether it helps the team's computer when that one is full or away. */
+      helpTeam: "Help the team",
+      /** Under a computer's help while an admin has turned help off for the whole workspace. */
+      helpOffWorkspace: "Off for the workspace",
+      /** Its owner lends its internet to the workspace's computer (ADR 0237). */
+      lendInternet: "Lend its internet",
+      lendOnly: "Use only this internet",
+      /** An iPhone on the Mac's Wi-Fi that trusts it. */
+      wifiNear: "On the same Wi-Fi",
+      /** Pausing from here needs a newer app on the computer. */
+      pauseOutdated: "Update its app to pause it",
+      /** Who can use the browser: an agent's sites. */
+      browserAny: "Any site",
+      browserOnly: "Only {{sites}}",
+      browserHelping: "A person is in control",
+      version: "Version",
+      disk: "Disk",
     },
     import: {
       preparing: "Preparing the file…",

@@ -117,6 +117,7 @@ describe("setores on Equipe (ADR 0083, ADR 0148)", () => {
     const edit = screen().getByRole("dialog", { name: "Editar setor" });
     const name = within(edit).getByLabelText("Nome") as HTMLInputElement;
     expect(name.value).toBe("Integrations");
+    expect((within(edit).getByRole("button", { name: "Salvar" }) as HTMLButtonElement).disabled).toBe(true);
     await type(name, "APIs");
     await click(within(edit).getByRole("button", { name: "Salvar" }));
     expect(calls(state, "agentGroups.update").at(-1)).toEqual([

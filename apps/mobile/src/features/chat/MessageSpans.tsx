@@ -1,11 +1,12 @@
 import { everyoneWord, isEveryoneWord } from "@agenteschat/client/lib/everyone";
-import { linkPill } from "@agenteschat/client/lib/link-pills";
+import { linkPill, sitePill } from "@agenteschat/client/lib/link-pills";
 import { parseFileLink, parseMessageLink } from "@agenteschat/client/lib/message-links";
 import { linkSite, type TableCellRead, tableColumnKinds } from "@agenteschat/client/lib/table";
 import { LinearGradient } from "expo-linear-gradient";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import {
   FlatList,
+  Linking,
   Pressable,
   Text as RNText,
   ScrollView,
@@ -22,8 +23,8 @@ import { router } from "@/ui/navigation";
 import { withAlpha } from "@/ui/palette";
 import { os, variantStyle } from "@/ui/Text";
 import { weightOn, weights } from "@/ui/type-scale";
-import { openPage } from "../ai/parts";
 import { ownLinkHref } from "../links/app-links";
+import { openLink } from "../links/open-link";
 import { useColors } from "../shared/hooks";
 import { MONO } from "../shared/parts";
 import { SiteIcon } from "../shared/SiteIcon";
@@ -31,7 +32,7 @@ import { ChannelRefText } from "./ChannelRefText";
 import { FileRefText } from "./FileRefText";
 import { IdRefText } from "./IdRefText";
 import { keepColumns, keptColumns } from "./kept-sizes";
-import { LinkPillText } from "./LinkPillText";
+import { LinkPillText, SitePillText } from "./LinkPillText";
 import {
   agentsByHandleIn,
   type Block,
@@ -103,22 +104,38 @@ export function Spans({
             const file = parseFileLink(s.href, [serverUrl()]);
             if (file) return <FileRefText key={key} link={file} />;
             // An address as written, whatever way: the words of a link written with its own stay.
-            const pill = s.text === s.href ? linkPill(s.href) : null;
+            const bare = s.text === s.href;
+            const pill = bare ? linkPill(s.href) : null;
             if (pill) return <LinkPillText key={key} href={s.href} pill={pill} />;
-            // A page of this server opens its screen here; any other site the in-app browser. A press on a link wins
-            // over the row's long press.
+            // A page of this server opens its screen here; any other site the in-app browser's sheet. A press on a
+            // link wins over the row's long press.
             const own = ownLinkHref(s.href, serverUrl());
+            // Any other site written bare: its icon and a few words, as a known service's pill.
+            const site = bare && !own ? sitePill(s.href) : null;
+            if (site) return <SitePillText key={key} href={s.href} pill={site} />;
             return (
               <RNText
                 key={key}
                 accessibilityRole="link"
-                onPress={() => (own ? router.push(own as never) : openPage(s.href))}
+                onPress={() => (own ? router.push(own as never) : openLink(s.href))}
                 style={[styles.link, { textDecorationColor: c.faint }]}
               >
                 {s.text}
               </RNText>
             );
           }
+          case "phone":
+            // A tap calls it (the system asks first); the row's long press keeps its sheet, "Copiar texto" in it.
+            return (
+              <RNText
+                key={key}
+                accessibilityRole="link"
+                onPress={() => void Linking.openURL(s.tel).catch(() => undefined)}
+                style={[styles.link, { textDecorationColor: c.faint }]}
+              >
+                {s.text}
+              </RNText>
+            );
           case "channel":
             return <ChannelRefText key={key} name={s.name} text={s.text} refs={channelRefs} />;
           case "id": {
@@ -487,11 +504,11 @@ function SiteCell({
   const open = () => {
     const own = ownLinkHref(site.href, serverUrl());
     if (own) router.push(own as never);
-    else openPage(site.href);
+    else openLink(site.href);
   };
   return (
     <Pressable onPress={open} accessibilityRole="link" accessibilityHint={site.href} style={styles.site}>
-      <SiteIcon host={site.host} />
+      <SiteIcon host={site.host} letterOnly />
       <RNText numberOfLines={1} style={[style, styles.siteName, { color: c.ink2 }]}>
         {site.label}
       </RNText>

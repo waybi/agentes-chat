@@ -117,17 +117,14 @@ describe("every sheet is the system's own (TrueSheet), and a sheet's next step s
     const app = root("(app)/_layout.tsx");
     expect(app).toContain('from "@lodev09/react-native-true-sheet/navigation/expo-router"');
     expect(app).toContain('<Sheet.Screen name="(main)" />');
-    for (const name of ["new", "consultation/[id]", "chart", "code", "me/add-workspace"]) {
+    for (const name of ["new", "consultation/[id]", "chart", "code", "me/add-workspace", "approval/[id]"]) {
       expect({ name, sheet: app.includes(`<Sheet.Screen name="${name}"`) }).toEqual({ name, sheet: true });
     }
-    // A request and a question are no sheets: screens pushed among the app's own, with the system's back (ADR 0218 §6).
-    for (const route of ["approval/[id].tsx", "question/[id].tsx"]) {
-      expect({ route, pushed: existsSync(join(import.meta.dir, "../../app/(app)/(main,sheet)", route)) }).toEqual({
-        route,
-        pushed: true,
-      });
-    }
-    expect(root("(app)/(main,sheet)/approval/[id].tsx")).toContain(
+    // A question is a screen pushed among the app's own, with the system's back (ADR 0218 §6); a request to approve is
+    // a sheet sized to what it holds, as its card in the system's sheet (ADR 0277, addendum of 2026-12-06).
+    expect(existsSync(join(import.meta.dir, "../../app/(app)/(main,sheet)/question/[id].tsx"))).toBe(true);
+    expect(existsSync(join(import.meta.dir, "../../app/(app)/(main,sheet)/approval/[id].tsx"))).toBe(false);
+    expect(root("(app)/approval/[id].tsx")).toContain(
       '<ApprovalSheet id={id} refuse={mode === "refuse"} onClose={goBack} />',
     );
     expect(root("(auth)/_layout.tsx")).toContain('<Sheet.Screen name="where" options={sheet(["auto"])} />');

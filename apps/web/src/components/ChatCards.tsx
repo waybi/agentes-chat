@@ -386,7 +386,8 @@ export function ProposalGroup({ proposalIds }: { proposalIds: string[] }) {
             <span className="ac-mediarow__head">
               <b className="proposal-row__name">{name}</b>
             </span>
-            <span className="ac-mediarow__end">
+            {/* How it ended and Undo drop under the row's words in a narrow card (the list is the size container). */}
+            <span className="ac-mediarow__end ac-mediarow__end--wrap ac-acts">
               <span className="proposal-row__status">{proposalOutcome(t, p, me.user.id)}</span>
               <ProposalAction p={p} />
             </span>
@@ -451,13 +452,25 @@ export function ProposalGroup({ proposalIds }: { proposalIds: string[] }) {
 }
 
 /**
+ * An agent's question (`meta.question`): one asked in words (`ask_user`), or one for the person's location
+ * (`ask_location`, `kind: "location"`).
+ */
+export function QuestionCard({ question, asker }: { question: AgentQuestion; asker?: string }) {
+  return question.kind === "location" ? (
+    <LocationCard question={question} asker={asker} />
+  ) : (
+    <WordsQuestionCard question={question} asker={asker} />
+  );
+}
+
+/**
  * An agent's question (`ask_user`): neutral card in the thread with the
  * choices as a list, one a line with its number key, and "Outra resposta" (or
  * "Responder" without choices) opening a field in the card. The field answers this question wherever the card shows (a thread
  * in the panel, a consultation, a channel whose composer posts elsewhere), so
  * it never depends on which composer is on screen.
  */
-export function QuestionCard({ question, asker }: { question: AgentQuestion; asker?: string }) {
+function WordsQuestionCard({ question, asker }: { question: AgentQuestion; asker?: string }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const api = useApi();
@@ -679,6 +692,186 @@ export function QuestionCard({ question, asker }: { question: AgentQuestion; ask
   );
 }
 
+/** How long the browser may look for the person's location, and how old a location it may give back. */
+const LOCATION_TIMEOUT_MS = 15_000;
+const LOCATION_MAX_AGE_MS = 60_000;
+/** `GeolocationPositionError.PERMISSION_DENIED`. */
+const LOCATION_DENIED = 1;
+
+/** Why the browser gave no location: it is blocked for this site (or can't be asked here), or none came in time. */
+type LocationProblem = "blocked" | "unavailable";
+
+const locationError = (problem: LocationProblem) => Object.assign(new Error(problem), { locationProblem: problem });
+
+/**
+ * The person's location, asked of the browser once. Without a secure page or the browser's geolocation the person
+ * can't allow it here, so that reads as blocked.
+ */
+function currentLocation(): Promise<GeolocationPosition> {
+  return new Promise((resolve, reject) => {
+    if (window.isSecureContext === false || !("geolocation" in navigator)) {
+      reject(locationError("blocked"));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      resolve,
+      (err) => reject(locationError(err.code === LOCATION_DENIED ? "blocked" : "unavailable")),
+      { enableHighAccuracy: true, timeout: LOCATION_TIMEOUT_MS, maximumAge: LOCATION_MAX_AGE_MS },
+    );
+  });
+}
+
+/**
+ * An agent asks for the person's location (`ask_location`): a request card with the agent's words and, for the one
+ * person asked, Share and Decline. Share asks the browser for the location once and sends it
+ * (`questions.shareLocation`; the web names no address); Decline skips it (`questions.dismiss`). A browser that blocks
+ * it or can't find it says so on the card, in one line. Shared, the card keeps the place when the person's device named
+ * it; answered in words in the conversation, it says so. Anyone else reads who it waits for, with no buttons.
+ */
+function LocationCard({ question, asker }: { question: AgentQuestion; asker?: string }) {
+  const { t, i18n } = useTranslation();
+  const { org, me } = useOrg();
+  const api = useApi();
+  const dir = useDirectory(org.id);
+  const live = useLiveStore();
+  const fresh = useLive((s) => s.questions[question.id]);
+  const current = fresh?.status === "open" && question.status !== "open" ? question : (fresh ?? question);
+  const [error, setError] = useState<string | null>(null);
+  // Refused because it ended (shared on another device, its run stopped): the card closes here, even if no event came.
+  const [ended, setEnded] = useState(false);
+  // `base`: the question as it was before this decision showed.
+  const refused = (
+    err: unknown,
+    fallback: "question.location.failed" | "question.location.declineFailed",
+    base: AgentQuestion = current,
+  ) => {
+    if ((err as { status?: number }).status !== 409) return setError(t(fallback));
+    setEnded(true);
+    live.answered({ ...base, status: "answered", answer: null, answeredByUserId: null });
+  };
+  // Shown once the server has it: what the device found is never drawn as shared before it is.
+  const share = useMutation({
+    mutationFn: async () => {
+      const { coords } = await currentLocation();
+      return api.questions.shareLocation(org.id, question.id, {
+        latitude: coords.latitude,
+        longitude: coords.longitude,
+        accuracy: coords.accuracy,
+      });
+    },
+    // Errors are explained on the card.
+    meta: { silent: true },
+    onMutate: () => setError(null),
+    onSuccess: (res) => live.answered(res),
+    onError: (err) => {
+      const problem = (err as { locationProblem?: LocationProblem }).locationProblem;
+      if (problem === "blocked") return setError(t("question.location.blocked"));
+      if (problem === "unavailable") return setError(t("question.location.unavailable"));
+      refused(err, "question.location.failed");
+    },
+  });
+  // Declined at once, as a question's Skip; a refusal opens it again, said on the card.
+  const decline = useMutation({
+    mutationFn: () => api.questions.dismiss(org.id, question.id),
+    meta: { silent: true },
+    onMutate: () => {
+      setError(null);
+      const before = current;
+      live.answered({
+        ...current,
+        status: "answered",
+        answer: null,
+        dismissed: true,
+        answeredByUserId: me.user.id,
+        answeredAt: new Date().toISOString(),
+      });
+      return { before };
+    },
+    onSuccess: (res) => live.answered(res),
+    onError: (err, _input, context) => {
+      if (context) live.answered(context.before);
+      refused(err, "question.location.declineFailed", context?.before);
+    },
+  });
+  const busy = share.isPending || decline.isPending;
+  const agent = dir.anyAgent(question.agentId);
+  const name = agent?.name ?? t("channel.unknownAgent");
+  const done = current.status === "answered";
+  // Asked of this person (or of anyone in the conversation): the card says it asks them, and only they decide.
+  const forMe = questionWaitsOn(current, me.user.id);
+  const mine = !done && forMe;
+  const by = current.answeredByUserId === me.user.id ? null : dir.memberById.get(current.answeredByUserId ?? "")?.name;
+  const place = current.sharedLocation;
+  const sharedWords = () =>
+    [
+      by ? t("question.location.sharedBy", { name: by }) : t("question.location.shared"),
+      place?.approximate ? t("question.location.approximate") : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  // Decided: what was asked stays (the place, when the device named it), and how it ended where the buttons were.
+  const outcome: Omit<RequestAnswer, "time"> = current.withdrawn
+    ? { done: false, text: t("question.withdrawn", agentGrammar(name)) }
+    : current.dismissed
+      ? {
+          done: false,
+          refused: true,
+          text: by ? t("question.location.declined", { name: by }) : t("question.location.declinedByYou"),
+        }
+      : place
+        ? { done: true, text: sharedWords() }
+        : ended
+          ? { done: false, text: t("question.alreadyAnswered") }
+          : { done: true, text: t("question.location.answeredInChat") };
+  const how: RequestAnswer | undefined = done
+    ? { ...outcome, time: current.answeredAt ? whenAt(t, i18n.language, current.answeredAt) : undefined }
+    : undefined;
+  return (
+    <RequestCard
+      id={question.id}
+      kind="location"
+      agent={agent}
+      asker={asker}
+      runId={question.runId ?? null}
+      label={t("question.location.group", { agent: name })}
+      mine={forMe}
+      waitingFor={t("ask.waitingFor", {
+        name: dir.memberById.get(current.requestedForUserId ?? "")?.name ?? t("channel.unknownPerson"),
+      })}
+      // The agent's words while it asks; decided, the place it was given, when its device named one.
+      lead={done ? (place?.address ?? undefined) : current.text}
+      answer={how}
+      body={
+        error ? (
+          <p className="rq__error" role="alert">
+            {error}
+          </p>
+        ) : undefined
+      }
+      actions={
+        mine ? (
+          <>
+            <Button
+              variant="primary"
+              size="sm"
+              loading={share.isPending}
+              disabled={decline.isPending}
+              onClick={() => share.mutate()}
+            >
+              {t("question.location.share")}
+            </Button>
+            <Button size="sm" loading={decline.isPending} disabled={share.isPending} onClick={() => decline.mutate()}>
+              {t("question.location.decline")}
+            </Button>
+          </>
+        ) : undefined
+      }
+      what={current.text}
+      locked={busy}
+    />
+  );
+}
+
 /**
  * An agent asks for a secret for its computer (`request_secret`, ADR 0027).
  * Only the person asked sees the field; the value is sealed here, in the
@@ -857,7 +1050,7 @@ export function SecretCard({
         // how it travels or that it's encrypted (ADR 0273).
         // The site's mark at the text's size before where it's typed; no icon beside the title.
         heading={{
-          mark: host ? <SiteIcon host={host} /> : undefined,
+          mark: host ? <SiteIcon host={host} letterOnly /> : undefined,
           title: label,
           where:
             [

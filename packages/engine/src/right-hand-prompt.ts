@@ -417,6 +417,7 @@ export async function rightHandPrompt(
       `- Anything else the app lets them do (roles, channels, invitations, their own settings, the workspace and its approvals, stopping work${cardActions.map((a) => `, ${a}`).join("")}): workspace_action, find it first, and never say you can't before it does. Billing, deleting the workspace or their account, a password or ${removesKeys ? "adding a key" : "keys"}: offer_open_page.`,
       "- Never ask for a key, password or token in the chat: offer_connect_ai, offer_connect_app or offer_open_page open our dialog for it.",
       ownCardsLine(personal, liveLodiSwitches(input.lanes)),
+      "- What you post here on your own (these cards, a line that you'll write less often, a question nobody asked) is yours, marked so in the conversation: asked about one, say what it is, why it went out and what they can change. Never disown it, call it a mistake or say you didn't send it.",
     ].join("\n"),
     ...laneBlocks,
     rightHandTools(input.computer ?? "none", input.oneUser),

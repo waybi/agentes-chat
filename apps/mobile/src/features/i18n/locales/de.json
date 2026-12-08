@@ -147,7 +147,16 @@
       "request": "Die Anfrage",
       "why": "Warum",
       "service": "Dienst",
-      "nextTime": "Nächstes Mal"
+      "nextTime": "Nächstes Mal",
+      "asks": "{{name}} bittet um deine Freigabe",
+      "asksOther": "{{name}} bittet um Freigabe",
+      "asked": "{{name}} hat um deine Freigabe gebeten",
+      "askedOther": "{{name}} hat um Freigabe gebeten",
+      "wholeEmail": "Ganze E-Mail ansehen",
+      "emailTitle": "Die E-Mail",
+      "whenAsks": "Wann {{name}} fragt",
+      "nextOnes": "Gilt für die nächsten Anfragen.",
+      "nextOnesLikeWorkspace": "Wie im Workspace. Gilt für die nächsten Anfragen."
     },
     "fromMailbox": "von {{from}}",
     "details": {
@@ -442,6 +451,11 @@
       "answeredByYou": "Du hast geantwortet: {{answer}}",
       "taken": "Diese Frage wurde schon beantwortet oder geschlossen.",
       "closed": "Ohne Antwort geschlossen."
+    },
+    "location": {
+      "denied": "Der Standort wurde nicht erlaubt. Tippe auf Teilen, um ihn zu erlauben.",
+      "blocked": "Der Standortzugriff ist aus. Schalte ihn in den Einstellungen ein.",
+      "off": "Die Ortungsdienste sind auf diesem Gerät aus. Schalte sie ein, um zu teilen."
     },
     "approvalPreview": "Anfrage zur Freigabe",
     "reactionLabel": "{{emoji}} {{count}}",
@@ -835,11 +849,6 @@
     "keepEditing": "Weiter bearbeiten"
   },
   "newAgent": {
-    "identityQuestion": "Wer ist der Agent?",
-    "identityLead": "Sein Name, wie du ihn im Chat rufst, und sein Gesicht.",
-    "handleMention": "Erwähne @{{handle}}, um ihn zu rufen.",
-    "handleFromName": "Im Chat: @{{handle}}. Das kommt vom Namen. Du kannst es ändern.",
-    "handleFromNameEmpty": "Sein @ im Chat kommt vom Namen.",
     "planHint": "Oder verbinde dein KI-Abo: Dann denkt {{name}} damit, ohne den Schlüssel zu belasten.",
     "partly": "Der Agent wurde erstellt, aber ein Teil dessen, was seine Rolle mitbringt, hat nicht geklappt. Pass es in seinem Profil an.",
     "import": {
@@ -2482,7 +2491,36 @@
     },
     "machine": {
       "toolsHow": "Tippe auf ein eingeschaltetes Werkzeug, um es auszuschalten. Wieder einschalten: am Computer selbst, oder hier durch die Person, die ihn verbunden hat.",
-      "toolsHowOwner": "Tippe auf ein Werkzeug, um es ein- oder auszuschalten."
+      "toolsHowOwner": "Tippe auf ein Werkzeug, um es ein- oder auszuschalten.",
+      "agents": "Agenten",
+      "seeScreen": "Bildschirm ansehen",
+      "specs": "{{cpus}} CPUs · {{memoryGb}} GB · {{diskGb}} GB Festplatte",
+      "folders": "Ordner",
+      "toolsOn_one": "{{count}} aktiv",
+      "toolsOn_other": "{{count}} aktiv",
+      "toolsNone": "Keines aktiv",
+      "proxyOn": "Aktiv",
+      "proxyWorkspace": "Vom Workspace",
+      "proxyNone": "Keiner",
+      "proxyNow": "Jetzt",
+      "proxyNoneLabel": "Kein Proxy",
+      "proxyWorks": "Es funktioniert",
+      "proxyFailed": "Hat nicht funktioniert",
+      "proxyTesting": "Wird getestet…",
+      "proxyRemove": "Proxy entfernen",
+      "tasksRoom": "{{running}} laufen · Platz für {{more}} weitere",
+      "tasksFull": "{{running}} laufen · gerade voll",
+      "helpTeam": "Dem Team helfen",
+      "helpOffWorkspace": "Für den Workspace aus",
+      "lendInternet": "Sein Internet leihen",
+      "lendOnly": "Nur dieses Internet nutzen",
+      "wifiNear": "Im selben WLAN",
+      "pauseOutdated": "Aktualisiere die App dort zum Pausieren",
+      "browserAny": "Jede Website",
+      "browserOnly": "Nur {{sites}}",
+      "browserHelping": "Eine Person hat die Kontrolle",
+      "version": "Version",
+      "disk": "Festplatte"
     },
     "import": {
       "preparing": "Datei wird vorbereitet…",

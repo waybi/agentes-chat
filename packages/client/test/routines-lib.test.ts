@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import type { Message } from "../src/index";
+import type { TFunction } from "i18next";
+import type { Message, Routine } from "../src/index";
+import { daysBetween, nextLabel, upcomingAt } from "../src/lib/format";
 import {
   connectionReader,
   hookCurl,
@@ -12,6 +14,7 @@ import {
   timezoneName,
   triggerChoices,
   zoneDisplayName,
+  zoneOf,
 } from "../src/lib/routines";
 import { buildTimeline } from "../src/lib/timeline";
 
@@ -86,6 +89,28 @@ describe("time zones", () => {
     } finally {
       Intl.DateTimeFormat.prototype.formatToParts = real;
     }
+  });
+
+  test("a routine's next runs read in the routine's zone, whatever the device's, so they match its schedule", () => {
+    const routine = (type: "schedule" | "once" | "event", timezone?: string) =>
+      ({ trigger: type === "event" ? { type, event: "issue_opened" } : { type, timezone } }) as unknown as Routine;
+    expect(zoneOf(routine("schedule", "America/Sao_Paulo"))).toBe("America/Sao_Paulo");
+    expect(zoneOf(routine("once"))).toBe("UTC");
+    expect(zoneOf(routine("event"))).toBe("");
+    const monday9 = "2026-10-19T12:00:00.000Z";
+    expect(nextLabel("en-US", monday9, "America/Sao_Paulo")).toMatch(/^Mon, Oct 19\b.*\b9:00\sAM$/);
+    expect(nextLabel("en-US", monday9, "Asia/Tokyo")).toMatch(/^Mon, Oct 19\b.*\b9:00\sPM$/);
+  });
+
+  test("today and tomorrow are the routine zone's days, not the device's", () => {
+    const t = ((key: string, o: { time: string }) => `${key} ${o.time}`) as unknown as TFunction;
+    const run = "2026-10-19T12:00:00.000Z";
+    // Sunday 23:00 in São Paulo, already Monday 11:00 in Tokyo.
+    const now = new Date("2026-10-19T02:00:00.000Z");
+    expect(upcomingAt(t, "en-US", run, now, "America/Sao_Paulo")).toMatch(/^format\.tomorrowAt 9:00\sAM$/);
+    expect(upcomingAt(t, "en-US", run, now, "Asia/Tokyo")).toMatch(/^format\.todayAt 9:00\sPM$/);
+    expect(upcomingAt(t, "en-US", "2026-10-30T12:00:00.000Z", now, "Asia/Tokyo")).toBe("Oct 30");
+    expect(daysBetween(run, now, "America/Sao_Paulo")).toBe(-1);
   });
 });
 

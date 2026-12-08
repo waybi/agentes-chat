@@ -10,7 +10,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import { BUTTON_SIZES, type ButtonSize, buttonLabel, disabledLook, primaryLook, slopOf } from "./Button";
+import { BUTTON_SIZES, type ButtonSize, buttonLabel, disabledLook, primaryLook, slopOf, TINT_TEXT } from "./Button";
 import { haptics } from "./haptics";
 import { PRESS_IN, PRESS_OUT } from "./PressScale";
 import { motion, useTheme } from "./theme";
@@ -33,6 +33,11 @@ export interface HoldButtonProps {
   disabled?: boolean;
   /** The button's height and type (default `md`); a request card's footer uses `card`. */
   size?: ButtonSize;
+  /**
+   * Rests in this color instead of the ink, its words white, as `Button`'s `tint` (a request's main action in its
+   * agent's color): the sweep is then the color 30% toward black, so the white words keep their contrast over it.
+   */
+  tint?: string | undefined;
 }
 
 /** The hold's own curve: the fill starts slow and speeds up, so the end of the hold is felt coming. */
@@ -55,10 +60,18 @@ export const OWN_HOLD = "own-hold";
  * size (the fill alone answers the finger), the taps are the success one alone (`haptics.light` plays nothing there),
  * and disabled it takes Material's colors as `Button` does.
  */
-export function HoldButton({ label, onConfirm, durationMs = 700, disabled = false, size = "md" }: HoldButtonProps) {
+export function HoldButton({
+  label,
+  onConfirm,
+  durationMs = 700,
+  disabled = false,
+  size = "md",
+  tint,
+}: HoldButtonProps) {
   const theme = useTheme();
   const { t } = useTranslation();
-  const look = primaryLook(theme);
+  const ink = primaryLook(theme);
+  const look = tint ? { ...ink, gradient: [tint, tint] as const, text: TINT_TEXT } : ink;
   const off = ANDROID && disabled ? disabledLook(theme.colors) : null;
   const s = BUTTON_SIZES[size];
   const fill = useSharedValue(0);
@@ -107,7 +120,8 @@ export function HoldButton({ label, onConfirm, durationMs = 700, disabled = fals
 
   const fillStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: fill.value }] }));
   const pressStyle = useAnimatedStyle(() => ({ transform: [{ scale: 1 - 0.03 * press.value }] }));
-  const { bg } = theme.colors;
+  // What the sweep goes toward: the page (the ink's fill), or black under white words (`tint`).
+  const bg = tint ? "#000000" : theme.colors.bg;
 
   return (
     <Animated.View
@@ -140,7 +154,7 @@ export function HoldButton({ label, onConfirm, durationMs = 700, disabled = fals
         ) : (
           <LinearGradient colors={look.gradient} style={StyleSheet.absoluteFill} />
         )}
-        {/* The sweep: the ink 30% toward the page, so the words keep their contrast over it in both themes. */}
+        {/* The sweep: the fill 30% toward the page (black under a tint), so the words keep their contrast over it. */}
         <Animated.View style={[StyleSheet.absoluteFill, { transformOrigin: "left" }, fillStyle]} pointerEvents="none">
           <LinearGradient
             colors={[mixHex(look.gradient[0], bg, 0.3), mixHex(look.gradient[1], bg, 0.3)] as const}

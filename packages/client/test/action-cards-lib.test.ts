@@ -14,6 +14,7 @@ import {
   agentProposalOf,
   cardInstallAgent,
   cardInstallOf,
+  cardKeepsWords,
   connectAppDone,
   connectAppItem,
   connectSignInLine,
@@ -764,5 +765,29 @@ describe("the right hand's rule card", () => {
     expect(ruleChoicePicked(card, rows("stale", "stale"))).toBe(-1);
     expect(ruleChoicePicked(card, [{ id: "p1", status: "rejected" }])).toBe(-1);
     expect(fifteen.accept).toEqual(["p1"]);
+  });
+});
+
+describe("cards whose message words carry their meaning", () => {
+  test("an Open card with no line of its own keeps its words; the others don't", () => {
+    const open = (why: string) =>
+      actionCardOf({ actionCard: { kind: "open_page", forUserId: null, params: { page: "roles", why } } });
+    expect(cardKeepsWords(open(""))).toBe(true);
+    expect(cardKeepsWords(open("Os cargos."))).toBe(false);
+    const rule = (key: string) =>
+      actionCardOf({
+        actionCard: {
+          kind: "rule_choice",
+          forUserId: null,
+          proposalIds: ["p1"],
+          choices: [
+            { key, accept: ["p1"], agentIds: [] },
+            { key: key === "line" ? "line" : "just", accept: [], agentIds: ["a"] },
+          ],
+        },
+      });
+    expect(cardKeepsWords(rule("all"))).toBe(false);
+    expect(cardKeepsWords(rule("line"))).toBe(false);
+    expect(cardKeepsWords(null)).toBe(false);
   });
 });

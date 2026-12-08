@@ -29,7 +29,7 @@
   "apps/mobile/test/features/android-screens-fab.test.ts": 1,
   "apps/mobile/test/features/approval-card-fold.test.ts": 2,
   "apps/mobile/test/features/approval-preview.test.ts": 1,
-  "apps/mobile/test/features/approval-review-phone.test.ts": 1,
+  "apps/mobile/test/features/approval-review-phone.test.ts": 2,
   "apps/mobile/test/features/approvals-digest.test.ts": 1,
   "apps/mobile/test/features/approvals-level.test.ts": 1,
   "apps/mobile/test/features/approvals-missions.test.ts": 3,

@@ -962,6 +962,9 @@
       "account": "Akunmu",
       "switchNote": "Kamu bisa beralih nanti tanpa kehilangan apa pun.",
       "usage": {
+        "ask": "Untuk meningkatkan aplikasi, bolehkah kami mencatat cara kamu memakainya, bersama emailmu? Tidak pernah apa yang kamu tulis.",
+        "allow": "Izinkan",
+        "deny": "Jangan izinkan",
         "on": "Untuk meningkatkan aplikasi, kami mencatat cara kamu memakainya, bersama emailmu. Tidak pernah apa yang kamu tulis.",
         "off": "Data penggunaan nonaktif.",
         "turnOff": "Nonaktifkan",
@@ -1010,7 +1013,7 @@
       "title": "Apa nama ruang kerjamu?",
       "lead": "Tempat tim dan agen berbicara.",
       "zone": "Zona waktu: {{zone}}",
-      "zoneChange": "ubah",
+      "zoneChange": "Ubah",
       "logoHelp": "PNG dengan latar transparan terlihat paling bagus. Logo tampil di bilah samping untuk semua orang.",
       "logoPick": "Pilih logo",
       "logoChange": "Ganti logo",
@@ -2233,6 +2236,7 @@
     "phoneOpen": "Buka",
     "mac": "Aplikasi Mac",
     "macHelp": "Selama aplikasi terbuka, bahkan di latar belakang",
+    "macGet": "Unduh",
     "on": "Aktif",
     "failed": "Tidak bisa menyimpan. Coba lagi.",
     "loadFailed": "Tidak bisa memuat pilihanmu saat ini.",
@@ -2618,6 +2622,10 @@
       "confirmTitle": "Apakah ini {{surface}} milikmu?",
       "sentBy": "Pengirim ini mengirim kodemu",
       "onlyYou": "Tautkan hanya jika ini kamu.",
+      "askedBy": "Pengirim ini meminta menautkan akunmu",
+      "onlyIfAsked": "Tautkan hanya jika ini kamu dan kamu baru saja memintanya di {{surface}}.",
+      "digits": "Dua angka dari chat",
+      "digitsHint": "Ketik dua angka yang ditampilkan {{surface}} kepadamu. Kamu punya satu kali percobaan.",
       "workspace": "Menjawab di {{workspace}}",
       "confirm": "Ya, tautkan",
       "notMe": "Bukan aku",
@@ -2635,6 +2643,11 @@
       "unlinkTitle": "Lepas tautan {{surface}}?",
       "unlinkText": "{{assistant}} berhenti menjawabmu di sana. Kamu bisa menautkannya lagi kapan saja.",
       "unlinked": "Tautan {{surface}} dilepas"
+    },
+    "workspace": {
+      "title": "Menjawab di",
+      "hint": "Di {{surface}} kamu berbicara dengan satu ruang kerja dalam satu waktu.",
+      "choose": "Pilih ruang kerja"
     },
     "nudge": {
       "title": "Pengingat belum dibaca",
@@ -2658,50 +2671,24 @@
       "gone": "Tautan pembatalan ini sudah tidak berfungsi",
       "sender": "Pengirim itu"
     },
-    "page": {
-      "opening": "Membuka halaman",
-      "gone": "Tautan ini sudah tidak berlaku",
-      "lead": "Ketik PIN kamu untuk menyetujuinya.",
-      "leadFirst": "Pilih PIN 6 digit untuk menyetujuinya. PIN ini mengonfirmasi tindakan seperti ini dari {{surface}}.",
-      "choosePin": "Pilih PIN",
-      "repeatPin": "Ketik sekali lagi",
-      "pin": "PIN kamu",
-      "mismatch": "Kedua PIN tidak sama. Ketik ulang yang kedua.",
-      "approve": "Setujui",
-      "refuse": "Tolak",
-      "forgot": "Lupa PIN?",
-      "emailed": "Kami sudah mengirim tautan lewat email. Pilih PIN kamu di sana, lalu kembali ke halaman ini.",
-      "notYours": "{{who}} yang memutuskan ini di aplikasi.",
-      "notYoursSomeone": "Orang yang bisa menyetujuinya memutuskan ini di aplikasi.",
-      "approved": "Disetujui",
-      "refused": "Ditolak",
-      "expired": "Permintaan ini sudah kedaluwarsa",
-      "back": "Kembali ke {{surface}}. Asistenmu melanjutkan di sana.",
-      "setFirst": "Pilih PIN kamu dulu",
-      "setFirstLead": "Menyetujui dari {{surface}} butuh PIN, dan tautan dari chat tidak bisa memilihnya. Pilih di aplikasi dalam keadaan masuk, lalu kembali ke halaman ini.",
-      "setFirstLeadEmail": "Menyetujui dari {{surface}} butuh PIN, dan tautan dari chat tidak bisa memilihnya. Pilih di aplikasi dalam keadaan masuk, atau lewat tautan yang kami kirim ke email kamu. Lalu kembali ke halaman ini.",
-      "openApp": "Pilih di aplikasi",
-      "emailMe": "Kirim tautan ke email saya"
-    },
-    "pinReset": {
-      "title": "Pilih PIN kamu",
-      "lead": "Enam digit. Kamu akan mengetiknya untuk menyetujui tindakan yang kamu minta dari aplikasi chat.",
-      "button": "Simpan PIN saya",
-      "done": "PIN tersimpan",
-      "doneLead": "Kembali ke halaman dari {{surface}} dan setujui dengan PIN itu.",
-      "gone": "Tautan ini sudah tidak berlaku"
-    },
     "via": "via {{surface}}",
     "viaTip": "Dikirim oleh {{person}} di {{surface}}",
     "forwarded": "diteruskan via {{surface}}",
     "forwardedTip": "{{person}} meneruskan ini dari {{surface}}. Kata-kata ini milik orang lain.",
-    "pin": {
-      "set": "Atur PIN",
-      "change": "Ganti PIN",
-      "title": "PIN {{surface}} kamu",
-      "row": "PIN kamu",
-      "text": "Enam digit yang kamu ketik untuk menyetujui tindakan yang kamu minta dari {{surface}}. PIN ini tidak pernah dikirim di chat.",
-      "save": "Simpan PIN"
+    "approval": {
+      "sendEmail": "Kirim email baru",
+      "merge": "Lakukan merge pull request di GitHub",
+      "deleteBranches": "Hapus branch di GitHub",
+      "deleteSecret": "Hapus item dari Vault",
+      "text": "Teks",
+      "name": "Nama",
+      "branch": "Branch",
+      "repository": "Repositori",
+      "pullRequest": "Pull request",
+      "method": "Metode merge",
+      "commitTitle": "Judul commit",
+      "commitMessage": "Pesan commit",
+      "empty": "(kosong)"
     }
   },
   "team": {
@@ -4062,7 +4049,7 @@
     "risky": {
       "title": "Hanya yang berisiko",
       "text": "Bertanya sebelum menghapus, mengirim, atau membayar.",
-      "when": "Hanya jika berisiko"
+      "when": "Hanya yang berisiko"
     },
     "never": {
       "title": "Jangan pernah tanya",
@@ -5322,18 +5309,35 @@
     "skip": "Lewati",
     "skipFailed": "Tidak dapat melewati pertanyaan. Coba lagi.",
     "dismissed": "{{name}} melewati pertanyaan ini.",
-    "dismissedByYou": "Kamu melewati pertanyaan ini."
+    "dismissedByYou": "Kamu melewati pertanyaan ini.",
+    "location": {
+      "group": "Permintaan lokasi dari {{agent}}",
+      "share": "Bagikan",
+      "decline": "Tolak",
+      "blocked": "Izinkan lokasi untuk situs ini di browser-mu, lalu coba lagi.",
+      "unavailable": "Lokasimu tidak bisa didapat. Coba lagi.",
+      "failed": "Lokasimu tidak bisa dibagikan. Coba lagi.",
+      "declineFailed": "Tidak bisa menolak. Coba lagi.",
+      "shared": "Dibagikan",
+      "sharedBy": "Dibagikan oleh {{name}}",
+      "approximate": "perkiraan",
+      "declinedByYou": "Kamu menolak",
+      "declined": "{{name}} menolak",
+      "answeredInChat": "Dijawab di percakapan"
+    }
   },
   "ask": {
     "kindOther": {
       "approval": "Meminta persetujuan",
+      "location": "Meminta lokasi",
       "browser": "Butuh seseorang di browser",
       "desktop": "Butuh seseorang di komputer"
     },
     "kind": {
       "approval": "Meminta persetujuanmu",
       "secret": "Meminta rahasia",
-      "question": "Bertanya",
+      "question": "Pertanyaan",
+      "location": "Meminta lokasimu",
       "browser": "Butuh kamu di browser",
       "desktop": "Butuh kamu di komputer",
       "proposal": "Mengusulkan perubahan",
@@ -5341,6 +5345,24 @@
       "team": "Mengusulkan tim",
       "firstTask": "Tugas pertama",
       "code": "Menyarankan sesi kode"
+    },
+    "kindDone": {
+      "approval": "Telah meminta persetujuanmu",
+      "secret": "Telah meminta rahasia",
+      "question": "Telah bertanya",
+      "location": "Telah meminta lokasimu",
+      "browser": "Telah membutuhkanmu di browser",
+      "desktop": "Telah membutuhkanmu di komputer",
+      "proposal": "Telah mengusulkan perubahan",
+      "agent": "Telah mengusulkan agen baru",
+      "team": "Telah mengusulkan tim",
+      "code": "Telah menyarankan sesi kode"
+    },
+    "kindDoneOther": {
+      "approval": "Telah meminta persetujuan",
+      "location": "Telah meminta lokasi",
+      "browser": "Telah membutuhkan seseorang di browser",
+      "desktop": "Telah membutuhkan seseorang di komputer"
     },
     "waitingYou": "menunggumu",
     "waitingFor": "menunggu {{name}}",
@@ -5351,6 +5373,7 @@
       "approval": "<b>{{name}}</b> menunggu persetujuanmu",
       "secret": "<b>{{name}}</b> menunggu rahasia",
       "question": "<b>{{name}}</b> menunggu jawaban",
+      "location": "<b>{{name}}</b> menunggu lokasimu",
       "browser": "<b>{{name}}</b> butuh kamu di browser",
       "desktop": "<b>{{name}}</b> butuh kamu di komputer",
       "proposal": "<b>{{name}}</b> mengusulkan perubahan",
@@ -5429,6 +5452,7 @@
       "doneRoutine": "Disetujui. {{routine}} tidak akan meminta ini lagi.",
       "undoRoutine": "Untuk membatalkannya, buka pengaturan rutinitas."
     },
+    "valueLine": "{{label}}: {{value}}",
     "email": {
       "from": "Dari",
       "to": "Kepada",
@@ -7897,7 +7921,6 @@
   "members": {
     "column": {
       "label": "Anggota #{{channel}}",
-      "group": "{{name}} — {{count}}",
       "ownerTitle": "Pemilik workspace",
       "more": "Tampilkan {{count}} lagi",
       "find": "Cari orang dan agen"
@@ -7909,6 +7932,7 @@
     "rolesAdd": "Tambah peran",
     "rolesChange": "Ubah peran",
     "moreOf": "Lainnya untuk {{name}}",
+    "talk": "Obrolan",
     "outside": {
       "chip": "Eksternal",
       "title": "Kolaborator eksternal"
@@ -8086,6 +8110,7 @@
       "mine": "Usulanmu",
       "label": "Usulan untuk {{email}}",
       "waiting": "Menunggu admin · {{when}}",
+      "cancel": "Batalkan usulan",
       "cancelOf": "Batalkan usulan untuk {{email}}",
       "cancelled": "Usulan dibatalkan."
     },
@@ -10769,6 +10794,7 @@
       "editTitle": "Ubah acara berulang",
       "deleteTitle": "Hapus acara berulang",
       "body": "Acara ini berulang. Apa yang ingin kamu ubah?",
+      "deleteBody": "Acara ini berulang. Acara mana yang ingin kamu hapus?",
       "this": "Acara ini",
       "following": "Acara ini dan berikutnya",
       "all": "Semua acara"
@@ -16396,14 +16422,8 @@
       "taken": "Pengirim itu tertaut ke akun agentes.chat lain. Lepaskan tautannya di sana, lalu kirim kode baru.",
       "undoGone": "Tautan pembatalan ini sudah dipakai atau kedaluwarsa. Lepaskan tautan lewat pengaturan notifikasimu saja.",
       "codeGone": "Kode ini salah, sudah dipakai, atau kedaluwarsa setelah 10 menit. Buat kode baru dan kirim lagi.",
-      "pageGone": "Tautan ini sudah kedaluwarsa. Minta yang baru ke asistenmu di chat.",
-      "pageElsewhere": "Tautan ini sudah dibuka di perangkat lain. Minta yang baru ke asistenmu di chat.",
-      "pinWrong": "PIN salah. Sisa percobaan: {{left}}.",
-      "pinLocked": "Terlalu banyak PIN salah. Coba lagi nanti, atau pilih PIN baru di aplikasi.",
-      "pinShape": "PIN kamu terdiri dari 6 digit.",
-      "pinResetGone": "Tautan ini sudah dipakai atau kedaluwarsa. Minta yang baru lewat “Lupa PIN?”.",
-      "pinUnset": "Pilih PIN kamu dulu. Pilih di aplikasi dalam keadaan masuk.",
-      "emailUnverified": "Alamat email kamu belum diverifikasi. Pilih PIN kamu di aplikasi saja."
+      "digitsWrong": "Angkanya tidak tepat, jadi permintaan dibatalkan. Minta lagi dari aplikasi chat, atau buat kode di sini.",
+      "digitsNeeded": "Ketik dua angka yang ditampilkan aplikasi chat, lalu konfirmasi."
     },
     "wallpaper": {
       "notYours": "Foto itu bukan milikmu.",
@@ -19440,6 +19460,42 @@
       "notDone": "{{to}} tidak selesai. {{from}} sedang menulis",
       "handedOff": "{{to}} mengerjakan yang diserahkan {{from}}"
     },
+    "consultLine": {
+      "answering": "Menjawab {{name}}",
+      "helping": "Membantu {{name}}",
+      "yourApproval": "Menunggu persetujuanmu",
+      "yourAnswer": "Menunggu jawabanmu",
+      "waitingApproval": "Menunggu persetujuan",
+      "waitingInput": "Menunggu jawaban",
+      "waitingComputer": "Menunggu komputer",
+      "waitingProvider": "AI tidak merespons · mencoba lagi sendiri",
+      "waitingAgents": "Menyerahkan sebagian dan sedang menunggu kabar",
+      "queued": "Dalam antrean",
+      "answered": "Sedang menulis, {{name}} sudah menjawab",
+      "done": "Sedang menulis, {{name}} sudah selesai",
+      "notDone": "Sedang menulis, {{name}} tidak selesai",
+      "writing": "Sedang menulis"
+    },
+    "talkCard": {
+      "state": {
+        "answering": "Menjawab",
+        "working": "Sedang mengerjakan",
+        "waitingApproval": "Menunggu persetujuan",
+        "waitingInput": "Menunggu jawaban",
+        "waitingComputer": "Menunggu komputernya",
+        "waitingProvider": "AI tidak menjawab",
+        "waitingYourApproval": "Menunggu persetujuanmu",
+        "waitingYourAnswer": "Menunggu jawabanmu",
+        "queued": "Dalam antrean",
+        "handedOn": "Menunggu agen lain",
+        "noAnswer": "Tidak menjawab",
+        "notFinished": "Tidak selesai",
+        "stopped": "Berhenti",
+        "neverStarted": "Tidak dimulai",
+        "noReply": "Selesai tanpa membalas",
+        "someAnswered": "{{done}} dari {{total}} menjawab"
+      }
+    },
     "consultation": {
       "answered": "{{name}} sudah menjawab",
       "expired": "{{name}} tidak menjawab tepat waktu",
@@ -19645,6 +19701,7 @@
         "checkingCalendar": "Memeriksa kalender",
         "schedulingEvent": "Menjadwalkan di kalender",
         "askingQuestion": "Mengajukan pertanyaan",
+        "askingLocation": "Meminta lokasi",
         "reacting": "Memberi reaksi pada pesan",
         "sendingGif": "Mengirim GIF",
         "sendingSticker": "Mengirim stiker",
@@ -19770,6 +19827,7 @@
       "checkingCalendar": "memeriksa kalender",
       "schedulingEvent": "menjadwalkan acara",
       "askingQuestion": "menyiapkan pertanyaan",
+      "askingLocation": "meminta lokasi",
       "reacting": "memberi reaksi",
       "sendingGif": "mengirim GIF",
       "sendingSticker": "mengirim stiker",
@@ -20080,6 +20138,10 @@
     "ask_user": {
       "label": "Tanya orangnya",
       "description": "Mengajukan pertanyaan singkat dan menunggu jawabannya."
+    },
+    "ask_location": {
+      "label": "Minta lokasi",
+      "description": "Meminta orangnya membagikan di mana dia berada, sekali, untuk hal yang dia minta (tempat terdekat, rute)."
     },
     "vault_list": {
       "label": "Lihat di Vault",
@@ -21360,11 +21422,20 @@
     "owner": "Penanggung jawab",
     "usage": "Bulan ini",
     "spentOf": "{{spent}} dari {{limit}}",
-    "tasks": "Tugas terbaru",
+    "pictureNow": "Baru saja diperbarui",
+    "pictureAt": "Diperbarui {{time}}",
     "usingBrowser": "Menggunakan Chrome",
     "usingScreen": "Menggunakan komputer",
     "screenOff": "Layar mati",
     "screenOffHelp": "Layar menyala saat ada yang menonton."
+  },
+  "sideColumn": {
+    "title": "Detail",
+    "files": "File terbaru",
+    "seeAllFiles": "Lihat semua",
+    "filesEmpty": "File dari percakapan ini muncul di sini.",
+    "you": "Kamu",
+    "resize": "Lebar kolom"
   },
   "cliTools": {
     "read": "Membaca",
@@ -21565,6 +21636,7 @@
     "state": {
       "working": "Bekerja",
       "ok": "Menunggumu",
+      "okOther": "Menunggu persetujuan",
       "answer": "Menunggu jawaban",
       "computerOffline": "Menunggu komputer",
       "plan": "Menunggu kuota paket",

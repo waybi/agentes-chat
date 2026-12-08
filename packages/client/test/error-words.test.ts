@@ -484,6 +484,7 @@ const PLAIN_LINE = new Set([
   "live.html_invalid",
   "live.html_too_large",
   // Only the outside chat surface's service meets these, on its own bridge routes (ADR 0187).
+  "surface.approval_gone",
   "surface.busy",
   "surface.claim_limit",
   "surface.file_gone",

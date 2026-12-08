@@ -11,6 +11,7 @@
         "react": "19.3.1",
         "react-dom": "19.3.1",
         "storybook": "11.0.2",
+        "storybook-addon-pseudo-states": "11.0.2",
         "typescript": "7.0.2",
         "vite": "8.3.4",
       },
@@ -300,6 +301,8 @@
     "source-map-js": ["source-map-js@1.3.0", "", {}, "sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q=="],
 
     "storybook": ["storybook@11.0.2", "", { "dependencies": { "@storybook/global": "^5.0.0", "@storybook/icons": "^2.0.2", "esbuild": "^0.18.0 || ^0.19.0 || ^0.20.0 || ^0.21.0 || ^0.22.0 || ^0.23.0 || ^0.24.0 || ^0.25.0 || ^0.26.0 || ^0.27.0 || ^0.28.0", "oxc-parser": "^0.155.0", "oxc-resolver": "11.21.2" }, "peerDependencies": { "@types/react": "^18.0.0 || ^19.0.0", "prettier": "^2 || ^3" }, "optionalPeers": ["@types/react", "prettier"], "bin": "./dist/bin/dispatcher.js" }, "sha512-ds97oE8blz9HyWBpSxHe8e3jMMXKCbcOcYyypQ+pPno/jd1+iBaqIk7J9nc/NLtqPNO1XGvgFntBMIh5OJjcCQ=="],
+
+    "storybook-addon-pseudo-states": ["storybook-addon-pseudo-states@11.0.2", "", { "peerDependencies": { "storybook": "^11.0.2" } }, "sha512-a36R3Hkqylasf6HoXi/hEyQaSHHl10X5gqAyWJHKSEFJoEXDDNdxJ5NG/MJozMdBm1O7uJq8unekenB0k2TGZA=="],
 
     "tinyglobby": ["tinyglobby@0.2.17", "", { "dependencies": { "fdir": "^6.5.0", "picomatch": "^4.0.4" } }, "sha512-wXR/dYpcqKmfWpEdZjiKJOwCNFndD0DMnrW/cYjVGttEkBfVgcLFHoNrlj47mjOVic9yyNu65alsgF4NQyTa2g=="],
 

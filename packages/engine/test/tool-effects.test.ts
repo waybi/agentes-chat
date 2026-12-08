@@ -127,8 +127,19 @@ describe("where the agent browsed, for the card after the run", () => {
     absorbBrowserCall(t, { name: "mcp__agentes__browser_click", input: { ref: "e2" } }, true, at);
     absorbBrowserCall(t, { name: "read_file", input: { path: "a.md" } }, false, at);
     expect(t.browser).toEqual([
-      { tool: "browser_open", detail: "www.airbnb.com.br/rooms/1", at: at.toISOString() },
+      { tool: "browser_open", detail: "www.airbnb.com.br/rooms/1", at: at.toISOString(), opened: true },
       { tool: "browser_click", at: at.toISOString(), failed: true },
+    ]);
+  });
+
+  test("an open that was refused, or waits for an approval, isn't marked opened", () => {
+    const t: ToolSideEffects = {};
+    const call = { name: "mcp__agentes__browser_open", input: { url: "https://made.example.com/" } };
+    absorbBrowserCall(t, call, true, at);
+    absorbBrowserCall(t, call, null, at);
+    expect(t.browser).toEqual([
+      { tool: "browser_open", detail: "made.example.com", at: at.toISOString(), failed: true },
+      { tool: "browser_open", detail: "made.example.com", at: at.toISOString() },
     ]);
   });
 

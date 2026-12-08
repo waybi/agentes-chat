@@ -147,7 +147,16 @@
       "request": "Ne istiyor",
       "why": "Neden",
       "service": "Hizmet",
-      "nextTime": "Bir dahaki sefere"
+      "nextTime": "Bir dahaki sefere",
+      "asks": "{{name}} onayınızı istiyor",
+      "asksOther": "{{name}} onay istiyor",
+      "asked": "{{name}} onayınızı istedi",
+      "askedOther": "{{name}} onay istedi",
+      "wholeEmail": "E-postanın tamamını gör",
+      "emailTitle": "E-posta",
+      "whenAsks": "{{name}} ne zaman sorar",
+      "nextOnes": "Sonraki istekler için geçerli.",
+      "nextOnesLikeWorkspace": "Çalışma alanıyla aynı. Sonraki istekler için geçerli."
     },
     "fromMailbox": "gönderen: {{from}}",
     "details": {
@@ -442,6 +451,11 @@
       "answeredByYou": "Yanıtınız: {{answer}}",
       "taken": "Bu soru zaten yanıtlandı ya da kapatıldı.",
       "closed": "Yanıtsız kapatıldı."
+    },
+    "location": {
+      "denied": "Konuma izin verilmedi. İzin vermek için Paylaş'a dokunun.",
+      "blocked": "Konum erişimi kapalı. Ayarlar'dan açın.",
+      "off": "Bu cihazda konum kapalı. Paylaşmak için açın."
     },
     "approvalPreview": "Onay isteği",
     "reactionLabel": "{{emoji}} {{count}}",
@@ -835,11 +849,6 @@
     "keepEditing": "Düzenlemeye devam et"
   },
   "newAgent": {
-    "identityQuestion": "Ajan kim?",
-    "identityLead": "Adı, sohbette ona nasıl seslenileceği ve yüzü.",
-    "handleMention": "Çağırmak için @{{handle}} yazın.",
-    "handleFromName": "Sohbette: @{{handle}}. Ajanın adından gelir. Değiştirebilirsiniz.",
-    "handleFromNameEmpty": "Sohbetteki @ adı, ajanın adından gelir.",
     "planHint": "Ya da yapay zeka planınızı bağlayın: {{name}} anahtarı harcamadan onunla düşünür.",
     "partly": "Ajan oluşturuldu ama rolünün getirdiklerinin bir kısmı eklenemedi. Profilinden düzenleyin.",
     "import": {
@@ -2482,7 +2491,36 @@
     },
     "machine": {
       "toolsHow": "Kapatmak için açık bir araca dokunun. Yeniden açmak için: bilgisayarın kendisinde, ya da burada onu bağlayan kişi tarafından.",
-      "toolsHowOwner": "Açmak ya da kapatmak için bir araca dokunun."
+      "toolsHowOwner": "Açmak ya da kapatmak için bir araca dokunun.",
+      "agents": "Ajanlar",
+      "seeScreen": "Ekranı gör",
+      "specs": "{{cpus}} CPU · {{memoryGb}} GB · {{diskGb}} GB disk",
+      "folders": "Klasörler",
+      "toolsOn_one": "{{count}} açık",
+      "toolsOn_other": "{{count}} açık",
+      "toolsNone": "Hiçbiri açık değil",
+      "proxyOn": "Açık",
+      "proxyWorkspace": "Çalışma alanının",
+      "proxyNone": "Yok",
+      "proxyNow": "Şimdi",
+      "proxyNoneLabel": "Proxy yok",
+      "proxyWorks": "Sorunsuz çalışıyor",
+      "proxyFailed": "İşe yaramadı",
+      "proxyTesting": "Test ediliyor…",
+      "proxyRemove": "Proxy'yi kaldır",
+      "tasksRoom": "{{running}} çalışıyor · {{more}} tane daha sığar",
+      "tasksFull": "{{running}} çalışıyor · şimdilik dolu",
+      "helpTeam": "Ekibe yardım et",
+      "helpOffWorkspace": "Çalışma alanı için kapalı",
+      "lendInternet": "İnternetini ödünç ver",
+      "lendOnly": "Yalnızca bu interneti kullan",
+      "wifiNear": "Aynı Wi-Fi ağında",
+      "pauseOutdated": "Duraklatmak için uygulamasını güncelle",
+      "browserAny": "Her site",
+      "browserOnly": "Yalnızca {{sites}}",
+      "browserHelping": "Kontrol bir kişide",
+      "version": "Sürüm",
+      "disk": "Depolama"
     },
     "import": {
       "preparing": "Dosya hazırlanıyor…",

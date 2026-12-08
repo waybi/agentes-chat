@@ -33,7 +33,7 @@ import {
 } from "@agenteschat/client/lib/connected";
 import { sameServer } from "@agenteschat/client/lib/custom-tools";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { relativeTime } from "@agenteschat/client/lib/format";
+import { newName, relativeTime } from "@agenteschat/client/lib/format";
 import {
   appAccountsText,
   BOT_LOGO_PATH,
@@ -1017,10 +1017,9 @@ function RenameDialog({ item, onClose }: { item: ConnectedItem | null; onClose: 
     setLabel(item?.label ?? "");
     setError(null);
   }, [item]);
+  const wanted = newName(label, item?.label);
   const submit = () => {
-    if (!item) return;
-    const wanted = label.trim();
-    if (!wanted || wanted === item.label) return onClose();
+    if (!item || !wanted) return;
     rename.mutate(
       { id: item.id, label: wanted },
       {
@@ -1065,7 +1064,7 @@ function RenameDialog({ item, onClose }: { item: ConnectedItem | null; onClose: 
         </Locked>
         <DialogFooter>
           <Button onClick={onClose}>{t("common.cancel")}</Button>
-          <Button type="submit" variant="primary" disabled={rename.isPending} loading={rename.isPending}>
+          <Button type="submit" variant="primary" disabled={!wanted || rename.isPending} loading={rename.isPending}>
             {t("common.save")}
           </Button>
         </DialogFooter>

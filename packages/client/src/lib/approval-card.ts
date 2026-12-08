@@ -1,6 +1,7 @@
 import type { Approval } from "../api/types";
 import { aheadPhase, approveAlwaysOffered } from "./approval-kind";
 import { approvalOriginShort, approvalWhy } from "./approval-origin";
+import { approvalTitle } from "./approval-words";
 
 /** The longest reason a person gives with a decision. Mirror: `APPROVAL_REASON_MAX` in packages/engine approvals.ts. */
 export const APPROVAL_REASON_MAX = 1000;
@@ -172,6 +173,10 @@ export function approveAlwaysOn(items: readonly Approval[]): Set<string> {
 const kindOf = (a: Approval) => JSON.stringify([a.agentId, a.tool, a.title, a.connectorAccount, a.approveAlways]);
 const sameKind = (a: Approval, b: Approval) => kindOf(a) === kindOf(b);
 
+/** A request's title by its strings' keys and values: equal where the words are, in whatever language. */
+const titleKey = (a: Approval) =>
+  approvalTitle(((key: string, values?: object) => key + JSON.stringify(values ?? "")) as never, a);
+
 /**
  * A key for each run of `approvalRuns` that stays the same while its requests are decided one by one (its first id
  * doesn't), so an unfolded run stays open: its kind, and which run of that kind on the card (a lone request is its id;
@@ -182,7 +187,7 @@ export function runKeys(runs: readonly Approval[][]): string[] {
   return runs.map((run) => {
     const [first] = run;
     if (!first || run.length < 2) return first?.id ?? "";
-    const kind = kindOf(first);
+    const kind = kindOf(first) + titleKey(first);
     const n = seen.get(kind) ?? 0;
     seen.set(kind, n + 1);
     return `${kind}#${n}`;
@@ -191,7 +196,7 @@ export function runKeys(runs: readonly Approval[][]): string[] {
 
 /**
  * A card's items as they are drawn: several waiting requests of one kind in a row (same agent, tool, action and
- * "Aprovar sempre" kind) come together as one run ("3 pedidos de Ada para Executar sql"), anything else stands alone. A run this person may decide
+ * "Aprovar sempre" kind) that read the same (the run is said by its first one's title) come together as one run ("3 pedidos de Ada para Executar sql"), anything else stands alone. A run this person may decide
  * only one of stands apart again: "Aprovar todos" would cover just that one.
  */
 export function approvalRuns(items: readonly Approval[]): Approval[][] {
@@ -199,7 +204,8 @@ export function approvalRuns(items: readonly Approval[]): Approval[][] {
   for (const a of items) {
     const run = runs.at(-1);
     const head = run?.[0];
-    if (run && head && a.status === "pending" && head.status === "pending" && sameKind(head, a)) run.push(a);
+    const waiting = a.status === "pending" && head?.status === "pending";
+    if (run && head && waiting && sameKind(head, a) && titleKey(head) === titleKey(a)) run.push(a);
     else runs.push([a]);
   }
   return runs.flatMap((run) => (run.length > 1 && approveAllScope(run).ids.length === 1 ? run.map((a) => [a]) : [run]));

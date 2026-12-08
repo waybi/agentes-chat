@@ -64,12 +64,13 @@ describe("the phone's request, read in the order it is decided (ADR 0273)", () =
     expect(row).toContain("approvalDoingLine(t, name, approvalDoing(t, request, i18n.language), i18n.language)");
   });
 
-  test("the card: no kind line, the head, why in three lines, warning, the text it writes, the whole request a push away, no fuse", () => {
+  test("the card: what it asks in words, why in three lines, what it does, warning, the text it writes, the whole request a push away, no fuse", () => {
     const cards = read("chat/cards.tsx");
     const ask = fn(cards, "ApprovalAsk");
     expect(cards).not.toContain("ExpiryLine");
-    // Its title says what it asks: no kind line over it.
-    expect(ask).toMatch(/\n\s+headless\n/);
+    // Its first line says what it asks ("Asks for your approval"), of whom it's asked or who decided it.
+    expect(ask).not.toMatch(/\bheadless\b/);
+    expect(ask).toContain("mine={a.canDecide || (meId !== null && a.decidedByUserId === meId)}");
     // The service's mark at the text's size, on the line of where it acts, and only for a connector.
     expect(ask).toContain("mark: where.marked ? <ApprovalMark approval={a} size={WHERE_MARK} bare /> : null,");
     expect(ask).toContain("where: where.card,");
@@ -84,37 +85,54 @@ describe("the phone's request, read in the order it is decided (ADR 0273)", () =
     expect(ask).not.toContain("kindNote");
     const asks = read("chat/asks.tsx");
     const card = fn(asks, "AskCard");
-    expect(card).toContain('<Text variant="small" tone="ink2" numberOfLines={3}>');
+    // The agent's words first, as a message, three lines at most with the whole request a push away; what it asks
+    // for under them, quieter.
+    expect(card).toContain("numberOfLines={see ? 3 : undefined}");
     expect(card).toContain("{see ? (");
-    expect(card.indexOf("{heading ? (")).toBeLessThan(card.indexOf("{lead ? ("));
+    expect(card.indexOf("{lead ? (")).toBeLessThan(card.indexOf("{heading ? ("));
     expect(card.indexOf("{notice && !ended ? notice : null}")).toBeLessThan(card.indexOf("{preview && !open ? ("));
-    expect(card.indexOf("{see ? (")).toBeLessThan(card.indexOf("{answer && folded ? ("));
+    expect(card.indexOf("{see ? (")).toBeLessThan(card.indexOf("{answer ? ("));
     // The text is the app's markdown at the card's size, never the conversation's.
     expect(read("approvals/parts.tsx")).toContain("<MessageText body={change.text} card selectable={false} />");
     expect(read("chat/MessageText.tsx")).toContain('const variant = card ? "small" : small ? "footnote" : "body";');
   });
 
-  test("the screen: who and where, the title, the target and its warning, the why whole; no sky, no facts, no fuse", () => {
+  test("the sheet: the agent's sky and face, who asks, its words, what it does and where, its warning; no facts, no fuse", () => {
     const sheet = read("approvals/ApprovalSheet.tsx");
     for (const gone of ["OpenItemHead", "FactStrip", "ExpiryLine", "ApprovalUndoChip", "approvals.review.grants"])
       expect([gone, sheet.includes(gone)]).toEqual([gone, false]);
-    const top = fn(sheet, "RequestTop");
-    expect(top).toContain("<AgentFace agentId={a.agentId} size={20} live={false} />");
-    expect(top).toContain("approvalHeadline(t, a, i18n.language)");
-    expect(top).toContain("<ApprovalMark approval={a} size={16} bare />");
-    expect(top).toContain("<ApprovalWarningLine approval={a} large />");
-    expect(top.indexOf("<ApprovalWarningLine")).toBeLessThan(top.indexOf("{said}"));
-    // A long text is cut and pushed whole; the details are a push too.
-    expect(sheet).toContain("const TEXT_CAP = 12 * 24;");
+    // The request card's look in the system's sheet: its sky across the top, the face and who asks beside the close.
+    const top = fn(sheet, "ApprovalSheet");
+    expect(top).toContain(
+      '<CardSky agentId={a.agentId} fill={c.grouped} ended={a.status !== "pending"} style={styles.sky} />',
+    );
+    expect(top).toContain("<AgentFace agentId={a.agentId} size={FACE} live={false} />");
+    expect(top).toContain('<IconButton icon="x" bar label={t("mobile.common.close")} onPress={onClose} />');
+    expect(fn(sheet, "HeadWords")).toContain('"mobile.approval.sheet.asks"');
+    // Then the agent's words, what it does and where (the mark at the text's size), its one warning.
+    const request = fn(sheet, "Request");
+    expect(request).toContain("const lead = pending ? approvalWords(a) : null;");
+    // The open request, after the refusal's field (which shows what it does alone).
+    const open = request.slice(request.indexOf("const lead = pending"));
+    expect(open.indexOf("<Spans inline={parseInline(lead)} />")).toBeLessThan(open.indexOf("{heading}"));
+    expect(open.indexOf("{heading}")).toBeLessThan(open.indexOf("<ApprovalWarningLine"));
+    const heading = fn(sheet, "Heading");
+    expect(heading).toContain("approval={a} size={MARK} bare />");
+    expect(fn(sheet, "Request")).toContain("approvalHeadline(t, a, i18n.language)");
+    // What will change is cut short; the whole of it and the details are sheets over this one.
+    expect(sheet).toContain("const PREVIEW_CAP = 152;");
     // biome-ignore lint/suspicious/noTemplateCurlyInString: the component's own template, read as source text
     expect(sheet).toContain("router.push(`/approval-text/${a.id}`)");
     // biome-ignore lint/suspicious/noTemplateCurlyInString: the component's own template, read as source text
     expect(sheet).toContain("router.push(`/approval-details/${a.id}`)");
-    // The dock is the two buttons alone: no sentence over them.
-    const decision = between(sheet, "if (!refusing)", "body = refusing ? (");
-    expect(decision).not.toContain("approvals.clickNoteAhead");
-    for (const route of ["approval-details", "approval-text"])
-      expect(existsSync(join(import.meta.dir, `../../app/(app)/(main,sheet)/${route}/[id].tsx`))).toBe(true);
+    // No sentence over the buttons.
+    expect(sheet).not.toContain("approvals.clickNoteAhead");
+    for (const route of ["approval", "approval-details", "approval-text"])
+      expect(existsSync(join(import.meta.dir, `../../app/(app)/${route}/[id].tsx`))).toBe(true);
+    const layout = readFileSync(join(import.meta.dir, "../../app/(app)/_layout.tsx"), "utf8");
+    expect(layout).toContain('<Sheet.Screen name="approval/[id]" options={auto} />');
+    expect(layout).toContain('<Sheet.Screen name="approval-details/[id]" options={full} />');
+    expect(layout).toContain('<Sheet.Screen name="approval-text/[id]" options={full} />');
   });
 
   test("Request details: the values with the exact call, where it came from, who decides, until when, then the steps", () => {
@@ -142,10 +160,13 @@ describe("the phone's request, read in the order it is decided (ADR 0273)", () =
     expect(card).toContain('<LineIcon variant="footnote" size={18} mark>');
     for (const gone of ["vault.card.change", "AgentPickSheet", "Segmented", "setScope", "setUsername"])
       expect([gone, card.includes(gone)]).toEqual([gone, false]);
-    // Send beside Decline, each its own width.
-    const foot = card.slice(card.indexOf("<View style={styles.acts}>"));
+    // Send, in the agent's color, then Decline as words, each its own width: the request cards' decision.
+    const foot = card.slice(card.indexOf("<AskButtons"), card.indexOf("</AskFoot>"));
+    expect(foot).toMatch(/^<AskButtons\s+request\s/);
     expect(foot.indexOf('label={t("secret.send")}')).toBeLessThan(foot.indexOf('label={t("secret.decline")}'));
-    expect(foot.slice(0, foot.indexOf("</View>"))).not.toContain(" wide");
+    expect(foot).not.toContain(" wide");
+    expect(foot).toContain("tint={tint}");
+    expect(foot).toContain('variant="ghost"');
   });
 
   test("the phases the web and the phone read a request by live in the client, one word each", () => {

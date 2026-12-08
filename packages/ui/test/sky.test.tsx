@@ -239,6 +239,20 @@ describe("the sky's loop", () => {
     }
   });
 
+  test("a new size draws at once, still or moving: the canvas it cleared is never painted blank until a next frame", async () => {
+    for (const reduced of [true, false]) {
+      const page = await skyPage(reduced);
+      try {
+        expect(page.image()?.w).toBe(10);
+        page.resize(80, 40);
+        expect(page.image()?.w).toBe(20);
+        expect(page.draws()).toBe(2);
+      } finally {
+        page.close();
+      }
+    }
+  });
+
   test("hidden and shown again before the observer called (a phone's width and back): on screen, so new options still draw", async () => {
     const page = await skyPage(true);
     try {
@@ -257,6 +271,25 @@ describe("the sky's loop", () => {
       page.frames(1000);
       expect(page.draws()).toBe(3);
     } finally {
+      page.close();
+    }
+  });
+
+  test("behind a full-screen menu: no motion, but asked again (a theme, redrawSkies), it draws that once", async () => {
+    const page = await skyPage(false);
+    const root = document.documentElement;
+    try {
+      page.frames(100);
+      root.dataset.menuOverlay = "";
+      page.frames(100);
+      const held = page.draws();
+      page.frames(1000);
+      expect(page.draws()).toBe(held);
+      redrawSkies();
+      page.frames(1000);
+      expect(page.draws()).toBe(held + 1);
+    } finally {
+      delete root.dataset.menuOverlay;
       page.close();
     }
   });

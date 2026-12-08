@@ -29,9 +29,6 @@
   gap: 8px 12px;
   padding: 12px 14px;
 }
-.cmp-entry__row > .ac-btn {
-  align-self: center;
-}
 .cmp-entry__t {
   flex: 1 1 200px;
   min-width: 0;

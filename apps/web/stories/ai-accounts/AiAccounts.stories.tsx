@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
 import type { FakeState } from "../../test/fake-api";
 import { ORG_ID, screen } from "../app";
+import { openMenuInView, press } from "../plays";
 import { account, CHATGPT, KEY, noPlans, openDialog, thinking, WORK, withAccounts } from "./shared";
 
 const meta = {
@@ -168,7 +169,10 @@ export const AddAccount: StoryObj = list({
   },
 });
 
-/** Add account on a workspace with nothing connected. */
+/**
+ * Add account on a workspace with nothing connected, by an owner with no agent of their own (Ada and Atlas are
+ * João's): it opens on the API key, which every agent without a plan thinks with, as `defaultChoice` decides.
+ */
 export const AddFirstAccount: StoryObj = screen(PATH, {
   state: noKeys,
   prepare: (api) => {
@@ -197,3 +201,28 @@ export const AddApiKey: StoryObj = list({
     await within(document.body).findAllByText(/^Paste it here$/, {}, { timeout: 5000 });
   },
 });
+
+const openKeyMenu = () => openMenuInView("Actions for Acme's Claude key");
+
+const keys = {
+  layout: "fullscreen",
+  covers: { route: "/org/$orgId/settings/$section", files: ["pages/SettingsPage.tsx"] },
+};
+
+/** An API key's ⋯: replace it, delete it. */
+export const KeyMenu: StoryObj = {
+  ...list({ play: () => openKeyMenu().then(() => undefined) }),
+  parameters: keys,
+};
+
+/** Delete, from the key's ⋯: what stops working without it. */
+export const KeyDelete: StoryObj = {
+  ...list({
+    play: async () => {
+      await openKeyMenu();
+      await press("Delete", "menuitem");
+      await within(document.body).findByRole("dialog", { name: /^Delete/ }, { timeout: 5000 });
+    },
+  }),
+  parameters: keys,
+};

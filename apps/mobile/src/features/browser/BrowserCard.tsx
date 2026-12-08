@@ -524,6 +524,8 @@ export const BrowserCard = memo(function BrowserCard({
     const going = nobody && !blocker && !shut && !stuck;
     const spinning = going || (reconnecting && !stuck);
     const [host, path] = hostAndPath(shut || hidden ? null : browserSiteUrl(pic?.metadata.url, steps));
+    // The icon only of the page its browser shows: until then the host is what the agent asked to open.
+    const onPage = host === hostAndPath(pic?.metadata.url)[0];
     const ask = handoff?.kind === "ask" ? handoff.instructions : null;
     const asTitle = titleKind({ inControl: mine, ask, host, opening: starting && !stuck });
     const title =
@@ -576,7 +578,11 @@ export const BrowserCard = memo(function BrowserCard({
         />
         <View style={styles.top}>
           <View style={styles.site}>
-            {asTitle === "host" ? <SiteIcon host={host} /> : <Icon name="globe" size={16} color={FRAME_INK} />}
+            {asTitle === "host" ? (
+              <SiteIcon host={host} letterOnly={!onPage} />
+            ) : (
+              <Icon name="globe" size={16} color={FRAME_INK} />
+            )}
             <Text
               variant="footnote"
               numberOfLines={asTitle === "ask" ? 2 : 1}

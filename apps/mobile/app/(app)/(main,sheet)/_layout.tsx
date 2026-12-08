@@ -67,16 +67,8 @@ const mainListeners = (props: Parameters<typeof stackListeners>[0]) => ({
   state: (e: { data?: { state?: StackState } }) => noteBaseStack(e.data?.state),
 });
 
-/** Create an agent's steps (`new-agent/*`), one pushed screen each. */
-const NEW_AGENT_ROUTES = [
-  "new-agent/index",
-  "new-agent/role",
-  "new-agent/identity",
-  "new-agent/instructions",
-  "new-agent/review",
-  "new-agent/import",
-  "new-agent/import-preview",
-];
+/** Create an agent's screens (`new-agent/*`): where it starts, its card, and bringing agents from another app. */
+const NEW_AGENT_ROUTES = ["new-agent/index", "new-agent/card", "new-agent/import", "new-agent/import-preview"];
 
 /** Código's screens on the grouped gray (ADR 0215): the list, a new session and where it works, a session's Git and
  * Files, a folder, a diff and who is in it. */
@@ -195,7 +187,7 @@ function useScreenOptions() {
       "connect-ai/plan": connectAi,
       "connect-ai/key": connectAi,
       "connect-ai/makers": connectAi,
-      // Create an agent: one pushed screen per step, on the grouped gray its steps draw on (no white flash in a push).
+      // Create an agent: its pushed screens on the grouped gray they draw on (no white flash in a push).
       ...Object.fromEntries(NEW_AGENT_ROUTES.map((name) => [name, connectAi])),
       // Código: its grouped screens on the gray they draw on, as the steps above (no white flash in a push).
       ...Object.fromEntries(CODING_GROUPED_ROUTES.map((name) => [name, connectAi])),

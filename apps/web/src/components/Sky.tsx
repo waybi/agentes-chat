@@ -310,7 +310,7 @@ export function ProfileSky({ color, person, busy = false }: { color: AgentColor;
  * Behind an agent's computer while its screen opens: its sky, calm, filling the stage. `clear`: the words on it.
  * In light, its day sky. In dark, the window's surface rising into its color, as the app's other skies do there.
  */
-export function ComputerSky({ color, clear }: { color: AgentColor; clear?: Clear }) {
+export function ComputerSky({ color, clear, still = false }: { color: AgentColor; clear?: Clear; still?: boolean }) {
   return (
     <span className="cmp-sky" aria-hidden="true">
       <PixelSky
@@ -319,7 +319,8 @@ export function ComputerSky({ color, clear }: { color: AgentColor; clear?: Clear
           surface: "--raised",
           palette: (bg) => (isDarkSurface(bg) ? softTones(color, bg) : agentTones(color)),
           body: spriteTone(color),
-          sprites: { area: 1400, max: 12 },
+          // `still`: no agents passing, where the sky is too small to hold one whole (a DM column's cover).
+          sprites: still ? 0 : { area: 1400, max: 12 },
           clear,
           light: 0,
           base: (u, v, tt) => 0.78 - 0.18 * u - 0.4 * v + 0.06 * S(u * 5 + tt * 0.5),
@@ -417,14 +418,18 @@ export function ImageSky({ color }: { color: AgentColor }) {
   );
 }
 
-/** The top of a card where an agent waits on a person (question, approval): a light drift in its color. */
-export function CardSky({ color }: { color: AgentColor }) {
+/**
+ * The top of a card where an agent waits on a person (question, approval): a light drift in its color. `seeThrough`:
+ * where the field is empty the card's own fill shows (a request card on the bubbles' fill), not the raised face.
+ */
+export function CardSky({ color, seeThrough = false }: { color: AgentColor; seeThrough?: boolean }) {
   return (
     <span className="ac-approval__sky" aria-hidden="true">
       <PixelSky
         options={{
           pixel: 3,
           surface: "--raised",
+          seeThrough,
           palette: (bg) => softTones(color, bg),
           light: 0,
           base: (u, v, tt) => {

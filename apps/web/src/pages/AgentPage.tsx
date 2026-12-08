@@ -51,6 +51,7 @@ import {
   MenuItem,
   normalizeAppearance,
   PageHeader,
+  scrollMotion,
   TabPanel,
   Tabs,
 } from "@agenteschat/ui";
@@ -535,7 +536,7 @@ function AgentProfile({
   useEffect(() => {
     if ((view !== "settings" && view !== "advanced") || !section) return;
     const timer = setTimeout(() =>
-      document.getElementById(`agp-sec-${section}`)?.scrollIntoView?.({ block: "start", behavior: "smooth" }),
+      document.getElementById(`agp-sec-${section}`)?.scrollIntoView?.({ block: "start", behavior: scrollMotion() }),
     );
     return () => clearTimeout(timer);
   }, [view, section]);

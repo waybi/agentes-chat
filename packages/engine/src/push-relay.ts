@@ -1,6 +1,7 @@
 import {
   APNS_ACTIVITY_TOKEN,
   APNS_CHANNEL_ID,
+  APNS_GROUP_ID,
   type LiveActivityChannelResult,
   type LiveActivityMessage,
   type PushMessage,
@@ -180,7 +181,21 @@ function relayMessage(input: unknown, index: number): PushMessage {
   if (m.category !== undefined && (typeof m.category !== "string" || !APNS_CATEGORY.test(m.category))) {
     throw bad("category must be a notification category's id");
   }
-  return { ...message, ...(apns ? { apns } : {}), ...(m.category ? { category: m.category } : {}) };
+  // How it presents and groups (ADR 0071, addendum of 2026-12-07).
+  if (m.quiet !== undefined && typeof m.quiet !== "boolean") throw bad("quiet must be true or false");
+  for (const key of ["thread", "collapseId"] as const) {
+    if (m[key] !== undefined && (typeof m[key] !== "string" || !APNS_GROUP_ID.test(m[key] as string))) {
+      throw bad(`${key} must be an id of up to 64 letters, digits and :._-`);
+    }
+  }
+  return {
+    ...message,
+    ...(apns ? { apns } : {}),
+    ...(m.category ? { category: m.category } : {}),
+    ...(m.quiet ? { quiet: true } : {}),
+    ...(m.thread ? { thread: m.thread as string } : {}),
+    ...(m.collapseId ? { collapseId: m.collapseId as string } : {}),
+  };
 }
 
 const LIVE_EVENTS = new Set(["start", "update", "end"]);

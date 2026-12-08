@@ -34,6 +34,8 @@ import {
   openDm,
   PUSH_ACTIVE_DELAY_MS,
   postPersonMessage,
+  pushGrouping,
+  pushIsQuiet,
   pushLocale,
   pushQuote,
   pushStandIn,
@@ -42,6 +44,7 @@ import {
   remindNotifications,
   renderPush,
   sealSecret,
+  setApprovalWording,
   setNoticePref,
   snoozeNotification,
   unregisterPushDevice,
@@ -167,7 +170,15 @@ describe("push text", () => {
       highRisk: true,
       routine: "Deploys",
     });
-    expect(fromRoutine.body).toBe("Routine «Deploys»: Deploy api to production. Open the app to review it.");
+    expect(fromRoutine.body).toBe("Routine “Deploys”: Deploy api to production. Open the app to review it.");
+    // With the apps' words for the request, a device in any language reads what is asked, with its own risk line.
+    const worded = { kind: "approval", waiting: true, actorName: "Dev", title: "Deploy api to production" } as const;
+    const titleIn = (locale: string) => (locale === "pt-BR" ? "Publicar a api em produção" : "Deploy the api");
+    expect(renderPush("pt-BR", { ...worded, titleIn }).body).toBe("Publicar a api em produção");
+    expect(renderPush("pt-BR", { ...worded, titleIn, highRisk: true }).body).toBe(
+      "Publicar a api em produção. Abra o app para revisar com calma.",
+    );
+    expect(renderPush("en", { ...worded, titleIn }).body).toBe("Deploy the api");
     expect(renderPush("en", { kind: "dm", waiting: false, actorType: "user", text: "hi" }).title).toBe("Someone");
     expect(renderPush("pt-BR", { kind: "routine_waiting_plan", waiting: false, title: "Deploys" })).toEqual({
       title: "Uma rotina está esperando o plano renovar",
@@ -245,6 +256,9 @@ describe("push text", () => {
     expect(approvalIsHighRisk({ tool: "deploy", scope: "railway:deploy" })).toBe(true);
     expect(approvalIsHighRisk({ tool: "send_email", scope: "gmail:send" })).toBe(true);
     expect(approvalIsHighRisk({ tool: "post_message", scope: "chat:send" })).toBe(false);
+    // The app's own message to a person of the workspace; a connected chat app's is still a send outside.
+    expect(approvalIsHighRisk({ tool: "send_dm", scope: "" })).toBe(false);
+    expect(approvalIsHighRisk({ tool: "slack_send_dm", scope: "" })).toBe(true);
   });
 });
 
@@ -550,6 +564,41 @@ describe("push delivery", () => {
     });
   });
 
+  test("an approval's push says what is asked in the device's language once the apps' words are handed in", async () => {
+    f = await setup();
+    const { bia, push, drain } = await withPhone();
+    setApprovalWording((locale, approval) => `[${locale}] ${approval.tool}`);
+    try {
+      const [approval] = await f.db
+        .insert(schema.approvals)
+        .values({
+          orgId: f.org.id,
+          agentId: f.agent.id,
+          channelId: f.general.id,
+          threadRootId: crypto.randomUUID(),
+          toolUseId: "toolu_worded",
+          tool: "github.merge_pull_request",
+          scope: "github:merge",
+          params: { pr: 42 },
+          actionHash: "hash-worded",
+          title: "Merge PR #42",
+          detail: '{"pr":42}',
+          expiresAt: new Date(Date.now() + 3600_000),
+        })
+        .returning();
+      if (!approval) throw new Error("no approval");
+      await notifyApproval(deps(), approval, [bia.id]);
+      await drain();
+      expect(push.sent[0]).toMatchObject({
+        to: TOKEN_BIA,
+        title: "Dev precisa da sua aprovação",
+        body: "[pt-BR] github.merge_pull_request",
+      });
+    } finally {
+      setApprovalWording(null);
+    }
+  });
+
   test("an unregistered token is deleted", async () => {
     f = await setup();
     const { bia, push, drain } = await withPhone({ unregistered: [TOKEN_BIA] });
@@ -595,6 +644,49 @@ describe("push delivery", () => {
     await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, { body: "@bia de novo" });
     await drain();
     expect(push.sent.find((m) => m.platform === "ios")?.apns).toEqual({});
+  });
+
+  test("on an iPhone, news nobody acts on comes quietly; pushes group by conversation and an agent's answers replace each other", async () => {
+    // ADR 0071, addendum of 2026-12-07.
+    const quiet = ["routine_failed", "mission_stopped", "issue_comment", "reaction", "plan_reset_unknown"];
+    for (const kind of quiet) expect([kind, pushIsQuiet(kind, false)]).toEqual([kind, true]);
+    const loud = ["mention", "dm", "agent_reply", "thread_reply", "run_failed", "machine_connected", "device.in_use"];
+    for (const kind of loud) expect([kind, pushIsQuiet(kind, false)]).toEqual([kind, false]);
+    // Whatever waits on the person rings, its kind aside.
+    expect(pushIsQuiet("routine_paused", true)).toBe(false);
+    const id = crypto.randomUUID();
+    const channelId = crypto.randomUUID();
+    const threadId = crypto.randomUUID();
+    expect(pushGrouping({ id, kind: "agent_reply" }, { channelId, threadId })).toEqual({
+      thread: `t:${threadId}`,
+      collapseId: `reply:${threadId}`,
+    });
+    expect(pushGrouping({ id, kind: "mention" }, { channelId })).toEqual({ thread: `c:${channelId}`, collapseId: id });
+    expect(pushGrouping({ id, kind: "routine_failed" }, {})).toEqual({ thread: "k:routine_failed", collapseId: id });
+
+    f = await setup();
+    const { bia, push, drain } = await withPhone();
+    await registerPushDevice(f.db, bia.id, { token: FCM_BIA, platform: "android", locale: "pt-BR" });
+    await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, { body: "@bia oi" });
+    await drain();
+    const ios = push.sent.find((m) => m.platform === "ios");
+    expect(ios).toMatchObject({ thread: `c:${f.general.id}`, collapseId: ios?.data.notificationId });
+    expect(ios?.quiet).toBeUndefined();
+    const android = push.sent.find((m) => m.platform === "android");
+    expect([android?.thread, android?.collapseId, android?.quiet]).toEqual([undefined, undefined, undefined]);
+
+    // A routine that failed: quiet on her iPhone.
+    push.sent.length = 0;
+    await notify(deps(), {
+      orgId: f.org.id,
+      userIds: [bia.id],
+      kind: "routine_failed",
+      groupKey: "routine_failed:r1",
+      source: { routineId: crypto.randomUUID() },
+      latest: { title: "Relatório" },
+    });
+    await drain();
+    expect(push.sent.find((m) => m.platform === "ios")).toMatchObject({ quiet: true, thread: "k:routine_failed" });
   });
 
   test("no phone, no job", async () => {

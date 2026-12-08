@@ -171,6 +171,11 @@ html:not([data-pointer]) .ap-card:focus-visible {
   gap: 8px;
   min-width: 0;
 }
+/* The tool's exact name: one long word, so it breaks anywhere. */
+.ap-exact__via > code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .ap-conn {
   display: flex;
   align-items: center;
@@ -532,9 +537,6 @@ html:not([data-pointer]) .ap-link:focus-visible {
     grid-template-columns: 36px minmax(0, 1fr);
     gap: 4px 10px;
     padding: 14px 14px 16px;
-  }
-  .ap-card__actions > .ac-btn {
-    flex: 1;
   }
   .ap-card__actions .ap-grow,
   .ap-card__hint {

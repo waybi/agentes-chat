@@ -674,26 +674,17 @@ export const ptBR: Words = {
       why: (surface) => `Você recebeu este e-mail porque ${surface} estava vinculado à sua conta do agentes.chat.`,
       picture: "Seu assistente, não mais no seu celular",
     },
-    pinReset: {
-      subject: (surface) => `Escolha seu PIN do ${surface}`,
-      preheader: "Escolha o PIN que aprova ações pelo seu app de chat.",
-      headline: (surface) => `Escolha seu PIN do ${surface}`,
-      body: (surface) =>
-        `Pediram um link para escolher o PIN que você usa para aprovar ações pelo ${surface}. Se foi você, escolha-o na página que este botão abre.`,
-      button: "Escolher meu PIN",
-      small: "O link funciona uma vez, por uma hora. Se não foi você, ignore este e-mail. Nada muda.",
-      why: (surface) => `Você recebeu este e-mail porque ${surface} está vinculado à sua conta do agentes.chat.`,
-    },
-    pinLocked: {
-      subject: (surface) => `Seu PIN do ${surface} está bloqueado`,
-      preheader: "Três PINs errados seguidos. Aprovar pelo seu app de chat está pausado por enquanto.",
-      headline: (surface) => `Seu PIN do ${surface} está bloqueado`,
-      body: (surface, time) =>
-        `Alguém digitou um PIN errado três vezes seguidas para aprovar uma ação pelo ${surface}. Aprovar pelo ${surface} está pausado por ${time}.`,
-      lockedFor: ["15 minutos", "1 hora", "24 horas"],
-      small: (surface) =>
-        `Se foi você, tente de novo mais tarde. Se não foi, desvincule o ${surface} nas suas configurações de notificações, para que ninguém aprove por ele.`,
-      button: "Abrir configurações de notificações",
+    request: {
+      subject: (surface) => `Alguém pediu para vincular o ${surface} à sua conta do agentes.chat`,
+      preheader: "Confirme no app só se foi você que pediu agora há pouco.",
+      headline: (surface) => `Vincular o ${surface} à sua conta?`,
+      body: (surface, display) => [{ b: display }, ` no ${surface} pediu para falar com seu assistente como você.`],
+      onlyYou: (surface) =>
+        `Confirme só se for você e se você estiver no ${surface} agora. A conversa de lá mostra dois dígitos. Digite os dois no app para vincular.`,
+      button: "Abrir o app para confirmar",
+      small: "O pedido vale por 10 minutos, com uma tentativa. Se não foi você, ignore este e-mail. Nada é vinculado.",
+      why: (surface) =>
+        `Você recebeu este e-mail porque alguém no ${surface} pediu para vincular sua conta do agentes.chat.`,
     },
   },
   supportReply: {

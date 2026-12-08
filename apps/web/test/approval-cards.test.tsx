@@ -162,6 +162,15 @@ describe("The inbox: the request beside the list", () => {
     expect(state.calls.find((c) => c.method === "approvals.approve")?.args).toEqual([ORG_ID, "ap-merge", undefined]);
   });
 
+  test("a request that names no place it acts has no line with the service's mark alone under its title", async () => {
+    await renderApp(`/org/${ORG_ID}/notifications`, { api: createFakeApi(inbox(asked("ap-deploy", ATLAS_ID))) });
+    await settle(6);
+    await click(row("ap-deploy"));
+    expect(readId()).toBe("ap-deploy");
+    expect(read().querySelector(".ap-conn-mark")).toBeNull();
+    expect(read().querySelector(".rqp__target")).toBeNull();
+  });
+
   test("J and K walk the requests; Escape in the reason backs out of refusing", async () => {
     await renderApp(`/org/${ORG_ID}/notifications`, { api: createFakeApi(withComment()) });
     await settle(6);

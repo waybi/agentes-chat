@@ -1,14 +1,13 @@
-import type { Artifact, ArtifactKind } from "@agenteschat/client";
+import type { Artifact } from "@agenteschat/client";
 import { isLiveFileKind } from "@agenteschat/client";
-import { KIND_ICON } from "@agenteschat/client/lib/artifacts";
 import type { DriveDrag } from "@agenteschat/client/lib/drive";
-import { fileIcon } from "@agenteschat/client/lib/files";
 import { relativeTime } from "@agenteschat/client/lib/format";
-import { Checkbox, cx, Icon, type IconName } from "@agenteschat/ui";
+import { Checkbox, cx, Icon } from "@agenteschat/ui";
 import type { MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { ArtifactMoreMenu, useArtifactEntries } from "@/components/artifacts/ArtifactActions";
+import { itemIcon } from "@/components/artifacts/kind-mark";
 import { useAuthorName } from "@/components/artifacts/viewer-context";
 import type { MenuEntry } from "@/lib/context-menu";
 import { entityMenu } from "@/lib/entity-menu";
@@ -21,10 +20,6 @@ const shiftRange = (e: MouseEvent<HTMLButtonElement>, a: Artifact, onPick: ItemP
   e.preventDefault();
   onPick(a, e);
 };
-
-/** The kind's icon; uploaded files by their name (the list has no content type). */
-export const itemIcon = (a: Pick<Artifact, "kind" | "title">): IconName =>
-  a.kind === "file" ? fileIcon(a.title) : (KIND_ICON[a.kind as ArtifactKind] ?? "file");
 
 export interface ItemProps {
   artifact: Artifact;

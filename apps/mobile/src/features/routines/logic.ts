@@ -15,6 +15,7 @@ import type {
 import { createsRoutinesFor } from "@agenteschat/client/lib/audience";
 import { githubFilterOf, isGitHubPrEvent, sameGitHubFilter } from "@agenteschat/client/lib/routine-github";
 import { pausedFix, type RoutineFix, type RunStatus, runPixels } from "@agenteschat/client/lib/routine-view";
+import { zoneOf } from "@agenteschat/client/lib/routines";
 import type { IconName } from "@/ui";
 import { defaultRule, fromApiRule, onceAt, onceRule, type RecurrenceRule, toApiRule } from "./rule";
 
@@ -480,9 +481,7 @@ const connectorTrigger = (c: ConnectorDraft) => ({
 /** The phrase the routine was written with, as the person wrote it (made with the web's picker, or new: none). */
 export const phraseOf = (r: Routine | undefined) => (r?.trigger.type === "schedule" ? (r.trigger.phrase ?? "") : "");
 
-/** The zone a routine runs in ("" for one started by an event, an email or a webhook call). */
-export const zoneOf = (r: Routine | undefined) =>
-  r && (r.trigger.type === "schedule" || r.trigger.type === "once") ? r.trigger.timezone || "UTC" : "";
+export { zoneOf };
 
 export const isUtc = (z: string) => z === "UTC" || z === "Etc/UTC";
 

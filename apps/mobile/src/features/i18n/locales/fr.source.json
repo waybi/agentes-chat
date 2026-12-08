@@ -344,6 +344,33 @@
   "approval.sheet.nextTime": {
     "value": "Next time"
   },
+  "approval.sheet.asks": {
+    "value": "{{name}} asks for your approval"
+  },
+  "approval.sheet.asksOther": {
+    "value": "{{name}} asks for approval"
+  },
+  "approval.sheet.asked": {
+    "value": "{{name}} asked for your approval"
+  },
+  "approval.sheet.askedOther": {
+    "value": "{{name}} asked for approval"
+  },
+  "approval.sheet.wholeEmail": {
+    "value": "See the whole email"
+  },
+  "approval.sheet.emailTitle": {
+    "value": "The email"
+  },
+  "approval.sheet.whenAsks": {
+    "value": "When {{name}} asks"
+  },
+  "approval.sheet.nextOnes": {
+    "value": "Applies to the next requests."
+  },
+  "approval.sheet.nextOnesLikeWorkspace": {
+    "value": "Same as the workspace. Applies to the next requests."
+  },
   "approval.fromMailbox": {
     "value": "from {{from}}"
   },
@@ -1068,6 +1095,15 @@
   },
   "chat.question.closed": {
     "value": "Closed without an answer."
+  },
+  "chat.location.denied": {
+    "value": "Location wasn't allowed. Tap Share to allow it."
+  },
+  "chat.location.blocked": {
+    "value": "Location access is off. Turn it on in Settings."
+  },
+  "chat.location.off": {
+    "value": "Location is off on this device. Turn it on to share."
   },
   "chat.approvalPreview": {
     "value": "Request to approve"
@@ -1974,21 +2010,6 @@
   },
   "agentEdit.keepEditing": {
     "value": "Keep editing"
-  },
-  "newAgent.identityQuestion": {
-    "value": "Who is the agent?"
-  },
-  "newAgent.identityLead": {
-    "value": "Its name, how to call it in the chat, and its face."
-  },
-  "newAgent.handleMention": {
-    "value": "Mention @{{handle}} to call it."
-  },
-  "newAgent.handleFromName": {
-    "value": "In the chat: @{{handle}}. It comes from the name. You can change it."
-  },
-  "newAgent.handleFromNameEmpty": {
-    "value": "Its @ in the chat comes from the name."
   },
   "newAgent.planHint": {
     "value": "Or connect your AI plan: {{name}} then thinks with it, without spending the key.",
@@ -6117,6 +6138,93 @@
   },
   "settings.machine.toolsHowOwner": {
     "value": "Tap a tool to turn it on or off."
+  },
+  "settings.machine.agents": {
+    "value": "Agents"
+  },
+  "settings.machine.seeScreen": {
+    "value": "View screen"
+  },
+  "settings.machine.specs": {
+    "value": "{{cpus}} CPUs · {{memoryGb}} GB · {{diskGb}} GB disk"
+  },
+  "settings.machine.folders": {
+    "value": "Folders"
+  },
+  "settings.machine.toolsOn": {
+    "value": {
+      "one": "{{count}} on",
+      "other": "{{count}} on"
+    }
+  },
+  "settings.machine.toolsNone": {
+    "value": "None on"
+  },
+  "settings.machine.proxyOn": {
+    "value": "On"
+  },
+  "settings.machine.proxyWorkspace": {
+    "value": "Workspace's"
+  },
+  "settings.machine.proxyNone": {
+    "value": "None"
+  },
+  "settings.machine.proxyNow": {
+    "value": "Now"
+  },
+  "settings.machine.proxyNoneLabel": {
+    "value": "No proxy"
+  },
+  "settings.machine.proxyWorks": {
+    "value": "It works"
+  },
+  "settings.machine.proxyFailed": {
+    "value": "It didn't work"
+  },
+  "settings.machine.proxyTesting": {
+    "value": "Testing…"
+  },
+  "settings.machine.proxyRemove": {
+    "value": "Remove proxy"
+  },
+  "settings.machine.tasksRoom": {
+    "value": "{{running}} running · room for {{more}} more"
+  },
+  "settings.machine.tasksFull": {
+    "value": "{{running}} running · full for now"
+  },
+  "settings.machine.helpTeam": {
+    "value": "Help the team"
+  },
+  "settings.machine.helpOffWorkspace": {
+    "value": "Off for the workspace"
+  },
+  "settings.machine.lendInternet": {
+    "value": "Lend its internet"
+  },
+  "settings.machine.lendOnly": {
+    "value": "Use only this internet"
+  },
+  "settings.machine.wifiNear": {
+    "value": "On the same Wi-Fi"
+  },
+  "settings.machine.pauseOutdated": {
+    "value": "Update its app to pause it"
+  },
+  "settings.machine.browserAny": {
+    "value": "Any site"
+  },
+  "settings.machine.browserOnly": {
+    "value": "Only {{sites}}"
+  },
+  "settings.machine.browserHelping": {
+    "value": "A person is in control"
+  },
+  "settings.machine.version": {
+    "value": "Version"
+  },
+  "settings.machine.disk": {
+    "value": "Disk"
   },
   "settings.import.preparing": {
     "value": "Preparing the file…"

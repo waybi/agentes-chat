@@ -3,6 +3,7 @@ import { type Database, eq, inArray, schema } from "@agenteschat/db";
 import { createTestDatabase } from "@agenteschat/db/testing";
 import {
   APP_JOB_KINDS,
+  BusyJobError,
   claimJobs,
   claimLaneAlarm,
   clearOldOutboxPayloads,
@@ -28,6 +29,7 @@ import {
   renewLease,
   resizeLanes,
   retryDelayMs,
+  workspaceCapOf,
 } from "../src";
 
 let db: Database;
@@ -237,6 +239,20 @@ test("a handback (its worker is shutting down) is due again at once and spends n
     lastError: "stopped by a shutdown",
   });
   expect(await claimJobs(db, { workerId: "next" })).toHaveLength(1);
+});
+
+test("a job whose lock is busy comes back after its wait, its attempt not spent, however often it is busy", async () => {
+  await enqueue(db, job("run", { maxAttempts: 1 }));
+  const busy = { run: async () => Promise.reject(new BusyJobError("routine-event:r is busy", 10_000)) };
+  for (let i = 0; i < 3; i++) {
+    await processOutbox(db, busy, { workerId: "w", now: new Date() });
+    const [row] = await rows();
+    expect(row).toMatchObject({ status: "pending", attempts: 0, lockedBy: null });
+    expect(row?.nextAttemptAt.getTime()).toBeGreaterThan(Date.now() + 9_000);
+    // Not due before its wait.
+    expect(await claimJobs(db, { workerId: "early" })).toHaveLength(0);
+    await db.update(schema.outbox).set({ nextAttemptAt: new Date() });
+  }
 });
 
 test("a stopping worker hands its running jobs back: due at once for the next one, the attempt not spent", async () => {
@@ -698,6 +714,61 @@ test("workspaces take turns: one workspace's burst queues only that workspace", 
   expect(rest.every((j) => j.orgId === busyOrg)).toBe(true);
 });
 
+test("a workspace holds at most its cap of a lane while another one has jobs due or running there; alone, it takes all", async () => {
+  const [other] = await db.insert(schema.organizations).values({ name: "Globex" }).returning();
+  const otherOrg = other?.id ?? "";
+  const due = new Date(Date.now() - 60_000);
+  await db
+    .insert(schema.outbox)
+    .values(
+      Array.from({ length: 500 }, (_, i) => ({ orgId, kind: "agent_run.execute", payload: { i }, nextAttemptAt: due })),
+    );
+  for (let i = 0; i < 3; i++) await enqueue(db, { orgId: otherOrg, kind: "agent_run.execute", payload: { i } });
+  const caps = { quick: 4, long: 4, background: 4 };
+  const first = await claimJobs(db, { workerId: "w", batchSize: 50, workspaceCaps: caps });
+  expect(first.filter((j) => j.orgId === orgId)).toHaveLength(4);
+  expect(first.filter((j) => j.orgId === otherOrg)).toHaveLength(3);
+  // The other workspace has nothing due but still runs jobs in the lane: the cap holds.
+  expect(await claimJobs(db, { workerId: "w", batchSize: 50, workspaceCaps: caps })).toEqual([]);
+  // Quick jobs are another lane, with a cap of their own.
+  await enqueue(db, job("message.posted"));
+  expect((await claimJobs(db, { workerId: "w", batchSize: 50, workspaceCaps: caps })).map((j) => j.kind)).toEqual([
+    "message.posted",
+  ]);
+  for (const j of first.filter((j) => j.orgId === otherOrg)) await completeJob(db, j);
+  const alone = await claimJobs(db, { workerId: "w", batchSize: 50, workspaceCaps: caps });
+  expect(alone).toHaveLength(50);
+});
+
+test("createOutboxPump: a workspace's burst takes a quarter of a lane while another workspace waits", async () => {
+  expect([1, 8, 9, 16, 48].map(workspaceCapOf)).toEqual([2, 2, 3, 4, 12]);
+  const [other] = await db.insert(schema.organizations).values({ name: "Globex" }).returning();
+  const otherOrg = other?.id ?? "";
+  const due = new Date(Date.now() - 60_000);
+  await db
+    .insert(schema.outbox)
+    .values(
+      Array.from({ length: 500 }, (_, i) => ({ orgId, kind: "agent_run.execute", payload: { i }, nextAttemptAt: due })),
+    );
+  for (let i = 0; i < 2; i++) await enqueue(db, { orgId: otherOrg, kind: "agent_run.execute", payload: { i } });
+  let release: () => void = () => {};
+  const held = new Promise<void>((r) => {
+    release = r;
+  });
+  const pump = createOutboxPump(
+    db,
+    { "agent_run.execute": () => held },
+    { workerId: "w", maxInFlight: 20, quickSlots: 4 },
+  );
+  // 16 long slots: 4 for the burst's workspace, the other's 2 at once.
+  expect(await pump.pump()).toBe(6);
+  const running = (await rows()).filter((r) => r.status === "processing");
+  expect(running.filter((r) => r.orgId === orgId)).toHaveLength(4);
+  expect(running.filter((r) => r.orgId === otherOrg)).toHaveLength(2);
+  release();
+  await pump.idle();
+});
+
 test("a workspace running jobs on another worker claims after one that runs none, though its own job is older", async () => {
   const [other] = await db.insert(schema.organizations).values({ name: "Globex" }).returning();
   const busyOrg = orgId;
@@ -873,7 +944,9 @@ test("two workers on one database never claim the same job, and workspaces take 
       await held;
     },
   };
-  const pumps = ["a", "b"].map((w) => createOutboxPump(db, handlers, { workerId: w, maxInFlight: 10, quickSlots: 2 }));
+  const pumps = ["a", "b"].map((w) =>
+    createOutboxPump(db, handlers, { workerId: w, maxInFlight: 10, quickSlots: 2, maxPerWorkspace: 8 }),
+  );
   // Both claim at once: 8 long slots each.
   expect(await Promise.all(pumps.map((p) => p.pump()))).toEqual([8, 8]);
   const byOrg = async () => {

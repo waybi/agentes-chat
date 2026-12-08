@@ -27,10 +27,27 @@ export function parseIntent(body: string | null | undefined): string[] | null {
  * any run of characters, slashes included: `Kit/*` is everything in the kit.
  */
 export const matches = (patterns: string[], story: { id: string; title: string; name: string }) =>
-  patterns.some((p) => {
-    const pattern = new RegExp(`^${p.split(/\*+/).map(RegExp.escape).join(".*")}$`);
-    return [story.id, story.title, `${story.title}/${story.name}`].some((s) => pattern.test(s));
-  });
+  patterns.some((p) => [story.id, story.title, `${story.title}/${story.name}`].some((s) => glob(p, s)));
+
+/**
+ * Whether `text` fits `pattern`, where `*` is any run of characters. Each part between stars is taken at its first
+ * place after the last, which is enough for stars alone and never backtracks: a regular expression `^.*a.*a…$` can
+ * take minutes on a long title, and the description is anybody's to write.
+ */
+export function glob(pattern: string, text: string) {
+  const parts = pattern.split("*");
+  const first = parts.shift() ?? "";
+  if (!parts.length) return text === first;
+  const last = parts.pop() ?? "";
+  if (!text.startsWith(first) || text.length < first.length + last.length) return false;
+  let at = first.length;
+  for (const part of parts) {
+    const found = text.indexOf(part, at);
+    if (found < 0) return false;
+    at = found + part.length;
+  }
+  return text.length - last.length >= at && text.endsWith(last);
+}
 
 type EditedEvent = {
   changes?: { base?: unknown; body?: { from?: string } };

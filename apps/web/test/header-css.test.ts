@@ -11,9 +11,14 @@ test("the channel header's icons take every icon button's plate on hover, are 32
       .at(-1)?.[1];
 
   expect(last(shipped, ".channel__acts", "gap")).toBe("var(--space-2)");
-  // At rest no plate (the minifier writes `background: none` as `0 0`). Hover, a press or an open popover show the
-  // plate every icon button shows, as a dialog head's.
-  expect(last(shipped, ".channel__icon.ac-btn", "background")).toBe("0 0");
+  // At rest no plate: the header's icons are ghost buttons, and the kit's ghost draws none (the minifier writes
+  // `background: transparent` as `0 0`). Hover, a press or an open popover show the plate every icon button shows, as
+  // a dialog head's.
+  expect(last(shipped, ".channel__icon.ac-btn", "background")).toBeUndefined();
+  expect([last(shipped, ".ac-btn--ghost", "background"), last(shipped, ".ac-btn--ghost", "box-shadow")]).toEqual([
+    "0 0",
+    "none",
+  ]);
   for (const state of [":hover", ":active", "[aria-pressed=true]", "[aria-expanded=true]"]) {
     const selector = `.channel__icon.ac-btn${state}`;
     expect([selector, last(shipped, selector, "background")]).toEqual([selector, "var(--plate)"]);
@@ -51,7 +56,11 @@ test("the channel header's icons take every icon button's plate on hover, are 32
   expect(last(shipped, ".channel__head-text", "height")).toBeUndefined();
   expect(last(shipped, ".channel__head-text .channel__topic", "contain")).toBe("inline-size");
   expect(last(shipped, ".channel__head-text .channel__topic", "overflow")).toBe("hidden");
+  // Its one line decides whether it fits; on the hidden line it shrinks to the box, cut there out of sight.
+  expect(last(shipped, ".channel__head-text .channel__topic>span", "flex")).toBe("0 auto");
+  expect(last(shipped, ".channel__head-text .channel__topic>span", "min-width")).toBe("0");
   expect(last(shipped, ".channel__head-text .channel__topic>span", "white-space")).toBe("nowrap");
+  expect(last(shipped, ".channel__head-text .channel__topic>span", "text-overflow")).toBe("ellipsis");
 
   // The field: a soft plate with no line at rest, and it grows while it is used.
   expect(last(shipped, ".channel__search.search-box", "width")).toBe("220px");

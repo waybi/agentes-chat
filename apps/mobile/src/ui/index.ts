@@ -114,6 +114,7 @@ export { RoleMark } from "./RoleMark";
 export { Row, type RowProps } from "./Row";
 export { ROW_CARD_INSET, RowAction } from "./RowAction";
 export { CheckMark, Disclosure, MenuMark, ROW_MARK } from "./RowMarks";
+export { RowMenu, type RowMenuItem, type RowMenuProps } from "./RowMenu";
 export { ROW_OUT_MS, RowPressable, type RowPressableProps } from "./RowPressable";
 export { type Corners, corners, insetCorners, RADIUS } from "./radius";
 export {

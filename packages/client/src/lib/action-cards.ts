@@ -25,6 +25,7 @@ import { approveAlwaysHint } from "./approval-words";
 import type { ConnectedItem } from "./connected";
 import { isHttpsUrl, serverCovers } from "./custom-tools";
 import { formatUsd, joinNames } from "./format";
+import { serverBody } from "./message-body";
 import { aiStateOf, PLAN_BRAIN } from "./no-ai";
 import type { Permission } from "./permissions";
 import { COMPUTER_KEYS, COMPUTERS_ROW } from "./roles";
@@ -281,7 +282,8 @@ function ruleChoiceCardOf(raw: object): RuleChoiceCard | null {
             accept: strings(c.accept),
             agentIds: strings(c.agentIds),
             label: typeof c.label === "string" ? c.label : "",
-            line: typeof c.line === "string" ? c.line : "",
+            // Read on its own, out of the list it stands in.
+            line: typeof c.line === "string" ? c.line.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, "") : "",
           },
         ]
       : [],
@@ -301,6 +303,20 @@ export function ruleChoicePicked(card: RuleChoiceCard, rows: { id: string; statu
   if (card.proposalIds.some((id) => !status.has(id) || status.get(id) === "pending")) return -1;
   return card.choices.findIndex((c) => card.proposalIds.every((id) => c.accept.includes(id) === applied(id)));
 }
+
+/** What a rule card asks, whole and by its agents' names (`agents`): its message's words are only the fallback. */
+export const ruleChoiceQuestion = (
+  t: TFunction,
+  message: { body: string; meta?: Record<string, unknown> | null | undefined },
+  card: RuleChoiceCard,
+  agents: string,
+) =>
+  card.choices.some((c) => c.key === "line")
+    ? t("chat.body.rule_conflict", { agents })
+    : serverBody(t, message.body, {
+        ...message.meta,
+        bodyParams: { ...(message.meta?.bodyParams as Record<string, unknown> | undefined), agent: agents },
+      });
 
 /** What one choice does to the card's rows. */
 export const ruleChoiceDecision = (card: RuleChoiceCard, choice: RuleChoiceCard["choices"][number]) => ({
@@ -535,6 +551,17 @@ function routineLine(
   const waits = !!where && !(applied ? applied.channelIds.includes(where) : admin);
   const needs = (status === "open" || given === false) && waits ? ({ who: "admin" } as const) : null;
   return { key: "routine", kind: "routine", id: routine.name, given, needs };
+}
+
+/**
+ * Whether a card's message words carry what it means, so they show with it: Lodi's week in words, why an agent gave no
+ * answer (an Open card with no line of its own). Every other card says it all itself, its message's text only the
+ * fallback for pushes and the conversation list.
+ */
+export function cardKeepsWords(card: ActionCard | null): boolean {
+  if (card?.kind === "team_week") return true;
+  if (card?.kind === "open_page") return !card.why;
+  return false;
 }
 
 export function actionCardOf(meta: Record<string, unknown> | null | undefined): ActionCard | null {

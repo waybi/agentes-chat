@@ -10,6 +10,7 @@ import {
   Avatar,
   AvatarStack,
   Button,
+  ButtonTint,
   Card,
   CardFooter,
   CardHeader,
@@ -104,6 +105,38 @@ describe("Button", () => {
     const close = body().getByRole("button", { name: "Fechar" });
     expect(close.className).toBe("ac-btn ac-btn--ghost ac-btn--sm ac-btn--icon");
     expect(close.textContent).toBe("");
+  });
+
+  test("a tinted place: its main action filled with the color, its other words quiet, icon buttons as they are", () => {
+    render(
+      <>
+        <Button variant="primary" tint="rgb(20, 60, 120)">
+          Compartilhar
+        </Button>
+        <ButtonTint color="rgb(90, 30, 60)">
+          <Button variant="primary" size="sm">
+            Aprovar
+          </Button>
+          <Button size="sm">Recusar</Button>
+          <Button variant="ghost" size="sm">
+            Pular
+          </Button>
+          <Button variant="ghost" size="sm" iconOnly icon="more" aria-label="Mais" />
+          <ButtonTint color={null}>
+            <Button variant="primary">Enviar</Button>
+          </ButtonTint>
+        </ButtonTint>
+      </>,
+    );
+    const button = (name: string) => body().getByRole("button", { name });
+    expect(button("Compartilhar").className).toBe("ac-btn ac-btn--primary ac-btn--tint");
+    expect(button("Compartilhar").style.getPropertyValue("--btn-tint")).toBe("rgb(20, 60, 120)");
+    expect(button("Aprovar").className).toBe("ac-btn ac-btn--primary ac-btn--tint ac-btn--sm");
+    expect(button("Aprovar").style.getPropertyValue("--btn-tint")).toBe("rgb(90, 30, 60)");
+    expect(button("Recusar").className).toBe("ac-btn ac-btn--quiet ac-btn--sm");
+    expect(button("Pular").className).toBe("ac-btn ac-btn--quiet ac-btn--sm");
+    expect(button("Mais").className).toBe("ac-btn ac-btn--ghost ac-btn--sm ac-btn--icon");
+    expect(button("Enviar").className).toBe("ac-btn ac-btn--primary");
   });
 
   test("an icon-only button with no icon of its own shows its child as the glyph", () => {
@@ -1737,25 +1770,27 @@ describe("ListRow and RunMark", () => {
 });
 
 describe("text and faces that are never cut", () => {
-  test("an empty state's text wraps in even lines; initials in a stack keep their whole tile", async () => {
+  test("an empty state's text wraps evenly; in a stack, initials are one letter, an agent its own body", async () => {
     const css = await Bun.file(new URL("../src/styles/components.css", import.meta.url).pathname).text();
     const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("}")[0] ?? "";
     expect(rule(".ac-empty__text")).toContain("text-wrap: balance");
-    expect(rule('.ac-avatar-stack > .ac-avatar[data-kind="person"]:not(:has(img)) + .ac-avatar')).toContain(
-      "margin-left: 0",
-    );
-    // The tiles that rule tells apart: initials have no image, a photo does.
-    render(
+    const stack = render(
       <AvatarStack>
         <Avatar name="Marina Alves" size="sm" />
-        <Avatar name="Theo" size="sm" kind="agent" />
+        <Avatar name="Theo" size="sm" kind="agent" framed />
+        <Avatar name="Élio" initials="ÉS" size="sm" />
       </AvatarStack>,
-    );
-    const [initials, agent] = Array.from(document.querySelectorAll(".ac-avatar-stack > .ac-avatar"));
-    expect(initials?.getAttribute("data-kind")).toBe("person");
-    expect(initials?.querySelector("img")).toBeNull();
-    expect(initials?.textContent).toBe("MA");
+    ).container;
+    const [initials, agent, accented] = Array.from(stack.querySelectorAll(".ac-avatar-stack > .ac-avatar"));
+    // One letter in a stack, a letter with its accent; two outside one.
+    expect(initials?.textContent).toBe("M");
+    expect(accented?.textContent).toBe("É");
+    // An agent in a stack is its own body, never in its sky's tile, whatever `framed` says.
     expect(agent?.getAttribute("data-kind")).toBe("agent");
+    expect(agent?.classList.contains("ac-avatar--framed")).toBe(false);
+    expect(initials?.classList.contains("ac-avatar--framed")).toBe(true);
+    const alone = render(<Avatar name="Marina Alves" size="sm" />).container;
+    expect(alone.querySelector(".ac-avatar")?.textContent).toBe("MA");
   });
 });
 

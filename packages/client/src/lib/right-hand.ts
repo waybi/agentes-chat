@@ -13,6 +13,7 @@ import type {
   Model,
   RightHandPlace,
 } from "../api/types";
+import { upperFirst } from "./format";
 import { agentGrammar } from "./grammar";
 import { keyName, keyThinks, modelOnKey, providerLabel, savedKeyReach } from "./providers";
 import { answerAfter } from "./team-plan";
@@ -210,6 +211,31 @@ export const rightHandOf = <A extends Pick<Agent, "builtin">>(agents: readonly A
 export const rightHandName = (agents: readonly Pick<Agent, "builtin" | "name">[] | undefined) =>
   (agents && rightHandOf(agents)?.name) ?? null;
 
+/** The sentences that name the right hand in {{assistant}}. */
+export type RightHandSentence =
+  | "surface.link.consent"
+  | "surface.link.title"
+  | "surface.link.doneText"
+  | "surface.row.hint"
+  | "surface.row.none"
+  | "surface.row.unlinkText"
+  | "surface.nudge.hint";
+
+/**
+ * A sentence that names the right hand: by `name`, else the generic words in lower case, capitalized only where the
+ * translation starts the sentence with them (where {{assistant}} stands differs by language).
+ */
+export function rightHandSays(
+  t: TFunction,
+  key: RightHandSentence,
+  name: string | null,
+  vars: Record<string, string> = {},
+) {
+  const generic = t("rightHand.label");
+  const text = t(key, { ...vars, assistant: name ?? generic });
+  return name === null && text.startsWith(generic) ? upperFirst(text) : text;
+}
+
 /** The agents a scene of the team shows: the right hand in front (second in the row), then the others, four at most. */
 export function sceneTeam<A extends { id: string }>(agents: readonly A[], lead: A | undefined): A[] {
   const rest = agents.filter((a) => a.id !== lead?.id).slice(0, lead ? 3 : 4);
@@ -223,7 +249,7 @@ export function sceneTeam<A extends { id: string }>(agents: readonly A[], lead: 
  */
 export const RIGHT_HAND_DEFAULT = {
   name: "Lodi",
-  appearance: { color: "teal", eyes: "happy", accessory: "headset" },
+  appearance: { color: "sky", eyes: "round", accessory: "headset" },
 } as const;
 
 /** Where its name comes from ("lodestar") is told only while it keeps that name: a renamed one has another story. */

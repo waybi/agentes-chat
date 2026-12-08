@@ -9,6 +9,7 @@ import { and, eq, isNull, schema } from "@agenteschat/db";
 import {
   claimLink,
   confirmLink,
+  createOrganization,
   listSurfaceDeliveries,
   lodiFor,
   mintLinkCode,
@@ -17,6 +18,7 @@ import {
   type SurfacePost,
   setSurface,
   surfaceClientId,
+  switchLinkWorkspace,
   transcribeVoiceClip,
   type VoiceDeps,
 } from "../src";
@@ -383,4 +385,25 @@ test("files of a refused post, or of a resend that lost the race, are not left b
   ]);
   expect(a.messageId).toBe(b.messageId);
   expect(await liveFiles()).toHaveLength(1);
+});
+
+test("after a switch, a message goes to the workspace the link answers in, and quoting an older one never moves it", async () => {
+  const view = await link();
+  const first = await post({ text: "Como estamos em Acme?" });
+  expect(first).toMatchObject({ orgId: f.org.id, orgName: "Acme", workspaces: 1 });
+
+  const { organization: beta } = await createOrganization(f.db, f.owner.id, { name: "Beta", context: "Beta." });
+  await switchLinkWorkspace({ db: f.db }, { userId: f.owner.id }, view.id, beta.id);
+  const second = await post({ text: "E aqui?", replyTo: first.messageId });
+  expect(second).toMatchObject({ status: "posted", orgId: beta.id, orgName: "Beta", workspaces: 2 });
+  const [m] = await f.db
+    .select()
+    .from(messages)
+    .where(eq(messages.id, second.messageId ?? ""));
+  expect(m?.orgId).toBe(beta.id);
+  // The quoted message is another workspace's: dropped, and the message stays where the link answers.
+  expect(m?.meta.replyTo).toBeUndefined();
+  expect(m?.meta.via).toMatchObject({ kind: "surface", linkId: view.id });
+  const inAcme = await f.db.select({ id: messages.id }).from(messages).where(eq(messages.orgId, f.org.id));
+  expect(inAcme.map((r) => r.id)).toEqual([first.messageId ?? ""]);
 });

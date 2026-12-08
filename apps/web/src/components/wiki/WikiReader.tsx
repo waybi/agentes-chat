@@ -22,6 +22,7 @@ import {
   MoreMenu,
   modKey,
   Popover,
+  scrollMotion,
 } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -205,7 +206,7 @@ export function PageOutline({ items }: { items: { level: number; text: string; i
             const el = document.getElementById(h.id);
             if (!el) return;
             e.preventDefault();
-            el.scrollIntoView({ behavior: "smooth", block: "start" });
+            el.scrollIntoView({ behavior: scrollMotion(), block: "start" });
             setCurrent(h.id);
           }}
         >

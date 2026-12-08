@@ -1,16 +1,28 @@
 import type { ApiClient } from "@agenteschat/client";
 import { type ExampleWords, exampleWidgetSpec, type WidgetKind } from "@agenteschat/ui/widgets/spec";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { ADA_ID, ATLAS_ID, fakeDashboardsOf, meWithRole, ORG_ID } from "../../test/fake-api";
+import { expect, userEvent, waitFor, within } from "storybook/test";
+import { ADA_ID, ATLAS_ID, ENG_ID, fakeDashboardsOf, meWithRole, NOW, ORG_ID } from "../../test/fake-api";
 import { dialogOpen, press } from "../plays";
-import { filesScreen } from "./page";
+import { filesScreen, inEng } from "./page";
 
 const meta = {
   title: "Web/Files/Dashboards",
   parameters: {
     covers: {
       route: "/org/$orgId/dashboards/",
-      files: ["pages/DashboardsPage.tsx", "pages/DashboardPage.tsx", "components/dashboards/parts.tsx"],
+      files: [
+        "pages/DashboardsPage.tsx",
+        "pages/DashboardPage.tsx",
+        "components/dashboards/parts.tsx",
+        "components/dashboards/NewDashboardDialog.tsx",
+        "components/dashboards/NewWidgetDialog.tsx",
+        "components/dashboards/ShareDialog.tsx",
+        "components/widgets/WidgetBoard.tsx",
+        "components/widgets/RemoveWidgetDialog.tsx",
+        "components/widgets/WidgetPanel.tsx",
+        "components/widgets/PinToDashboard.tsx",
+      ],
     },
   },
 } satisfies Meta;
@@ -88,7 +100,10 @@ export const NewDashboard: StoryObj = withBoards(`/org/${ORG_ID}/dashboards`, {
 });
 
 /** A board with one of every widget kind. */
-export const Board: StoryObj = withBoards(`/org/${ORG_ID}/dashboards/${BOARD}`, { prepare: prepareBoards });
+export const Board: StoryObj = {
+  ...withBoards(`/org/${ORG_ID}/dashboards/${BOARD}`, { prepare: prepareBoards }),
+  parameters: { layout: "fullscreen", covers: { route: "/org/$orgId/dashboards/$dashboardId" } },
+};
 
 /** A board still to be filled. */
 export const BoardEmpty: StoryObj = withBoards(`/org/${ORG_ID}/dashboards/dash-empty`, { prepare: prepareBoards });
@@ -157,5 +172,74 @@ export const BoardAsMember: StoryObj = withBoards(`/org/${ORG_ID}/dashboards/${B
   state: (s) => {
     meWithRole(s, []);
     return s;
+  },
+});
+
+/** Opens the ⋯ of the board's first widget, as a person does. */
+const widgetMenu = async () => {
+  const card = await waitFor(
+    () => {
+      const found = document.querySelector<HTMLElement>("[data-widget]");
+      expect(found).not.toBeNull();
+      return found as HTMLElement;
+    },
+    { timeout: 5000 },
+  );
+  await userEvent.click(await within(card).findByRole("button", { name: "More" }, { timeout: 5000 }));
+  return within(await within(document.body).findByRole("menu", {}, { timeout: 5000 }));
+};
+
+/** A widget's ⋯: open, update, ask for a change, when it updates, remove. */
+export const WidgetMenu: StoryObj = withBoards(`/org/${ORG_ID}/dashboards/${BOARD}`, {
+  prepare: prepareBoards,
+  play: async () => {
+    await widgetMenu();
+  },
+});
+
+/** Remove from dashboard, asked to confirm. */
+export const RemoveWidget: StoryObj = withBoards(`/org/${ORG_ID}/dashboards/${BOARD}`, {
+  prepare: prepareBoards,
+  play: async () => {
+    const menu = await widgetMenu();
+    await userEvent.click(await menu.findByRole("menuitem", { name: "Remove from dashboard" }));
+    await dialogOpen();
+  },
+});
+
+/** A widget opened: who looks after it, how it updates, and asking for a change. */
+export const WidgetDetails: StoryObj = withBoards(`/org/${ORG_ID}/dashboards/${BOARD}`, {
+  prepare: prepareBoards,
+  play: async () => {
+    const menu = await widgetMenu();
+    await userEvent.click(await menu.findByRole("menuitem", { name: "Open" }));
+    await dialogOpen();
+  },
+});
+
+const CHART = JSON.stringify({
+  type: "bar",
+  title: "Orders by day",
+  labels: ["Mon", "Tue", "Wed", "Thu", "Fri"],
+  series: [{ name: "Orders", values: [42, 38, 51, 47, 60] }],
+});
+
+/** Pin to a dashboard, from a chart an agent drew in #eng. */
+export const PinChart: StoryObj = withBoards(`/org/${ORG_ID}/c/${ENG_ID}`, {
+  prepare: prepareBoards,
+  state: (s) => {
+    s.messages.push(
+      inEng(
+        "chart-1",
+        { type: "agent", id: ADA_ID },
+        `Orders this week:\n\n\`\`\`chart\n${CHART}\n\`\`\``,
+        new Date(NOW.getTime() - 60_000).toISOString(),
+      ),
+    );
+    return s;
+  },
+  play: async () => {
+    await press("Pin to a dashboard");
+    await dialogOpen("Pin to a dashboard");
   },
 });

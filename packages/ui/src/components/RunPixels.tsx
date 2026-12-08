@@ -1,6 +1,7 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useRef } from "react";
 import { AGENT_GRADIENTS, bodyTones, gradientOf, mixHex, spriteGrid } from "../agent/engine.js";
 import { cx } from "../cx";
+import { outOfSight } from "../sight";
 import { PAINT_ATTRS } from "../theme";
 import type { AgentColor, AgentEyes } from "./AgentLook";
 import { Tip } from "./Tip";
@@ -125,7 +126,7 @@ export function useCanvas(
     paint();
     if (!moving || still) return;
     const timer = setInterval(() => {
-      if (!document.hidden && canvas.isConnected) paint();
+      if (!outOfSight() && canvas.isConnected) paint();
     }, 80);
     return () => clearInterval(timer);
   });

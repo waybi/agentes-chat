@@ -5,6 +5,7 @@ import {
   useApprovals,
   useApprovalsDeciding,
   useChannels,
+  useRoutineZone,
 } from "@agenteschat/client";
 import { approvalLine } from "@agenteschat/client/lib/approval-card";
 import { aheadPhase } from "@agenteschat/client/lib/approval-kind";
@@ -49,6 +50,7 @@ export function ApprovalRead({
   const deciding = useApprovalsDeciding(org.id, [row.id]);
   const known = useApprovals(org.id).data;
   const channel = useChannels(org.id).data?.find((c) => c.id === row.channelId);
+  const zone = useRoutineZone(org.id, row.routineId);
   const expired = useExpired(row.status === "pending" ? row.expiresAt : null);
   const approval: Approval = expired && row.status === "pending" ? { ...row, status: "expired" } : row;
   const pending = approval.status === "pending";
@@ -71,7 +73,7 @@ export function ApprovalRead({
   // One approved ahead says when it runs or ran, or that it didn't in time, under how it ended.
   const aheadNote =
     ahead === "scheduled" && approval.runAt
-      ? t("approval.ahead.scheduled", { when: nextLabel(i18n.language, approval.runAt) })
+      ? t("approval.ahead.scheduled", { when: nextLabel(i18n.language, approval.runAt, zone) })
       : ahead === "ran" && approval.executedAt
         ? t("approval.ahead.ran", { when: whenAt(t, i18n.language, approval.executedAt) })
         : aheadEndLine(t, approval);
@@ -88,17 +90,20 @@ export function ApprovalRead({
         {` · ${whenAt(t, i18n.language, approval.createdAt)}`}
       </p>
       <h1 className="ib-read__title">{glance.title}</h1>
-      <p className="rqp__target">
-        <span className="rqp__logo">
-          <ConnectorMark approval={approval} />
-        </span>
-        {glance.where && <span>{glance.where}</span>}
-        {link && (
-          <a className="rqp__open" href={link} target="_blank" rel="noreferrer">
-            {t("approval.openIn", { service: "GitHub" })}
-          </a>
-        )}
-      </p>
+      {/* The mark only leads the words of where it acts: alone on its line it says nothing. */}
+      {(glance.where || link) && (
+        <p className="rqp__target">
+          <span className="rqp__logo">
+            <ConnectorMark approval={approval} />
+          </span>
+          {glance.where && <span>{glance.where}</span>}
+          {link && (
+            <a className="rqp__open" href={link} target="_blank" rel="noreferrer">
+              {t("approval.openIn", { service: "GitHub" })}
+            </a>
+          )}
+        </p>
+      )}
       {pending && glance.warning && (
         <p className="rq__warning rqp__warning ac-iconline" data-tone={glance.warning.tone}>
           <Icon name={glance.warning.icon} size={14} />

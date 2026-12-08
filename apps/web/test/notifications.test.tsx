@@ -212,13 +212,17 @@ describe("Notificações", () => {
     expect(meta?.textContent).toBe("1 coisa esperando você");
   });
 
-  test("a long count line wraps beside the filter: nothing in it hides behind a hover", async () => {
+  test("the count line keeps one line, the filter going under it when both don't fit; nothing hides behind a hover", async () => {
     const css = (
       await Bun.file(new URL("../../../packages/ui/src/styles/components.css", import.meta.url).pathname).text()
     ).replace(/\/\*[\s\S]*?\*\//g, "");
     const rule = /\n\.ac-pagehead__metaline > \.ac-pagehead__meta \{([^}]*)\}/.exec(css)?.[1];
     expect(rule).toBeDefined();
     expect(rule).not.toMatch(/nowrap|ellipsis|overflow: hidden/);
+    // Sized by its words (a basis of 0 or a contained width would wrap them beside the filter, word by word).
+    expect(rule).toMatch(/flex: 1 1 auto;/);
+    expect(rule).toMatch(/contain: none;/);
+    expect(/\n\.ac-pagehead__metaline \{([^}]*)\}/.exec(css)?.[1]).toMatch(/flex-wrap: wrap;/);
   });
 
   test("a compact header: the title and Marcar tudo como lido on one row, the count and the filter on the next", async () => {

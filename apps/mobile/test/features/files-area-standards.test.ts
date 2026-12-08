@@ -20,15 +20,22 @@ describe("presses in the files, the blocks and the Drive are the kit's", () => {
   });
 
   test("a vote's and a choice's options press as the kit does; the choice card's buttons are the kit's buttons", () => {
+    // A vote's options are its own rows; a choice's are the question card's (`AskChoices`), the kit's press.
+    expect(src("features/blocks/PollCard.tsx")).toContain("<PressScale");
+    expect(src("features/chat/cards.tsx")).toContain("export function AskChoices(");
     for (const file of ["features/blocks/PollCard.tsx", "features/blocks/ChoicesCard.tsx"]) {
       const s = src(file);
-      expect({ file, kit: s.includes("<PressScale") }).toEqual({ file, kit: true });
       expect({ file, own: s.includes("<Pressable") || s.includes("tapHaptic") }).toEqual({ file, own: false });
     }
     const choices = src("features/blocks/ChoicesCard.tsx");
-    expect(choices).toContain('<IconButton icon="x" label={t("mobile.choices.close")}');
-    expect(choices).toMatch(/<Button\s+variant="ghost"\s+size="sm"\s+label=\{t\("mobile\.choices\.back"\)\}/);
-    expect(choices).toMatch(/<Button\s+variant="ghost"\s+size="sm"\s+label=\{t\("mobile\.choices\.next"\)\}/);
+    expect(choices).toContain("<AskChoices");
+    // Back, Next and Close are words under the options, as a question's Skip.
+    for (const key of ["back", "next", "close"])
+      expect(choices).toMatch(
+        new RegExp(
+          `<Button\\s+variant="ghost"\\s+size="ask"\\s+muted\\s+label=\\{t\\("mobile\\.choices\\.${key}"\\)\\}`,
+        ),
+      );
   });
 
   test("a block's buttons give one tap each (the kit's), its disclosure is a button with a chevron", () => {

@@ -983,6 +983,9 @@
       "account": "Hesabın",
       "switchNote": "Daha sonra hiçbir şey kaybetmeden değiştirebilirsiniz.",
       "usage": {
+        "ask": "Uygulamayı geliştirmek için onu nasıl kullandığınızı e-⁠posta adresinizle birlikte kaydedebilir miyiz? Yazdıklarınızı asla kaydetmeyiz.",
+        "allow": "İzin ver",
+        "deny": "İzin verme",
         "on": "Uygulamayı geliştirmek için onu nasıl kullandığınızı e-⁠posta adresinizle birlikte kaydediyoruz. Yazdıklarınızı asla kaydetmeyiz.",
         "off": "Kullanım verileri kapalı.",
         "turnOff": "Kapat",
@@ -1033,7 +1036,7 @@
       "title": "Çalışma alanınızın adı ne?",
       "lead": "Ekibin ve ajanların konuştuğu yer.",
       "zone": "Saat dilimi: {{zone}}",
-      "zoneChange": "değiştir",
+      "zoneChange": "Değiştir",
       "logoHelp": "Şeffaf arka planlı bir PNG en iyi görünür. Kenar çubuğunda herkese gösterilir.",
       "logoPick": "Logoyu seç",
       "logoChange": "Logoyu değiştir",
@@ -2308,6 +2311,7 @@
     "phoneOpen": "Aç",
     "mac": "Mac uygulaması",
     "macHelp": "Uygulama açıkken, arka planda bile",
+    "macGet": "İndir",
     "on": "Açık",
     "failed": "Kaydedilemedi. Tekrar deneyin.",
     "loadFailed": "Seçimleriniz şu an yüklenemedi.",
@@ -2709,6 +2713,10 @@
       "confirmTitle": "Bu sizin {{surface}} hesabınız mı?",
       "sentBy": "Kodunuzu bu gönderen gönderdi",
       "onlyYou": "Yalnızca bu sizseniz bağlayın.",
+      "askedBy": "Bu gönderen hesabınızı bağlamak istedi",
+      "onlyIfAsked": "Yalnızca bu sizseniz ve bunu az önce {{surface}} üzerinden siz istediyseniz bağlayın.",
+      "digits": "Sohbetteki iki rakam",
+      "digitsHint": "{{surface}} uygulamasının size gösterdiği iki rakamı yazın. Tek deneme hakkınız var.",
       "workspace": "{{workspace}} içinde yanıtlar",
       "confirm": "Evet, bağla",
       "notMe": "Ben değilim",
@@ -2726,6 +2734,11 @@
       "unlinkTitle": "{{surface}} bağlantısı kaldırılsın mı?",
       "unlinkText": "{{assistant}} size orada artık yanıt vermez. İstediğiniz zaman yeniden bağlayabilirsiniz.",
       "unlinked": "{{surface}} bağlantısı kaldırıldı"
+    },
+    "workspace": {
+      "title": "Yanıt veren çalışma alanı",
+      "hint": "{{surface}} üzerinde aynı anda tek bir çalışma alanıyla konuşursun.",
+      "choose": "Bir çalışma alanı seç"
     },
     "nudge": {
       "title": "Okunmamış hatırlatıcısı",
@@ -2749,50 +2762,24 @@
       "gone": "Bu geri alma bağlantısı artık çalışmıyor",
       "sender": "O gönderen"
     },
-    "page": {
-      "opening": "Sayfa açılıyor",
-      "gone": "Bu bağlantı artık çalışmıyor",
-      "lead": "Onaylamak için PIN'ini yaz.",
-      "leadFirst": "Onaylamak için 6 haneli bir PIN seç. {{surface}} üzerinden bunun gibi işlemleri onaylar.",
-      "choosePin": "PIN seç",
-      "repeatPin": "Tekrar yaz",
-      "pin": "PIN'in",
-      "mismatch": "İki PIN eşleşmiyor. İkincisini tekrar yaz.",
-      "approve": "Onayla",
-      "refuse": "Reddet",
-      "forgot": "PIN'ini mi unuttun?",
-      "emailed": "Sana e-postayla bir bağlantı gönderdik. PIN'ini orada seç, sonra bu sayfaya dön.",
-      "notYours": "Buna uygulamada {{who}} karar verir.",
-      "notYoursSomeone": "Buna uygulamada onaylama yetkisi olan biri karar verir.",
-      "approved": "Onaylandı",
-      "refused": "Reddedildi",
-      "expired": "Bu isteğin süresi doldu",
-      "back": "{{surface}} uygulamasına dön. Asistanın orada devam eder.",
-      "setFirst": "Önce PIN'ini seç",
-      "setFirstLead": "{{surface}} üzerinden onaylamak için PIN gerekir ve sohbetteki bir bağlantı onu seçemez. PIN'i oturum açtığın uygulamada seç, sonra bu sayfaya dön.",
-      "setFirstLeadEmail": "{{surface}} üzerinden onaylamak için PIN gerekir ve sohbetteki bir bağlantı onu seçemez. PIN'i oturum açtığın uygulamada ya da e-postayla gönderdiğimiz bağlantıyla seç. Sonra bu sayfaya dön.",
-      "openApp": "Uygulamada seç",
-      "emailMe": "Bana bağlantı gönder"
-    },
-    "pinReset": {
-      "title": "PIN'ini seç",
-      "lead": "Altı rakam. Sohbet uygulamandan istediğin işlemleri onaylamak için gireceksin.",
-      "button": "PIN'imi kaydet",
-      "done": "PIN kaydedildi",
-      "doneLead": "{{surface}} üzerinden açılan sayfaya dön ve bu PIN'le onayla.",
-      "gone": "Bu bağlantı artık çalışmıyor"
-    },
     "via": "{{surface}} aracılığıyla",
     "viaTip": "{{person}} tarafından {{surface}} üzerinden gönderildi",
     "forwarded": "{{surface}} üzerinden iletildi",
     "forwardedTip": "{{person}} bunu {{surface}} üzerinden iletti. Bu sözler başka birine ait.",
-    "pin": {
-      "set": "PIN belirle",
-      "change": "PIN'i değiştir",
-      "title": "{{surface}} PIN'in",
-      "row": "PIN'in",
-      "text": "{{surface}} üzerinden istediğin işlemleri onaylamak için girdiğin altı rakam. Sohbette asla gönderilmez.",
-      "save": "PIN'i kaydet"
+    "approval": {
+      "sendEmail": "Yeni bir e-posta gönder",
+      "merge": "GitHub'da bir pull request birleştir",
+      "deleteBranches": "GitHub'da dal sil",
+      "deleteSecret": "Vault'tan bir öğe sil",
+      "text": "Metin",
+      "name": "Ad",
+      "branch": "Dal",
+      "repository": "Depo",
+      "pullRequest": "Pull request",
+      "method": "Birleştirme yöntemi",
+      "commitTitle": "Commit başlığı",
+      "commitMessage": "Commit mesajı",
+      "empty": "(boş)"
     }
   },
   "team": {
@@ -4208,7 +4195,7 @@
     "risky": {
       "title": "Yalnızca riskli olanlar",
       "text": "Silmeden, göndermeden veya ödemeden önce sorar.",
-      "when": "Yalnızca riskliyse"
+      "when": "Yalnızca riskli olanlar"
     },
     "never": {
       "title": "Hiç sorma",
@@ -5504,18 +5491,35 @@
     "skip": "Atla",
     "skipFailed": "Soru atlanamadı. Tekrar deneyin.",
     "dismissed": "{{name}} bu soruyu atladı.",
-    "dismissedByYou": "Bu soruyu atladınız."
+    "dismissedByYou": "Bu soruyu atladınız.",
+    "location": {
+      "group": "{{agent}} konum isteği",
+      "share": "Paylaş",
+      "decline": "Reddet",
+      "blocked": "Bu site için tarayıcınızda konuma izin verin, sonra yeniden deneyin.",
+      "unavailable": "Konumunuz alınamadı. Yeniden deneyin.",
+      "failed": "Konumunuz paylaşılamadı. Yeniden deneyin.",
+      "declineFailed": "Reddedilemedi. Yeniden deneyin.",
+      "shared": "Paylaşıldı",
+      "sharedBy": "{{name}} paylaştı",
+      "approximate": "yaklaşık",
+      "declinedByYou": "Reddettiniz",
+      "declined": "{{name}} reddetti",
+      "answeredInChat": "Sohbette yanıtlandı"
+    }
   },
   "ask": {
     "kindOther": {
       "approval": "Onay istiyor",
+      "location": "Konum istiyor",
       "browser": "Tarayıcıda birine ihtiyacı var",
       "desktop": "Bilgisayarda birine ihtiyacı var"
     },
     "kind": {
       "approval": "Onayınızı istiyor",
       "secret": "Gizli bilgi istiyor",
-      "question": "Soruyor",
+      "question": "Soru",
+      "location": "Konumunuzu istiyor",
       "browser": "Tarayıcıda size ihtiyacı var",
       "desktop": "Bilgisayarda size ihtiyacı var",
       "proposal": "Bir değişiklik öneriyor",
@@ -5523,6 +5527,24 @@
       "team": "Bir ekip öneriyor",
       "firstTask": "İlk görev",
       "code": "Bir kod oturumu öneriyor"
+    },
+    "kindDone": {
+      "approval": "Onayınızı istedi",
+      "secret": "Gizli bilgi istedi",
+      "question": "Sordu",
+      "location": "Konumunuzu istedi",
+      "browser": "Tarayıcıda size ihtiyacı vardı",
+      "desktop": "Bilgisayarda size ihtiyacı vardı",
+      "proposal": "Bir değişiklik önerdi",
+      "agent": "Yeni bir ajan önerdi",
+      "team": "Bir ekip önerdi",
+      "code": "Bir kod oturumu önerdi"
+    },
+    "kindDoneOther": {
+      "approval": "Onay istedi",
+      "location": "Konum istedi",
+      "browser": "Tarayıcıda birine ihtiyacı vardı",
+      "desktop": "Bilgisayarda birine ihtiyacı vardı"
     },
     "waitingYou": "sizi bekliyor",
     "waitingFor": "{{name}} bekleniyor",
@@ -5533,6 +5555,7 @@
       "approval": "<b>{{name}}</b> onayınızı bekliyor",
       "secret": "<b>{{name}}</b> gizli bilgi bekliyor",
       "question": "<b>{{name}}</b> yanıt bekliyor",
+      "location": "<b>{{name}}</b> konumunuzu bekliyor",
       "browser": "<b>{{name}}</b> tarayıcıda size ihtiyaç duyuyor",
       "desktop": "<b>{{name}}</b> bilgisayarda size ihtiyaç duyuyor",
       "proposal": "<b>{{name}}</b> bir değişiklik öneriyor",
@@ -5617,6 +5640,7 @@
       "doneRoutine": "Onaylandı. {{routine}} bunu bir daha sormaz.",
       "undoRoutine": "Geri almak için rutinin ayarlarına gidin."
     },
+    "valueLine": "{{label}}: {{value}}",
     "email": {
       "from": "Kimden",
       "to": "Kime",
@@ -8131,7 +8155,6 @@
   "members": {
     "column": {
       "label": "#{{channel}} üyeleri",
-      "group": "{{name}} — {{count}}",
       "ownerTitle": "Çalışma alanının sahibi",
       "more": "{{count}} tane daha göster",
       "find": "Kişi ve ajan ara"
@@ -8143,6 +8166,7 @@
     "rolesAdd": "Rol ekle",
     "rolesChange": "Rolleri değiştir",
     "moreOf": "{{name}} için daha fazlası",
+    "talk": "Sohbet et",
     "outside": {
       "chip": "Harici",
       "title": "Harici çalışan"
@@ -8336,6 +8360,7 @@
       "mine": "Önerileriniz",
       "label": "Öneri: {{email}}",
       "waiting": "Bir yönetici bekleniyor · {{when}}",
+      "cancel": "Öneriyi iptal et",
       "cancelOf": "{{email}} önerisini iptal et",
       "cancelled": "Öneri iptal edildi."
     },
@@ -11113,6 +11138,7 @@
       "editTitle": "Yinelenen etkinliği değiştir",
       "deleteTitle": "Yinelenen etkinliği sil",
       "body": "Bu etkinlik yineleniyor. Neyi değiştirmek istiyorsunuz?",
+      "deleteBody": "Bu etkinlik yineleniyor. Hangi etkinlikleri silmek istiyorsunuz?",
       "this": "Bu etkinlik",
       "following": "Bu ve sonrakiler",
       "all": "Tüm etkinlikler"
@@ -16897,14 +16923,8 @@
       "taken": "Bu gönderen başka bir agentes.chat hesabına bağlı. Önce oradaki bağlantıyı kaldırın, sonra yeni bir kod gönderin.",
       "undoGone": "Bu geri alma bağlantısı zaten kullanılmış ya da süresi dolmuş. Bunun yerine bildirim ayarlarınızdan bağlantıyı kaldırın.",
       "codeGone": "Bu kod yanlış, kullanılmış ya da 10 dakika sonra süresi dolmuş. Yeni bir kod oluşturup tekrar gönderin.",
-      "pageGone": "Bu bağlantının süresi doldu. Sohbette asistanından yenisini iste.",
-      "pageElsewhere": "Bu bağlantı başka bir cihazda açıldı. Sohbette asistanından yenisini iste.",
-      "pinWrong": "PIN yanlış. Kalan deneme: {{left}}.",
-      "pinLocked": "Çok fazla yanlış PIN. Daha sonra tekrar dene ya da uygulamada yeni bir PIN seç.",
-      "pinShape": "PIN'in 6 hanelidir.",
-      "pinResetGone": "Bu bağlantı zaten kullanıldı ya da süresi doldu. “PIN'ini mi unuttun?” ile yenisini iste.",
-      "pinUnset": "Önce PIN'ini seç. PIN'i oturum açtığın uygulamada seç.",
-      "emailUnverified": "E-posta adresin henüz doğrulanmadı. PIN'ini uygulamada seç."
+      "digitsWrong": "Rakamlar doğru değildi, bu yüzden istek iptal edildi. Sohbet uygulamasından yeniden isteyin ya da burada bir kod oluşturun.",
+      "digitsNeeded": "Sohbet uygulamasının gösterdiği iki rakamı yazın, sonra onaylayın."
     },
     "wallpaper": {
       "notYours": "Bu fotoğraf sizin değil.",
@@ -19983,6 +20003,42 @@
       "notDone": "{{to}} bitiremedi. {{from}} yazıyor",
       "handedOff": "{{to}}, {{from}} ajanının devrettiği iş üzerinde çalışıyor"
     },
+    "consultLine": {
+      "answering": "{{name}} ajanına yanıt veriyor",
+      "helping": "{{name}} ajanına yardım ediyor",
+      "yourApproval": "Onayınızı bekliyor",
+      "yourAnswer": "Yanıtınızı bekliyor",
+      "waitingApproval": "Bir onay bekliyor",
+      "waitingInput": "Bir yanıt bekliyor",
+      "waitingComputer": "Bilgisayarı bekliyor",
+      "waitingProvider": "Yapay zekâ yanıt vermiyor · kendisi yeniden deneyecek",
+      "waitingAgents": "İşin bir kısmını devretti ve yanıt bekliyor",
+      "queued": "Sırada",
+      "answered": "Yazıyor, {{name}} yanıtladı",
+      "done": "Yazıyor, {{name}} bitirdi",
+      "notDone": "Yazıyor, {{name}} bitiremedi",
+      "writing": "Yazıyor"
+    },
+    "talkCard": {
+      "state": {
+        "answering": "Yanıtlıyor",
+        "working": "Üzerinde çalışıyor",
+        "waitingApproval": "Onay bekliyor",
+        "waitingInput": "Yanıt bekliyor",
+        "waitingComputer": "Bilgisayarını bekliyor",
+        "waitingProvider": "Yapay zekâ yanıt vermiyor",
+        "waitingYourApproval": "Onayınızı bekliyor",
+        "waitingYourAnswer": "Yanıtınızı bekliyor",
+        "queued": "Sırada",
+        "handedOn": "Diğer ajanları bekliyor",
+        "noAnswer": "Yanıt vermedi",
+        "notFinished": "Bitiremedi",
+        "stopped": "Durdu",
+        "neverStarted": "Başlamadı",
+        "noReply": "Yanıt vermeden bitirdi",
+        "someAnswered": "{{total}} ajandan {{done}} tanesi yanıt verdi"
+      }
+    },
     "consultation": {
       "answered": "{{name}} yanıtladı",
       "expired": "{{name}} zamanında yanıt vermedi",
@@ -20193,6 +20249,7 @@
         "checkingCalendar": "Takvimi kontrol etti",
         "schedulingEvent": "Takvime ekledi",
         "askingQuestion": "Bir soru sordu",
+        "askingLocation": "Konum istedi",
         "reacting": "Mesaja tepki verdi",
         "sendingGif": "Bir GIF gönderdi",
         "sendingSticker": "Bir çıkartma gönderdi",
@@ -20318,6 +20375,7 @@
       "checkingCalendar": "takvimi kontrol ediyor",
       "schedulingEvent": "etkinlik planlıyor",
       "askingQuestion": "soru hazırlıyor",
+      "askingLocation": "konum istiyor",
       "reacting": "tepki veriyor",
       "sendingGif": "GIF gönderiyor",
       "sendingSticker": "çıkartma gönderiyor",
@@ -20632,6 +20690,10 @@
     "ask_user": {
       "label": "Kişiye sor",
       "description": "Kısa bir soru sorar ve yanıtı bekler."
+    },
+    "ask_location": {
+      "label": "Konumu sor",
+      "description": "Kişiden, istediği şey için (yakındaki yerler, rotalar) bulunduğu yeri bir kez paylaşmasını ister."
     },
     "vault_list": {
       "label": "Vault'a bak",
@@ -21875,11 +21937,20 @@
     "owner": "Sorumlu",
     "usage": "Bu ay",
     "spentOf": "{{spent}} / {{limit}}",
-    "tasks": "Son görevler",
+    "pictureNow": "Az önce güncellendi",
+    "pictureAt": "{{time}} güncellendi",
     "usingBrowser": "Chrome kullanıyor",
     "usingScreen": "Bilgisayarı kullanıyor",
     "screenOff": "Ekran kapalı",
     "screenOffHelp": "Biri izleyince açılır."
+  },
+  "sideColumn": {
+    "title": "Ayrıntılar",
+    "files": "Son dosyalar",
+    "seeAllFiles": "Tümünü gör",
+    "filesEmpty": "Bu sohbetin dosyaları burada görünür.",
+    "you": "Siz",
+    "resize": "Sütun genişliği"
   },
   "cliTools": {
     "read": "Okudu",
@@ -22096,6 +22167,7 @@
     "state": {
       "working": "Çalışıyor",
       "ok": "Sizi bekliyor",
+      "okOther": "Onay bekliyor",
       "answer": "Yanıt bekliyor",
       "computerOffline": "Bilgisayarı bekliyor",
       "plan": "Plan limitini bekliyor",

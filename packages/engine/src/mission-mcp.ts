@@ -64,7 +64,7 @@ import { toBrainSchema } from "./tools/schema-compat";
 import { grantedScopeKeys, grantKey } from "./tools/scopes";
 import type { ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { createUpload, failUpload, uploadedFile, waitForUpload } from "./uploads";
-import { wikiHitsForAgent } from "./wiki";
+import { agentCanSearchWiki, NON_WIKI_SEARCH_KINDS, wikiHitsForAgent } from "./wiki";
 
 const { machineTasks } = schema;
 
@@ -566,7 +566,10 @@ async function run(
     }
     case "get_context": {
       if (!deps.search) return "Search is not available on this server.";
-      const visible = await agentSearchChannels(deps.db, mission.orgId, mission.agentId, mission.channelId);
+      const [visible, canSearchWiki] = await Promise.all([
+        agentSearchChannels(deps.db, mission.orgId, mission.agentId, mission.channelId),
+        agentCanSearchWiki(deps.db, mission.orgId, mission.agentId),
+      ]);
       const found = await wikiHitsForAgent(
         deps.db,
         { type: "agent", agentId: mission.agentId, requestedByUserId: mission.ownerId, channelId: mission.channelId },
@@ -574,8 +577,10 @@ async function run(
           orgId: mission.orgId,
           text: str(args.query).slice(0, 500),
           visibleChannelIds: visible,
+          kinds: canSearchWiki ? undefined : [...NON_WIKI_SEARCH_KINDS],
           limit: 6,
         }),
+        mission.orgId,
       );
       const items = new Map(
         (

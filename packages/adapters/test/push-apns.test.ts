@@ -61,7 +61,7 @@ function fakeApns(answer: (call: Call, n: number) => Answer | Error = () => ({ s
 }
 
 describe("APNs request", () => {
-  test("an alert with the data under `body`, always priority 10, a day's expiration", () => {
+  test("an alert with the data under `body`, priority 10, a day's expiration", () => {
     const now = 1_800_000_000_000;
     const { headers, body } = apnsRequest(msg(1, { priority: "default", category: "device.join" }), APP, now);
     expect(headers).toEqual({
@@ -79,6 +79,22 @@ describe("APNs request", () => {
       alert: { title: "Dev", body: "Tudo certo?" },
       sound: "default",
     });
+  });
+
+  test("quiet news is passive at priority 5 with no sound; a conversation's thread and what it replaces", () => {
+    const now = 1_800_000_000_000;
+    const quiet = apnsRequest(msg(1, { quiet: true, thread: "c:channel-1", collapseId: "reply:channel-1" }), APP, now);
+    expect(quiet.headers["apns-priority"]).toBe("5");
+    expect(quiet.headers["apns-collapse-id"]).toBe("reply:channel-1");
+    expect(quiet.body.aps).toEqual({
+      alert: { title: "Dev", body: "Tudo certo?" },
+      "interruption-level": "passive",
+      "thread-id": "c:channel-1",
+    });
+    // An id Apple would refuse (too long, or not ours) is left off rather than failing the push.
+    const odd = apnsRequest(msg(1, { thread: "a b", collapseId: "x".repeat(65) }), APP, now);
+    expect(odd.headers["apns-collapse-id"]).toBeUndefined();
+    expect(odd.body.aps).toEqual({ alert: { title: "Dev", body: "Tudo certo?" }, sound: "default" });
   });
 
   test("the shapes of a device token and of an app's id", () => {

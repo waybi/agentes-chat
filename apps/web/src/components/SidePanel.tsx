@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useMediaQuery } from "@/components/NavDrawer";
 import { useModalSheet } from "@/hooks/useModalSheet";
-import { leaveAnimated, takeOverLeaving } from "@/lib/leave";
+import { endLanding, leaveAnimated, takeOverLeaving } from "@/lib/leave";
 
 /** How long rows arriving in a pane that just opened still rise in turn (a thread's replies loading after it lands). */
 const LANDING_MS = 1200;
@@ -81,8 +81,14 @@ export function SidePanel({
     const panel = ref.current;
     if (!panel || panel.hasAttribute("data-swap")) return;
     panel.setAttribute("data-landing", "");
-    const timer = setTimeout(() => panel.removeAttribute("data-landing"), LANDING_MS);
-    return () => clearTimeout(timer);
+    let stop = () => {};
+    const timer = setTimeout(() => {
+      stop = endLanding(panel);
+    }, LANDING_MS);
+    return () => {
+      clearTimeout(timer);
+      stop();
+    };
   }, [ref]);
   // In <body>: `fixed` is the window's whatever the page does (a page's entrance holds a transform that would keep the
   // scrim off the sidebar), and everything else, #root, goes inert under it.

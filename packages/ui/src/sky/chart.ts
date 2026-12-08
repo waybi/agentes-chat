@@ -11,7 +11,7 @@ import { bayerAt, mix } from "./math";
 export const CHART_CELL = 1;
 
 /** The fill ramp, light to deep (6 tones). */
-export function chartRamp(color: AgentColorName = "sky"): string[] {
+export function chartRamp(color: AgentColorName | SkyPair = "sky"): string[] {
   const [top, bottom] = gradientOf(color);
   return [
     mix(top, "#ffffff", 0.55),
@@ -24,7 +24,7 @@ export function chartRamp(color: AgentColorName = "sky"): string[] {
 }
 
 /** The line's stroke and its points. */
-export function chartInk(color: AgentColorName = "sky", dark = false): string {
+export function chartInk(color: AgentColorName | SkyPair = "sky", dark = false): string {
   const [top, bottom] = gradientOf(color);
   return dark ? top : bottom;
 }
@@ -37,7 +37,7 @@ const DARK_CARD = "#202020";
  * from the agent's light tone toward white, the dark one from its deep tone toward the dark card. Bars, a goal's fill
  * and a ranking's bars take the near one (`widgetTones`).
  */
-export function chartAreaTones(color: AgentColorName = "sky", dark = false): [string, string] {
+export function chartAreaTones(color: AgentColorName | SkyPair = "sky", dark = false): [string, string] {
   const [top, bottom] = gradientOf(color);
   return dark
     ? [mix(bottom, DARK_CARD, 0.32), mix(bottom, DARK_CARD, 0.58)]

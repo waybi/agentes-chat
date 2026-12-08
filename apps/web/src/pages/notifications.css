@@ -227,14 +227,6 @@ html:not([data-pointer]) .nt-item:focus-visible {
   --nt-ground: color-mix(in srgb, var(--sunken) 75%, var(--raised));
   background: var(--nt-ground);
 }
-.nt-item > .ac-mediarow__head {
-  font-size: 13.5px;
-  color: var(--muted);
-}
-/* In the body its parts stand the body's gap apart. */
-.nt-item > .ac-mediarow__body > * {
-  margin-block: 0;
-}
 .nt-what {
   min-width: 0;
 }
@@ -263,9 +255,6 @@ html:not([data-pointer]) .nt-item:focus-visible {
 }
 .nt-chip-ink {
   color: var(--ink2);
-}
-.nt-chip-warn .ac-icon {
-  color: var(--warn);
 }
 .nt-snip {
   margin: 0;
@@ -366,12 +355,6 @@ html:not([data-pointer]) .nt-more:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
-.nt-more .ac-icon {
-  transition: transform 0.25s var(--spring);
-}
-.nt-more[aria-expanded="true"] .ac-icon {
-  transform: rotate(180deg);
-}
 .nt-reps {
   margin-top: 8px;
   display: flex;
@@ -408,10 +391,6 @@ html:not([data-pointer]) .nt-more:focus-visible {
   font-size: 13.5px;
   color: var(--ink2);
   line-height: 1.5;
-}
-/* Reactions: quieter. */
-.nt-item--rx > .ac-mediarow__head {
-  font-size: 13px;
 }
 .nt-item--rx .nt-what b {
   font-weight: 550;
@@ -744,7 +723,6 @@ html:not([data-pointer]) .nt-nb:focus-visible {
   .nt-cmp,
   .nt-reps,
   .nt-resolved,
-  .nt-more .ac-icon,
   .nt-faces > * {
     animation: none;
     transition: none;

@@ -3,7 +3,7 @@ import type { AgentStatusLine, ConsultationWait, RunConsultation } from "../api/
 import type { LiveConsult, LiveConsultStatus } from "../realtime/consults";
 import type { LiveRun } from "../realtime/streams";
 import type { TypingWho } from "../realtime/typing";
-import { durationText, formatLineTime, joinNames } from "./format";
+import { capitalize, durationText, formatLineTime, joinNames } from "./format";
 import { agentGrammar } from "./grammar";
 import { MAIL_BRANDS } from "./mail";
 
@@ -29,6 +29,7 @@ export type ActivityKind =
   | "checkingCalendar"
   | "schedulingEvent"
   | "askingQuestion"
+  | "askingLocation"
   | "reacting"
   | "sendingGif"
   | "sendingSticker"
@@ -235,6 +236,7 @@ const BUILTIN: Record<string, ActivityKind> = {
   find_free_time: "checkingCalendar",
   propose_event: "schedulingEvent",
   ask_user: "askingQuestion",
+  ask_location: "askingLocation",
   react: "reacting",
   // A GIF or the agent's sticker (ADR 0091): the message itself shows it, the block says it was sent.
   send_gif: "sendingGif",
@@ -891,6 +893,72 @@ export function barConsultTime(locale: string, c: EntryConsult | undefined, now:
       ? c.since
       : null;
   return from ? formatLineTime(locale, Math.max(1000, now - from)) : null;
+}
+
+/** What the consulted agent waits on, as the step under its name (`consultLines`). */
+const LINE_WAIT = {
+  approval: "chat.consultLine.waitingApproval",
+  input: "chat.consultLine.waitingInput",
+  computer: "chat.consultLine.waitingComputer",
+  outage: "chat.consultLine.waitingProvider",
+  agents: "chat.consultLine.waitingAgents",
+  queued: "chat.consultLine.queued",
+} as const satisfies Record<ConsultationWait, string>;
+
+/** One agent's question or hand-off told in two lines: whoever does the work now, then its step under its name. */
+export interface ConsultLines {
+  /** The agent asked while it answers, works or waits; the one that asked once it writes again. */
+  worker: { id: string; name: string };
+  /** How long it has been at it, or waited ("12 s", "3 min"); none while it waits on the person reading. */
+  time: string | null;
+  /** What it does, on a line of its own: "Respondendo ao Theo", "Espera sua aprovação". */
+  step: string;
+  /** `yours`: it waits on the person reading (the step in amber). */
+  tone: "muted" | "yours";
+  /** It works now: its face in its aura. */
+  atWork: boolean;
+  /** The question or hand-off, whose talk "Ver" opens. */
+  id?: string;
+}
+
+/**
+ * The phone's working line while one agent on its own asked another or handed it work (ADR 0095 addendum): the
+ * name of whoever does the work and its time, the step on a line of its own, whole ("Atlas · 12 s" over "Respondendo
+ * ao Theo"), so no name has to share a line with another and no face sits inside the words. Null for anything else
+ * (several agents, or one with no question out): `activitySentence` tells those.
+ */
+export function consultLines(t: TFunction, locale: string, entries: ActivityEntry[], now: number): ConsultLines | null {
+  const agents = entries.filter((e) => e.type === "agent");
+  const only = agents.length === 1 ? agents[0] : undefined;
+  const c = only?.consult;
+  if (!only || !c) return null;
+  const note = c.kind === "note";
+  const id = c.id ? { id: c.id } : {};
+  const took = (from: number | null | undefined) => (from ? durationText(t, Math.max(1000, now - from)) : null);
+  if (c.status !== "asking") {
+    // It came back: whoever asked writes now, under its own name, and the step says what the other one did.
+    const key = c.status === "answered" ? (note ? "done" : "answered") : note ? "notDone" : "writing";
+    const step = t(`chat.consultLine.${key}`, { name: c.toName, context: agentGrammar(c.toName).context });
+    return { worker: { id: only.id, name: only.name }, time: null, step, tone: "muted", atWork: true, ...id };
+  }
+  const worker = { id: c.to, name: c.toName };
+  if (c.yours) {
+    const step = t(c.yours === "approval" ? "chat.consultLine.yourApproval" : "chat.consultLine.yourAnswer");
+    return { worker, time: null, step, tone: "yours", atWork: false, ...id };
+  }
+  if (c.wait) {
+    // A person's approval or answer has a clock of its own; the other waits don't.
+    const since = c.wait === "approval" || c.wait === "input" ? c.waitSince : null;
+    return { worker, time: took(since), step: t(LINE_WAIT[c.wait]), tone: "muted", atWork: false, ...id };
+  }
+  const step =
+    note && c.step
+      ? capitalize(c.step, locale)
+      : t(note ? "chat.consultLine.helping" : "chat.consultLine.answering", {
+          name: only.name,
+          context: agentGrammar(only.name).context,
+        });
+  return { worker, time: took(c.since), step, tone: "muted", atWork: true, ...id };
 }
 
 /** "Theo e Iris estão trabalhando", "Marina está digitando". */

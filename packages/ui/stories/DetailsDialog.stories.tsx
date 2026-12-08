@@ -56,6 +56,7 @@ export const WithActions: Story = {
 };
 export const Large: Story = { args: { size: "lg" } };
 export const ExtraLarge: Story = { name: "Extra large", args: { size: "xl" } };
+export const Full: Story = { name: "The whole window", args: { size: "full", fill: true } };
 export const Fill: Story = { args: { fill: true } };
 export const WithFooter: Story = {
   name: "With a footer",

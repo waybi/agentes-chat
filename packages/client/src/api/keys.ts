@@ -266,6 +266,9 @@ export const keys = {
   /** One search's pages: free text or a category (neither: what is trending), in the person's language. */
   gifSearch: (orgId: string, q: string, category: string | null, lang: string) =>
     ["org", orgId, "gifs", q, category ?? "", lang] as const,
+  /** A link's card (ADR 0278), by its address and its message: the server answers for that message's links only. */
+  linkPreview: (orgId: string, url: string, messageId: string) =>
+    ["org", orgId, "link-preview", url, messageId] as const,
   working: (orgId: string) => ["org", orgId, "working"] as const,
   taskManager: (orgId: string) => ["org", orgId, "task-manager"] as const,
   taskSteps: (orgId: string, runId: string) => ["org", orgId, "task-manager", "steps", runId] as const,

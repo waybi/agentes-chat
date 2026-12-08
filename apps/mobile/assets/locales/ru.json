@@ -3,6 +3,7 @@
     "NSPhotoLibraryUsageDescription": "Чтобы отправлять изображения в разговорах.",
     "NSCameraUsageDescription": "Чтобы снимать фото для разговоров и сканировать QR-коды.",
     "NSPhotoLibraryAddUsageDescription": "Чтобы сохранять изображения из разговоров в «Фото».",
-    "NSMicrophoneUsageDescription": "Чтобы записывать голосовые сообщения в разговорах."
+    "NSMicrophoneUsageDescription": "Чтобы записывать голосовые сообщения в разговорах.",
+    "NSLocationWhenInUseUsageDescription": "Чтобы поделиться местоположением с агентом, только когда вы нажимаете «Поделиться» в его запросе."
   }
 }

@@ -984,6 +984,9 @@
       "account": "Je account",
       "switchNote": "Je kunt later wisselen zonder iets te verliezen.",
       "usage": {
+        "ask": "Mogen we, om de app te verbeteren, vastleggen hoe je hem gebruikt, samen met je e-⁠mailadres? Nooit wat je schrijft.",
+        "allow": "Toestaan",
+        "deny": "Niet toestaan",
         "on": "Om de app te verbeteren, leggen we vast hoe je hem gebruikt, samen met je e-⁠mailadres. Nooit wat je schrijft.",
         "off": "Gebruiksgegevens staan uit.",
         "turnOff": "Uitzetten",
@@ -1034,7 +1037,7 @@
       "title": "Hoe heet je werkruimte?",
       "lead": "Hier praten het team en de agents.",
       "zone": "Tijdzone: {{zone}}",
-      "zoneChange": "wijzigen",
+      "zoneChange": "Wijzigen",
       "logoHelp": "Een PNG met transparante achtergrond ziet er het mooist uit. Hij staat voor iedereen in de zijbalk.",
       "logoPick": "Het logo kiezen",
       "logoChange": "Het logo wijzigen",
@@ -2313,6 +2316,7 @@
     "phoneOpen": "Openen",
     "mac": "Mac-app",
     "macHelp": "Zolang de app open is, ook op de achtergrond",
+    "macGet": "Downloaden",
     "on": "Aan",
     "failed": "Kon dat niet opslaan. Probeer het opnieuw.",
     "loadFailed": "Kon je keuzes nu niet laden.",
@@ -2714,6 +2718,10 @@
       "confirmTitle": "Is dit jouw {{surface}}?",
       "sentBy": "Deze afzender stuurde je code",
       "onlyYou": "Koppel het alleen als jij dit bent.",
+      "askedBy": "Deze afzender vroeg om je account te koppelen",
+      "onlyIfAsked": "Koppel het alleen als jij dit bent en je er zojuist zelf om vroeg op {{surface}}.",
+      "digits": "De twee cijfers uit de chat",
+      "digitsHint": "Typ de twee cijfers die {{surface}} je toont. Je hebt één poging.",
       "workspace": "Antwoordt in {{workspace}}",
       "confirm": "Ja, koppelen",
       "notMe": "Niet ik",
@@ -2731,6 +2739,11 @@
       "unlinkTitle": "{{surface}} ontkoppelen?",
       "unlinkText": "{{assistant}} antwoordt je daar niet meer. Je kunt het altijd opnieuw koppelen.",
       "unlinked": "{{surface}} ontkoppeld"
+    },
+    "workspace": {
+      "title": "Antwoordt in",
+      "hint": "In {{surface}} praat je met één werkruimte tegelijk.",
+      "choose": "Kies een werkruimte"
     },
     "nudge": {
       "title": "Herinnering aan ongelezen",
@@ -2754,50 +2767,24 @@
       "gone": "Deze link om ongedaan te maken werkt niet meer",
       "sender": "Die afzender"
     },
-    "page": {
-      "opening": "Pagina openen",
-      "gone": "Deze link werkt niet meer",
-      "lead": "Typ je pincode om het goed te keuren.",
-      "leadFirst": "Kies een pincode van 6 cijfers om het goed te keuren. Daarmee bevestig je acties zoals deze via {{surface}}.",
-      "choosePin": "Kies een pincode",
-      "repeatPin": "Typ hem nog eens",
-      "pin": "Je pincode",
-      "mismatch": "De twee pincodes komen niet overeen. Typ de tweede nog eens.",
-      "approve": "Goedkeuren",
-      "refuse": "Weigeren",
-      "forgot": "Pincode vergeten?",
-      "emailed": "We hebben je een link gemaild. Kies daar je pincode en kom dan terug naar deze pagina.",
-      "notYours": "{{who}} beslist hierover in de app.",
-      "notYoursSomeone": "Iemand die het mag goedkeuren beslist hierover in de app.",
-      "approved": "Goedgekeurd",
-      "refused": "Geweigerd",
-      "expired": "Dit verzoek is verlopen",
-      "back": "Ga terug naar {{surface}}. Je assistent gaat daar verder.",
-      "setFirst": "Kies eerst je pincode",
-      "setFirstLead": "Goedkeuren via {{surface}} vraagt een pincode, en een link uit de chat kan die niet kiezen. Kies hem in de app terwijl je ingelogd bent en kom dan terug naar deze pagina.",
-      "setFirstLeadEmail": "Goedkeuren via {{surface}} vraagt een pincode, en een link uit de chat kan die niet kiezen. Kies hem in de app terwijl je ingelogd bent, of via een link die we je mailen. Kom dan terug naar deze pagina.",
-      "openApp": "Kiezen in de app",
-      "emailMe": "Mail me een link"
-    },
-    "pinReset": {
-      "title": "Kies je pincode",
-      "lead": "Zes cijfers. Je typt hem om acties goed te keuren die je via je chat-app vraagt.",
-      "button": "Mijn pincode opslaan",
-      "done": "Pincode opgeslagen",
-      "doneLead": "Ga terug naar de pagina uit {{surface}} en keur goed met je pincode.",
-      "gone": "Deze link werkt niet meer"
-    },
     "via": "via {{surface}}",
     "viaTip": "Verstuurd door {{person}} via {{surface}}",
     "forwarded": "doorgestuurd via {{surface}}",
     "forwardedTip": "{{person}} heeft dit doorgestuurd vanuit {{surface}}. Het zijn de woorden van iemand anders.",
-    "pin": {
-      "set": "Pincode instellen",
-      "change": "Pincode wijzigen",
-      "title": "Je {{surface}}-pincode",
-      "row": "Je pincode",
-      "text": "Zes cijfers die je typt om acties goed te keuren die je via {{surface}} vraagt. Hij wordt nooit in de chat verstuurd.",
-      "save": "Pincode opslaan"
+    "approval": {
+      "sendEmail": "Een nieuwe e-mail versturen",
+      "merge": "Een pull request mergen op GitHub",
+      "deleteBranches": "Branches verwijderen op GitHub",
+      "deleteSecret": "Een item uit de Vault verwijderen",
+      "text": "Tekst",
+      "name": "Naam",
+      "branch": "Branch",
+      "repository": "Repository",
+      "pullRequest": "Pull request",
+      "method": "Merge-methode",
+      "commitTitle": "Committitel",
+      "commitMessage": "Commitbericht",
+      "empty": "(leeg)"
     }
   },
   "team": {
@@ -4234,7 +4221,7 @@
     "risky": {
       "title": "Alleen wat riskant is",
       "text": "Vraagt voor verwijderen, verzenden of betalen.",
-      "when": "Alleen bij risico"
+      "when": "Alleen wat riskant is"
     },
     "never": {
       "title": "Nooit vragen",
@@ -5532,18 +5519,35 @@
     "skip": "Overslaan",
     "skipFailed": "De vraag kon niet worden overgeslagen. Probeer het opnieuw.",
     "dismissed": "{{name}} heeft deze vraag overgeslagen.",
-    "dismissedByYou": "Je hebt deze vraag overgeslagen."
+    "dismissedByYou": "Je hebt deze vraag overgeslagen.",
+    "location": {
+      "group": "Locatieverzoek van {{agent}}",
+      "share": "Delen",
+      "decline": "Weigeren",
+      "blocked": "Sta locatie voor deze site toe in je browser en probeer het opnieuw.",
+      "unavailable": "Kon je locatie niet ophalen. Probeer het opnieuw.",
+      "failed": "Kon je locatie niet delen. Probeer het opnieuw.",
+      "declineFailed": "Kon niet weigeren. Probeer het opnieuw.",
+      "shared": "Gedeeld",
+      "sharedBy": "Gedeeld door {{name}}",
+      "approximate": "bij benadering",
+      "declinedByYou": "Je hebt geweigerd",
+      "declined": "{{name}} heeft geweigerd",
+      "answeredInChat": "Beantwoord in het gesprek"
+    }
   },
   "ask": {
     "kindOther": {
       "approval": "Vraagt om goedkeuring",
+      "location": "Vraagt om een locatie",
       "browser": "Heeft iemand nodig in de browser",
       "desktop": "Heeft iemand nodig op de computer"
     },
     "kind": {
       "approval": "Vraagt om je goedkeuring",
       "secret": "Vraagt om een geheim",
-      "question": "Vraagt",
+      "question": "Vraag",
+      "location": "Vraagt om je locatie",
       "browser": "Heeft je nodig in de browser",
       "desktop": "Heeft je nodig op de computer",
       "proposal": "Stelt een wijziging voor",
@@ -5551,6 +5555,24 @@
       "team": "Stelt een team voor",
       "firstTask": "Eerste taak",
       "code": "Stelt een codesessie voor"
+    },
+    "kindDone": {
+      "approval": "Vroeg om je goedkeuring",
+      "secret": "Vroeg om een geheim",
+      "question": "Vroeg",
+      "location": "Vroeg om je locatie",
+      "browser": "Had je nodig in de browser",
+      "desktop": "Had je nodig op de computer",
+      "proposal": "Stelde een wijziging voor",
+      "agent": "Stelde een nieuwe agent voor",
+      "team": "Stelde een team voor",
+      "code": "Stelde een codesessie voor"
+    },
+    "kindDoneOther": {
+      "approval": "Vroeg om goedkeuring",
+      "location": "Vroeg om een locatie",
+      "browser": "Had iemand nodig in de browser",
+      "desktop": "Had iemand nodig op de computer"
     },
     "waitingYou": "wacht op jou",
     "waitingFor": "wacht op {{name}}",
@@ -5561,6 +5583,7 @@
       "approval": "<b>{{name}}</b> wacht op je goedkeuring",
       "secret": "<b>{{name}}</b> wacht op een geheim",
       "question": "<b>{{name}}</b> wacht op een antwoord",
+      "location": "<b>{{name}}</b> wacht op je locatie",
       "browser": "<b>{{name}}</b> heeft je nodig in de browser",
       "desktop": "<b>{{name}}</b> heeft je nodig op de computer",
       "proposal": "<b>{{name}}</b> stelt een wijziging voor",
@@ -5646,6 +5669,7 @@
       "doneRoutine": "Goedgekeurd. {{routine}} vraagt dit niet meer.",
       "undoRoutine": "Ongedaan maken kan bij de instellingen van de routine."
     },
+    "valueLine": "{{label}}: {{value}}",
     "email": {
       "from": "Van",
       "to": "Aan",
@@ -8221,7 +8245,6 @@
   "members": {
     "column": {
       "label": "Leden van #{{channel}}",
-      "group": "{{name}} — {{count}}",
       "ownerTitle": "Eigenaar van de workspace",
       "more": "Nog {{count}} tonen",
       "find": "Mensen en agents zoeken"
@@ -8233,6 +8256,7 @@
     "rolesAdd": "Rol toevoegen",
     "rolesChange": "Rollen wijzigen",
     "moreOf": "Meer voor {{name}}",
+    "talk": "Chatten",
     "outside": {
       "chip": "Extern",
       "title": "Externe medewerker"
@@ -8426,6 +8450,7 @@
       "mine": "Je voorstellen",
       "label": "Voorstel voor {{email}}",
       "waiting": "Wacht op een beheerder · {{when}}",
+      "cancel": "Voorstel annuleren",
       "cancelOf": "Het voorstel voor {{email}} annuleren",
       "cancelled": "Voorstel geannuleerd."
     },
@@ -11225,6 +11250,7 @@
       "editTitle": "Terugkerende afspraak wijzigen",
       "deleteTitle": "Terugkerende afspraak verwijderen",
       "body": "Deze afspraak herhaalt zich. Wat wil je wijzigen?",
+      "deleteBody": "Deze afspraak herhaalt zich. Welke afspraken wil je verwijderen?",
       "this": "Deze afspraak",
       "following": "Deze en volgende",
       "all": "Alle afspraken"
@@ -17042,14 +17068,8 @@
       "taken": "Die afzender is gekoppeld aan een ander agentes.chat-account. Ontkoppel hem daar en stuur dan een nieuwe code.",
       "undoGone": "Deze ongedaan-maken-link is al gebruikt of verlopen. Ontkoppel in plaats daarvan in je meldingsinstellingen.",
       "codeGone": "Deze code is fout, al gebruikt of na 10 minuten verlopen. Maak een nieuwe code en stuur hem opnieuw.",
-      "pageGone": "Deze link is verlopen. Vraag je assistent in de chat om een nieuwe.",
-      "pageElsewhere": "Deze link is op een ander apparaat geopend. Vraag je assistent in de chat om een nieuwe.",
-      "pinWrong": "Verkeerde pincode. Pogingen over: {{left}}.",
-      "pinLocked": "Te vaak een verkeerde pincode. Probeer het later opnieuw of kies een nieuwe pincode in de app.",
-      "pinShape": "Je pincode heeft 6 cijfers.",
-      "pinResetGone": "Deze link is al gebruikt of verlopen. Vraag een nieuwe aan met ‘Pincode vergeten?’.",
-      "pinUnset": "Kies eerst je pincode. Kies hem in de app terwijl je ingelogd bent.",
-      "emailUnverified": "Je e-mailadres is nog niet bevestigd. Kies je pincode in de app."
+      "digitsWrong": "Dat waren niet de juiste cijfers, dus het verzoek is geannuleerd. Vraag het opnieuw vanuit de chat-app of maak hier een code.",
+      "digitsNeeded": "Typ de twee cijfers die de chat-app je toont en bevestig daarna."
     },
     "wallpaper": {
       "notYours": "Die foto is niet van jou.",
@@ -20129,6 +20149,42 @@
       "notDone": "{{to}} is niet klaar gekomen. {{from}} schrijft",
       "handedOff": "{{to}} werkt aan wat {{from}} heeft doorgegeven"
     },
+    "consultLine": {
+      "answering": "Antwoordt {{name}}",
+      "helping": "Helpt {{name}}",
+      "yourApproval": "Wacht op je goedkeuring",
+      "yourAnswer": "Wacht op je antwoord",
+      "waitingApproval": "Wacht op een goedkeuring",
+      "waitingInput": "Wacht op een antwoord",
+      "waitingComputer": "Wacht op de computer",
+      "waitingProvider": "De AI antwoordt niet · probeert het zelf opnieuw",
+      "waitingAgents": "Heeft een deel doorgegeven en wacht op antwoord",
+      "queued": "Staat in de rij",
+      "answered": "Schrijft, {{name}} heeft geantwoord",
+      "done": "Schrijft, {{name}} is klaar",
+      "notDone": "Schrijft, {{name}} is niet klaar gekomen",
+      "writing": "Schrijft"
+    },
+    "talkCard": {
+      "state": {
+        "answering": "Antwoordt",
+        "working": "Bezig",
+        "waitingApproval": "Wacht op goedkeuring",
+        "waitingInput": "Wacht op een antwoord",
+        "waitingComputer": "Wacht op de computer",
+        "waitingProvider": "AI antwoordt niet",
+        "waitingYourApproval": "Wacht op je goedkeuring",
+        "waitingYourAnswer": "Wacht op je antwoord",
+        "queued": "In de rij",
+        "handedOn": "Wacht op andere agents",
+        "noAnswer": "Gaf geen antwoord",
+        "notFinished": "Niet afgemaakt",
+        "stopped": "Gestopt",
+        "neverStarted": "Nooit begonnen",
+        "noReply": "Gestopt zonder antwoord",
+        "someAnswered": "{{done}} van {{total}} gaven antwoord"
+      }
+    },
     "consultation": {
       "answered": "{{name}} heeft geantwoord",
       "expired": "{{name}} antwoordde niet op tijd",
@@ -20350,6 +20406,7 @@
         "checkingCalendar": "De agenda bekeken",
         "schedulingEvent": "In de agenda gepland",
         "askingQuestion": "Een vraag gesteld",
+        "askingLocation": "Om de locatie gevraagd",
         "reacting": "Op het bericht gereageerd",
         "sendingGif": "Een GIF gestuurd",
         "sendingSticker": "Een sticker gestuurd",
@@ -20475,6 +20532,7 @@
       "checkingCalendar": "de agenda aan het bekijken",
       "schedulingEvent": "een afspraak aan het plannen",
       "askingQuestion": "een vraag aan het voorbereiden",
+      "askingLocation": "om de locatie aan het vragen",
       "reacting": "aan het reageren",
       "sendingGif": "een GIF aan het sturen",
       "sendingSticker": "een sticker aan het sturen",
@@ -20790,6 +20848,10 @@
     "ask_user": {
       "label": "De persoon vragen",
       "description": "Stelt een korte vraag en wacht op het antwoord."
+    },
+    "ask_location": {
+      "label": "Om de locatie vragen",
+      "description": "Vraagt de persoon om één keer te delen waar die is, voor wat die vroeg (plekken in de buurt, routes)."
     },
     "vault_list": {
       "label": "In de Vault kijken",
@@ -22126,11 +22188,20 @@
     "owner": "Verantwoordelijke",
     "usage": "Deze maand",
     "spentOf": "{{spent}} van {{limit}}",
-    "tasks": "Recente taken",
+    "pictureNow": "Zojuist bijgewerkt",
+    "pictureAt": "Bijgewerkt {{time}}",
     "usingBrowser": "Gebruikt Chrome",
     "usingScreen": "Gebruikt de computer",
     "screenOff": "Het scherm staat uit",
     "screenOffHelp": "Het gaat aan zodra iemand kijkt."
+  },
+  "sideColumn": {
+    "title": "Details",
+    "files": "Recente bestanden",
+    "seeAllFiles": "Alles bekijken",
+    "filesEmpty": "Bestanden uit dit gesprek verschijnen hier.",
+    "you": "Jij",
+    "resize": "Kolombreedte"
   },
   "cliTools": {
     "read": "Las",
@@ -22361,6 +22432,7 @@
     "state": {
       "working": "Bezig",
       "ok": "Wacht op jou",
+      "okOther": "Wacht op goedkeuring",
       "answer": "Wacht op een antwoord",
       "computerOffline": "Wacht op de computer",
       "plan": "Wacht op het abonnement",

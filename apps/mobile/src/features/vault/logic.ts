@@ -286,7 +286,7 @@ export const emptyForm = (kind: VaultItemKind): VaultForm => ({
   kind,
   title: "",
   website: "",
-  match: "exact",
+  match: "site",
   username: "",
   secret: "",
   keyName: "",

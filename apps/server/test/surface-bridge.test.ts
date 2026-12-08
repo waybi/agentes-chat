@@ -1,7 +1,22 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
 import { testConfig } from "@agenteschat/config";
 import { and, asc, eq, schema } from "@agenteschat/db";
-import { createFileArtifact, SURFACE_PREFIX, setSurface, sha256, surfaceFromConfig } from "@agenteschat/engine";
+import {
+  chartFileId,
+  createFileArtifact,
+  enableSvgRasterizer,
+  insertMessage,
+  lodiFor,
+  mailDetail,
+  queueSurfaceDelivery,
+  SURFACE_PREFIX,
+  setApprovalWording,
+  setSurface,
+  setSvgRasterizer,
+  sha256,
+  surfaceFromConfig,
+} from "@agenteschat/engine";
+import { approvalWording } from "../src/approval-words";
 import { createLogger } from "../src/logger";
 import { type OperatorDeps, operatorFetch, serveOperatorApi } from "../src/operator/app";
 import { type Browser, browser, createTestServer, signUp, type TestServer } from "./harness";
@@ -23,7 +38,10 @@ beforeAll(async () => {
     speechFetch: (async () => Response.json({ text: "Ada, oi" })) as unknown as typeof fetch,
   });
 });
-afterAll(() => t.close());
+afterAll(() => {
+  setSvgRasterizer(null);
+  return t.close();
+});
 beforeEach(() => setSurface(surfaceFromConfig(t.config)));
 afterEach(() => setSurface(null));
 
@@ -278,10 +296,17 @@ async function bridge(path: string, init: { method?: string; json?: unknown; tok
   );
 }
 
-type Listed = { id: string; kind: string; messageId: string | null; inReplyTo: string | null; files: { id: string }[] };
+type Listed = {
+  id: string;
+  kind: string;
+  messageId: string | null;
+  inReplyTo: string | null;
+  files: { id: string; contentType: string; size: number }[];
+};
 const listed = async () => ((await (await bridge("/deliveries")).json()) as { deliveries: Listed[] }).deliveries;
 
-test("the whole loop: a message in, the right hand's reply listed with its file, the bytes read, then taken", async () => {
+test("the whole loop: a message in, the right hand's reply listed with its file and its chart, the bytes read, then taken", async () => {
+  expect(await enableSvgRasterizer()).toBe(true);
   const b = await linked();
   // An AI for the workspace, so the right hand answers (the fake model).
   const credential = await b(`/api/app/organizations/${anaOrg}/credentials`, {
@@ -314,12 +339,24 @@ test("the whole loop: a message in, the right hand's reply listed with its file,
       channelId: answer.channelId,
     },
   );
+  // And a chart, as one it wrote: one more file of the delivery, a picture drawn from the block.
+  const chart = { type: "bar", title: "Vendas", labels: ["Norte", "Sul"], series: [{ values: [12, 8] }] };
   await t.db
     .update(schema.messages)
-    .set({ meta: { ...answer.meta, artifacts: [{ id: file.id, version: 1, title: "resumo.txt" }] } })
+    .set({
+      body: `${answer.body}\n\n\`\`\`chart\n${JSON.stringify(chart)}\n\`\`\``,
+      meta: { ...answer.meta, artifacts: [{ id: file.id, version: 1, title: "resumo.txt" }] },
+    })
     .where(and(eq(schema.messages.orgId, anaOrg), eq(schema.messages.id, answer.id)));
   const withFile = (await listed()).find((d) => d.id === reply.id);
-  expect(withFile?.files.map((x) => x.id)).toEqual([file.id]);
+  const pictureId = chartFileId(answer.id, 0);
+  expect(withFile?.files.map((x) => x.id)).toEqual([file.id, pictureId]);
+  const picture = await bridge(`/files/${pictureId}?delivery=${reply.id}`);
+  expect([picture.status, picture.headers.get("content-type")]).toEqual([200, "image/png"]);
+  expect(picture.headers.get("content-length")).toBe(String(withFile?.files[1]?.size));
+  expect(picture.headers.get("content-disposition")).toContain('filename="Vendas.png"');
+  const drawn = new Uint8Array(await picture.arrayBuffer());
+  expect([drawn.byteLength, ...drawn.subarray(0, 4)]).toEqual([withFile?.files[1]?.size ?? 0, 0x89, 0x50, 0x4e, 0x47]);
 
   const bytes = await bridge(`/files/${file.id}?delivery=${reply.id}`);
   expect(bytes.status).toBe(200);
@@ -360,6 +397,50 @@ test("a nudge is listed only with nudges=true, and taken like any delivery (ADR 
   expect(await taken.json()).toEqual({ sent: 0, unsent: 1, late: [] });
 });
 
+test("what the right hand posted by itself is listed only with unprompted=true", async () => {
+  await linked();
+  const lodi = await lodiFor(t.db, anaOrg);
+  const [link] = await t.db.select().from(schema.surfaceLinks).where(eq(schema.surfaceLinks.externalId, SENDER));
+  if (!lodi || !link) throw new Error("no right hand or link");
+  const posted = await send({ externalId: SENDER, inboundId: `in-later-${crypto.randomUUID()}`, text: "me avisa" });
+  const trigger = await stored(posted.body.messageId);
+  // A run no message of the person started (an agent's answer woke it), and what it says in their DM.
+  const [run] = await t.db
+    .insert(schema.agentRuns)
+    .values({
+      orgId: anaOrg,
+      agentId: lodi.id,
+      channelId: trigger.channelId,
+      threadRootId: trigger.id,
+      triggerMessageId: crypto.randomUUID(),
+      trigger: "dm",
+      hop: 1,
+      status: "done",
+    })
+    .returning();
+  const later = await insertMessage(t.db, {
+    orgId: anaOrg,
+    channelId: trigger.channelId,
+    author: { type: "agent", agentId: lodi.id, runId: run?.id ?? "", hop: 1 },
+    body: "Ficou pronto.",
+  });
+  expect(await queueSurfaceDelivery(t.db, anaOrg, later.id)).toBe(true);
+
+  expect((await listed()).some((d) => d.messageId === later.id)).toBe(false);
+  expect(
+    ((await (await bridge("/deliveries?nudges=true")).json()) as { deliveries: Listed[] }).deliveries.some(
+      (d) => d.messageId === later.id,
+    ),
+  ).toBe(false);
+  const asking = (await (await bridge("/deliveries?unprompted=true")).json()) as {
+    deliveries: (Listed & { unprompted?: boolean })[];
+  };
+  const mine = asking.deliveries.find((d) => d.messageId === later.id);
+  expect(mine).toMatchObject({ kind: "reply", inReplyTo: null, unprompted: true });
+  expect((await bridge("/deliveries?unprompted=yes")).status).toBe(400);
+  await bridge("/deliveries/taken", { json: { sent: [mine?.id], unsent: [] } });
+});
+
 test("deliveries refuse a wrong or operator token and bad bodies", async () => {
   for (const token of [OPERATOR, "w".repeat(48)]) {
     expect((await bridge("/deliveries", { token })).status).toBe(401);
@@ -380,4 +461,259 @@ test("deliveries refuse a wrong or operator token and bad bodies", async () => {
   expect((await bridge("/deliveries?limit=0")).status).toBe(400);
   expect((await bridge("/deliveries?limit=101")).status).toBe(400);
   expect((await bridge(`/files/${id}?delivery=${id}`)).status).toBe(404);
+});
+
+// Approvals: what the workspace's rules ask reaches the person on the surface, and they decide it there (ADR 0226).
+
+/** An item of the Vault the right hand asks to delete on a surface turn of Ana's, with its card delivered as the run's job does. */
+async function asked(values: Partial<typeof schema.approvals.$inferInsert> = {}) {
+  await linked();
+  const lodi = await lodiFor(t.db, anaOrg);
+  if (!lodi) throw new Error("no right hand");
+  const posted = await send({
+    externalId: SENDER,
+    inboundId: `in-ask-${crypto.randomUUID()}`,
+    text: "apaga esse item",
+  });
+  const trigger = await stored(posted.body.messageId);
+  // The turn the request is asked on: the run the message started, or one of its own when it joined a run at work.
+  const turn = and(eq(schema.agentRuns.triggerMessageId, trigger.id), eq(schema.agentRuns.agentId, lodi.id));
+  const [run] =
+    (await t.db.select().from(schema.agentRuns).where(turn)).length > 0
+      ? await t.db.select().from(schema.agentRuns).where(turn)
+      : await t.db
+          .insert(schema.agentRuns)
+          .values({
+            orgId: anaOrg,
+            agentId: lodi.id,
+            channelId: trigger.channelId,
+            threadRootId: trigger.id,
+            triggerMessageId: trigger.id,
+            trigger: "dm",
+            hop: 1,
+            status: "waiting_approval",
+          })
+          .returning();
+  // Two items that read the same get no buttons.
+  await t.db.delete(schema.vaultItems);
+  const [item] = await t.db
+    .insert(schema.vaultItems)
+    .values({ orgId: anaOrg, kind: "login", title: "Old test", ownerUserId: trigger.authorUserId })
+    .returning();
+  const [approval] = await t.db
+    .insert(schema.approvals)
+    .values({
+      orgId: anaOrg,
+      agentId: lodi.id,
+      channelId: trigger.channelId,
+      threadRootId: trigger.id,
+      toolUseId: `tu_${crypto.randomUUID()}`,
+      tool: "vault_delete",
+      scope: "vault:write",
+      params: { id: item?.id },
+      actionHash: crypto.randomUUID(),
+      title: "Delete an item",
+      expiresAt: new Date(Date.now() + 3_600_000),
+      ...values,
+    })
+    .returning();
+  if (!run || !approval) throw new Error("nothing asked");
+  const card = await insertMessage(t.db, {
+    orgId: anaOrg,
+    channelId: trigger.channelId,
+    author: { type: "agent", agentId: lodi.id, runId: run.id, hop: 1 },
+    body: `Approval request: ${approval.title}`,
+    meta: { bodyCode: "approval_request", bodyParams: { title: approval.title }, approvalId: approval.id },
+  });
+  await t.db.update(schema.approvals).set({ messageId: card.id }).where(eq(schema.approvals.id, approval.id));
+  expect(await queueSurfaceDelivery(t.db, anaOrg, card.id)).toBe(true);
+  // Only a request the service has listed with its buttons is decided here.
+  await bridge("/deliveries");
+  return { approval, card };
+}
+
+type Offered = { messageId: string | null; text: string; card: { kind: string; url: string } | null } & {
+  approval?: { id: string; title: string };
+};
+const offered = async (messageId: string) =>
+  ((await (await bridge("/deliveries")).json()) as { deliveries: Offered[] }).deliveries.find(
+    (d) => d.messageId === messageId,
+  );
+const decide = async (approvalId: string, json: unknown, token?: string) => {
+  const res = await bridge(`/approvals/${approvalId}/decision`, { json, token });
+  const body = (await res.json()) as { outcome?: string; error?: { code: string } };
+  return [res.status, body.outcome ?? body.error?.code];
+};
+const localeOf = (locale: string) =>
+  t.db.update(schema.users).set({ locale }).where(eq(schema.users.email, "ana@example.com"));
+
+/** The apps' own words for a request, as the server process hands them in at boot. */
+const worded = () => setApprovalWording(approvalWording);
+const unworded = () => setApprovalWording(null);
+
+test("an approval reaches the surface in the person's language with what to decide, and their tap decides it", async () => {
+  worded();
+  try {
+    await localeOf("pt-BR");
+    const { approval, card } = await asked();
+    const delivery = await offered(card.id);
+    // The card's line in the app's own words, by the code its cards use, never the stored English one. Above the
+    // buttons, the surface's own text.
+    expect(delivery).toMatchObject({
+      text: "Pedido de aprovação: Apagar dados",
+      approval: {
+        id: approval.id,
+        title: "Apagar um item do Cofre\nNome: Old test",
+      },
+      card: { kind: "approval" },
+    });
+    expect(delivery?.card?.url).toContain(`/org/${anaOrg}/`);
+    expect(JSON.stringify(delivery)).not.toMatch(/surface-page|\bPIN\b/);
+    await localeOf("en");
+    expect(await offered(card.id)).toMatchObject({
+      text: "Approval request: Delete data",
+      approval: { id: approval.id, title: "Delete an item from the Vault\nName: Old test" },
+    });
+    await localeOf("ja");
+    expect((await offered(card.id))?.approval?.title).toBe("Vaultの項目を削除\n名前：Old test");
+
+    await t.db.delete(schema.surfaceCalls);
+    expect(await decide(approval.id, { externalId: SENDER, decision: "approve" })).toEqual([200, "approved"]);
+    const [row] = await t.db.select().from(schema.approvals).where(eq(schema.approvals.id, approval.id));
+    const [link] = await t.db.select().from(schema.surfaceLinks).where(eq(schema.surfaceLinks.externalId, SENDER));
+    expect([row?.status, row?.decidedByUserId]).toEqual(["approved", link?.userId ?? ""]);
+    const [audit] = await t.db
+      .select()
+      .from(schema.auditLog)
+      .where(and(eq(schema.auditLog.orgId, anaOrg), eq(schema.auditLog.targetId, approval.id)));
+    expect(audit?.action).toBe("approval.approved");
+    expect(audit?.details).toMatchObject({ surface: "example chat" });
+    const [called] = await t.db.select().from(schema.surfaceCalls).orderBy(asc(schema.surfaceCalls.id)).limit(1);
+    expect(called).toMatchObject({
+      route: `${SURFACE_PREFIX}/approvals/:approvalId/decision`,
+      status: 200,
+      orgId: anaOrg,
+      linkId: link?.id ?? "",
+    });
+    // A second tap, either button: nothing more happens, and the card no longer offers anything.
+    expect(await decide(approval.id, { externalId: SENDER, decision: "approve" })).toEqual([200, "already_decided"]);
+    expect(await decide(approval.id, { externalId: SENDER, decision: "refuse" })).toEqual([200, "already_decided"]);
+    expect("approval" in ((await offered(card.id)) ?? {})).toBe(false);
+  } finally {
+    unworded();
+    await localeOf("en");
+  }
+});
+
+test("the person reads all an approval will do before the buttons: every recipient of an email, its subject and its text", async () => {
+  worded();
+  try {
+    await localeOf("pt-BR");
+    const [mailbox] = await t.db
+      .insert(schema.mailAccounts)
+      .values({ orgId: anaOrg, provider: "imap", via: "imap", address: "time@example.com" })
+      .returning();
+    const letter = {
+      from: "time@example.com",
+      to: ["bia@example.com", "caio@example.com"],
+      cc: ["dora@example.com"],
+      bcc: ["fora@example.net"],
+      subject: "Contrato",
+      body: "Segue o contrato.\nAbraço.",
+      original: null,
+    };
+    const { from: _, original: __, ...sent } = letter;
+    const mail = await asked({
+      connectionId: mailbox?.id ?? "",
+      tool: "mail_time_send",
+      params: sent,
+      title: 'Send email to bia@example.com: "Contrato"',
+      detail: mailDetail(letter),
+    });
+    // Nobody is "and 3 more": the hidden copy is named like the rest.
+    expect((await offered(mail.card.id))?.approval).toEqual({
+      id: mail.approval.id,
+      title: [
+        "Enviar um novo e-mail",
+        "De: time@example.com",
+        "Para: bia@example.com, caio@example.com",
+        "Cc: dora@example.com",
+        "Cco: fora@example.net",
+        "Assunto: Contrato",
+        "Texto:",
+        "Segue o contrato.\nAbraço.",
+      ].join("\n"),
+    });
+
+    // Too long to read whole above two buttons: the card, with its link, and the app shows it all.
+    const long = await asked({
+      connectionId: mailbox?.id ?? "",
+      tool: "mail_time_send",
+      params: { ...sent, body: "Segue o contrato. ".repeat(60) },
+      title: 'Send email to bia@example.com: "Contrato"',
+      detail: mailDetail({ ...letter, body: "Segue o contrato. ".repeat(60) }),
+    });
+    const card = await offered(long.card.id);
+    expect("approval" in (card ?? {})).toBe(false);
+    expect(card?.card?.kind).toBe("approval");
+    expect(card?.card?.url).toContain(`/org/${anaOrg}/`);
+
+    // An act the surface has no text for: never decided from a title and its values, nor by a call.
+    const other = await asked({ tool: "gitlab_merge_request_merge", scope: "", params: { iid: 42 } });
+    expect("approval" in ((await offered(other.card.id)) ?? {})).toBe(false);
+    expect(await decide(other.approval.id, { externalId: SENDER, decision: "refuse" })).toEqual([
+      404,
+      "surface.approval_gone",
+    ]);
+  } finally {
+    unworded();
+    await localeOf("en");
+  }
+});
+
+test("refusing, a request that ran out, and what isn't this sender's to decide", async () => {
+  const no = await asked();
+  expect(await decide(no.approval.id, { externalId: SENDER, decision: "refuse" })).toEqual([200, "refused"]);
+  const late = await asked({ expiresAt: new Date(Date.now() - 1000) });
+  expect(await decide(late.approval.id, { externalId: SENDER, decision: "approve" })).toEqual([200, "expired"]);
+
+  // Someone else decides it: delivered with nothing to tap, and a call for it answers as a made-up id does.
+  const theirs = await asked({
+    approvers: {
+      userIds: ["user-someone-else"],
+      label: "Bia",
+      requestedBy: null,
+      requesterDecides: false,
+      required: true,
+    },
+  });
+  const delivery = await offered(theirs.card.id);
+  expect(delivery?.card?.kind).toBe("approval");
+  expect("approval" in (delivery ?? {})).toBe(false);
+  for (const id of [theirs.approval.id, crypto.randomUUID()]) {
+    expect(await decide(id, { externalId: SENDER, decision: "approve" })).toEqual([404, "surface.approval_gone"]);
+    expect(await decide(id, { externalId: SENDER, decision: "refuse" })).toEqual([404, "surface.approval_gone"]);
+  }
+  const [untouched] = await t.db.select().from(schema.approvals).where(eq(schema.approvals.id, theirs.approval.id));
+  expect(untouched?.status).toBe("pending");
+
+  // Behind what a message is behind: the token, the sender's link, and a body with nothing extra.
+  const mine = await asked();
+  const body = { externalId: SENDER, decision: "approve" };
+  expect(await decide(mine.approval.id, { ...body, externalId: "sender-nobody" })).toEqual([404, "surface.unlinked"]);
+  for (const token of [OPERATOR, "w".repeat(48)]) {
+    expect((await bridge(`/approvals/${mine.approval.id}/decision`, { json: body, token })).status).toBe(401);
+  }
+  for (const bad of [{ ...body, pin: "482913" }, { ...body, decision: "always" }, { decision: "approve" }, {}]) {
+    expect(await decide(mine.approval.id, bad)).toEqual([400, "invalid_request"]);
+  }
+  expect((await decide("not-a-uuid", body))[0]).toBe(400);
+  setSurface({
+    ...(surfaceFromConfig(t.config) as NonNullable<ReturnType<typeof surfaceFromConfig>>),
+    only: ["x@example.com"],
+  });
+  expect(await decide(mine.approval.id, body)).toEqual([404, "surface.unlinked"]);
+  setSurface(surfaceFromConfig(t.config));
+  const [waiting] = await t.db.select().from(schema.approvals).where(eq(schema.approvals.id, mine.approval.id));
+  expect(waiting?.status).toBe("pending");
 });

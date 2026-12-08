@@ -103,17 +103,15 @@ describe("agents it asked first: the one talk line, before the reply", () => {
     ).toBe(true);
   });
 
-  test("the line says no answer, subject, place or time: the faces and 'Theo ⇄ Atlas', centred, no hairlines", () => {
+  test("the talk card: 'Theo › Atlas', the question and its state, opening their conversation", () => {
     const pair = source("ConsultGroup.tsx");
-    expect(pair).not.toContain("previewOf");
-    expect(pair).not.toContain("consultSubject");
-    expect(pair).not.toContain("consultTimeText");
-    expect(pair).toContain("<AgentTalkLine");
-    const line = source("AgentTalkLine.tsx");
-    expect(line).not.toContain("hairlineWidth");
-    expect(line).not.toContain("numberOfLines");
-    expect(line).toContain('line: { alignItems: "center", paddingHorizontal: 16, gap: 4 },');
-    expect(line).toContain('t("agentTalk.talking", { from, to })');
+    expect(pair).toContain("<AgentTalkCard");
+    expect(pair).toContain("question={talkCardQuestion(items, pair)}");
+    expect(pair).toContain("foot={quiet ? null : talkCardFoot(t, pair)}");
+    const card = source("AgentTalkCard.tsx");
+    expect(card).toContain('t("agentTalk.talking", {');
+    expect(card).toContain('<Icon name="right" size={14} color={c.faint} />');
+    expect(card).not.toContain("hairlineWidth");
   });
 
   test("a notice whose reply isn't here is the same talk line on its own, not a card with the answer", () => {
@@ -126,7 +124,7 @@ describe("agents it asked first: the one talk line, before the reply", () => {
     const line = source("EventLine.tsx");
     expect(line).toContain("handed={notice.handed}");
     expect(line).toContain("askers={talkSides(talk).askers}");
-    expect(source("ConsultGroup.tsx")).toContain("state={handed && live ? null : talkStateOfPair(pair)}");
+    expect(source("ConsultGroup.tsx")).toContain("const quiet = handed && live;");
     expect(source("screen/useChatRows.ts")).toContain("talkFolds(");
   });
 
@@ -370,10 +368,25 @@ describe("an approval card's layout", () => {
 
   test("one decision everywhere: Refuse, then Approve (held when risky), then the ⋯ with Always approve and when it asks", () => {
     const decision = source("../approvals/ApprovalDecision.tsx");
-    const body = decision.slice(decision.indexOf("export function ApprovalDecision("));
+    const body = decision.slice(
+      decision.indexOf("export function ApprovalDecision("),
+      decision.indexOf("function RequestDecision("),
+    );
     // One order, Recusar first, then Aprovar or the hold, then the ⋯ beside it, never "Aprovar sempre" as a button.
     expect(ascending(at(body, ["label={refuseLabel}", "<HoldButton", 'variant="primary"', 'icon="more"']))).toBe(true);
     expect(body).toContain("showActionSheet(moreTitle, more)");
+    // On a request card in the conversation, the request cards' decision: Approve (or the hold) first in the agent's
+    // color, then Refuse as words, then the ⋯, each at the width of its words.
+    const request = decision.slice(decision.indexOf("function RequestDecision("));
+    const order = ["<HoldButton", 'variant="primary"', "label={refuseLabel}", 'icon="more"'];
+    expect(ascending(at(request, order))).toBe(true);
+    // At the cards' size (`ask`) on a card, the sheet's (`md`) on the request's sheet.
+    expect(decision).toContain('size={size === "card" ? "ask" : size}');
+    expect(request).toContain("<HoldButton size={size} tint={tint}");
+    expect(request).toContain('<Button variant="ghost" size={size} muted label={refuseLabel}');
+    expect(request).not.toContain(" wide");
+    for (const name of ["ApprovalAsk", "ApprovalGroupItem", "GroupDecision"])
+      expect([name, fn(name).includes("tint={tint}")]).toEqual([name, true]);
     // Each part as wide as its words, sharing what is left; past the row Aprovar and its ⋯ go under Recusar.
     expect(decision).toContain(
       'row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, alignSelf: "stretch" }',
@@ -463,21 +476,24 @@ describe("the secret card on the phone", () => {
     // The title and the detail wrap whole ("Ver …" is one word on one line).
     expect(line.slice(0, line.indexOf("{more ?"))).not.toContain("numberOfLines");
     expect(line.slice(line.indexOf("{well.detail"), line.indexOf("{more ?"))).not.toContain("numberOfLines");
-    expect(asks).toContain('lineTop: { flexDirection: "row", alignItems: "flex-start", gap: 10 }');
+    expect(asks).toContain('lineTop: { flexDirection: "row", alignItems: "flex-start", gap: MARK_GAP }');
     // The detail spans the whole width under the title, and "Ver …" comes after it, on its edge: never a column
     // beside the words.
-    expect(asks).toContain("lineDetail: { marginLeft: 30, marginTop: 1 }");
+    expect(asks).toContain("lineDetail: { marginLeft: WORDS, marginTop: 1 }");
     expect(line.indexOf("{more ?")).toBeGreaterThan(line.indexOf("{well.detail"));
     expect(line.slice(line.indexOf("<View style={styles.lineTop}>"), line.indexOf("{well.detail"))).not.toContain(
       "lineMore",
     );
-    expect(asks).toContain(
-      'lineMore: { flexDirection: "row", alignItems: "center", gap: 3, alignSelf: "flex-start", marginLeft: 30',
-    );
+    expect(asks.slice(asks.indexOf("lineMore: {"), asks.indexOf("lineDetail: {"))).toContain("marginLeft: WORDS,");
     // The agent's words and the detail are formatted text: code between backticks is drawn as code.
     expect(line).toContain("<Spans inline={parseInline(well.detail)} />");
     expect(asks).toContain("<Spans inline={parseInline(lead)} />");
-    expect(asks).toContain("lineMark: { flexShrink: 0, width: 20, height: 20,");
+    // One column of words down the card: the first line's, the title's and, once decided, how it ended, its why and
+    // Undo (words with no side room of their own).
+    expect(asks).toContain("lineMark: { flexShrink: 0, width: ASK_FACE, height: 20,");
+    expect(asks).toContain("resultColumn: { marginLeft: WORDS }");
+    for (const file of ["agents/InstructionProposalCard.tsx", "agents/RightHandDelegate.tsx"])
+      expect(source(`../${file}`)).not.toContain('variant="ghost"');
     // Nothing counts down on a request (ADR 0273): no fuse and no time left anywhere on the card.
     for (const gone of ["expiry", "ExpiryLine", "<Fuse"]) expect([gone, asks.includes(gone)]).toEqual([gone, false]);
     expect(asks).toContain('const waits = waitsFor && waitsFor !== "you" && !ended ? waitsFor : null;');

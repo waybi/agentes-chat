@@ -722,6 +722,7 @@ const STEP_TRIES = 20;
 const TALK_TOOLS = [
   "react",
   "ask_user",
+  "ask_location",
   "ask_choices",
   "say_now",
   // A suggested code session (ADR 0215 §11) waits for the person: the run hasn't started the change.

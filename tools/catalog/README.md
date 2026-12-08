@@ -1,7 +1,7 @@
 # The catalog
 
-Every part of the kit and every screen of the web app, in each of its states, as a story: one place to see the
-interface, and the pictures CI compares on every pull request that touches it.
+Every part of the kit, every screen of the web app and every window of the desktop app, in each of its states, as a
+story: one place to see the interface, and the pictures CI compares on every pull request that touches it.
 
 It is a Storybook (React and Vite). It is not a workspace of the monorepo: it has its own `bun.lock`, so the app's
 install and build never pay for it.
@@ -13,6 +13,9 @@ install and build never pay for it.
 | Storybook's settings | `tools/catalog/.storybook` |
 | Kit stories | `packages/ui/stories/<Component>.stories.tsx`, title `Kit/<Group>/<Name>` |
 | Screen stories | `apps/web/stories/<area>/<Screen>.stories.tsx`, title `Web/<Area>/<Screen>` |
+| Email stories | `apps/web/stories/emails/<Area>.stories.tsx`, title `Email/<Area>`, rendered by `scripts/catalog/emails.ts` |
+| The web app inside the desktop app | `apps/web/stories/desktop/<Screen>.stories.tsx`, title `Desktop/Web app/<Screen>` |
+| Desktop window stories | `apps/desktop/stories/<Window>.stories.tsx`, title `Desktop/<Window>` |
 | The harness screens mount in | `apps/web/stories/app.tsx` (`screen()`), `apps/web/stories/english.ts` |
 | Picture, compare, coverage, seal, report | `scripts/catalog/*.ts` (each file starts with its usage) |
 | Web and phone twins | `scripts/catalog/parity.ts`, `scripts/catalog/twins.json` |
@@ -31,7 +34,7 @@ bun run check:catalog                              # what has no story yet, into
 ```
 
 CI builds the catalog and takes the pictures on every pull request that touches the kit, the web app, the phone app,
-the tokens, the translations or a dependency. You never need to build it to open a pull request.
+the desktop app, the tokens, the translations or a dependency. You never need to build it to open a pull request.
 
 ## A kit story
 
@@ -61,6 +64,15 @@ export const Loading: Story = { args: { loading: true } };
   and its picture is blank.
 - Made-up names only, a fixed clock, no network. Art drawn on a canvas is seeded: the same face every time.
 - Words that can run long: tag the story `long-text` and it is also pictured in German on a phone.
+- A screen that changes between phone and desktop: tag the story `mid-width` and it is also pictured in light at 768
+  and 1024 wide.
+- Hover, keyboard focus or press: one story per look, with `parameters.pseudo` naming the elements, such as
+  `{ hover: ["#save"], focusVisible: ["#cancel"], active: ["#send"] }` (the addon `storybook-addon-pseudo-states`). It
+  copies each `:hover`, `:focus-visible`, `:active` rule into a class it puts on those elements, so the look is the
+  stylesheet's, not the browser's own focus ring. `true` in place of a list forces the state on everything in the
+  story, except under a rule that starts at `html` or `body`. A story without the parameter never loads the addon.
+  A look that hides something until hover, written as `:not(:hover)` or `:not(:focus-within)`, cannot be forced: the
+  addon keeps the original rule beside its copy, and with no real pointer that rule still matches and still hides it.
 - A state that draws nothing on purpose (a closed palette, an empty list): tag the story `renders-nothing`.
 
 ## A screen story
@@ -101,18 +113,122 @@ To picture one area while you write its stories, start the workflow by hand with
 gh workflow run catalog.yml --ref <your branch> -f only='Web/Settings/**'
 ```
 
+## Emails
+
+Every email the server sends is a story too, titled `Email/<Area>/<Kind>` (`apps/web/stories/emails`). The email code
+is server code, so the catalog never imports it: `scripts/catalog/emails.ts` renders every email with it, in every
+language, into `tools/catalog/emails/<locale>/<id>.html` (`catalog:build` and `catalog:dev` run it first), and each
+story loads its file into a frame, at the story's width. The emails' pictures and font are the server's own
+(`apps/web/public/email/`), which the catalog serves too: nothing loads from the network.
+
+```ts
+// scripts/catalog/emails.ts: the made-up data
+"budget-exhausted": { kind: "budget", level: "exhausted", agentName: "Atlas", orgName: "Acme", percent: 100, url },
+
+// apps/web/stories/emails/Workspace.stories.tsx: its story
+export const BudgetExhausted = email("budget-exhausted");
+```
+
+- A new kind of email needs both: `scripts/catalog/emails.test.ts` fails on a kind the server can send (each kind has
+  a sample in `packages/engine/test/email-samples.ts`) with no email here, and on an email with no story.
+- One story per kind, plus one for each state that changes the layout (many items, a long name, no inviter).
+- `typecheck:stories` type-checks the made-up data too (`scripts/catalog/tsconfig.emails.json`), so a field the
+  server renames or makes required fails there instead of drawing an email the server cannot send.
+- Every email story is tagged `long-text`, so its German picture is taken at 390.
+- Dark: the frame gets `color-scheme: dark`, which a frame's document reads as `prefers-color-scheme: dark`, the
+  design the emails declare for mail apps that honour it (Apple Mail, Outlook.com through its own hooks). The Gmail
+  apps darken the light design themselves instead, which no picture here shows. A feedback email has no dark design.
+
+## The web app inside the desktop app
+
+The desktop app's main window loads the web app, which draws differently there: its own title bar with room for a
+Mac's window buttons (`apps/web/src/desktop.css`), This Mac, a right click's menu, sign-in through the browser. The
+option `desktop` of `screen()` opens a story as that window does (`apps/web/stories/desktop.ts`): it sets
+`window.__agentesDesktop` as `main_window.rs` does, `data-desktop`, `data-desktop-renderer` and `data-fullscreen` on
+`<html>` as `main.tsx` and the app do, the user agent as each system's web view says it, and answers the app's
+`this_mac` command with what the story gives. With `status: { local: true }` (the server the app runs on this
+computer) the fake server is a self-hosted one.
+
+```tsx
+export const ServerHere: StoryObj = screen("/login", { desktop: { status: { local: true } } });
+export const Windows: StoryObj = screen(path, { desktop: { platform: "windows" } });
+```
+
+These stories are in `apps/web/stories/desktop/`, titled `Desktop/Web app/<Screen>`, named by what differs and tagged
+`fixed-size`: the app's window is 960 wide or more with a mouse, so they are pictured at 1280 only. Their
+`covers.desktop` names what they show, from what `scripts/catalog/desktop-looks.ts` lists: each place in
+`apps/web/src` that asks whether it is in the app (`<file>#<function>`), each rule of `desktop.css` that draws
+(`css/<media condition> <selector>`, quotes dropped), and each rule of another stylesheet whose selector names the
+app's attributes on `<html>` (`css/<file> <media condition> <selector>`). Coverage prints the ones no story shows. What no picture can show
+(where a sign-in comes back, the Dock's badge) is in its `UNSEEN` list with the reason.
+
+## A desktop window story
+
+The desktop app (`apps/desktop`) draws its own windows with web code: the tray popover, the notch, the main window's
+app layer (the first run, Settings › This computer, the sheets), the cover over the site while it loads, and the
+report panel. Their stories draw them with the app's own code, styles and fonts, on the fake host the app uses in a
+browser (`apps/desktop/src/host/fake.ts`): no Tauri, no runner, no network.
+
+```tsx
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { desktopWindow } from "./window";
+
+const meta = {
+  title: "Desktop/Popover",
+  tags: ["fixed-size"],
+  parameters: { layout: "fullscreen", covers: ["window/popover"] },
+} satisfies Meta;
+export default meta;
+
+export const Paused: StoryObj = desktopWindow("window=popover&scenario=selfhost&mac=ready&requests=0&paused=1", {
+  covers: ["popover/paused"],
+});
+```
+
+- A story is a design address: the one `bun run dev` takes in a browser (`?window=popover&scenario=here&phase=failing`),
+  every option listed in `src/host/fake.ts`, `src/dev/DevFrame.tsx` and `src/dev/first-run-start.ts`.
+  `desktopWindow(address)` (`apps/desktop/stories/window.tsx`) draws that window at its real size (the popover 424
+  wide, the notch's island alone, the main window 1240 × 800 with a stand-in of the site behind its sheets), waits
+  until nothing on it has changed for a moment, and holds it still. `routeAt(route)` writes an app layer route into
+  the address. `cover(address)` (`cover.tsx`) runs the cover's own page and script in a 1240 × 800 box, answered by
+  `src/dev/fake-cover.ts`, and waits until the cover says something (`data-showing` on its root).
+- What an address has no word for: `answers` (what a path answers past the catalog's own address: a release at
+  `/api/desktop/latest`, a server's `/api/instance`), `setup(host)` (the fake host before the window draws: a runner's
+  iPhone setup, a download held halfway) and `play` (a click, a word typed, `scrollToEnd()` for what a section shows
+  below the fold). Each story puts back what it replaced on the page (`fetch`, `Math.random`, `performance.now`).
+- Every desktop story is tagged `fixed-size` (a test reads each file's meta): a window of its own size gives the same
+  picture at any width, so it is pictured at 1280 only, light and dark, and in German at 1280 when it is also
+  `long-text`. A story that draws the same in both themes (the cover's own sky, the notch's black island) is also
+  tagged `one-theme`, and pictured light only. The dark pictures set the system's dark mode too, which the cover's
+  report panel follows.
+- `covers: [...]` names what the story shows: `window/<name>`, `layer/<screen>`, `settings/<section>`,
+  `first-run/<state>`, `popover/<head line>`, `notch/<state>`, `essential/<id>` (one of this computer's essentials
+  shown off), `cover/<state>`. Coverage lists every one the desktop's code has (`desktopStates` in
+  `scripts/catalog/coverage.ts`, from the typed names it lists there) and fails on a name that does not exist. A
+  state with no such name (an error a sheet shows, a menu open) has a story all the same, but nothing counts it.
+- The fake host's sample data is the app's: the workspaces Acme and Horizonte, their agents, Ana Souza's Mac.
+- The catalog's preview loads the web app's base sheet for every story. Its layer wraps long words anywhere in headings
+  and paragraphs, which the desktop app doesn't: `apps/desktop/stories/story.css` puts that back for the desktop's
+  windows.
+
 ## The pictures
 
 `scripts/catalog/capture.ts` opens every story in a pinned Chrome in four modes: light and dark, 1280 wide and 390
-wide (plus German at 390 for `long-text`). Each is pictured twice. Two equal pictures give the story's hash for that
-mode. Two that still differ after one retry mark it `unstable`. A story that throws is `broken`. A picture of one flat colour is
-`blank`. None of these fails the run on its own: the run's summary lists them.
+wide (plus German at 390 for `long-text`, light at 768 and 1024 for `mid-width`). A `fixed-size` story is pictured at
+1280 only (plus German at 1280) and gets no middle widths. Each is pictured twice. Two equal pictures give the story's
+hash for that mode. Two that still differ after one retry mark it `unstable`. A story that throws is `broken`. A
+picture of one flat colour is `blank`. None of these fails the run on its own: the run's summary lists them. A story
+that throws, shows the error screen or does not finish rendering in time is opened once more, as a wait in a `play` function can run
+out on a busy machine: it is `broken` only when that second try fails too, with the first try's error. One pictured
+on the second try is listed in the summary under "Pictured on a second try" as a warning, never a failure. A run
+spends at most 25 second tries, so a catalog that is broken as a whole still ends in time.
 
 A picture on a plain page is trimmed to what is drawn, with 24 px of page around it. A story that shows a whole
 window marks any element with `data-whole-window` and is pictured as the window shows it.
 
 `scripts/catalog/compare.ts` compares the hashes with main's run for the commit the pull request sits on
-(`scripts/catalog/base.ts` finds it), and the summary names that commit. A pull request says what it meant to change
+(`scripts/catalog/base.ts` finds it), and the summary names that commit ("Compared with main at `<sha>`"). A run that
+could not compare says so ("Not compared", at the end of this file). A pull request says what it meant to change
 with one line in its description:
 
 ```
@@ -121,17 +237,18 @@ Pictures: Kit/Actions/Button, Kit/Forms/*
 
 Patterns go over story titles and ids, separated by commas. A `*` stands for anything, slashes included.
 `Pictures: none` says no picture should change. The summary then lists what changed, what the author listed and what
-they did not. With that line (or the repository variable `PICTURES_COMMENTS` set to `on`) a pull request from one of
-this repository's own branches also gets the status `Pictures` and one comment, edited in place on each push. Editing
-the line in the description is read without a new push.
+they did not. With that line (or the repository variable `PICTURES_COMMENTS` set to `on`) a pull request also gets the
+status `Pictures` and one comment, edited in place on each push (from a fork too, with names only). Editing the line in
+the description is read in seconds, without a new push or new pictures.
 
 Nothing here blocks a merge. The Catalog check fails when an install does not match its lockfile, the catalog does
 not build or type-check, a story file is missing from its index, a story's `covers` names a route or a file that does
 not exist, a picture script crashes or its tests fail, a quarter of the stories could not be pictured, main's pictures
-to compare with could not be fetched, or the pull request has a broken story: in a story file it touched, or a story
-that main pictures whole (the pull request broke it, often by renaming a word its `play` looks for). A changed picture
-never fails it. When a part's props or a screen's words change, fix their stories in the same pull request: the
-check's log names the story and the error.
+to compare with could not be fetched, the pull request has a broken story: in a story file it touched, or a story
+that main pictures whole (the pull request broke it, often by renaming a word its `play` looks for), or more than 1%
+of the run's pictures, and more than 5, are unstable in its own takes (the run then compared too few: the log names
+them). A changed picture never fails it. When a part's props or a screen's words change, fix their stories in the
+same pull request: the check's log names the story and the error.
 
 ## Pictures stay private
 
@@ -151,15 +268,203 @@ done
 ```
 
 When the repository variable `PICTURES_URL` names a review site, runs of this repository's own branches also send the
-pictures there (`scripts/catalog/report.ts`), and what a reviewer decides comes back to the pull request
-(`scripts/catalog/decisions.ts`). A quarter whose pictures did not reach the site says so in the summary, and the run
-is still compared. Forks get the summary and the sealed pictures only.
+pictures there (`scripts/catalog/report.ts`), the run is reported there from main's code (below), and what a reviewer
+decides comes back to the pull request (`scripts/catalog/decisions.ts`). A call the site may safely get twice is tried four times on no answer, 429 or 5xx; a
+picture that still fails does not stop the others, though three that found the site down end the sending. A quarter
+whose pictures did not reach the site says so in the summary, and the run is still compared. The run is reported to the
+site only when it holds every picture the run relies on: otherwise the site keeps what it showed before, the summary
+says so, and a later run sends them. A site that is down never fails a run; a refused token does. Forks get the summary,
+the status and comment with names only, and the sealed pictures.
+
+### An unstable picture's two takes
+
+A picture that differs from main's is taken a second time on a CPU slowed four times. It counts as changed when the
+second take repeats the first. A second take that doesn't is taken again, twice at most (the manifest's `retakes`, and
+the count in the summary's "Pictured again" line). A picture is unstable when two takes of it still differ: two
+pictures in a row, or the first take and the last second take. A second take that draws main's picture is no repeat:
+a story that draws main's look on one take and another look on the next is unstable, not unchanged. Both takes are
+kept, sealed with the run's pictures in `takes/`, named by story and mode and never by a hash, so neither can pass for
+a picture. Two pictures in a row of the first take that differ are `takes/<story id>.<mode>.1.png` and `.2.png`; those
+of the second take are `takes/<story id>.<mode>.again.1.png` and `.again.2.png`, the earlier first (the first take's
+picture, when the second take did not repeat it).
+The manifest records where they differ (`differs`: the box around the differing pixels, in the picture's own pixels
+from its top left, and how many differ), and the summary's "Unstable" list says it:
+
+```
+- Web/Shell/Sidebar/Member (dark-1280): differs from one take to the next: 16 pixels differ, in 4×4 at 243,8
+```
+
+Open the two files of that story and mode side by side at that box: what differs there is what the story does not
+hold still. What it has been so far:
+
+- A 4×4 box in a sky (a star, a cloud's edge): the sky draws it from `performance.now()`. A screen's picture is held at
+  one instant (`holdStill` in `apps/web/stories/app.tsx`, which also asks every sky to draw again there): a sky that
+  ignores that redraw keeps an older frame.
+- A whole sky a shade apart behind a full-screen menu: the same, a sky that did not draw again under the menu.
+- The whole page a few pixels up or down: a smooth scroll still under way. Under reduced motion, which the capture
+  asks for, a scroll goes at once (`scrollMotion()` from `@agenteschat/ui`).
+- Another state altogether (a drawer open in one take, closed in the other): the story's `play` looked for something
+  before the page had drawn it. Wait for it with a `find…` query, never with a pause.
+- One to a few pixels a level or two apart on a rounded corner or an icon's edge: the renderer's anti-aliasing. The
+  capture's Chrome runs with switches that make it raster every frame the same way (`launch` in
+  `scripts/geometry/check.ts`).
+
+## The result from main's code
+
+A pull request's Catalog run takes the pictures, compares them for its own job summary, seals them and sends them to
+the review site. It writes nothing to the pull request: it runs the workflow and the scripts as the pull request has
+them, so a pull request that edits them could make them say anything. The status `Pictures`, the comment and the run's
+report to the review site come from `.github/workflows/catalog-report.yml` instead. GitHub starts it when a Catalog run
+ends (`workflow_run`) and when a pull request's description is edited (`pull_request_target`), and always runs it from
+the default branch, which is all it checks out. `scripts/catalog/from-main.ts` then:
+
+- reports only runs of `.github/workflows/catalog.yml` (`workflow_run` matches workflows by name, and any pull
+  request can add one named Catalog), and finds the open pull requests into the default branch whose head is the
+  run's commit (by branch, so forks are found too). A status goes only on that head commit, and nothing is written
+  when the head moved while the report ran. Whichever event starts it, it reports the newest finished run of the head
+  commit (the highest run id) that left its list of pictures, so a late re-run of an older run never overwrites a
+  newer one's result. The comment names the Catalog run it speaks for;
+- reads only `manifest.json` from the run's `picture-manifest`, streamed out of the zip with nothing extracted, refuses
+  it when it is larger than 32 MB, out of shape or holds a control character in a text, and keeps only the fields
+  `compare.ts` reads. The run's own `diff.json` and `summary.md` are never read;
+- reads the description and the changed files through the API (the kit flag: a path under `packages/ui/src/` or
+  `packages/tokens/`, a rename's old path included; more than the 3,000 files the API lists counts as the kit);
+- finds main's pictures with `base.ts` for the commit the run's test merge sits on (the merge base when the manifest
+  names no test merge of this head), and compares with `compare.ts`. When GitHub did not give main's pictures, main
+  has none for that commit, or they were taken in another environment, the status says `Not compared with main:
+  <why>` and is an error, never a pass: re-run the report (or the Catalog run) once GitHub answers again. A run whose
+  test merge sits on a commit that is not on main pictured the pull request merged into another base (one retargeted
+  to main since): it says `Not compared with main: pictured against another base`, and a new commit gets a run;
+- reports the run to the review site when `PICTURES_URL` and main's token are set (never a fork's: its run sent no
+  pictures), whose answer then words the status. Main's token is the secret `PICTURES_MAIN_TOKEN` of the environment
+  `catalog-main`, which only main may use. A pull request's own picture jobs hold the secret `PICTURES_STORE_TOKEN`
+  instead: they run the pull request's code, so that token must be able to store pictures and nothing else, or a pull
+  request could take it and word its own status. No secret is named `PICTURES_TOKEN`: a branch whose own copy of the
+  workflow still reports a run reads that name, and with it unset sends nothing;
+- writes the status `Pictures` and the comment when the author opted in, linked to the site's page or else to its job
+  summary, which says which of main's runs it compared with. The comment and the job summary show every story name
+  as code, and only a comment of `github-actions[bot]` is ever edited or read back.
+
+An edit of the description or the base is recomputed in seconds from the last finished Catalog run of the head commit,
+with no new pictures, after the pull request is read again. Every such edit is, not only one that changes the
+`Pictures:` line: a job waiting for another of the same commit is dropped when a newer one queues, so the last one to
+run must speak for the description as it is. A title edit runs nothing.
+
+For now it also writes the status `Pictures (from main)`, on every pull request and with the same words as `Pictures`,
+because some still read that name. It goes away later: read `Pictures`. Once the review site is set, a pull request
+that touches the kit gets it as pending, "Waiting for a person.", even when its author did not opt in.
+
+To see what it would write for a real run without writing anything, give it that run as the event and `--dry-run`:
+
+```
+gh api repos/agentes-chat/agentes-chat/actions/runs/<run id> \
+  | jq '{workflow_run: ., repository: {default_branch: "main"}}' > event.json
+GITHUB_EVENT_NAME=workflow_run GITHUB_EVENT_PATH=event.json GITHUB_REPOSITORY=agentes-chat/agentes-chat \
+  GITHUB_TOKEN=$(gh auth token) bun scripts/catalog/from-main.ts --out <dir> --dry-run
+```
+
+What a pull request can still fake: its whole manifest, because its own run writes it. That is the hashes, which
+pictures are marked unstable or broken, the story ids and titles, the environment (another one makes the run not
+compared) and the commit it names. A change can be hidden that way. Each of these takes
+an edit to `catalog.yml` or to the picture scripts, which the diff shows to whoever reviews it. What it cannot fake:
+the kit flag, the `Pictures:` line, main's pictures, the comparison and the wording. That is accepted: taking the
+pictures means running the pull request's code, and running it in a job that holds a token able to write is exactly
+what `workflow_run` and `pull_request_target` must never do.
 
 ## Coverage and twins
 
-`scripts/catalog/coverage.ts` lists what exists in code with no story: kit components, the web app's routes, and its
-files that open a dialog, a menu, a popover or a sheet. The run's summary prints the three counts.
+`scripts/catalog/coverage.ts` lists what exists in code with no story: kit components, the web app's routes, its
+files that open a dialog, a menu, a popover or a sheet, its looks inside the desktop app, and the desktop app's own
+windows and their states. The run's summary prints the five counts.
 
 `scripts/catalog/parity.ts` knows which components the phone app re-implements from the web (`twins.json` holds the
 pairs a shared name cannot find). A pull request that changes one side of a twin is told so. A line `Phone: <why>` or
 `Web: <why>` in its description answers it.
+
+## Not compared
+
+A pull request's pictures mean something only next to main's. When a run has none of main's to compare with, it says
+"Not compared" and never "No picture changed":
+
+- **GitHub did not answer.** The job "Main's pictures to compare with" asks GitHub's API for main's runs. That
+  allowance (1,000 calls an hour) is shared by every workflow run of this repository. When GitHub refuses (its limit,
+  a 5xx, the network), the job asks again: it waits for the limit's reset when that is ten minutes away or less, and
+  asks three more times after an error, ten minutes in all at most. A refusal that asking again can't change (a 401,
+  a 403 that is no limit) fails at once. Then it fails with one sentence, such as "Could not ask GitHub for main's
+  pictures: its hourly limit for this repository's workflows is used up until 21:50 UTC. Re-run this job after that."
+  No picture is taken. Re-run the failed job at that time (the run's page, "Re-run failed jobs"). On main, re-run it
+  too: until then that commit has no pictures, and pull requests on it compare with main's run before it, counting
+  what main changed in between as theirs (their summary names that commit). Such a run leaves no list of pictures, so
+  the result from main's code (above) writes nothing for it: the failed Catalog check is the answer. When the result's
+  own call to GitHub fails, it says "Not compared with main: <the same sentence>", and is not a success either.
+- **Main has no pictures for this commit, or took them elsewhere.** GitHub answered, but main has no run that worked
+  for a commit the pull request sits on, its list has expired (after 90 days), or main's pictures were taken in another
+  environment (a new Chrome or font). The status `Pictures` is then an error, "Not compared with main: <why>", and the
+  summary lists every picture as added. Merge main into the branch once main's run for it has finished, or, for a new
+  environment, read the summary's pictures yourself: nothing compares them for you.
+
+Main's own runs (a push) have no one to tell: the first one, or one after a new environment, counts every picture as
+added and says "No picture changed".
+
+The job asks GitHub a few times per run: one list of main's runs, one compare for which of them the commit descends
+from, and two calls for each list of main's it does not have yet. A commit main has moved on from (a description
+edited hours or days after the run) usually takes two calls more, whatever its age: main's runs as they were when it
+left main (those created up to half an hour after the commit the two share), and one compare among them. A run GitHub
+made later than that half hour is not seen, and the run before it is compared with, unless it is that very commit's
+run and still among main's newest forty. Main's lists are kept
+between runs in the Actions cache (`catalog-main-runs-<run id>`, saved by main's own runs only): those of main's
+newest forty runs, so most runs download one or two. Its summary ends with how many calls it made ("Asked GitHub's API
+4 times."), and the log of a report from main's code with all of that report's ("GitHub's API was asked 19 times in
+all."). A pull request waits up to 20 minutes for main's
+run of the commit it sits on; main's own runs never wait for the run before them. One earlier run of main's whose list has expired is
+skipped and said ("1 more no longer have their list"); one whose list GitHub does not give fails the job like the rest.
+
+## Phone pictures
+
+The phone app's screens are pictured on an Android emulator by `.github/workflows/phone.yml`, a suite of its own: its
+own manifest (`phone-picture-manifest`), sealed pictures (`phone-pictures-sealed`), status (`Phone pictures`) and
+comment. The same `Pictures:` line opts a pull request in to both, also when it is added to the description after the
+push (both workflows run again on such an edit); phone stories are titled `Phone/<Area>/<Screen>`. The job's check is
+named `Phone pictures (Android)`, so that it is never taken for the status. Unlike `Pictures`, the status `Phone
+pictures` and its comment are still written by the pull request's own run, from the code it carries; moving them to
+main's code, as `catalog-report.yml` does for the web, is still to do.
+
+How a run goes: this commit's JavaScript is bundled with `EXPO_PUBLIC_PICTURES=1`, which makes Metro swap the app's
+api, auth and socket modules for the made-up workspace in `apps/mobile/pictures` (the web tests' fake server, inside
+the app, signed in as Walter of Acme, in English, with a fixed clock). The native app is built only when its fingerprint
+or its images change (about 25 minutes) and is otherwise taken from the cache; the bundle goes into it.
+`scripts/catalog/phone.ts` then opens each shot as a link, waits for the app's `[pictures] settled` line and takes two
+screencaps a second apart, at 390 x 844 points, 2x, in light and then dark, on a pinned emulator build. A picture that
+differs from main's is taken a second time from a cold start and counts as changed only when the second take repeats it
+(else it is unstable), as the web's second take does; past 16 such pictures a change sweeps and none is taken again.
+After three cold starts in a row that never settle, the app is taken not to start and the rest is recorded as not
+pictured. The run fails when a shot is broken that main pictures whole; the status counts added and broken shots, and
+the comment is written for them too. That a store bundle holds no file of the made-up workspace (its source map is
+read) and that the flag is refused in a store build and in any EAS build is checked in CI's
+"Test (new event dialog, phone, desktop)" job, whose result is required.
+
+- Add a screen or a state: a row in `apps/mobile/pictures/screens.ts` (its area, screen, state, the route file, the path
+  with ids from the made-up workspace, and its world). What the seed lacks goes in a world in
+  `apps/mobile/pictures/worlds.ts` (`state` changes the seed, `prepare` wraps the fake's parts, `live` pushes realtime
+  frames). Never change a screen to reach a state.
+- A broken shot: the summary names it with the reason (`stuck: path /…`, `2 errors: …`, `did not settle`, `the app
+  closed`), its picture is sealed with the others, and `log.txt` in the manifest artifact holds the app's `[pictures]`
+  lines with the device's last log lines after each broken shot. `api-missing <path>` there is a call the made-up
+  workspace has no answer for: the summary lists each with the shots that asked for it; add it to the web fake
+  (`apps/web/test/fake-api.ts`) or to the world. A screen that does without such a part still counts as settled.
+- What they cannot show: motion (the device runs with animations off, so in reduced motion), the iPhone, anything that
+  needs a tap or typing (a menu open, the keyboard up), a tablet's layout, the largest text size, other languages, and
+  the system bars' clock, icons and home handle (hidden: they move between two runs on their own).
+
+Main's pictures to compare with are found as the catalog's are (see "Not compared"), by the same `base.ts` with
+`--suite phone`, before the device starts: main's lists are kept in the Actions cache (`phone-main-runs-<run id>`), a
+pull request waits up to 20 minutes for main's phone run of the commit it sits on, and when GitHub does not answer the
+job fails with one sentence and no picture is taken. A pull request with no phone run of main's to compare with (the
+first ones, before main has pictured the phone) says "Not compared with main". Main's own runs send their pictures and
+manifest to the review site under `suite: "phone"`, with main's token from the `catalog-main` environment; a site that
+refuses or is down leaves a warning and fails nothing. Pull requests' phone runs are not sent to the site yet.
+
+```
+gh run download <run id> -R agentes-chat/agentes-chat -n phone-pictures-sealed
+bun scripts/catalog/seal.ts open --in pictures.sealed --out pictures --key <private key>
+```

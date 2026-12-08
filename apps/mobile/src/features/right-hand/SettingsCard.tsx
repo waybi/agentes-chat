@@ -35,7 +35,7 @@ import { ApplyProposal, UndoProposal } from "../agents/InstructionProposalCard";
 import { proposalOutcome } from "../agents/logic";
 import { AgentProposalView } from "../agents/ProposalCard";
 import { useDelegateUndoAction } from "../agents/RightHandDelegate";
-import { type AskAnswer, AskButtons, AskCard, AskFoot } from "../chat/asks";
+import { ASK_FACE, type AskAnswer, AskButtons, AskCard, AskFoot } from "../chat/asks";
 import { useFailed } from "../routines/hooks";
 import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory, useMeId, useWhen } from "../shared/hooks";
@@ -196,7 +196,7 @@ function SettingsRow({
       answer={answer}
       lead={proposalWhy(t, p) || t("proposals.titleSettings", g)}
       well={{
-        tile: <AgentFace agentId={p.agentId} size={20} live={false} />,
+        tile: <AgentFace agentId={p.agentId} size={ASK_FACE} live={false} />,
         title: t("rightHand.card.settings", { name }),
         detail: [agent?.handle ? `@${agent.handle}` : null, agent?.role].filter(Boolean).join(" · "),
       }}

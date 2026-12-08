@@ -79,7 +79,7 @@ import { ChromeForTesting } from "../../runner/chrome-for-testing";
 import { handleRequest, type RequestScope } from "../../runner/handlers";
 import { agentWorkspace } from "../../runner/paths";
 import { handleSecret, secretValue } from "../../runner/secrets";
-import { FILL_MARK_ATTR, GET_BLOCKED, runnerVault, UNGUARDED } from "../../runner/vault";
+import { BROWSER_RESTARTED, FILL_MARK_ATTR, GET_BLOCKED, runnerVault, UNGUARDED } from "../../runner/vault";
 import { zipFolder } from "../../runner/zip";
 import { errorCode, removeDirs, tempDir, waitFor } from "./helpers";
 
@@ -4745,11 +4745,13 @@ test.if(posix)("a code goes whole into one plain text field; a password never do
   expect(await type("SHOP_CODE")).toMatchObject({ success: false, code: "not_code_field" });
 });
 
+const PAGE_1 = { sessionId: "page-1", targetInfo: { type: "page", targetId: "t1" } };
+
 /**
  * A Chrome whose DevTools socket answers the counter's first command, and `Fetch.enable` as `fetch` says: acknowledged
  * (noting how many `agent-browser` batches had run by then), never, or by closing.
  */
-function guardedChrome(fetch: { answer: "reply" | "close" | "never" }) {
+function guardedChrome(fetch: { answer: "reply" | "close" | "close-once" | "never" }) {
   const devtools: FakeSocket[] = [];
   const acknowledgedAfter: number[] = [];
   const chromes = fakeChromes();
@@ -4767,19 +4769,23 @@ function guardedChrome(fetch: { answer: "reply" | "close" | "never" }) {
         if (m.method !== "Fetch.enable" || fetch.answer === "never") return;
         queueMicrotask(() => {
           if (fetch.answer === "close") return s.close();
+          if (fetch.answer === "close-once" && devtools.length === 1) return s.close();
           acknowledgedAfter.push(batchesOf(t).length);
           s.push({ id: m.id, result: {} });
         });
       };
       devtools.push(s);
+      const again = devtools.length > 1;
       queueMicrotask(() => {
         s.onopen?.();
         s.push({ id: 1, result: {} });
+        // A connection made again: Chrome tells of the tab it has.
+        if (again) s.push({ method: "Target.attachedToTarget", params: PAGE_1 });
       });
       return s;
     },
   });
-  return { t, devtools, acknowledgedAfter };
+  return { t, devtools, acknowledgedAfter, chromes: chromes.started };
 }
 
 test.if(posix)("a request carrying a typed login in its address is stopped; the next action says so", async () => {
@@ -4892,11 +4898,11 @@ test.if(posix)(
 );
 
 test.if(posix)("a login isn't typed when Chrome doesn't confirm the guard first", async () => {
-  const { t, devtools } = guardedChrome({ answer: "close" });
+  const { t, devtools, chromes } = guardedChrome({ answer: "never" });
   const act = (command: string, args: string[]) => t.act(command, args, { agent: keeper });
   await act("open", ["https://shop.example.com/login"]);
   const cdp = devtools[0] as FakeSocket;
-  cdp.push({ method: "Target.attachedToTarget", params: { sessionId: "page-1", targetInfo: { type: "page" } } });
+  cdp.push({ method: "Target.attachedToTarget", params: PAGE_1 });
   t.page({ attrs: { "@e4": { type: "password" } } });
   const box = await sealLogin(keeper.id, SHOP_RULE, "hunter2-unconfirmed guard");
   expect(await act("agentes:type_vault", ["e4", SHOP_RULE, box])).toMatchObject({
@@ -4904,9 +4910,50 @@ test.if(posix)("a login isn't typed when Chrome doesn't confirm the guard first"
     code: "unguarded",
     error: UNGUARDED,
   });
-  // Nothing reached the page.
+  // Nothing reached the page, and Chrome, which answers otherwise, wasn't restarted for it.
   expect(batchesOf(t)).toHaveLength(0);
+  expect(chromes).toHaveLength(1);
 });
+
+test.if(posix)(
+  "a DevTools connection that closed under a running Chrome is made again, and the login is typed",
+  async () => {
+    const { t, devtools } = guardedChrome({ answer: "close-once" });
+    const act = (command: string, args: string[]) => t.act(command, args, { agent: keeper });
+    await act("open", ["https://shop.example.com/login"]);
+    (devtools[0] as FakeSocket).push({ method: "Target.attachedToTarget", params: PAGE_1 });
+    t.page({ attrs: { "@e4": { type: "password" } } });
+    const box = await sealLogin(keeper.id, SHOP_RULE, "hunter2-dropped connection");
+    expect(await act("agentes:type_vault", ["e4", SHOP_RULE, box])).toMatchObject({ success: true });
+    // Armed on the new connection before the fill.
+    expect(devtools).toHaveLength(2);
+    expect((devtools[1] as FakeSocket).sent).toContainEqual(
+      expect.objectContaining({ method: "Fetch.enable", sessionId: "page-1" }),
+    );
+    expect(batchesOf(t)).toHaveLength(1);
+  },
+);
+
+test.if(posix)(
+  "a Chrome whose DevTools can't be reached again restarts on its page; the agent is told to type again",
+  async () => {
+    const { t, devtools, chromes } = guardedChrome({ answer: "close" });
+    const act = (command: string, args: string[]) => t.act(command, args, { agent: keeper });
+    await act("open", ["https://shop.example.com/login"]);
+    (devtools[0] as FakeSocket).push({ method: "Target.attachedToTarget", params: PAGE_1 });
+    t.page({ attrs: { "@e4": { type: "password" } } });
+    const box = await sealLogin(keeper.id, SHOP_RULE, "hunter2-unreachable guard");
+    expect(await act("agentes:type_vault", ["e4", SHOP_RULE, box])).toMatchObject({
+      success: false,
+      code: "browser_restarted",
+      error: BROWSER_RESTARTED,
+    });
+    expect(batchesOf(t)).toHaveLength(0);
+    expect(chromes).toHaveLength(2);
+    expect(chromes[0]?.closed || chromes[0]?.killed).toBe(true);
+  },
+  15_000,
+);
 
 test.if(posix)(
   "a page that moves on between the check and the fill gets nothing: the fill finds no marked field",

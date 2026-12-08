@@ -788,8 +788,8 @@ describe("the head, the essentials' banner and the menu (ADR 0265 §7)", () => {
           where: row.querySelector("small")?.textContent,
         }));
         expect(rows).toEqual([
-          { what: "Bento Escrevendo o roteiro", where: "Acme · now" },
-          { what: "Dev Rodando os testes", where: "Acme · 2 min" },
+          { what: "Bento Writing the script", where: "Acme · now" },
+          { what: "Dev Running the tests", where: "Acme · 2 min" },
         ]);
         expect(el.querySelector(".dk-tray__label")?.textContent).toBe("Now");
       },

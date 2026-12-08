@@ -8,12 +8,12 @@ import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { useDeleteArtifact } from "@/components/artifacts/ArtifactActions";
+import { itemIcon } from "@/components/artifacts/kind-mark";
 import { useAuthorName } from "@/components/artifacts/viewer-context";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useToast } from "@/lib/toast";
-import { itemIcon } from "./DriveItems";
 
 /** Few days left: the chip turns to attention. */
 const SOON_DAYS = 3;

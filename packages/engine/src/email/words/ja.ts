@@ -674,27 +674,21 @@ export const words: EmailWords = {
       why: (surface) => `${surface} が agentes.chat アカウントに連携されていたため、このメールをお送りしています。`,
       picture: "スマートフォンからは外れたアシスタント",
     },
-    pinReset: {
-      subject: (surface) => `${surface} の PIN を設定`,
-      preheader: "チャットアプリから操作を承認するための PIN を設定してください。",
-      headline: (surface) => `${surface} の PIN を設定`,
-      body: (surface) =>
-        `${surface} から操作を承認するときに使う PIN を設定するためのリンクが依頼されました。ご本人の場合は、このボタンで開くページで設定してください。`,
-      button: "PIN を設定",
+    request: {
+      subject: (surface) => `${surface} を agentes.chat アカウントに連携するリクエストが届きました`,
+      preheader: "たった今ご自身で依頼した場合にのみ、アプリで確認してください。",
+      headline: (surface) => `${surface} をアカウントに連携しますか？`,
+      body: (surface, display) => [
+        { b: display },
+        `（${surface}）が、あなたとしてアシスタントと話せるよう依頼しました。`,
+      ],
+      onlyYou: (surface) =>
+        `ご自身であり、いま ${surface} を開いている場合にのみ確認してください。そちらのチャットに 2 桁の数字が表示されています。アプリでその数字を入力すると連携されます。`,
+      button: "アプリを開いて確認",
       small:
-        "このリンクは 1 時間以内に 1 回だけ使えます。心当たりがなければ、このメールは無視してください。何も変わりません。",
-      why: (surface) => `${surface} が agentes.chat アカウントに連携されているため、このメールをお送りしています。`,
-    },
-    pinLocked: {
-      subject: (surface) => `${surface} の PIN がロックされました`,
-      preheader: "PIN が 3 回続けて間違っていました。チャットアプリからの承認は一時停止中です。",
-      headline: (surface) => `${surface} の PIN がロックされました`,
-      body: (surface, time) =>
-        `${surface} から操作を承認しようとして、間違った PIN が 3 回続けて入力されました。${surface} からの承認は ${time}の間、停止されます。`,
-      lockedFor: ["15 分", "1 時間", "24 時間"],
-      small: (surface) =>
-        `ご本人の場合は、しばらくしてからもう一度お試しください。心当たりがない場合は、通知設定で ${surface} の連携を解除してください。そこから誰も承認できなくなります。`,
-      button: "通知設定を開く",
+        "このリクエストは 10 分間有効で、入力できるのは 1 回だけです。心当たりがなければ、このメールは無視してください。何も連携されません。",
+      why: (surface) =>
+        `${surface} でどなたかが agentes.chat アカウントの連携を依頼したため、このメールをお送りしています。`,
     },
   },
   supportReply: {

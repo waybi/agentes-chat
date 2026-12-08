@@ -10,9 +10,8 @@ import {
 import { artifactText, KIND_ICON } from "@agenteschat/client/lib/artifacts";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { fileIcon, formatBytes, isPreviewImage, mediaKindOfArtifact, previewKind } from "@agenteschat/client/lib/files";
-import { keepWhole, relativeTime } from "@agenteschat/client/lib/format";
+import { formatPercent, keepWhole, relativeTime } from "@agenteschat/client/lib/format";
 import {
-  type AgentColor,
   Alert,
   Button,
   Chip,
@@ -41,6 +40,7 @@ import type { FilePanelPlace } from "@/lib/open-param";
 import { useToast } from "@/lib/toast";
 import { ArtifactMoreMenu, type DownloadFormat, useArtifactDownload, useDeleteArtifact } from "./ArtifactActions";
 import { fileSaver } from "./fileSaver";
+import { markColor } from "./kind-mark";
 import { useFileShare } from "./ShareDialog";
 import { UploadButton, useDriveUpload } from "./Upload";
 import { useAuthorName, type ViewerCommentsAt, type ViewerItem } from "./viewer-context";
@@ -61,19 +61,11 @@ export { fileSaver };
 /** Where the viewer is a phone's full-screen sheet (DetailsDialog's CSS): no room for "2 de 4" beside the title. */
 const SHEET_QUERY = "(max-width: 640px)";
 
-/** Each kind's color in its mark's dither (the agents' colors): what a file is, told at a glance. Others: graphite. */
-const MARK_COLOR: Partial<Record<string, AgentColor>> = {
-  image: "rose",
-  video: "violet",
-  document: "sky",
-  table: "green",
-  spreadsheet: "green",
-  slides: "amber",
-  canvas: "indigo",
-  diagram: "indigo",
-  page: "teal",
-  code: "teal",
-};
+/** An HTML page's zoom on its bar: 10% a press, 50% to 200%, 100% when it opens. */
+const HTML_ZOOM_MIN = 0.5;
+const HTML_ZOOM_MAX = 2;
+const htmlZoomStep = (zoom: number, dir: 1 | -1) =>
+  Math.min(HTML_ZOOM_MAX, Math.max(HTML_ZOOM_MIN, Math.round((zoom + dir * 0.1) * 100) / 100));
 
 /** A live file opened from inside the viewer, over it (the live editor comes only then). */
 const FilePanel = lazyDialog(() => import("@/components/live/FilePanel").then((m) => m.FilePanel));
@@ -141,6 +133,11 @@ export function ArtifactViewer({
   const image =
     a?.content.kind === "file" && (previewKind(a.content.contentType) === "video" || isPreviewImage(a.content));
   const [versionsOpen, setVersionsOpen] = useState(false);
+  // An HTML page read on its own: the dialog takes the window, and its bar zooms the page from 50% to 200%.
+  const htmlPage = a?.content.kind === "html";
+  const [htmlZoom, setHtmlZoom] = useState(1);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another page opens at its own 100%
+  useEffect(() => setHtmlZoom(1), [a?.id]);
   const sideVersions = versioned && (!image || versionsOpen);
   // A picture, a video or a PDF has comments (ADR 0208): "Comentários" opens them as the right column, in place of
   // the versions while open. A PDF then takes the whole viewer too: its pages are drawn here, with their pins.
@@ -155,7 +152,7 @@ export function ArtifactViewer({
     openedWith.current = { id: a.id, comments: commented };
   }
   const talkOpen = talkChoice ?? (a && openedWith.current?.id === a.id ? openedWith.current.comments : commented);
-  const filled = image || media === "pdf";
+  const filled = image || media === "pdf" || htmlPage;
   const focusVersions = () =>
     requestAnimationFrame(() => document.querySelector<HTMLElement>(".artifact-viewer__versions button")?.focus());
   // Each action's words: on a phone its icon alone (the words stay its name), so the title keeps room to read.
@@ -215,6 +212,41 @@ export function ArtifactViewer({
   }, [many]);
   const actions = a && (
     <>
+      {/* A phone's full-screen sheet keeps its own slide and has no room for the zoom group. */}
+      {htmlPage && !sheet && (
+        <div className="artifact-zoom ac-acts" role="toolbar" aria-label={t("files.zoom.toolbar")}>
+          <Button
+            size="sm"
+            variant="ghost"
+            iconOnly
+            icon="dash"
+            aria-label={t("files.zoom.out")}
+            title={t("files.zoom.out")}
+            disabled={htmlZoom <= HTML_ZOOM_MIN}
+            onClick={() => setHtmlZoom((zoom) => htmlZoomStep(zoom, -1))}
+          />
+          <Button
+            size="sm"
+            variant="ghost"
+            className="artifact-zoom__level tabular"
+            aria-label={t("files.zoom.actual")}
+            title={t("files.zoom.actual")}
+            onClick={() => setHtmlZoom(1)}
+          >
+            {formatPercent(i18n.language, Math.round(htmlZoom * 100))}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            iconOnly
+            icon="plus"
+            aria-label={t("files.zoom.in")}
+            title={t("files.zoom.in")}
+            disabled={htmlZoom >= HTML_ZOOM_MAX}
+            onClick={() => setHtmlZoom((zoom) => htmlZoomStep(zoom, 1))}
+          />
+        </div>
+      )}
       {place && !sheet && (
         <span className="artifact-sheet__place tabular" aria-live="polite">
           {place}
@@ -391,7 +423,7 @@ export function ArtifactViewer({
   return (
     <DetailsDialog
       open
-      size="xl"
+      size={htmlPage ? "full" : "xl"}
       fill={filled}
       onOpenChange={(o) => !o && onClose()}
       // With a file over it, Esc closes the file first; one its editor, its conversation or a menu took stays theirs.
@@ -406,7 +438,7 @@ export function ArtifactViewer({
           : undefined
       }
       closeLabel={t("artifacts.close")}
-      className={filled ? "artifact-sheet artifact-sheet--image" : "artifact-sheet"}
+      className={cx("artifact-sheet", filled && !htmlPage && "artifact-sheet--image")}
       title={
         a ? (
           <span className="artifact-sheet__title" title={a.title}>
@@ -416,7 +448,7 @@ export function ArtifactViewer({
           t("artifacts.loading")
         )
       }
-      icon={kindIcon ? <KindMark color={MARK_COLOR[kindIcon] ?? "graphite"} icon={kindIcon} /> : undefined}
+      icon={kindIcon ? <KindMark color={markColor(kindIcon)} icon={kindIcon} /> : undefined}
       subtitle={
         a
           ? [
@@ -472,6 +504,7 @@ export function ArtifactViewer({
                   title={a.title}
                   source={{ id: a.id, version: a.shownVersion, agentId: a.createdBy.id }}
                   onSwipe={many ? move : undefined}
+                  htmlZoom={htmlPage ? htmlZoom : undefined}
                 />
               ),
               null,

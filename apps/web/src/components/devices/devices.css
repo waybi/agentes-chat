@@ -846,31 +846,10 @@ a.dv-row__detail {
 }
 
 /* ---------- Official logos (img, from ./assets/os-*.svg and the toolchain marks) ---------------
-   Inside the kit's brand tile: .ac-brand.ac-brand--sm.ac-brand--mono (30) or --tile (48), --chip (20).
    Black marks (Apple, OpenJDK) get .dv-logo--ink and turn white in dark. */
 .dv-logo {
   display: block;
   flex: none;
-}
-.ac-brand > .dv-logo {
-  width: 16px;
-  height: 16px;
-}
-.ac-brand--tile > .dv-logo {
-  width: 26px;
-  height: 26px;
-}
-.ac-brand--chip > .dv-logo {
-  width: 12px;
-  height: 12px;
-}
-.ac-chip > .dv-logo {
-  width: 14px;
-  height: 14px;
-}
-.ac-brand--xs > .dv-logo {
-  width: 14px;
-  height: 14px;
 }
 .rq__tile > .dv-logo {
   width: 16px;
@@ -986,10 +965,6 @@ a.dv-row__detail {
   height: 24px;
   border-radius: 7px 7px 7px 3px;
   margin-left: 0;
-}
-.ac-mediarow__face > .ac-brand > .dv-logo {
-  width: 14px;
-  height: 14px;
 }
 
 /* ---------- The device page --------------------------------------------------------------- */

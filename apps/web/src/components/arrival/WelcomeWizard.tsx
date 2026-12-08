@@ -155,7 +155,7 @@ export function WelcomeWizard({ onDone }: { onDone: (handOff: boolean) => void }
             <>
               {board.ready && (board.rows.length > 0 || delivery) && <Board rows={board.rows} delivery={delivery} />}
               <p className="wiz-betaline ac-iconline">
-                <Icon name="bolt" size={16} />
+                <Icon name="bolt" size={16} tone="ink" />
                 <span>
                   <b>{t("arrival.welcome.ready.beta")}</b>{" "}
                   {/* Asking for feedback only where there is a form to send it. */}

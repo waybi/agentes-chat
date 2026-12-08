@@ -4,6 +4,7 @@ import {
   browserTrailHref,
   browserTrailKind,
   browserTrailLines,
+  browserTrailOpened,
   browserTrailPages,
   browserTrailSpanMs,
   HELD_STALE_MS,
@@ -133,7 +134,7 @@ export function TrailCard({
         >
           {profile ? <Chip label={profile} /> : null}
           {hosts[0] ? (
-            <SiteIcon host={hosts[0]} letterOnly={screen !== "browser"} />
+            <SiteIcon host={hosts[0]} letterOnly={screen !== "browser" || !browserTrailOpened(steps, hosts[0])} />
           ) : (
             <View style={styles.tile}>
               <Icon name={screen === "desktop" ? "laptop" : "globe"} size={14} color={c.muted} />

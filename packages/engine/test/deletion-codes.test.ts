@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { createMemoryRateLimiter } from "@agenteschat/adapters";
+import { createMemoryRateLimiter, createPostgresRateLimiter } from "@agenteschat/adapters";
 import { eq, like, schema } from "@agenteschat/db";
 import { CODE_TTL_MS, createOrganization, renderEmail, sendDeletionCode, spendDeletionCode } from "../src";
 import { addUser, type Fixture, setup } from "./fixtures";
@@ -198,4 +198,24 @@ describe("the code that proves it's you before deleting (ADR 0088 §2)", () => {
     expect(await answer(sendDeletionCode(deps, f.owner.id, f.org.id, c.now()))).toBe("forbidden");
     expect(await sentMail()).toEqual([]);
   });
+});
+
+// PGlite is one connection: a limit counted in Postgres while a transaction holds the pool would never return.
+test("a code is sent with its limits counted in Postgres, on a pool of one connection", async () => {
+  const c = clock();
+  await codes(c);
+  const rateLimiter = createPostgresRateLimiter(f.db);
+  try {
+    const deps = { db: f.db, rateLimiter, emails };
+    expect(await sendDeletionCode(deps, f.owner.id, f.org.id, c.now())).toEqual({ email: f.owner.email, resendIn: 60 });
+    // Refused by the wait, the hour's take is given back.
+    expect(await answer(sendDeletionCode(deps, f.owner.id, f.org.id, c.now()))).toBe("reauth.code_wait");
+    const [hour] = await f.db
+      .select({ count: schema.rateLimits.count })
+      .from(schema.rateLimits)
+      .where(eq(schema.rateLimits.key, `deletion-code:hour:${f.owner.id}`));
+    expect(hour?.count).toBe(1);
+  } finally {
+    rateLimiter.stop();
+  }
 });

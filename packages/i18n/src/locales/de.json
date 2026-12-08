@@ -984,6 +984,9 @@
       "account": "Dein Konto",
       "switchNote": "Du kannst später wechseln, ohne etwas zu verlieren.",
       "usage": {
+        "ask": "Dürfen wir, um die App zu verbessern, erfassen, wie du sie nutzt, zusammen mit deiner E-⁠Mail? Nie, was du schreibst.",
+        "allow": "Erlauben",
+        "deny": "Nicht erlauben",
         "on": "Um die App zu verbessern, erfassen wir, wie du sie nutzt, zusammen mit deiner E-⁠Mail. Nie, was du schreibst.",
         "off": "Nutzungsdaten sind aus.",
         "turnOff": "Ausschalten",
@@ -1034,7 +1037,7 @@
       "title": "Wie heißt dein Workspace?",
       "lead": "Hier reden das Team und die Agenten miteinander.",
       "zone": "Zeitzone: {{zone}}",
-      "zoneChange": "ändern",
+      "zoneChange": "Ändern",
       "logoHelp": "Ein PNG mit transparentem Hintergrund sieht am besten aus. Es erscheint für alle in der Seitenleiste.",
       "logoPick": "Logo auswählen",
       "logoChange": "Logo ändern",
@@ -2316,6 +2319,7 @@
     "phoneOpen": "Öffnen",
     "mac": "Mac-App",
     "macHelp": "Solange die App offen ist, auch im Hintergrund",
+    "macGet": "Herunterladen",
     "on": "An",
     "failed": "Das konnte nicht gespeichert werden. Versuch es noch einmal.",
     "loadFailed": "Deine Auswahl konnte gerade nicht geladen werden.",
@@ -2717,6 +2721,10 @@
       "confirmTitle": "Ist das dein {{surface}}?",
       "sentBy": "Dieser Absender hat deinen Code gesendet",
       "onlyYou": "Verknüpfe ihn nur, wenn du das bist.",
+      "askedBy": "Dieser Absender möchte dein Konto verknüpfen",
+      "onlyIfAsked": "Verknüpfe ihn nur, wenn du das bist und gerade selbst auf {{surface}} darum gebeten hast.",
+      "digits": "Die zwei Ziffern aus dem Chat",
+      "digitsHint": "Gib die zwei Ziffern ein, die {{surface}} dir zeigt. Du hast einen Versuch.",
       "workspace": "Antwortet in {{workspace}}",
       "confirm": "Ja, verknüpfen",
       "notMe": "Nicht ich",
@@ -2734,6 +2742,11 @@
       "unlinkTitle": "{{surface}} trennen?",
       "unlinkText": "{{assistant}} antwortet dir dort nicht mehr. Du kannst es jederzeit wieder verknüpfen.",
       "unlinked": "{{surface}} getrennt"
+    },
+    "workspace": {
+      "title": "Antwortet in",
+      "hint": "In {{surface}} sprichst du immer nur mit einem Workspace.",
+      "choose": "Workspace wählen"
     },
     "nudge": {
       "title": "Erinnerung an Ungelesenes",
@@ -2757,50 +2770,24 @@
       "gone": "Dieser Link zum Rückgängigmachen funktioniert nicht mehr",
       "sender": "Dieser Absender"
     },
-    "page": {
-      "opening": "Seite wird geöffnet",
-      "gone": "Dieser Link funktioniert nicht mehr",
-      "lead": "Gib deine PIN ein, um es zu genehmigen.",
-      "leadFirst": "Wähle eine 6-stellige PIN, um es zu genehmigen. Sie bestätigt Aktionen wie diese über {{surface}}.",
-      "choosePin": "PIN wählen",
-      "repeatPin": "Noch einmal eingeben",
-      "pin": "Deine PIN",
-      "mismatch": "Die beiden PINs stimmen nicht überein. Gib die zweite noch einmal ein.",
-      "approve": "Genehmigen",
-      "refuse": "Ablehnen",
-      "forgot": "PIN vergessen?",
-      "emailed": "Wir haben dir einen Link per E-Mail geschickt. Wähle dort deine PIN und komm dann zu dieser Seite zurück.",
-      "notYours": "{{who}} entscheidet das in der App.",
-      "notYoursSomeone": "Jemand, der es genehmigen darf, entscheidet das in der App.",
-      "approved": "Genehmigt",
-      "refused": "Abgelehnt",
-      "expired": "Diese Anfrage ist abgelaufen",
-      "back": "Geh zurück zu {{surface}}. Dein Assistent macht dort weiter.",
-      "setFirst": "Wähle zuerst deine PIN",
-      "setFirstLead": "Zum Genehmigen über {{surface}} brauchst du eine PIN, und ein Link aus dem Chat kann sie nicht wählen. Wähle sie angemeldet in der App und komm dann zu dieser Seite zurück.",
-      "setFirstLeadEmail": "Zum Genehmigen über {{surface}} brauchst du eine PIN, und ein Link aus dem Chat kann sie nicht wählen. Wähle sie angemeldet in der App oder über einen Link, den wir dir per E-Mail schicken. Komm dann zu dieser Seite zurück.",
-      "openApp": "In der App wählen",
-      "emailMe": "Link per E-Mail schicken"
-    },
-    "pinReset": {
-      "title": "Wähle deine PIN",
-      "lead": "Sechs Ziffern. Du gibst sie ein, um Aktionen zu genehmigen, um die du über deine Chat-App bittest.",
-      "button": "Meine PIN speichern",
-      "done": "PIN gespeichert",
-      "doneLead": "Geh zurück zur Seite aus {{surface}} und genehmige mit ihr.",
-      "gone": "Dieser Link funktioniert nicht mehr"
-    },
     "via": "via {{surface}}",
     "viaTip": "Gesendet von {{person}} über {{surface}}",
     "forwarded": "weitergeleitet über {{surface}}",
     "forwardedTip": "{{person}} hat das aus {{surface}} weitergeleitet. Die Worte stammen von jemand anderem.",
-    "pin": {
-      "set": "PIN festlegen",
-      "change": "PIN ändern",
-      "title": "Deine {{surface}}-PIN",
-      "row": "Deine PIN",
-      "text": "Sechs Ziffern, mit denen du Aktionen genehmigst, um die du über {{surface}} bittest. Sie wird nie im Chat gesendet.",
-      "save": "PIN speichern"
+    "approval": {
+      "sendEmail": "Eine neue E-Mail senden",
+      "merge": "Einen Pull Request auf GitHub mergen",
+      "deleteBranches": "Branches auf GitHub löschen",
+      "deleteSecret": "Einen Eintrag aus dem Vault löschen",
+      "text": "Text",
+      "name": "Name",
+      "branch": "Branch",
+      "repository": "Repository",
+      "pullRequest": "Pull Request",
+      "method": "Merge-Methode",
+      "commitTitle": "Commit-Titel",
+      "commitMessage": "Commit-Nachricht",
+      "empty": "(leer)"
     }
   },
   "team": {
@@ -4235,7 +4222,7 @@
     "risky": {
       "title": "Nur Riskantes",
       "text": "Fragt vor dem Löschen, Senden oder Bezahlen.",
-      "when": "Nur bei Riskantem"
+      "when": "Nur Riskantes"
     },
     "never": {
       "title": "Nie fragen",
@@ -5536,18 +5523,35 @@
     "skip": "Überspringen",
     "skipFailed": "Die Frage konnte nicht übersprungen werden. Versuch es noch einmal.",
     "dismissed": "{{name}} hat diese Frage übersprungen.",
-    "dismissedByYou": "Du hast diese Frage übersprungen."
+    "dismissedByYou": "Du hast diese Frage übersprungen.",
+    "location": {
+      "group": "Standortanfrage von {{agent}}",
+      "share": "Teilen",
+      "decline": "Ablehnen",
+      "blocked": "Erlaube den Standort für diese Seite in deinem Browser und versuch es dann noch einmal.",
+      "unavailable": "Dein Standort konnte nicht ermittelt werden. Versuch es noch einmal.",
+      "failed": "Dein Standort konnte nicht geteilt werden. Versuch es noch einmal.",
+      "declineFailed": "Ablehnen hat nicht geklappt. Versuch es noch einmal.",
+      "shared": "Geteilt",
+      "sharedBy": "Geteilt von {{name}}",
+      "approximate": "ungefähr",
+      "declinedByYou": "Du hast abgelehnt",
+      "declined": "{{name}} hat abgelehnt",
+      "answeredInChat": "Im Gespräch beantwortet"
+    }
   },
   "ask": {
     "kindOther": {
       "approval": "Bittet um Freigabe",
+      "location": "Bittet um einen Standort",
       "browser": "Braucht jemanden im Browser",
       "desktop": "Braucht jemanden am Computer"
     },
     "kind": {
       "approval": "Bittet um deine Freigabe",
       "secret": "Bittet um ein Secret",
-      "question": "Fragt",
+      "question": "Frage",
+      "location": "Bittet um deinen Standort",
       "browser": "Braucht dich im Browser",
       "desktop": "Braucht dich am Computer",
       "proposal": "Schlägt eine Änderung vor",
@@ -5555,6 +5559,24 @@
       "team": "Schlägt ein Team vor",
       "firstTask": "Erste Aufgabe",
       "code": "Schlägt eine Code-Sitzung vor"
+    },
+    "kindDone": {
+      "approval": "Hat um deine Freigabe gebeten",
+      "secret": "Hat um ein Secret gebeten",
+      "question": "Hat gefragt",
+      "location": "Hat um deinen Standort gebeten",
+      "browser": "Brauchte dich im Browser",
+      "desktop": "Brauchte dich am Computer",
+      "proposal": "Hat eine Änderung vorgeschlagen",
+      "agent": "Hat einen neuen Agenten vorgeschlagen",
+      "team": "Hat ein Team vorgeschlagen",
+      "code": "Hat eine Code-Sitzung vorgeschlagen"
+    },
+    "kindDoneOther": {
+      "approval": "Hat um Freigabe gebeten",
+      "location": "Hat um einen Standort gebeten",
+      "browser": "Brauchte jemanden im Browser",
+      "desktop": "Brauchte jemanden am Computer"
     },
     "waitingYou": "wartet auf dich",
     "waitingFor": "wartet auf {{name}}",
@@ -5565,6 +5587,7 @@
       "approval": "<b>{{name}}</b> wartet auf deine Freigabe",
       "secret": "<b>{{name}}</b> wartet auf ein Secret",
       "question": "<b>{{name}}</b> wartet auf eine Antwort",
+      "location": "<b>{{name}}</b> wartet auf deinen Standort",
       "browser": "<b>{{name}}</b> braucht dich im Browser",
       "desktop": "<b>{{name}}</b> braucht dich am Computer",
       "proposal": "<b>{{name}}</b> schlägt eine Änderung vor",
@@ -5649,6 +5672,7 @@
       "doneRoutine": "Freigegeben. {{routine}} fragt danach nicht mehr.",
       "undoRoutine": "Zum Rückgängigmachen geh in die Einstellungen der Routine."
     },
+    "valueLine": "{{label}}: {{value}}",
     "email": {
       "from": "Von",
       "to": "An",
@@ -8186,7 +8210,6 @@
   "members": {
     "column": {
       "label": "Mitglieder von #{{channel}}",
-      "group": "{{name}} — {{count}}",
       "ownerTitle": "Inhaber des Workspace",
       "more": "{{count}} weitere zeigen",
       "find": "Personen und Agenten suchen"
@@ -8198,6 +8221,7 @@
     "rolesAdd": "Rolle hinzufügen",
     "rolesChange": "Rollen ändern",
     "moreOf": "Mehr zu {{name}}",
+    "talk": "Chatten",
     "outside": {
       "chip": "Extern",
       "title": "Externe Person"
@@ -8391,6 +8415,7 @@
       "mine": "Deine Vorschläge",
       "label": "Vorschlag für {{email}}",
       "waiting": "Wartet auf einen Admin · {{when}}",
+      "cancel": "Vorschlag zurückziehen",
       "cancelOf": "Vorschlag für {{email}} zurückziehen",
       "cancelled": "Vorschlag zurückgezogen."
     },
@@ -11184,6 +11209,7 @@
       "editTitle": "Wiederkehrenden Termin ändern",
       "deleteTitle": "Wiederkehrenden Termin löschen",
       "body": "Dieser Termin wiederholt sich. Was möchtest du ändern?",
+      "deleteBody": "Dieser Termin wiederholt sich. Welche Termine möchtest du löschen?",
       "this": "Diesen Termin",
       "following": "Diesen und alle folgenden",
       "all": "Alle Termine"
@@ -16977,14 +17003,8 @@
       "taken": "Dieser Absender ist mit einem anderen agentes.chat-Konto verknüpft. Heb die Verknüpfung dort auf und sende dann einen neuen Code.",
       "undoGone": "Dieser Rückgängig-Link wurde schon benutzt oder ist abgelaufen. Heb die Verknüpfung stattdessen in deinen Benachrichtigungseinstellungen auf.",
       "codeGone": "Dieser Code ist falsch, schon benutzt oder nach 10 Minuten abgelaufen. Erstelle einen neuen Code und sende ihn noch einmal.",
-      "pageGone": "Dieser Link ist abgelaufen. Bitte deinen Assistenten im Chat um einen neuen.",
-      "pageElsewhere": "Dieser Link wurde auf einem anderen Gerät geöffnet. Bitte deinen Assistenten im Chat um einen neuen.",
-      "pinWrong": "Falsche PIN. Verbleibende Versuche: {{left}}.",
-      "pinLocked": "Zu viele falsche PINs. Versuch es später noch einmal oder wähle in der App eine neue PIN.",
-      "pinShape": "Deine PIN hat 6 Ziffern.",
-      "pinResetGone": "Dieser Link wurde schon benutzt oder ist abgelaufen. Fordere mit „PIN vergessen?“ einen neuen an.",
-      "pinUnset": "Wähle zuerst deine PIN. Wähle sie angemeldet in der App.",
-      "emailUnverified": "Deine E-Mail-Adresse ist noch nicht bestätigt. Wähle deine PIN stattdessen in der App."
+      "digitsWrong": "Das waren nicht die richtigen Ziffern, deshalb wurde die Anfrage abgebrochen. Frag in der Chat-App noch einmal an oder erstelle hier einen Code.",
+      "digitsNeeded": "Gib die zwei Ziffern ein, die die Chat-App dir zeigt, und bestätige dann."
     },
     "wallpaper": {
       "notYours": "Dieses Foto gehört nicht dir.",
@@ -20069,6 +20089,42 @@
       "notDone": "{{to}} ist nicht fertig geworden. {{from}} schreibt",
       "handedOff": "{{to}} arbeitet an dem, was {{from}} übergeben hat"
     },
+    "consultLine": {
+      "answering": "Antwortet {{name}}",
+      "helping": "Hilft {{name}}",
+      "yourApproval": "Wartet auf deine Freigabe",
+      "yourAnswer": "Wartet auf deine Antwort",
+      "waitingApproval": "Wartet auf eine Freigabe",
+      "waitingInput": "Wartet auf eine Antwort",
+      "waitingComputer": "Wartet auf den Computer",
+      "waitingProvider": "Die KI antwortet nicht · versucht es von selbst erneut",
+      "waitingAgents": "Hat einen Teil weitergegeben und wartet auf Rückmeldung",
+      "queued": "In der Warteschlange",
+      "answered": "Schreibt, {{name}} hat geantwortet",
+      "done": "Schreibt, {{name}} ist fertig",
+      "notDone": "Schreibt, {{name}} ist nicht fertig geworden",
+      "writing": "Schreibt"
+    },
+    "talkCard": {
+      "state": {
+        "answering": "Antwortet",
+        "working": "Arbeitet daran",
+        "waitingApproval": "Wartet auf Freigabe",
+        "waitingInput": "Wartet auf eine Antwort",
+        "waitingComputer": "Wartet auf den Computer",
+        "waitingProvider": "KI antwortet nicht",
+        "waitingYourApproval": "Wartet auf deine Freigabe",
+        "waitingYourAnswer": "Wartet auf deine Antwort",
+        "queued": "In der Warteschlange",
+        "handedOn": "Wartet auf andere Agenten",
+        "noAnswer": "Hat nicht geantwortet",
+        "notFinished": "Nicht fertig geworden",
+        "stopped": "Gestoppt",
+        "neverStarted": "Nie angefangen",
+        "noReply": "Ohne Antwort aufgehört",
+        "someAnswered": "{{done}} von {{total}} haben geantwortet"
+      }
+    },
     "consultation": {
       "answered": "{{name}} hat geantwortet",
       "expired": "{{name}} hat nicht rechtzeitig geantwortet",
@@ -20279,6 +20335,7 @@
         "checkingCalendar": "Den Kalender geprüft",
         "schedulingEvent": "Im Kalender eingetragen",
         "askingQuestion": "Eine Frage gestellt",
+        "askingLocation": "Nach dem Standort gefragt",
         "reacting": "Auf die Nachricht reagiert",
         "sendingGif": "Ein GIF gesendet",
         "sendingSticker": "Einen Sticker gesendet",
@@ -20404,6 +20461,7 @@
       "checkingCalendar": "Prüfen des Kalenders",
       "schedulingEvent": "Planen eines Termins",
       "askingQuestion": "Vorbereiten einer Frage",
+      "askingLocation": "Fragen nach dem Standort",
       "reacting": "Reagieren",
       "sendingGif": "Senden eines GIFs",
       "sendingSticker": "Senden eines Stickers",
@@ -20718,6 +20776,10 @@
     "ask_user": {
       "label": "Die Person fragen",
       "description": "Stellt eine kurze Frage und wartet auf die Antwort."
+    },
+    "ask_location": {
+      "label": "Nach dem Standort fragen",
+      "description": "Bittet die Person, einmal mitzuteilen, wo sie ist, für das, worum sie gebeten hat (Orte in der Nähe, Routen)."
     },
     "vault_list": {
       "label": "Im Vault nachsehen",
@@ -21961,11 +22023,20 @@
     "owner": "Verantwortlich",
     "usage": "Diesen Monat",
     "spentOf": "{{spent}} von {{limit}}",
-    "tasks": "Letzte Aufgaben",
+    "pictureNow": "Gerade aktualisiert",
+    "pictureAt": "Aktualisiert {{time}}",
     "usingBrowser": "Nutzt Chrome",
     "usingScreen": "Nutzt den Computer",
     "screenOff": "Der Bildschirm ist aus",
     "screenOffHelp": "Er geht an, wenn jemand zusieht."
+  },
+  "sideColumn": {
+    "title": "Details",
+    "files": "Neueste Dateien",
+    "seeAllFiles": "Alle ansehen",
+    "filesEmpty": "Dateien aus diesem Gespräch erscheinen hier.",
+    "you": "Du",
+    "resize": "Spaltenbreite"
   },
   "cliTools": {
     "read": "Gelesen",
@@ -22182,6 +22253,7 @@
     "state": {
       "working": "Arbeitet",
       "ok": "Wartet auf dich",
+      "okOther": "Wartet auf Freigabe",
       "answer": "Wartet auf eine Antwort",
       "computerOffline": "Wartet auf den Computer",
       "plan": "Wartet auf das Abo",

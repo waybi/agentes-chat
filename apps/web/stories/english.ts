@@ -75,6 +75,23 @@ export const ENGLISH: Record<string, string> = {
   "Pedidos mais comuns nos reviews": "Most asked for in reviews",
   "Corrige o checkout com carrinho vazio": "Fix checkout with an empty cart",
   "Painel de erros da semana": "This week's errors",
+  "Organograma do time": "Team chart",
+  Pedido: "Request",
+  Menções: "Mentions",
+  "Nota média": "Average rating",
+  "Modo offline": "Offline mode",
+  "Exportar em PDF": "Export to PDF",
+  "Tema escuro": "Dark theme",
+  "Login com Google": "Sign in with Google",
+  "Incidente no checkout": "Checkout incident",
+  "O que aconteceu": "What happened",
+  "142 eventos desde ontem": "142 events since yesterday",
+  "Só afeta carrinhos vazios": "Only empty carts are affected",
+  "**38 clientes** tentaram pagar nesse período": "**38 customers** tried to pay in that time",
+  "Próximos passos": "Next steps",
+  "Corrigir a validação do carrinho": "Fix the cart's validation",
+  "Adicionar um teste": "Add a test",
+  "Acrescentei quem foi afetado.": "Added who was affected.",
   // Memories
   "Não suportar mais o Internet Explorer 11.": "Internet Explorer 11 is no longer supported.",
   "Decidido por Walter em #eng · 12 out": "Decided by Walter in #eng · Oct 12",
@@ -119,6 +136,14 @@ const RULES: [RegExp, string][] = [
   [/^Instruções de (.+)\.$/, "Instructions for $1."],
   [/^Pedidos assim chegaram (\d+) vezes esta semana\.$/, "Asked for $1 times this week."],
   [/\bacme\.com\.br\b/g, "example.com"],
+  [
+    /^O erro (`[^`]+`) em (`[^`]+`) começou às (\d+:\d+), logo depois do último deploy\.$/m,
+    "The $1 error in $2 started at $3, right after the last deploy.",
+  ],
+  [/^(\d+),(\d+)$/, "$1.$2"],
+  [/ · agente\]/g, " · agent]"],
+  [/<h1>Erros da semana<\/h1>/, "<h1>This week's errors</h1>"],
+  [/142 eventos, 3 issues abertas/, "142 events, 3 open issues"],
 ];
 
 const line = (text: string) => {

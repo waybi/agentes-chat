@@ -186,6 +186,9 @@ export function clockOf(seconds: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
 }
 
+/** A coordinate as an SVG the server writes holds it: two decimals at most, no trailing zeros. */
+export const svgNumber = (v: number) => String(Math.round(v * 100) / 100);
+
 /** `2.3 MB`, `12 KB`, `512 bytes`, `50.0 GB`: sizes in the English agents read. */
 export function formatBytes(n: number) {
   if (n < 1024) return `${n} bytes`;

@@ -33,6 +33,7 @@ import {
   UUID,
 } from "../authority";
 import { type CostKind, costlyGate, costlyKind, LONG_STEPS, unrequested } from "../brakes";
+import { SEND_DM_TOOL } from "../chat-tools";
 import { CODE_SESSION_HIDDEN_TOOLS } from "../code-session-tools";
 import {
   CONFIDENTIAL_STUB,
@@ -62,7 +63,7 @@ import { keysOfCall, RUN_CODE_TOOL, routineKeysAllowed, routineKeysKind } from "
 import { addRunStep } from "../runs";
 import { describeWhen } from "../schedule";
 import { REQUEST_SECRET_TOOL } from "../secrets";
-import { surfaceGate } from "../surfaces/turn";
+import { surfaceRefusal } from "../surfaces/turn";
 import {
   callTargets,
   checkTeamAction,
@@ -163,10 +164,13 @@ const RISKY_WORDS =
   /deploy|rollback|workflow|actions\.run|delete|remove|destroy|drop|purge|send|email|mail\b|sms|share|publish/i;
 /**
  * Merge, deploy, rollback, sends, deletes and whatever else `alwaysAsks` names: a person covering someone decides
- * these only when that person turned it on (`approval_covers.risky`).
+ * these only when that person turned it on (`approval_covers.risky`). Not the app's own message to a person of the
+ * workspace, which leaves nothing: a connected app's tool carries a prefix and a scope, so it is never taken for it.
  */
 export const highRisk = (tool: string, scope: string) =>
-  !MAIL_QUIET.has(scope) && (alwaysAsks(tool) || ALWAYS_SENSITIVE.test(scope) || RISKY_WORDS.test(`${tool} ${scope}`));
+  !MAIL_QUIET.has(scope) &&
+  !(tool === SEND_DM_TOOL && scope === "") &&
+  (alwaysAsks(tool) || ALWAYS_SENSITIVE.test(scope) || RISKY_WORDS.test(`${tool} ${scope}`));
 
 /**
  * The kinds "Aprovar sempre" keeps for this call (`approval_rules`), the narrowest first: a saved rule of any of them
@@ -585,7 +589,14 @@ export type InvokeResult =
   | { type: "result"; output: ToolOutput; ran?: Approval; autoApproved?: { by: string | null; reads: boolean } }
   | { type: "approval"; approval: Approval }
   /** `ask_user`: the executor posts the question and suspends the run. */
-  | { type: "question"; text: string; choices: string[] | null; requestedForUserId: string | null; why: string }
+  | {
+      type: "question";
+      text: string;
+      choices: string[] | null;
+      requestedForUserId: string | null;
+      why: string;
+      kind?: "location";
+    }
   /** `request_secret`: the executor posts the card and suspends the run. */
   | { type: "secret"; requestId: string };
 
@@ -1533,10 +1544,10 @@ export function createToolGateway(deps: {
         if (actions?.length && actions.every(opensPullRequestName)) tool = { ...tool, opensPullRequest: true };
       }
       if (tool.sensitive && tool.asksNobody?.(call.input)) tool = { ...tool, sensitive: false };
-      const surfaceSays = await surfaceGate(ctx, tool, call.input);
-      if (surfaceSays && "refuse" in surfaceSays) {
+      const surfaceSays = await surfaceRefusal(ctx, tool);
+      if (surfaceSays) {
         return finish(
-          { content: surfaceSays.refuse, isError: true, data: { code: "tool.surface", refusal: "surface" } },
+          { content: surfaceSays, isError: true, data: { code: "tool.surface", refusal: "surface" } },
           "refused",
         );
       }
@@ -1810,12 +1821,7 @@ export function createToolGateway(deps: {
         const [ran] = await ctx.db.select().from(approvals).where(eq(approvals.id, ahead.id));
         return { type: "result", output, ...(ran ? { ran } : {}) };
       }
-      const askPerson = async (
-        why: string,
-        remember: RememberedKind | null,
-        /** The person of a surface turn, who alone decides it, with their PIN (ADR 0226). */
-        onSurface?: { userId: string; name: string },
-      ): Promise<InvokeResult> => {
+      const askPerson = async (why: string, remember: RememberedKind | null): Promise<InvokeResult> => {
         const owner = await ownerOf(ctx);
         // A routine's request goes to the conversation it reports to, never its room; one asked by another
         // agent (ADR 0034) where the person is, not in the agents' DM.
@@ -1865,16 +1871,7 @@ export function createToolGateway(deps: {
             ownerRoleId: owner.ownerRoleId,
             expiresAt: new Date(now().getTime() + APPROVAL_TTL_MS),
             approveAlways: remember,
-            approvers: onSurface
-              ? {
-                  userIds: [onSurface.userId],
-                  label: onSurface.name,
-                  requestedBy: onSurface.userId,
-                  requesterDecides: true,
-                  // Not an admin nor whoever covers them: their say would stand in for the PIN.
-                  required: true,
-                }
-              : (asked?.approvers ?? null),
+            approvers: asked?.approvers ?? null,
             requestedByUserId: authority ? (authority.personId ?? routineCreatorOf(authority)) : null,
             highRisk: highRisk(tool.name, tool.scope),
           })
@@ -1898,13 +1895,6 @@ export function createToolGateway(deps: {
         await audit("pending", { reason: why || null, approvalId: row.id });
         return { type: "approval", approval: row };
       };
-      // A surface turn's act that would run without asking anyone waits for the person's own say, given with their
-      // PIN on a page the surface links to (ADR 0226): no rule, level or allowed repository stands in for it, since
-      // nothing typed on the surface proves who typed it. What asks someone anyway asks them as usual.
-      if (surfaceSays && !approves) {
-        unasked = false;
-        return askPerson(why, null, surfaceSays.confirm);
-      }
       if (approves) {
         // A card of a run doing a routine's job (its own run, or one its report or a teammate's answer woke:
         // `ownJobBrief`) offers "Sempre nesta rotina" where the action can be its own: the narrower word for the same

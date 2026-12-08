@@ -35,15 +35,19 @@ export function AuthFrame({
   children: ReactNode;
 }) {
   const col = useRef<HTMLElement>(null);
+  const logo = useRef<HTMLSpanElement>(null);
+  const lang = useRef<HTMLSpanElement>(null);
   const { t } = useTranslation();
   return (
     <div className={host ? "auth auth--host" : "auth"}>
       {/* Signed out only: a `languages={false}` screen shows inside a workspace, whose shell paints its own accent. */}
       {host && languages && <HostAccent accent={host.accent} />}
-      <AuthHorizon clear={() => [col.current]} />
-      <span className="auth__logo">{host ? <HostLockup host={host} /> : <Logo size={24} />}</span>
+      <AuthHorizon clear={() => [col.current, logo.current, lang.current]} />
+      <span className="auth__logo" ref={logo}>
+        {host ? <HostLockup host={host} /> : <Logo size={24} />}
+      </span>
       {languages && (
-        <span className="auth__lang">
+        <span className="auth__lang" ref={lang}>
           <LanguageSelect signedIn={false} align="end" />
         </span>
       )}

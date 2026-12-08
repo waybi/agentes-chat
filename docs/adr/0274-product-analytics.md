@@ -12,12 +12,13 @@
   `apps/mobile/src/lib/analytics.ts` (`useAnalytics`, the app's storage, `AppState`) and `screen-path.ts`
   (`screenPath`), the note `features/onboarding/UsageNote.tsx`, the switch in `features/me/AccountPage.tsx`; routes
   `apps/server/src/routes/app/tracker.ts` (`POST /api/app/t/{e,ce,i,b,h}`) and `account.ts` (`auth-config`'s
-  `productAnalytics`, `me`'s `productAnalytics`, `PUT /me/product-analytics`); sender
+  `analytics`, `me`'s `productAnalytics`, `PUT /me/product-analytics`); sender
   `packages/adapters/src/product-analytics.ts` (`createProductAnalyticsSender`: `forward`, `send`); the workspaces'
-  events `packages/engine/src/product-events.ts` (`productEvent`, `firstIn`, `sendProductEvents`, job
-  `product_analytics.track`); config `packages/config/src/schema.ts` (`ANALYTICS_API_URL`, `ANALYTICS_API_KEY`,
+  events `packages/engine/src/product-events.ts` (`productEvent`, `firstIn`, `sendProductEvents`, jobs
+  `product_analytics.track` and `product_analytics.delete`); config `packages/config/src/schema.ts` (`ANALYTICS_API_URL`, `ANALYTICS_API_KEY`,
   `ANALYTICS_COOKIE_PREFIX`, `ANALYTICS_COOKIE_DOMAIN`) and `index.ts` (`productAnalyticsOf`); column
-  `users.product_analytics` (migration 0401); tests `packages/analytics/test/*`, `apps/mobile/test/screen-path.test.ts`,
+  `users.product_analytics` and `product_analytics_ask` (migrations 0401, 0406); who is asked first
+  `apps/server/src/http/consent-region.ts` (`asksFirst`); tests `packages/analytics/test/*`, `apps/mobile/test/screen-path.test.ts`,
   `packages/adapters/test/product-analytics.test.ts`, `packages/engine/test/product-events.test.ts`,
   `apps/server/test/product-analytics.test.ts`, `packages/config/src/index.test.ts`
 
@@ -66,13 +67,15 @@ to be known there by their e-mail too.
    that domain whose tracker uses the same names shares its visitor with the app; without a domain (or on a site not
    under it), the browser's own storage, for this site alone.
 5. **Off unless the operator names a collector.** `ANALYTICS_API_URL` unset: every call is dropped (`204`), nothing is
-   queued, `auth-config`'s `productAnalytics` is null, and the apps neither track nor show the switch. The key is the
+   queued, `auth-config`'s `analytics` is null, and the apps neither track nor show the switch. The key is the
    server's alone; the apps learn only the cookies' names. Independent of `TELEMETRY`.
-6. **On by default for each person, said once, turned off in two places.** `users.product_analytics` is true for every
-   account. The onboarding's first step (the workspace's and the member's on the web, the first run's on the phone)
+6. **On by default for each person, said once, turned off in two places.** `users.product_analytics` is the person's
+   choice, null until they make one. The onboarding's first step (the workspace's and the member's on the web, the first run's on the phone)
    says it in one line, with Turn off; Settings › Your account (the phone's Account) keeps the switch. Nowhere else: not on the
    sign-in or sign-up pages, not on every step. The switch belongs to the account and holds on every device: turned
-   off, the app stops its tracker at once, the route drops their calls, and the job drops what was queued for them.
+   off, the app stops its tracker at once, the route drops their calls, and the job drops what was queued for them. The
+   app also takes the visitor and the session off the device (the shared cookies too, with no new ones in their place),
+   so a later visit to the website is a new visitor's, and not theirs.
 7. **The workspaces' events go through the outbox, never in a request.** `productEvent` queues after the thing it
    describes (a failure to queue is swallowed); with no collector at boot nothing is queued (`enableProductEvents`).
    `once` keys an event (a member joining a workspace counts once); `first` adds a workspace's first of its kind
@@ -80,6 +83,37 @@ to be known there by their e-mail too.
    The job posts them to `ANALYTICS_API_URL` as one JSON batch in the Segment spec's shape (`identify` with e-mail and
    language before a person's first events in this process, then `track`), checks the person's switch when it sends,
    drops a refusal for good (a 4xx other than 408 and 429) and retries anything else.
+8. **Where the law asks first, off until a yes.** In the EEA, the UK and Switzerland, and wherever the server can't tell
+   the country (`CF-IPCountry` missing or unknown: a server not behind Cloudflare asks everyone), `asksFirst` holds. With
+   nobody signed in, no tracker runs and nothing is kept on the device (`auth-config`'s `analytics.asks`). For an
+   account with no choice, `me` says `productAnalytics: false` and `productAnalyticsAsk: true`, and the onboarding's line
+   is a question (Allow, Don't allow, the privacy policy). The route drops calls by the same rule, whatever the app does.
+   A choice wins anywhere. The workspaces' events have no request to place, so the account keeps what its apps last
+   said (`product_analytics_ask`, set at sign-up and by `me`; true until known). Turning it on starts the tracker only
+   once the server has the choice. The apps decide by a `me` the server answered since they started, never the device's
+   snapshot of one (`useAnalyticsPerson`). `auth-config` says it as `analytics`, not the first version's
+   `productAnalytics`: phones still on an app from before this rule see no collector, and track nothing.
+9. **A browser's own signal.** Do Not Track (`"1"`) or Global Privacy Control: the web tracker never starts, so it sends
+   and keeps nothing, whatever the choice. It says nothing about the account, so the workspaces' events follow the choice.
+10. **A deleted account leaves the collector.** The transaction that deletes an account for good queues
+   `product_analytics.delete`, whatever the person chose: a batch of one call to `ANALYTICS_API_URL`, tried again until
+   the collector takes it (a refusal too, unlike the events), for about 30 days, with the same `messageId` each time. The collector deletes the person it knows
+   by `userId`, or else by the address, and what it holds about them:
+
+   ```json
+   {
+     "batch": [
+       {
+         "type": "delete",
+         "messageId": "<uuid>",
+         "userId": "<account id>",
+         "timestamp": "<ISO 8601, when the account was deleted>",
+         "context": { "traits": { "email": "ana@example.com" }, "library": { "name": "agentes.chat-server" } }
+       }
+     ],
+     "sentAt": "<ISO 8601>"
+   }
+   ```
 
 ## Consequences
 

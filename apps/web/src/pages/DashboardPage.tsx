@@ -8,7 +8,7 @@ import {
   useUpdateDashboard,
 } from "@agenteschat/client";
 import { errorCode, errorText } from "@agenteschat/client/lib/errors";
-import { relativeTime } from "@agenteschat/client/lib/format";
+import { newName, relativeTime } from "@agenteschat/client/lib/format";
 import {
   Button,
   Dialog,
@@ -275,7 +275,7 @@ function RenameBody({ board, onClose }: { board: Dashboard; onClose: () => void 
   const update = useUpdateDashboard(org.id);
   const [title, setTitle] = useState(board.title);
   const [about, setAbout] = useState(board.about);
-  const ready = title.trim().length > 0;
+  const ready = title.trim() !== "" && (newName(title, board.title) !== null || about.trim() !== board.about.trim());
   return (
     <form
       className="db-form"

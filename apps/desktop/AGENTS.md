@@ -25,10 +25,15 @@ desktop-only change is not checked by them, and the next web pull request fails 
 - Words in `src/i18n/keys.en.ts` and `keys.pt-BR.ts`, every ready language too; no semicolon, no em dash.
   [`test/i18n.test.ts`] Every word through `t()`. [advisory: no guard reads `apps/desktop/src` for literal text]
 - Outside Tauri the app runs on a fake host, for designing a window in a browser:
-  `?window=popover|app|notch&scenario=first|windows|linux|cloud|selfhost|link|here` (`src/main.tsx`, `src/host/fake.ts`).
+  `?window=popover|app|notch&scenario=first|windows|linux|cloud|selfhost|link|here` (`src/dev/address.ts`, `src/host/fake.ts`).
 
-What nothing checks: no layout (geometry) or layout-shift check lays the desktop's windows out, and none of them is in
-the catalog's pictures. How they look on WebKit, WebView2 and WebKitGTK, in light and dark, is checked by a person on a
-build of the Desktop workflow (`.github/workflows/desktop.yml`, run by hand). The Desktop bench measures opening, memory
+The catalog pictures each window and its main states in Chrome, light and dark, on every pull request that touches
+what draws them (`apps/desktop/stories`, `tools/catalog/README.md`): a new window or state gets a story there.
+`scripts/catalog/coverage.ts` lists the typed states with no story; an error or a menu with no typed name is counted
+by nothing.
+
+What nothing checks: no layout (geometry) or layout-shift check lays the desktop's windows out. How they look on
+WebKit, WebView2 and WebKitGTK is checked by a person on a build of the Desktop workflow
+(`.github/workflows/desktop.yml`, run by hand). The Desktop bench measures opening, memory
 and idle CPU, not looks. Code behind `#[cfg(target_os = "macos")]` or Windows' is built only there: run `cargo check`
 in `src-tauri` before a pull request.

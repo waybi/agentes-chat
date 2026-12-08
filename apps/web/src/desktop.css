@@ -28,19 +28,20 @@ html[data-desktop-renderer="cpu"] *::after {
   /* biome-ignore lint/complexity/noImportantStyles: painting on the CPU must beat every component's own loop */
   animation-iteration-count: 1 !important;
 }
-/* Nobody sees the app (`data-sight`, packages/ui/src/sight.ts, ADR 0228: hidden, or another window in front with the
-   pointer elsewhere): an endless loop (typing dots, pulses, shimmers) ends its round and waits, here and in a browser
-   tab. The desktop window keeps running its page out of sight, where each loop kept the GPU drawing for nobody. Only
-   loops: what plays once (a message fading in) still plays. Not when merely `idle`: someone reading while an agent
-   works still sees it working. */
-html[data-sight="away"] *,
-html[data-sight="away"] *::before,
-html[data-sight="away"] *::after,
+/* Nobody can see the app (`data-sight`, packages/ui/src/sight.ts, ADR 0228): an endless loop (typing dots, pulses,
+   shimmers) ends its round and waits, here and in a browser tab. The desktop window keeps running its page out of
+   sight, where each loop kept the GPU drawing for nobody. Only loops: what plays once (a message fading in) still
+   plays. Not when merely `idle` or `away`: someone reading, or with the window beside the one they type in, still sees
+   an agent working, and a loader that stands still reads as a hung app. */
 html[data-sight="hidden"] *,
 html[data-sight="hidden"] *::before,
 html[data-sight="hidden"] *::after {
-  /* biome-ignore lint/complexity/noImportantStyles: with nobody looking, no component's loop may keep going */
+  /* biome-ignore lint/complexity/noImportantStyles: out of sight, no component's loop may keep going */
   animation-iteration-count: 1 !important;
+}
+/* Another window in front: the light over the words at work is a repaint a frame, so it takes 24 steps a second. */
+html[data-sight="away"] {
+  --shine-ease: steps(48);
 }
 /* Full screen: the buttons hide, so does their room. Windows and Linux keep the system's own title bar. */
 html[data-fullscreen],

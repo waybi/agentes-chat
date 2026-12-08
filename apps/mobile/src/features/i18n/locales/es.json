@@ -153,7 +153,16 @@
       "request": "La solicitud",
       "why": "Por qué",
       "service": "Servicio",
-      "nextTime": "La próxima vez"
+      "nextTime": "La próxima vez",
+      "asks": "{{name}} pide tu aprobación",
+      "asksOther": "{{name}} pide aprobación",
+      "asked": "{{name}} pidió tu aprobación",
+      "askedOther": "{{name}} pidió aprobación",
+      "wholeEmail": "Ver el correo completo",
+      "emailTitle": "El correo",
+      "whenAsks": "Cuándo pregunta {{name}}",
+      "nextOnes": "Vale para las próximas solicitudes.",
+      "nextOnesLikeWorkspace": "Como el espacio de trabajo. Vale para las próximas solicitudes."
     },
     "fromMailbox": "desde {{from}}",
     "details": {
@@ -458,6 +467,11 @@
       "answeredByYou": "Respondiste: {{answer}}",
       "taken": "Esta pregunta ya se respondió o se cerró.",
       "closed": "Se cerró sin respuesta."
+    },
+    "location": {
+      "denied": "No se permitió la ubicación. Toca Compartir para permitirla.",
+      "blocked": "El acceso a la ubicación está desactivado. Actívalo en Ajustes.",
+      "off": "La ubicación está desactivada en este dispositivo. Actívala para compartir."
     },
     "approvalPreview": "Solicitud para aprobar",
     "reactionLabel": "{{emoji}} {{count}}",
@@ -859,11 +873,6 @@
     "keepEditing": "Seguir editando"
   },
   "newAgent": {
-    "identityQuestion": "¿Quién es el agente?",
-    "identityLead": "Su nombre, cómo llamarlo en el chat y su cara.",
-    "handleMention": "Menciona a @{{handle}} para llamarlo.",
-    "handleFromName": "En el chat: @{{handle}}. Se crea a partir del nombre. Puedes cambiarlo.",
-    "handleFromNameEmpty": "Su @ en el chat se crea a partir del nombre.",
     "planHint": "O conecta tu plan de IA: así {{name}} piensa con él, sin gastar la clave.",
     "partly": "El agente se creó, pero parte de lo que trae su rol no se aplicó. Ajústalo en su perfil.",
     "import": {
@@ -2588,7 +2597,37 @@
     },
     "machine": {
       "toolsHow": "Toca una herramienta activada para desactivarla. Para volver a activarla: en el propio ordenador, o aquí quien lo conectó.",
-      "toolsHowOwner": "Toca una herramienta para activarla o desactivarla."
+      "toolsHowOwner": "Toca una herramienta para activarla o desactivarla.",
+      "agents": "Agentes",
+      "seeScreen": "Ver pantalla",
+      "specs": "{{cpus}} CPU · {{memoryGb}} GB · {{diskGb}} GB de disco",
+      "folders": "Carpetas",
+      "toolsOn_one": "{{count}} activa",
+      "toolsOn_many": "{{count}} activas",
+      "toolsOn_other": "{{count}} activas",
+      "toolsNone": "Ninguna activa",
+      "proxyOn": "Activo",
+      "proxyWorkspace": "Del espacio de trabajo",
+      "proxyNone": "Ninguno",
+      "proxyNow": "Ahora",
+      "proxyNoneLabel": "Sin proxy",
+      "proxyWorks": "Funciona bien",
+      "proxyFailed": "No funcionó",
+      "proxyTesting": "Probando…",
+      "proxyRemove": "Quitar proxy",
+      "tasksRoom": "{{running}} en curso · caben {{more}} más",
+      "tasksFull": "{{running}} en curso · lleno por ahora",
+      "helpTeam": "Ayudar al equipo",
+      "helpOffWorkspace": "Apagado para el espacio de trabajo",
+      "lendInternet": "Prestar su internet",
+      "lendOnly": "Usar solo este internet",
+      "wifiNear": "En la misma wifi",
+      "pauseOutdated": "Actualiza su app para pausarla",
+      "browserAny": "Cualquier sitio",
+      "browserOnly": "Solo {{sites}}",
+      "browserHelping": "Una persona tiene el control",
+      "version": "Versión",
+      "disk": "Disco"
     },
     "import": {
       "preparing": "Preparando el archivo…",

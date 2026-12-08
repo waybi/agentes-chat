@@ -15,13 +15,17 @@ export const BUDGET = {
    * the kit's one dialog frame with its "Discard changes?" line, and the kit's words in the person's language; 790:
    * the English words of the voice setup's choices, rebuilt with one way per option; 794: with the web's own settings
    * row gone, Notifications no longer shares a chunk with the web push code the shell loads, so the bundler splits that
-   * code, the outside chat app's row and its QR code into chunks of their own, some preloaded).
+   * code, the outside chat app's row and its QR code into chunks of their own, some preloaded; 796: the card an agent's
+   * question for the person's location or a choice shows in the chat).
    */
-  startJs: 794,
+  startJs: 796,
   /** The stylesheets index.html loads (119: the widgets' six kinds and their agent's foot, ADR 0135). */
   startCss: 119,
-  /** Any one script of the app, a page's or a library's (not the diagram frame's own files). */
-  chunk: 225,
+  /**
+   * Any one script of the app, a page's or a library's (not the diagram frame's own files; 230: the legal pages' text in
+   * every language, loaded by `/terms` and `/privacy` alone, with the Privacy Policy's product analytics, ADR 0274).
+   */
+  chunk: 230,
   /**
    * One language's words (loaded with the app, the person's language only; 365: the widgets' six kinds, ADR 0135; 366:
    * an AI account its provider put on hold, a state of its own, and product analytics' note and switch, ADR 0274; 367:

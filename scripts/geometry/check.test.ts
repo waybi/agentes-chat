@@ -63,6 +63,42 @@ describe("geometry check", () => {
     expect([...edges]).toEqual(["root>ul.list", "ul.list>li.", "li.>input.x", "li.>b."]);
   });
 
+  test("an icon's tone is only its color: the icon keeps its name, and its screen makes no new pair", () => {
+    const plain = '<p class="row"><svg class="ac-icon sk-a sk-b"></svg></p>';
+    const toned = plain.replace("ac-icon ", "ac-icon ac-icon--faint ");
+    expect([...edgesOf(toned)]).toEqual([...edgesOf(plain)]);
+    const window: { geometry?: { sig: (el: object) => string } } = {};
+    new Function("window", readFileSync(join(import.meta.dir, "rules.js"), "utf8"))(window);
+    const svg = (className: string) => ({ tagName: "SVG", className: { baseVal: className }, matches: () => false });
+    expect(window.geometry?.sig(svg("ac-icon ac-icon--faint sk-a sk-b"))).toBe("svg.ac-icon.sk-a.sk-b");
+    expect(window.geometry?.sig(svg("ac-btn ac-btn--sm sk-a sk-b"))).toBe("svg.ac-btn.ac-btn--sm.sk-a");
+    // A modifier that moves the icon is part of what it is.
+    expect(window.geometry?.sig(svg("ac-icon ac-icon--inline ac-icon--faint"))).toBe("svg.ac-icon.ac-icon--inline");
+    expect([...edgesOf('<p class="row"><svg class="ac-icon ac-icon--inline ac-icon--faint"></svg></p>')]).toEqual([
+      "root>p.row",
+      "p.row>svg.ac-icon ac-icon--inline",
+    ]);
+    expect([...edgesOf('<span class="ac-icon--orbit ac-pixspin"><i class="ac-icon--ok x"></i></span>')]).toEqual([
+      "root>span.ac-icon--orbit ac-pixspin",
+      "span.ac-icon--orbit ac-pixspin>i.x",
+    ]);
+  });
+
+  test("sig and edgesOf leave out every tone the kit's Icon takes", () => {
+    const icon = readFileSync(join(import.meta.dir, "../../packages/ui/src/icons/Icon.tsx"), "utf8");
+    const tones = [...(icon.match(/type IconTone = ([^;]+);/)?.[1] ?? "").matchAll(/"(\w+)"/g)].map((m) => m[1]);
+    expect(tones.length).toBeGreaterThan(0);
+    const window: { geometry?: { sig: (el: object) => string } } = {};
+    new Function("window", readFileSync(join(import.meta.dir, "rules.js"), "utf8"))(window);
+    for (const tone of tones) {
+      const className = `ac-icon ac-icon--${tone} sk-a`;
+      expect(window.geometry?.sig({ tagName: "SVG", className: { baseVal: className }, matches: () => false })).toBe(
+        "svg.ac-icon.sk-a",
+      );
+      expect([...edgesOf(`<svg class="${className}"></svg>`)]).toEqual(["root>svg.ac-icon sk-a"]);
+    }
+  });
+
   test("a screen that adds no new pair isn't laid out again, whatever order they came in", () => {
     const html: Record<string, string> = {
       a: '<div class="a"><span class="c"></span></div>',
@@ -287,5 +323,49 @@ describe("the baseline only shrinks", () => {
     const now = [...base, "edge@320 a.b in c.d", "pad@320 span.x in div.y", "formfill@1280 div.x in div.y"];
     expect(unexplained(base, now, rules, accepted)).toEqual(["edge@320 a.b in c.d"]);
     expect(unexplained(now, base, rules, new Set())).toEqual([]);
+  });
+
+  test("an entry whose element only gained or lost a kit modifier is renamed, not added", async () => {
+    const { unexplained } = await import("./baseline-shrinks");
+    const rules = new Set(["captop", "edge"]);
+    const base = ["captop@1280 span.ac-avatar.ac-avatar--agent in a.team-who", "edge@320 a.b in c.d"];
+    const renamed = [
+      "captop@1280 span.ac-avatar.ac-avatar--agent.ac-avatar--fill in a.team-who",
+      "edge@320 a.b in c.d",
+    ];
+    expect(unexplained(base, renamed, rules, new Set())).toEqual([]);
+    // Kept beside the old entry, or moved to another box, it is a new offender.
+    expect(unexplained(base, [...base, renamed[0] as string], rules, new Set())).toEqual([renamed[0]]);
+    const moved = "captop@1280 span.ac-avatar.ac-avatar--fill in a.team-row";
+    expect(unexplained(base, [moved, "edge@320 a.b in c.d"], rules, new Set())).toEqual([moved]);
+  });
+
+  test("a gained modifier that pushes the app's class out of the three-class name is still a rename", async () => {
+    const { unexplained } = await import("./baseline-shrinks");
+    const rules = new Set(["pad", "clip"]);
+    const base = ["pad@1280 button.ac-btn.ac-btn--sm.cmp-take"];
+    const ghost = "pad@1280 button.ac-btn.ac-btn--ghost.ac-btn--sm at div.cmp-row";
+    const renamed: [string, string][] = [];
+    expect(unexplained(base, [ghost], rules, new Set(), renamed)).toEqual([]);
+    expect(renamed).toEqual([[base[0], ghost]]);
+    // and back again
+    expect(unexplained([ghost], base, rules, new Set())).toEqual([]);
+    // Two new entries cannot both claim one removed entry.
+    const outline = "pad@1280 button.ac-btn.ac-btn--outline.ac-btn--sm at div.cmp-row";
+    expect(unexplained(base, [ghost, outline], rules, new Set())).toEqual([outline]);
+    // A modifier on the box renames too.
+    const roles = "clip@320 div.roles-row in div.ac-list.ac-list--settled.roles-list";
+    expect(unexplained([roles], [roles.replace("--settled", "--settled.ac-list--x")], rules, new Set())).toEqual([]);
+    expect(
+      unexplained([roles], ["clip@320 div.roles-row in div.ac-list.ac-list--x.roles-list"], rules, new Set()),
+    ).toEqual([]);
+    // A name left a bare tag without its modifiers names nothing.
+    const orbit = "clip@320 span.ac-icon--orbit in div.foo";
+    const chip = "clip@320 span.ac-chip--x in div.foo";
+    expect(unexplained([orbit], [chip], rules, new Set())).toEqual([chip]);
+    // Another app class is another element.
+    expect(unexplained(base, ["pad@1280 button.ac-btn.ac-btn--sm.cmp-drop"], rules, new Set())).toEqual([
+      "pad@1280 button.ac-btn.ac-btn--sm.cmp-drop",
+    ]);
   });
 });

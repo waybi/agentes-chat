@@ -159,7 +159,16 @@
       "request": "Treść prośby",
       "why": "Dlaczego",
       "service": "Usługa",
-      "nextTime": "Następnym razem"
+      "nextTime": "Następnym razem",
+      "asks": "{{name}} prosi Cię o zatwierdzenie",
+      "asksOther": "{{name}} prosi o zatwierdzenie",
+      "asked": "{{name}}: prośba o Twoje zatwierdzenie",
+      "askedOther": "{{name}}: prośba o zatwierdzenie",
+      "wholeEmail": "Zobacz cały e-mail",
+      "emailTitle": "E-mail",
+      "whenAsks": "Kiedy {{name}} pyta",
+      "nextOnes": "Dotyczy kolejnych próśb.",
+      "nextOnesLikeWorkspace": "Jak w przestrzeni roboczej. Dotyczy kolejnych próśb."
     },
     "fromMailbox": "z {{from}}",
     "details": {
@@ -474,6 +483,11 @@
       "answeredByYou": "Twoja odpowiedź: {{answer}}",
       "taken": "To pytanie ma już odpowiedź albo zostało zamknięte.",
       "closed": "Zamknięte bez odpowiedzi."
+    },
+    "location": {
+      "denied": "Nie zezwolono na lokalizację. Stuknij Udostępnij, aby zezwolić.",
+      "blocked": "Dostęp do lokalizacji jest wyłączony. Włącz go w Ustawieniach.",
+      "off": "Lokalizacja jest wyłączona na tym urządzeniu. Włącz ją, aby udostępnić."
     },
     "approvalPreview": "Prośba o zatwierdzenie",
     "reactionLabel": "{{emoji}} {{count}}",
@@ -883,11 +897,6 @@
     "keepEditing": "Edytuj dalej"
   },
   "newAgent": {
-    "identityQuestion": "Kim jest agent?",
-    "identityLead": "Nazwa, jak wołać go na czacie, i twarz.",
-    "handleMention": "Napisz @{{handle}}, aby go zawołać.",
-    "handleFromName": "Na czacie: @{{handle}}. Pochodzi z nazwy. Możesz to zmienić.",
-    "handleFromNameEmpty": "Jego @ na czacie pochodzi z nazwy.",
     "planHint": "Albo połącz swój plan AI: wtedy {{name}} myśli za jego pomocą, bez zużywania klucza.",
     "partly": "Agent został utworzony, ale część tego, co przynosi jego rola, nie przeszła. Popraw to w jego profilu.",
     "import": {
@@ -2706,7 +2715,38 @@
     },
     "machine": {
       "toolsHow": "Dotknij włączonego narzędzia, żeby je wyłączyć. Żeby włączyć ponownie: na samym komputerze albo tutaj przez osobę, która go podłączyła.",
-      "toolsHowOwner": "Dotknij narzędzia, żeby je włączyć lub wyłączyć."
+      "toolsHowOwner": "Dotknij narzędzia, żeby je włączyć lub wyłączyć.",
+      "agents": "Agenci",
+      "seeScreen": "Zobacz ekran",
+      "specs": "{{cpus}} CPU · {{memoryGb}} GB · dysk {{diskGb}} GB",
+      "folders": "Foldery",
+      "toolsOn_one": "{{count}} włączone",
+      "toolsOn_few": "{{count}} włączone",
+      "toolsOn_many": "{{count}} włączonych",
+      "toolsOn_other": "{{count}} włączonego",
+      "toolsNone": "Brak włączonych",
+      "proxyOn": "Włączony",
+      "proxyWorkspace": "Z przestrzeni roboczej",
+      "proxyNone": "Brak",
+      "proxyNow": "Teraz",
+      "proxyNoneLabel": "Bez proxy",
+      "proxyWorks": "Działa poprawnie",
+      "proxyFailed": "Nie zadziałało",
+      "proxyTesting": "Testowanie…",
+      "proxyRemove": "Usuń proxy",
+      "tasksRoom": "{{running}} w toku · zmieści się jeszcze {{more}}",
+      "tasksFull": "{{running}} w toku · na razie pełny",
+      "helpTeam": "Pomagaj zespołowi",
+      "helpOffWorkspace": "Wyłączone dla przestrzeni roboczej",
+      "lendInternet": "Udostępniaj internet",
+      "lendOnly": "Używaj tylko tego internetu",
+      "wifiNear": "W tej samej sieci Wi-Fi",
+      "pauseOutdated": "Zaktualizuj aplikację, aby wstrzymać",
+      "browserAny": "Każda strona",
+      "browserOnly": "Tylko {{sites}}",
+      "browserHelping": "Osoba ma kontrolę",
+      "version": "Wersja",
+      "disk": "Dysk"
     },
     "import": {
       "preparing": "Przygotowywanie pliku…",

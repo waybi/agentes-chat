@@ -30,7 +30,13 @@ search, widgets), never a component. Each rule names its check. [advisory]: noth
 - A web change has a twin here and the other way round: change both, or say why with a `Web:` or `Phone:` line in the
   pull request. [advisory]
 
-What nothing checks: the phone has no layout (geometry) check, no layout-shift check and no pictures in the catalog.
+- A screen's pictures: a row in `pictures/screens.ts` (and what its data needs in `pictures/worlds.ts`), pictured on an
+  Android emulator on every pull request that touches the app (`.github/workflows/phone.yml`, `tools/catalog/README.md`).
+  Never change a screen to reach a state for a picture. [advisory]
+- `app/` and `src/` never import `pictures/` or the web tests' fakes: the picture builds swap them in. [step "No made-up
+  data in a phone store build" of CI's "Test (new event dialog, phone, desktop)" job reads the store bundle's source map]
+
+What nothing checks: the phone has no layout (geometry) check and no layout-shift check; its pictures are Android only.
 How a screen looks on a real iPhone and Android phone, in light and dark, at the largest text size, is checked by a
 person. Measuring builds (`EXPO_PUBLIC_PERF_LOG=1`) open the kit's preview screens at `agenteschat://preview/kit`
 (`app/preview/kit`). Phone tests run in CI's "Test (new event dialog, phone, desktop)" job; locally one file at a time.

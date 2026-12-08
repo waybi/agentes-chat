@@ -75,7 +75,8 @@ describe("MediaRow", () => {
     const uses: [string, number][] = [
       // The computers' own rows are the devices list's now, a tree under each computer's portrait.
       ["features/settings/ComputersScreen.tsx", 1],
-      ["features/settings/MachineScreen.tsx", 6],
+      // A computer's folders, each with the agents that use it under it (the rest of its page is one line a row).
+      ["features/settings/MachineScreen.tsx", 1],
       ["features/chats/ArchivedChannelsScreen.tsx", 1],
       ["features/routines/RoutineScreen.tsx", 1],
       ["features/members/MembersPage.tsx", 1],

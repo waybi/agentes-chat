@@ -87,6 +87,7 @@ import { agentFolderName, isInside, ownedSafely } from "./paths";
 import type { Spawn } from "./scope-gate";
 import { prepareStartPage, type StartPageData } from "./start-page";
 import {
+  BROWSER_RESTARTED,
   FIELD_REFUSAL_MARK,
   fieldRefusalOf,
   fieldWant,
@@ -3650,6 +3651,10 @@ export class BrowserManager {
       },
       (targetId) => this.followTab(session, targetId, false),
       (contextId) => this.layoutContexts.has(contextId),
+      (code) =>
+        this.opts.log(
+          `the browser of ${session.name}: the runner's connection to Chrome closed (${code ?? "no code"}) while it ran, and was made again`,
+        ),
     );
     this.counters.set(chrome, counter);
     if (session.viewport) counter.emulate(emulationCommands(session.viewport, session.version ?? null));
@@ -4404,7 +4409,7 @@ export class BrowserManager {
     // A password (not a one-time code) is guarded from leaving in an address, armed before it is typed (ADR 0144).
     const password = type === "password" || /\b(current-password|new-password)\b/.test(autocomplete);
     const guard = password ? await this.guardBeforeTyping(session, value) : NO_GUARD;
-    if (!guard) return refused("unguarded", UNGUARDED);
+    if ("success" in guard) return guard;
     this.typed(session, actor, name, value);
     const out = await this.run(session, ["batch", "--bail"], {
       timeoutMs,
@@ -4527,7 +4532,7 @@ export class BrowserManager {
     }
     const want = fieldWant(rule, top, "password");
     const guard = await this.guardBeforeTyping(session, value);
-    if (!guard) return refused("unguarded", UNGUARDED);
+    if ("success" in guard) return guard;
     const result = await this.fillChecked(session, [{ ref, text: value }], want, timeoutMs, signal);
     // The top frame saw the frame the field is in: checked and typed in that frame itself.
     const framed = !result.ok && result.verdict === "in_frame" ? await this.fillInFrame(session, want, value) : null;
@@ -4649,19 +4654,30 @@ export class BrowserManager {
    * Before a password is typed (ADR 0144): its Chrome stops, for 2 minutes, any request that would carry it in an
    * address (`GET_BLOCKED`, told at the next action's answer). Armed and acknowledged by Chrome on every session
    * before the fill, so a page that sends the form the moment the field changes can't get the password out in
-   * between. Null when Chrome didn't confirm it: then nothing is typed. A Chrome the runner has no DevTools socket to
-   * (no traffic counter) has no guard, as before; the caller releases it when the fill is refused.
+   * between. A refusal when Chrome didn't confirm it: then nothing is typed. When that is because the connection to
+   * Chrome is gone and can't be made again, Chrome restarts on its page first, and the refusal tells the agent to type
+   * again there. A Chrome started without a DevTools endpoint (no traffic counter) has no guard, as before; the caller
+   * releases it when the fill is refused.
    */
-  private async guardBeforeTyping(session: Session, value: string): Promise<{ release(): void } | null> {
-    const counter = session.chrome ? this.counters.get(session.chrome) : undefined;
-    if (!counter) return NO_GUARD;
+  private async guardBeforeTyping(session: Session, value: string): Promise<{ release(): void } | BrowserAnswer> {
+    const chrome = session.chrome;
+    const counter = chrome ? this.counters.get(chrome) : undefined;
+    if (!chrome || !counter) return NO_GUARD;
     const guard = counter.guard([value], GET_GUARD_MS, () => {
       session.guardBlocked = true;
       this.opts.log(`the browser of ${session.name} stopped a page sending a typed password in an address`);
     });
     if (await guard.ready) return guard;
     guard.release();
-    return null;
+    const failure = guard.failure();
+    this.opts.log(
+      `the browser of ${session.name}: a password wasn't typed, its guard wasn't ready (${[failure?.why, failure?.detail].filter(Boolean).join(", ")})`,
+    );
+    // Only the Chrome this guard was for: one started meanwhile (moved to a desktop, started again) isn't restarted.
+    if (failure?.why !== "down" || session.chrome !== chrome) return refused("unguarded", UNGUARDED);
+    const onDesktop = chrome.display !== undefined;
+    await this.ensureOwnChrome(session.agent, session, onDesktop, session.allowed ?? [], false, undefined, true);
+    return refused("browser_restarted", BROWSER_RESTARTED);
   }
 
   /** The GET guard stopped a request since the agent last heard: its next action's answer says so, once. */

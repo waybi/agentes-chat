@@ -22,6 +22,15 @@ export interface PushMessage {
   /** The app's notification category (iOS `aps.category`): the buttons it shows on the lock screen. */
   category?: string;
   /**
+   * iOS: news the person doesn't have to act on (ADR 0071, addendum of 2026-12-07). It goes straight to the
+   * notification list, with no sound and no banner, and the screen stays dark (`interruption-level: passive`).
+   */
+  quiet?: boolean;
+  /** iOS: one conversation's notifications are grouped together in the list (`thread-id`). */
+  thread?: string;
+  /** iOS: a later push with this id replaces this one in the list instead of adding another (`apns-collapse-id`). */
+  collapseId?: string;
+  /**
    * iOS: the app the token belongs to (its bundle id, the APNs topic) and whether it is a development build,
    * whose tokens are the APNs sandbox's (ADR 0178). No topic: the sender's first app.
    */

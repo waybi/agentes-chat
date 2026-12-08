@@ -1,4 +1,4 @@
-import { contentWords, type PubSub } from "@agenteschat/adapters";
+import { contentWords, type PubSub, type SearchKind } from "@agenteschat/adapters";
 import {
   and,
   asc,
@@ -36,6 +36,7 @@ import {
   searchVisible,
 } from "./search";
 import { type Audience, adminChannelSql, taskSeenSql } from "./task-access";
+import { freshGrantedKeys, isAllowed, toolAccess } from "./tools/scopes";
 import {
   pagesBySlug,
   parseWikiLinks,
@@ -2939,14 +2940,62 @@ export async function searchWikiForRun(deps: WikiDeps, actor: WikiActor, orgId: 
   return { pages: hits.filter((p) => seen.has(p.id)), held: Boolean(best && !seen.has(best.id)) };
 }
 
-/** What a search over everything hands an agent: wiki hits only for pages this run may read. */
+const WIKI_SEARCH_TOOL = { name: "search_wiki", scope: "wiki:read" } as const;
+const WIKI_READ_TOOL = { name: "read_wiki_page", scope: "wiki:read" } as const;
+const ALL_SEARCH_KINDS: Record<SearchKind, true> = {
+  message: true,
+  context_item: true,
+  issue: true,
+  file: true,
+  wiki: true,
+  action: true,
+};
+/** Every searchable kind except wiki pages, so searches without `wiki:read` exclude them before `limit` and embeddings. */
+export const NON_WIKI_SEARCH_KINDS: readonly SearchKind[] = (Object.keys(ALL_SEARCH_KINDS) as SearchKind[]).filter(
+  (k) => k !== "wiki",
+);
+
+/**
+ * Whether the agent may search the wiki right now (`wiki:read`, implied `wiki:write`, `*` or `tool:search_wiki`,
+ * with neither `search_wiki` nor `read_wiki_page` denied). Read straight from the database so revoking access applies
+ * on the next call.
+ */
+export async function agentCanSearchWiki(db: Executor, orgId: string, agentId: string): Promise<boolean> {
+  const granted = await freshGrantedKeys(db, orgId, agentId);
+  return isAllowed(toolAccess(granted, WIKI_SEARCH_TOOL)) && toolAccess(granted, WIKI_READ_TOOL) !== "denied";
+}
+
+/**
+ * Filters search `kinds` for an agent's wiki read access. Returns `null` when the caller asked only for `wiki` and
+ * lacks access, and expands omitted or empty `kinds` to `NON_WIKI_SEARCH_KINDS` (the index treats `[]` as unfiltered).
+ */
+export function searchKindsForWikiAccess(
+  kinds: readonly SearchKind[] | undefined,
+  canSearchWiki: boolean,
+): SearchKind[] | undefined | null {
+  if (canSearchWiki) return kinds ? [...kinds] : undefined;
+  if (!kinds || kinds.length === 0) return [...NON_WIKI_SEARCH_KINDS];
+  const allowed = kinds.filter((k) => k !== "wiki");
+  return allowed.length > 0 ? allowed : null;
+}
+
+/** What a search over everything hands an agent: wiki hits only when it may read the wiki and each matching page. */
 export async function wikiHitsForAgent<T extends { kind: string; sourceId: string }>(
   db: Executor,
   actor: WikiActor,
   hits: T[],
+  orgId?: string,
 ): Promise<T[]> {
   const ids = hits.filter((h) => h.kind === "wiki").map((h) => h.sourceId);
   if (ids.length === 0) return hits;
+  if (actor.type === "agent") {
+    const resolvedOrgId =
+      orgId ??
+      (await db.select({ orgId: agents.orgId }).from(agents).where(eq(agents.id, actor.agentId)).limit(1))[0]?.orgId;
+    if (!resolvedOrgId || !(await agentCanSearchWiki(db, resolvedOrgId, actor.agentId))) {
+      return hits.filter((h) => h.kind !== "wiki");
+    }
+  }
   const seen = await visibleIds(db, actor, ids);
   return hits.filter((h) => h.kind !== "wiki" || seen.has(h.sourceId));
 }

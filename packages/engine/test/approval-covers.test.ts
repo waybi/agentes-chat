@@ -228,4 +228,7 @@ test("coveredFor: never a mailbox's action, access for good, or past what Ana is
   expect(highRisk("gmail_send", "mail:send")).toBe(true);
   expect(highRisk("gmail_draft", "mail:draft")).toBe(false);
   expect(highRisk("request_approval", "")).toBe(false);
+  expect(highRisk("send_dm", "")).toBe(false);
+  expect(highRisk("send_dm", "custom:abc:write")).toBe(true);
+  expect(highRisk("slack_send_dm", "")).toBe(true);
 });
