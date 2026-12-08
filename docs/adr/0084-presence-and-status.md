@@ -133,3 +133,20 @@ now.
     one), then one line. No trail of past steps (its reply's block holds them, failures included) and, on the web, no
     stop on the row: the composer's stop is there. The phone keeps "Parar" on its line, its one stop while the rows
     are out of view.
+
+## Addendum (2026-12-07): "waits on you" is what was asked of you
+
+An admin saw "Esperando você" on another person's agent, and "1 espera você" over its tasks in the agent's DM, while
+nothing waited on them: §18 read an approval as theirs whenever they may decide it (`decidableBySql`), and an admin may
+decide every approval. Its inbox item, push and email go only to the agent's owner (`notifiedIds`). The task counts said
+"espera você" for any wait on a person, someone else's ok or answer too.
+
+28. **Asked of you, as the inbox was** (`askedOfSql`, `notifiedIds` in SQL): `you` when the approval was asked of the
+    viewer (the people a request names, else the agent's owner or its owner role's holders, else the admins; a cover of
+    someone asked; never the person whose request it was unless they decide by role), or a question or secret asked of
+    them. Replaces `decidableBySql` in §18 and in a thread's `needsYou` (§19). Who may decide doesn't change: an admin
+    still decides any approval from Aprovações and its card.
+29. **The counts say the same.** "N espera você" on an agent's tasks (the DM's header on the web and the phone, the task
+    manager's rows and chips) counts only tasks whose `work` is `you` (`waitsOnYou`; an older server's, any wait on a
+    person). Someone else's ok reads "Espera aprovação" (`taskManager.state.okOther`) with the clock, in grey: amber and
+    the waiting square stay for what waits on you.

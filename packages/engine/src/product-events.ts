@@ -1,6 +1,6 @@
 import { ANALYTICS_LIBRARY, type AnalyticsCall, type ProductAnalyticsSender } from "@agenteschat/adapters";
 import { and, type Database, type Executor, eq, ne, schema, sql } from "@agenteschat/db";
-import { type EnqueueInput, enqueueBatch } from "./outbox";
+import { type EnqueueInput, enqueue, enqueueBatch } from "./outbox";
 
 /**
  * Product analytics (ADR 0274), the server's part: what happens inside the workspaces, whatever app it was done from
@@ -11,10 +11,16 @@ import { type EnqueueInput, enqueueBatch } from "./outbox";
  * event goes once per workspace, with the first of its kind: its activation, step by step.
  *
  * Queued on the outbox (`PRODUCT_EVENT_JOB`), never in the way of what it describes: a failure to queue is dropped.
- * The job sends only while the person allows it (`users.product_analytics`), so turning it off holds back what was
- * queued too. With no collector at boot nothing is queued at all (`enableProductEvents`).
+ * The job sends only while the person allows it (`ALLOWED`), so turning it off holds back what was queued too. With no collector at boot nothing is queued at all (`enableProductEvents`).
  */
 export const PRODUCT_EVENT_JOB = "product_analytics.track";
+/** A deleted account's person leaves the collector (`enqueueAnalyticsDelete`). */
+export const PRODUCT_DELETE_JOB = "product_analytics.delete";
+/** The backoff tops out at 3 h: telling the collector keeps trying through an outage for about 30 days. */
+const DELETE_ATTEMPTS = 240;
+
+/** What the person chose, else on only where nobody has to ask first. */
+const ALLOWED = sql<boolean>`coalesce(${schema.users.productAnalytics}, not ${schema.users.productAnalyticsAsk})`;
 
 /** Every event the server sends, by name: one list, so a collector's dashboards can be set up from it. */
 export type ProductEvent =
@@ -213,7 +219,7 @@ export async function sendProductEvents(
 ): Promise<void> {
   if (!deps.sender || !Array.isArray(payload.items) || payload.items.length === 0) return;
   const [person] = await deps.db
-    .select({ on: schema.users.productAnalytics, email: schema.users.email, locale: schema.users.locale })
+    .select({ on: ALLOWED, email: schema.users.email, locale: schema.users.locale })
     .from(schema.users)
     .where(eq(schema.users.id, payload.userId));
   if (!person?.on) return;
@@ -243,4 +249,50 @@ export async function sendProductEvents(
     });
   }
   if ((await deps.sender.send(calls)) === "sent") rememberIdentified(said);
+}
+
+export interface ProductDeletePayload {
+  userId: string;
+  email: string;
+  /** The call's id, the same on each retry. */
+  id: string;
+  at: string;
+}
+
+/**
+ * Queues telling the collector to delete a person, in the transaction that deletes their account, before its row goes:
+ * the job keeps their address. Whatever they chose, since it may hold what came before a no.
+ */
+export async function enqueueAnalyticsDelete(tx: Executor, userId: string) {
+  if (!enabled) return;
+  const [row] = await tx.select({ email: schema.users.email }).from(schema.users).where(eq(schema.users.id, userId));
+  if (!row) return;
+  const payload: ProductDeletePayload = {
+    userId,
+    email: row.email,
+    id: crypto.randomUUID(),
+    at: new Date().toISOString(),
+  };
+  // No org_id: the job outlives every workspace.
+  await enqueue(tx, { orgId: null, kind: PRODUCT_DELETE_JOB, payload: { ...payload }, maxAttempts: DELETE_ATTEMPTS });
+}
+
+/**
+ * The `PRODUCT_DELETE_JOB` handler: one `delete` call. Unlike an event it isn't dropped when the collector refuses it (a
+ * wrong key, a collector switched off or from before `delete`) or when none is set any more: the job tries again.
+ */
+export async function sendProductDelete(
+  sender: ProductAnalyticsSender | null | undefined,
+  payload: ProductDeletePayload,
+): Promise<void> {
+  const answer = await sender?.send([
+    {
+      type: "delete",
+      messageId: payload.id,
+      userId: payload.userId,
+      timestamp: payload.at,
+      context: { traits: { email: payload.email }, library: { name: ANALYTICS_LIBRARY } },
+    },
+  ]);
+  if (answer !== "sent") throw new Error(`product analytics: a delete didn't go (${answer ?? "no collector"})`);
 }

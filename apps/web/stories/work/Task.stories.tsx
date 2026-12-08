@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { meWithRole } from "../../test/fake-api";
 import { ORG_ID, screen } from "../app";
+import { dialogOpen, press } from "../plays";
 
 const meta = {
   title: "Web/Work/Task page",
@@ -32,3 +33,30 @@ export const MemberWithoutExtraRights: StoryObj = screen(task(131), {
     return s;
   },
 });
+
+const dialogs = {
+  layout: "fullscreen",
+  covers: { route: "/org/$orgId/issues/$number", files: ["pages/IssueDelete.tsx", "pages/IssueAssignees.tsx"] },
+};
+
+/** Delete task, from the bin beside its conversation: what goes with it. */
+export const DeleteAsks: StoryObj = {
+  ...screen(task(129), {
+    play: async () => {
+      await press("Delete task");
+      await dialogOpen(/^Delete task #129/);
+    },
+  }),
+  parameters: dialogs,
+};
+
+/** Assignee: the people and agents of the workspace, the ones on it ticked on top. */
+export const Assignees: StoryObj = {
+  ...screen(task(131), {
+    play: async () => {
+      await press(/^Assignee/);
+      await dialogOpen("Assignee");
+    },
+  }),
+  parameters: dialogs,
+};

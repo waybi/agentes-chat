@@ -3,9 +3,20 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { findChrome, launch } from "../geometry/check";
-import { capture, type Manifest, openTab, pngSize, type Shot, serve, storiesOf, storyUrl, trimmed } from "./capture";
+import {
+  capture,
+  type Manifest,
+  openTab,
+  pngSize,
+  type Shot,
+  serve,
+  storiesOf,
+  storyUrl,
+  takesOf,
+  trimmed,
+} from "./capture";
 import { compare } from "./compare";
-import { LONG_TEXT, MODES } from "./modes";
+import { LONG_TEXT, MODES, modesFor } from "./modes";
 import { contentBox, decode } from "./png";
 
 const SITE = join(import.meta.dir, "fixture");
@@ -20,7 +31,7 @@ let steady: Manifest | undefined;
 test("the stories of an index: no docs pages, narrowed by id or by title and name, or to exact ids", () => {
   const index = JSON.parse(readFileSync(join(SITE, "index.json"), "utf8"));
   expect(storiesOf(index).map((s) => s.id)).not.toContain("fixture-plain--docs");
-  expect(storiesOf(index)).toHaveLength(15);
+  expect(storiesOf(index)).toHaveLength(17);
   expect(storiesOf(index, "Fixture/Motion/*").map((s) => s.id)).toEqual([
     "fixture-motion--animated",
     "fixture-motion--restless",
@@ -37,6 +48,17 @@ test("a story's page carries its theme, and its language when it isn't English",
     "http://x/iframe.html?id=kit-button--primary&viewMode=story&globals=theme:dark",
   );
   expect(storyUrl("http://x", "a--b", LONG_TEXT)).toEndWith("globals=theme:light;locale:de");
+});
+
+test("a window of its own size is pictured on a desktop only, one that ignores the theme in light only", () => {
+  const ids = (tags: string[]) => modesFor(tags).map((m) => m.id);
+  expect(ids([])).toEqual(["light-1280", "dark-1280", "light-390", "dark-390"]);
+  expect(ids(["long-text"])).toEqual(["light-1280", "dark-1280", "light-390", "dark-390", "de-390"]);
+  expect(ids(["fixed-size"])).toEqual(["light-1280", "dark-1280"]);
+  expect(ids(["fixed-size", "long-text"])).toEqual(["light-1280", "dark-1280", "de-1280"]);
+  expect(ids(["fixed-size", "one-theme", "long-text"])).toEqual(["light-1280", "de-1280"]);
+  expect(ids(["one-theme"])).toEqual(["light-1280", "light-390"]);
+  expect(modesFor(["fixed-size", "long-text"]).at(-1)).toMatchObject({ width: 1280, locale: "de", theme: "light" });
 });
 
 test("a PNG's size from its header", () => {
@@ -89,7 +111,17 @@ test("the fixture catalog: the same hashes twice, the broken and the restless re
     // address is among the same: the catalog is served on the same port each time.
     const shots = (m: Manifest) =>
       Object.fromEntries(m.stories.filter((s) => s.id !== "fixture-phase--now").map((s) => [s.id, s.shots]));
-    expect(shots(b)).toEqual(shots(a));
+    // A restless story is unstable each time, its two pictures in a row differing somewhere else each time.
+    const alike = (m: Manifest) =>
+      Object.fromEntries(
+        Object.entries(shots(m)).map(([id, by]) => [
+          id,
+          Object.fromEntries(
+            Object.entries(by).map(([mode, shot]) => [mode, "unstable" in shot ? { unstable: true } : shot]),
+          ),
+        ]),
+      );
+    expect(alike(b)).toEqual(alike(a));
     expect(shots(a)["fixture-where--host"]?.["light-1280"]).toHaveProperty("hash");
 
     const by = shots(a);
@@ -105,16 +137,43 @@ test("the fixture catalog: the same hashes twice, the broken and the restless re
       "fixture-card--window",
       "fixture-card--alone",
       "fixture-field--focused",
+      "fixture-flaky--once",
     ]) {
       for (const mode of MODES) {
         expect(existsSync(join(outs[0] as string, "pictures", `${hash(id, mode.id)}.png`))).toBe(true);
       }
     }
+    // Its play function failed on each look's first try and passed on the second: pictured, and listed with the first
+    // try's error. The story that always throws is broken with its own error, and not listed.
+    for (const out of outs) {
+      expect(readFileSync(join(out, "second-tries.txt"), "utf8")).toBe(
+        `${MODES.map((m) => `Fixture/Flaky/Once (${m.id}): playFunctionThrewException: no session header`)
+          .sort()
+          .join("\n")}\n`,
+      );
+    }
     for (const mode of MODES) {
-      expect(by["fixture-broken--throws"]?.[mode.id]).toEqual({ error: expect.stringContaining("Acme exploded") });
-      expect(by["fixture-motion--restless"]?.[mode.id]).toEqual({ unstable: true });
+      expect(by["fixture-broken--throws"]?.[mode.id]).toEqual({ error: "storyThrewException: Acme exploded" });
+      // Both pictures in a row are kept, and where they differ.
+      expect(by["fixture-motion--restless"]?.[mode.id]).toEqual({
+        unstable: true,
+        differs: {
+          x: expect.any(Number),
+          y: expect.any(Number),
+          width: expect.any(Number),
+          height: expect.any(Number),
+          pixels: expect.any(Number),
+        },
+      });
+      for (const take of takesOf(join(outs[0] as string, "pictures"), "fixture-motion--restless", mode.id)) {
+        expect(existsSync(take)).toBe(true);
+      }
     }
     expect(hash("fixture-plain--plain", "light-1280")).not.toBe(hash("fixture-plain--plain", "dark-1280"));
+    // The system's scheme follows each shot's theme, a light shot after a dark one in the same tab included, and
+    // motion stays reduced beside it.
+    for (const mode of MODES)
+      expect(hash("fixture-media--system", mode.id)).toBe(hash("fixture-plain--plain", mode.id));
     expect(Object.keys(by["fixture-plain--plain"] ?? {})).toContain("de-390");
     expect(Object.keys(by["fixture-menu--open"] ?? {})).not.toContain("de-390");
 
@@ -160,6 +219,24 @@ test("the fixture catalog: the same hashes twice, the broken and the restless re
     for (const out of outs) rmSync(out, { recursive: true, force: true });
   }
 }, 240_000);
+
+test("a run spends only so many second tries: past them a first error is recorded as it comes", async () => {
+  const out = mkdtempSync(join(tmpdir(), "catalog-tries-"));
+  try {
+    // One browser, so the looks come one after another: the first one's break gets the run's only second try.
+    const m = await capture({ site: SITE, out, ids: ["fixture-flaky--once"], browsers: 1, secondTries: 1 });
+    const shots = Object.values(m.stories[0]?.shots ?? {});
+    expect(shots).toHaveLength(MODES.length);
+    expect(shots.filter((shot) => "hash" in shot)).toHaveLength(1);
+    expect(shots.filter((shot) => "error" in shot)).toHaveLength(MODES.length - 1);
+    for (const shot of shots) {
+      if ("error" in shot) expect(shot.error).toBe("playFunctionThrewException: no session header");
+    }
+    expect(readFileSync(join(out, "second-tries.txt"), "utf8").trim().split("\n")).toHaveLength(1);
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+}, 120_000);
 
 test("a story that hangs its page is broken in every mode, its Chrome is replaced when it stops answering too, and every story after it is pictured as in a steady run", async () => {
   // Its own temporary folder: the Chrome profiles in it tell this run's Chromes from any other on the machine.
@@ -250,9 +327,9 @@ test("a story that hangs its page is broken in every mode, its Chrome is replace
   }
 }, 180_000);
 
-test("a story that looks different on every load seems changed, and a slowed second take says unstable", async () => {
-  const outs = ["base-", "head-", "again-"].map((p) => mkdtempSync(join(tmpdir(), `catalog-${p}`)));
-  const [baseOut, headOut, againOut] = outs as [string, string, string];
+test("a story that looks different on every load seems changed, a slowed second take says unstable, and retakes don't change that", async () => {
+  const outs = ["base-", "head-", "again-", "retaken-"].map((p) => mkdtempSync(join(tmpdir(), `catalog-${p}`)));
+  const [baseOut, headOut, againOut, retakenOut] = outs as [string, string, string, string];
   try {
     const ids = ["fixture-phase--now", "fixture-part--small"];
     const base = await capture({ site: SITE, out: baseOut, ids, browsers: 2 });
@@ -261,18 +338,60 @@ test("a story that looks different on every load seems changed, and a slowed sec
     expect(new Set(first.changed.map((x) => x.story))).toEqual(new Set(["fixture-phase--now"]));
     expect(first.unstable).toEqual([]);
 
-    const again = await capture({ site: SITE, out: againOut, ids, slow: 4, browsers: 2 });
+    const again = await capture({
+      site: SITE,
+      out: againOut,
+      ids,
+      slow: 4,
+      browsers: 2,
+      first: join(headOut, "manifest.json"),
+    });
     expect(again.stories.map((s) => s.id)).toEqual(["fixture-part--small", "fixture-phase--now"]);
     // A slower CPU leaves a steady picture as it was.
     expect(again.stories[0]?.shots).toEqual(head.stories.find((s) => s.id === "fixture-part--small")?.shots);
+    // The take that differs from the first says where, and both are kept, the first take's first.
+    const phase = head.stories.find((s) => s.id === "fixture-phase--now")?.shots ?? {};
+    let kept = 0;
+    for (const [mode, shot] of Object.entries(again.stories[1]?.shots ?? {})) {
+      const before = phase[mode] as Extract<Shot, { hash: string }>;
+      if (!("hash" in shot) || shot.hash === before.hash) continue;
+      expect(shot.differs?.pixels).toBeGreaterThan(0);
+      const [one, two] = takesOf(join(againOut, "pictures"), "fixture-phase--now", mode);
+      expect(readFileSync(one)).toEqual(readFileSync(join(headOut, "pictures", `${before.hash}.png`)));
+      expect(readFileSync(two)).toEqual(readFileSync(join(againOut, "pictures", `${shot.hash}.png`)));
+      kept++;
+    }
+    expect(kept).toBeGreaterThan(0);
     const d = compare(head, base, null, true, again);
     expect(d.changed).toEqual([]);
     expect(d.unstable).toEqual(first.changed.map(({ story, mode }) => ({ story, mode })));
     expect(d.state).toBe("none");
+
+    // A take that repeats the first is not taken again; one that never repeats is, as many times as asked, and is
+    // kept with the first take's picture.
+    const retaken = await capture({
+      site: SITE,
+      out: retakenOut,
+      ids,
+      browsers: 2,
+      first: join(headOut, "manifest.json"),
+      retakes: 2,
+    });
+    expect(retaken.stories[0]?.shots).toEqual(head.stories.find((s) => s.id === "fixture-part--small")?.shots);
+    for (const [mode, shot] of Object.entries(retaken.stories[1]?.shots ?? {})) {
+      const before = phase[mode] as Extract<Shot, { hash: string }>;
+      expect(shot).toMatchObject({ retakes: 2, differs: { pixels: expect.any(Number) } });
+      const [one, two] = takesOf(join(retakenOut, "pictures"), "fixture-phase--now", mode);
+      expect(readFileSync(one)).toEqual(readFileSync(join(headOut, "pictures", `${before.hash}.png`)));
+      expect(existsSync(two)).toBe(true);
+    }
+    const r = compare(head, base, null, true, retaken);
+    expect(r.changed).toEqual([]);
+    expect(r.unstable).toEqual(d.unstable);
   } finally {
     for (const out of outs) rmSync(out, { recursive: true, force: true });
   }
-}, 120_000);
+}, 180_000);
 
 test("a slowed tab runs the same work several times slower", async () => {
   const profile = mkdtempSync(join(tmpdir(), "catalog-chrome-"));

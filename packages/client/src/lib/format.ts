@@ -96,9 +96,12 @@ export function uses12h(locale: string) {
  */
 export const clockHour = (locale: string): "numeric" | "2-digit" => (uses12h(locale) ? "numeric" : "2-digit");
 
-/** "10:42", "8:39 PM" */
-export const formatTime = (locale: string, iso: string) =>
-  dateFormat(locale, { hour: clockHour(locale), minute: "2-digit" }).format(new Date(iso));
+/** The options that put a time in `timeZone`, or none for this device's clock. */
+const inZone = (timeZone?: string) => (timeZone ? { timeZone } : {});
+
+/** "10:42", "8:39 PM", on this device's clock or in `timeZone`. */
+export const formatTime = (locale: string, iso: string, timeZone?: string) =>
+  dateFormat(locale, { hour: clockHour(locale), minute: "2-digit", ...inZone(timeZone) }).format(new Date(iso));
 
 /**
  * The clock alone, without its day period: "8:39" for "8:39 PM", "1:32" for "오후 1:32", "10:42" in 24-hour
@@ -122,8 +125,8 @@ export const clockAt = (locale: string, iso: string, now = new Date()) =>
  * "12 out", "Oct 12", "10月12日", with the year when asked ("12 out 2025", "Oct 12, 2025"): each language's own order,
  * the short month without its period and without the "de" Portuguese and Spanish put around it.
  */
-export const formatShortDate = (locale: string, iso: string, year = false) =>
-  dateFormat(locale, { day: "numeric", month: "short", ...(year ? { year: "numeric" } : {}) })
+export const formatShortDate = (locale: string, iso: string, year = false, timeZone?: string) =>
+  dateFormat(locale, { day: "numeric", month: "short", ...(year ? { year: "numeric" } : {}), ...inZone(timeZone) })
     .formatToParts(new Date(iso))
     .map((p) =>
       p.type === "month" ? p.value.replace(/\.$/, "") : p.type === "literal" ? p.value.replace(/^ de $/, " ") : p.value,
@@ -149,11 +152,21 @@ export const formatMonth = (locale: string, date: Date) => dateFormat(locale, { 
 export const formatMonthYear = (locale: string, iso: string) =>
   dateFormat(locale, { month: "long", year: "numeric" }).format(new Date(iso));
 
-const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+/** The start of `d`'s day, on this device's clock or as a date in `timeZone`. */
+function startOfDay(d: Date, timeZone?: string) {
+  if (!timeZone) return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const part = (type: string) =>
+    Number(
+      dateFormat("en-US", { year: "numeric", month: "numeric", day: "numeric", timeZone })
+        .formatToParts(d)
+        .find((p) => p.type === type)?.value,
+    );
+  return Date.UTC(part("year"), part("month") - 1, part("day"));
+}
 
-/** Calendar distance in days (0 = today, 1 = yesterday). */
-export const daysBetween = (iso: string, now: Date) =>
-  Math.round((startOfDay(now) - startOfDay(new Date(iso))) / 86_400_000);
+/** Calendar distance in days (0 = today, 1 = yesterday), on this device's clock or in `timeZone`. */
+export const daysBetween = (iso: string, now: Date, timeZone?: string) =>
+  Math.round((startOfDay(now, timeZone) - startOfDay(new Date(iso), timeZone)) / 86_400_000);
 
 /** A line's first letter in upper case, by the language's rules (Turkish "i" → "İ"). */
 export const capitalize = (s: string, locale?: string) => s.charAt(0).toLocaleUpperCase(locale) + s.slice(1);
@@ -166,6 +179,12 @@ export const keepWhole = (fact: string) => fact.replace(/ /g, "\u00a0");
 
 /** A row's id as the server writes it (a UUID): a value that means nothing to a person. */
 export const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+
+/** A rename's typed name, trimmed, when it is one to save: not empty and not the name it has. Else null. */
+export const newName = (typed: string, current: string | null | undefined) => {
+  const name = typed.trim();
+  return name && name !== (current ?? "").trim() ? name : null;
+};
 
 /** Words written with `<code>` tags, as plain text where the tags can't be drawn. */
 export const stripCodeTags = (words: string) => words.replace(/<\/?code>/g, "");
@@ -297,27 +316,34 @@ export function sentAtLine(t: TFunction, locale: string, iso: string, now = new 
   });
 }
 
-/** A time ahead, weekday and time on this device's clock: "seg 20 out, 09:00". */
-export const nextLabel = (locale: string, iso: string) =>
+/** A time ahead, weekday and time, on this device's clock or in `timeZone`: "seg 20 out, 09:00". */
+export const nextLabel = (locale: string, iso: string, timeZone?: string) =>
   dateFormat(locale, {
     weekday: "short",
     day: "numeric",
     month: "short",
     hour: clockHour(locale),
     minute: "2-digit",
+    ...inZone(timeZone),
   })
     .format(new Date(iso))
     .replace(/\./g, "")
     .replace(/ de /g, " ");
 
-/** When something is coming: "hoje 18:00", "amanhã 09:00", "sex 10:00" within the week, then "12 out". */
-export function upcomingAt(t: TFunction, locale: string, iso: string, now = new Date()) {
-  const days = -daysBetween(iso, now);
-  const time = formatTime(locale, iso);
+/**
+ * When something is coming: "hoje 18:00", "amanhã 09:00", "sex 10:00" within the week, then "12 out". On this
+ * device's clock or in `timeZone`.
+ */
+export function upcomingAt(t: TFunction, locale: string, iso: string, now = new Date(), timeZone?: string) {
+  const days = -daysBetween(iso, now, timeZone);
+  const time = formatTime(locale, iso, timeZone);
   if (days <= 0) return t("format.todayAt", { time });
   if (days === 1) return t("format.tomorrowAt", { time });
-  if (days < 7) return `${dateFormat(locale, { weekday: "short" }).format(new Date(iso)).replace(/\.$/, "")} ${time}`;
-  return formatShortDate(locale, iso);
+  if (days < 7)
+    return `${dateFormat(locale, { weekday: "short", ...inZone(timeZone) })
+      .format(new Date(iso))
+      .replace(/\.$/, "")} ${time}`;
+  return formatShortDate(locale, iso, false, timeZone);
 }
 
 /** Time left: "24 h", "5 dias", "45 min", to the nearest unit shown, so a fresh day reads "24 h" (at least 1 min). */

@@ -123,12 +123,22 @@ describe("code and charts in a message", () => {
 describe("the kit's press, not one of its own", () => {
   test("a question's choices and a thread's link ease down with the kit's press", () => {
     const cards = src("chat/cards.tsx");
-    const question = fn(cards, "QuestionCard");
-    expect(question).not.toContain("optPressed");
-    expect(question.match(/<PressScale/g)?.length).toBeGreaterThanOrEqual(2);
-    expect(question).toContain("contentStyle={styles.opt}");
+    const question = cards.slice(
+      cards.indexOf("export function QuestionCard("),
+      cards.indexOf("export interface AskOption"),
+    );
+    // Its choices are the request cards' option rows (a choice card's too), each the kit's press.
+    expect(question).toContain("<AskChoices");
+    expect(question).not.toContain("<PressScale");
+    // "Another answer" and "Skip" are the kit's buttons, said as words under the choices.
+    expect(question).toContain('<Button variant="text" size="ask" muted label={t("ask.otherAnswer")}');
+    const rows = cards.slice(cards.indexOf("export function AskChoices("), cards.indexOf("// ── Thread link"));
+    expect(rows).not.toContain("optPressed");
+    expect(rows.match(/<PressScale/g)?.length).toBe(1);
+    expect(rows).toContain("contentStyle={styles.opt}");
     // The press gives the one haptic: the answer adds none.
-    expect(question).not.toContain("tapHaptic()");
+    expect(rows).not.toContain("tapHaptic()");
+    expect(src("blocks/ChoicesCard.tsx")).toContain("<AskChoices");
     const link = fn(cards, "ThreadLink");
     expect(link).toContain("<PressScale");
     expect(link).toContain("fill={false}");

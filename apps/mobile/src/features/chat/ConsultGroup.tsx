@@ -17,7 +17,7 @@ import {
   pairItemOf,
 } from "@agenteschat/client/lib/consult-group";
 import type { agentGrammar } from "@agenteschat/client/lib/grammar";
-import { talkStateOfPair } from "@agenteschat/client/lib/talk-line";
+import { talkCardFoot, talkCardQuestion, talkCardWorking } from "@agenteschat/client/lib/talk-line";
 import { useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { useMemo } from "react";
@@ -26,7 +26,7 @@ import { router } from "@/ui/navigation";
 import { consultationHref } from "../links/logic";
 import { useNow, useOrgId } from "../shared/hooks";
 import { usePresenceOf } from "../status/hooks";
-import { AgentTalkLine } from "./AgentTalkLine";
+import { AgentTalkCard } from "./AgentTalkCard";
 import { sameItems, useRowConsultsPart, useRowDirectory } from "./row-data";
 
 /** A question's state in words, on the conversation's screen ("A Iris espera uma aprovação"). */
@@ -100,11 +100,12 @@ export function useConsultById(channelId: string, id: string | undefined): RunCo
 }
 
 /**
- * Questions an agent asked other agents (`ask_agent`) or work it handed them (`tell_agent`), as the one talk line
- * (`AgentTalkLine`), the web's `ConsultPairRow`: "Theo ⇄ Atlas", a state word only while it isn't done. Right before
- * the reply of the run that asked, for an answer whose reply is farther up or not here, for another agent's request in
- * a DM (`handed`: no state word until it ends), for a hand-off on a reach line, and for talk rows folded together
- * (`askers`: each row's asker). A tap opens the two agents' conversation, read only (`ConsultationScreen`).
+ * Questions an agent asked other agents (`ask_agent`) or work it handed them (`tell_agent`), as the one talk card
+ * (`AgentTalkCard`): "Theo › Atlas", the question, the start of each answer and its state ("Respondendo · 12 s",
+ * "Levou 40 s"). Right before the reply of the run that asked, for an answer whose reply is farther up or not here, for
+ * another agent's request in a DM (`handed`: no state until it ends), for a hand-off on a reach line, and for talk rows
+ * folded together (`askers`: each row's asker). A tap opens the two agents' conversation, read only
+ * (`ConsultationScreen`).
  */
 export function ConsultPairRow({
   askerId,
@@ -133,11 +134,15 @@ export function ConsultPairRow({
   const ids = items.map((x) => x.id);
   const opened = items.find((x) => x.id === pair.opens) ?? items[0];
   const from = dir.agentById.get(opened?.agentId ?? askerId)?.name ?? t("mobile.chat.someone");
+  // Another agent's request in this DM says nothing of its state until it ends: what it does shows here meanwhile.
+  const quiet = handed && live;
   return (
-    <AgentTalkLine
+    <AgentTalkCard
       askers={askers ?? [askerId]}
       asked={pair.faces.map((f) => f.agentId)}
-      state={handed && live ? null : talkStateOfPair(pair)}
+      working={quiet ? [] : talkCardWorking(items, pair)}
+      question={talkCardQuestion(items, pair)}
+      foot={quiet ? null : talkCardFoot(t, pair)}
       onOpen={opens ? () => router.push(consultationHref(opens, channelId, ids)) : undefined}
       hint={opened ? consultReasonText(t, opened, from) : null}
     />

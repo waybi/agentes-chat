@@ -7,9 +7,10 @@ const meta = {
   component: InlineName,
   parameters: { layout: "padded" },
   args: { value: "Quarterly plan", onSave: fn(), onDone: fn(), "aria-label": "Rename" },
+  // A title's font and line height, which the field takes from what it renames.
   decorators: [
     (Story) => (
-      <div style={{ width: 360, fontSize: 20, fontWeight: 600 }}>
+      <div style={{ width: 360, fontSize: 20, lineHeight: "28px", fontWeight: 600 }}>
         <Story />
       </div>
     ),

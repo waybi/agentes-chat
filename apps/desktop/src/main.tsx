@@ -1,4 +1,3 @@
-import type { OsPermission } from "@agenteschat/adapters/machine-protocol";
 import { ErrorBoundary } from "@agenteschat/client/lib/error-boundary";
 import { installTitleTips, switchTheme } from "@agenteschat/ui";
 import { StrictMode } from "react";
@@ -7,15 +6,13 @@ import { I18nextProvider } from "react-i18next";
 import "./styles.css";
 import { AppProvider } from "./app";
 import { toolWords } from "./control/activity";
-import type { LocalPhase, ServeProblem, SetupStep, Tailnet } from "./control/local-server";
 import { raisePick } from "./control/notify";
-import { MAC_PERMISSIONS, type MacPermission } from "./control/permissions";
 import { DesktopStore, orgName } from "./control/store";
+import { fakeHostAt } from "./dev/address";
 import { DevFrame } from "./dev/DevFrame";
 import { readPref } from "./hooks";
-import { createFakeHost, type HereOptions, SCENARIOS, type Scenario } from "./host/fake";
 import { createTauriHost, inTauri } from "./host/tauri";
-import { type Host, type LayerRoute, WINDOW_NAMES, type WindowName } from "./host/types";
+import type { Host } from "./host/types";
 import { LOCALE_PREF, loadDesktopI18n, pickLocale, switchDesktopLocale, systemLocale } from "./i18n";
 import { KitText } from "./ui/kit-words";
 import { ToastProvider } from "./ui/Toast";
@@ -23,63 +20,7 @@ import { baseName } from "./ui/time";
 import { WindowError, WindowView } from "./WindowView";
 
 const params = new URLSearchParams(window.location.search);
-const asked = params.get("window");
-const scenario = params.get("scenario");
-/** `?route=<json>`: the app layer's first route while designing (a `LayerRoute`); anything unreadable is ignored. */
-const askedRoute = (() => {
-  const raw = params.get("route");
-  if (!raw) return undefined;
-  try {
-    const route = JSON.parse(raw) as LayerRoute;
-    return route && typeof route.screen === "string" ? route : undefined;
-  } catch {
-    return undefined;
-  }
-})();
-const isMacPermission = (p: string): p is MacPermission => (MAC_PERMISSIONS as readonly string[]).includes(p);
-/** `?mac=notifications,screen`, `?asked=disk`: some of the Mac's permissions, while designing the sheets. */
-const macList = (name: string) => (params.get(name) ?? "").split(",").filter(isMacPermission);
-const fakeHost = inTauri()
-  ? null
-  : createFakeHost(
-      (WINDOW_NAMES as readonly string[]).includes(asked ?? "") ? (asked as WindowName) : "popover",
-      (SCENARIOS as readonly string[]).includes(scenario ?? "") ? (scenario as Scenario) : "selfhost",
-      {
-        link: params.get("link"),
-        found: params.get("found") !== "0",
-        someCommands: params.get("commands") === "some",
-        macReady: params.get("mac") === "ready",
-        macOn: macList("mac"),
-        macAsked: macList("asked"),
-        tools: (params.get("tools") as "claude" | "none" | null) ?? undefined,
-        ask: (params.get("ask") as OsPermission | null) ?? undefined,
-        site: params.get("site") !== "0",
-        autostart: params.get("autostart") !== "0",
-        route: askedRoute,
-        here: {
-          phase: (params.get("phase") as LocalPhase | null) ?? undefined,
-          reach: params.get("reach") === "1",
-          back: params.get("back"),
-          run: params.get("run") !== "0",
-          owner: params.get("owner") !== "0",
-          usage: params.get("usage") !== "0",
-          tailscale: (params.get("tailscale") as Tailnet["state"] | null) ?? undefined,
-          installed: params.get("installed") === "terminal" ? "terminal" : undefined,
-          claim: params.get("claim") === "1",
-          serving: params.get("serving") !== "0",
-          fail: (params.get("fail") as SetupStep | null) ?? undefined,
-          reason: (params.get("reason") as ServeProblem["reason"] | null) ?? undefined,
-          hold: (params.get("hold") as SetupStep | null) ?? undefined,
-          install: params.get("install") === "1",
-          way: params.get("way") === "address" ? "address" : undefined,
-          addr: params.get("addr") ?? undefined,
-          health: (params.get("health") as HereOptions["health"] | null) ?? undefined,
-          backup: (params.get("backup") as "failed" | "copy" | "off" | null) ?? undefined,
-          awake: params.get("awake") !== "0",
-          approve: params.get("approve") === "1",
-        },
-      },
-    );
+const fakeHost = inTauri() ? null : fakeHostAt(params);
 const host: Host = fakeHost ?? createTauriHost();
 
 // The browser's own language, or `?lang=` while designing.

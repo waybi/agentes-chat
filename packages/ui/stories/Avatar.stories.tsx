@@ -45,6 +45,20 @@ export const Sizes: Story = {
     </div>
   ),
 };
+export const Fill: Story = {
+  render: () => (
+    <div style={row}>
+      {[24, 44, 76].map((side) => (
+        <span key={side} style={{ display: "inline-flex", width: side, height: side }}>
+          <Avatar size="fill" kind={side === 44 ? "person" : "agent"} name={side === 44 ? "João" : "Ada"} />
+        </span>
+      ))}
+      <span style={{ display: "inline-flex", width: 32, height: 32 }}>
+        <Avatar size="fill" kind="agent" name="Atlas" state="writing" />
+      </span>
+    </div>
+  ),
+};
 export const AgentStates: Story = {
   name: "Agent states",
   render: () => (

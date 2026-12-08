@@ -126,6 +126,7 @@ const KIND_ICON: Partial<Record<ActivityKind, IconName>> = {
   readingWiki: "doc",
   linkingWiki: "doc",
   askingQuestion: "help",
+  askingLocation: "help",
   reacting: "smile",
   sendingGif: "image",
   sendingSticker: "smile",

@@ -1481,7 +1481,6 @@ html:not([data-pointer]) .code-tree__row:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring-inset);
 }
-.code-vcs__row > .ac-icon,
 .code-tree__row > .ac-icon {
   flex: none;
   color: var(--faint);

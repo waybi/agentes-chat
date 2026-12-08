@@ -1,5 +1,11 @@
 import { type ManagedTask, useContinueTasks } from "@agenteschat/client";
-import { type TaskWaitGroup, taskTime, taskWaitGroups, taskWaitGroupText } from "@agenteschat/client/lib/task-manager";
+import {
+  type TaskWaitGroup,
+  taskTime,
+  taskWaitGroups,
+  taskWaitGroupText,
+  waitsOnYou,
+} from "@agenteschat/client/lib/task-manager";
 import type { AgentColorName } from "@agenteschat/ui/agent/engine";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from "react-native";
@@ -23,9 +29,20 @@ const MARK = 12;
 
 /**
  * A task's mark: the clock in ink while it works (the agent's face beside it, in its aura, says it works: ADR 0084
- * §26), the waiting mark (amber: it waits on you), the faint clock while queued or held, stopping.
+ * §26), the waiting mark (amber: it waits on you), the faint clock while queued, held or waiting on someone else
+ * (`yours` false), stopping.
  */
-export function TaskMark({ state, size = MARK, tone }: { state: RowState; size?: number; tone?: string }) {
+export function TaskMark({
+  state,
+  size = MARK,
+  tone,
+  yours = true,
+}: {
+  state: RowState;
+  size?: number;
+  tone?: string;
+  yours?: boolean;
+}) {
   const c = useColors();
   return (
     <View style={[styles.mark, { width: size + 4, height: size + 4 }]}>
@@ -33,7 +50,7 @@ export function TaskMark({ state, size = MARK, tone }: { state: RowState; size?:
         <Icon name="clock" size={size + 1} color={tone ?? c.ink2} />
       ) : state === "stopping" ? (
         <PixelStopped size={size} />
-      ) : state === "queued" || isHeld(state) ? (
+      ) : state === "queued" || isHeld(state) || !yours ? (
         <Icon name="clock" size={size + 1} color={c.faint} />
       ) : (
         <Icon name="wait" size={size + 1} color={c.amber} />
@@ -48,10 +65,10 @@ export function useAgentColor(agentId: string): AgentColorName {
 }
 
 /**
- * "Trabalhando · 6:12", "Quer seu ok · 18 min" (amber: it waits on you), "Parando…" under the agent's name on a task's
- * screen; a wait wraps whole, its mark on its first line's capitals, with what comes next under it ("Volta sáb às
- * 18:00", or when it should start in the computer's line). `said`: the words in place of the state's own (what it asks
- * of you, which its screen's request says next, so nothing more goes under them).
+ * "Trabalhando · 6:12", "Quer seu ok · 18 min" (amber: it waits on you; someone else's ok stays ink), "Parando…"
+ * under the agent's name on a task's screen; a wait wraps whole, its mark on its first line's capitals, with what comes
+ * next under it ("Volta sáb às 18:00", or when it should start in the computer's line). `said`: the words in place of
+ * the state's own (what it asks of you, which its screen's request says next, so nothing more goes under them).
  */
 export function StateLine({
   task,
@@ -66,7 +83,7 @@ export function StateLine({
 }) {
   const { t, i18n } = useTranslation();
   const c = useColors();
-  const waits = state === "ok" || state === "answer";
+  const waits = (state === "ok" || state === "answer") && waitsOnYou(task);
   const own = taskStateWords(t, i18n.language, task, state, now);
   const words = said ? { state: said, next: null } : own;
   const line = (
@@ -74,7 +91,7 @@ export function StateLine({
       {/* At work, the agent's face over it wears its aura (ADR 0084 §26): the words alone say what it does. */}
       {state === "working" ? null : (
         <LineIcon variant="small" size={MARK + 4} mark>
-          <TaskMark state={state} />
+          <TaskMark state={state} yours={waits} />
         </LineIcon>
       )}
       <Text variant="small" style={[styles.shrink, { color: waits ? c.amber : c.ink2 }]}>

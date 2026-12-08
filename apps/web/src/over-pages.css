@@ -73,22 +73,15 @@
 
 /*
  * In bubbles, the cards under someone else's words are bubbles of the same message (as on the phone): the bubble's fill
- * instead of the raised face and its hairline, no sky, the bubbles' 18px with the run's joined corner at the top left
- * and the cut one at the bottom left, 3px under the bubble, as wide as what hangs under a bubble. A request that stands
- * as a line (`.rq-open`, `.rq-done`) keeps its line. Here, unlayered:
+ * instead of the raised face and its hairline, the bubbles' 18px with the run's joined corner at the top left and the
+ * cut one at the bottom left, 3px under the bubble. A request card keeps its sky and its own width, as wide as its
+ * words (request-card.css). A request that stands as a line (`.rq-open`, `.rq-done`) keeps its line. Here, unlayered:
  * the cards' own sheets are, so in the app's layer their face and corners won.
  */
 .ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__body :is(.ag-rc, .ag-rcg, .rq) {
   background: var(--msg-bubble);
   box-shadow: none;
   border-radius: 6px 18px 18px 6px;
-}
-.ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__body .rq {
-  width: 100%;
-  max-width: 520px;
-}
-.ac-msg[data-look="bubbles"]:not(.ac-msg--own) .rq > .ac-approval__sky {
-  display: none;
 }
 .ac-msg.ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__body > .ac-msg__text ~ :is(.ag-rcs, .rq) {
   margin-top: 3px;

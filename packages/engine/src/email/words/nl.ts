@@ -702,26 +702,18 @@ export const words: EmailWords = {
       why: (surface) => `Je krijgt deze e-mail omdat ${surface} aan je agentes.chat-account gekoppeld was.`,
       picture: "Je assistent, niet meer op je telefoon",
     },
-    pinReset: {
-      subject: (surface) => `Kies je ${surface}-pincode`,
-      preheader: "Kies de pincode waarmee je acties via je chat-app goedkeurt.",
-      headline: (surface) => `Kies je ${surface}-pincode`,
-      body: (surface) =>
-        `Iemand vroeg om een link om de pincode te kiezen waarmee je acties via ${surface} goedkeurt. Was jij het? Kies hem dan op de pagina die deze knop opent.`,
-      button: "Mijn pincode kiezen",
-      small: "De link werkt één keer, een uur lang. Was jij het niet? Negeer deze e-mail. Er verandert niets.",
-      why: (surface) => `Je krijgt deze e-mail omdat ${surface} aan je agentes.chat-account gekoppeld is.`,
-    },
-    pinLocked: {
-      subject: (surface) => `Je ${surface}-pincode is geblokkeerd`,
-      preheader: "Drie keer achter elkaar een verkeerde pincode. Goedkeuren via je chat-app is voorlopig gepauzeerd.",
-      headline: (surface) => `Je ${surface}-pincode is geblokkeerd`,
-      body: (surface, time) =>
-        `Iemand typte drie keer achter elkaar een verkeerde pincode om een actie via ${surface} goed te keuren. Goedkeuren via ${surface} is ${time} gepauzeerd.`,
-      lockedFor: ["15 minuten", "1 uur", "24 uur"],
-      small: (surface) =>
-        `Was jij het? Probeer het later opnieuw. Zo niet, ontkoppel ${surface} in je meldingsinstellingen, zodat niemand er nog mee kan goedkeuren.`,
-      button: "Meldingsinstellingen openen",
+    request: {
+      subject: (surface) => `Iemand vroeg om ${surface} te koppelen aan je agentes.chat-account`,
+      preheader: "Bevestig het in de app alleen als je er zojuist zelf om vroeg.",
+      headline: (surface) => `${surface} koppelen aan je account?`,
+      body: (surface, display) => [{ b: display }, ` op ${surface} vroeg om namens jou met je assistent te praten.`],
+      onlyYou: (surface) =>
+        `Bevestig alleen als jij dit bent en je nu op ${surface} zit. De chat daar toont twee cijfers. Typ ze in de app om te koppelen.`,
+      button: "App openen om te bevestigen",
+      small:
+        "Het verzoek werkt 10 minuten, met één poging. Was jij het niet? Negeer deze e-mail. Er wordt niets gekoppeld.",
+      why: (surface) =>
+        `Je krijgt deze e-mail omdat iemand op ${surface} vroeg om je agentes.chat-account te koppelen.`,
     },
   },
   supportReply: {

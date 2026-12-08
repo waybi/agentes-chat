@@ -382,7 +382,7 @@ function TeamCardView({ message: m, card }: { message: Message; card: TeamPropos
           time: decidedAt,
           actions: teamUndoable(card, { userId: meId ?? "", admin: managesTeam }) ? (
             <Button
-              variant="ghost"
+              variant="text"
               size="card"
               label={t("agentActions.undo")}
               loading={team.undo.isPending}

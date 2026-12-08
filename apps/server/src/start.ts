@@ -97,6 +97,7 @@ import {
   STARTUP_RAMP_MS,
   SURFACE_PREFIX,
   serverLending,
+  setApprovalWording,
   setFontsDir,
   setMessageLinkBase,
   setRestrictionNotices,
@@ -116,6 +117,7 @@ import {
 import { type AgentesModule, type Edition, type ModuleContext, resolveAdapters } from "@agenteschat/modules";
 import { createModelProviders, enableOpenRouterModels } from "@agenteschat/providers";
 import { createApp } from "./app";
+import { approvalWording } from "./approval-words";
 import { createAuth } from "./auth";
 import { clientVitals } from "./client-vitals";
 import { buildEngine } from "./engine";
@@ -128,6 +130,7 @@ import { nativeHostGuard } from "./http/native-hosts";
 import { watchLoad } from "./load-shed";
 import { createLogger, type Logger } from "./logger";
 import { OPERATOR_API_PREFIX, serveOperatorApi } from "./operator/app";
+import { watchPool } from "./pool-watch";
 import { watchProcessHealth } from "./process-health";
 import { apnsKeyGaps, directPushSenders, phonePushMode, relayServeSender } from "./push-senders";
 import { createLiveSockets } from "./realtime/live";
@@ -179,6 +182,8 @@ export function applyBootSwitches(config: Config, log?: Logger) {
   // The operator API's events feed records only while that API is on (ADR 0056).
   enableOperatorEvents(Boolean(config.OPERATOR_API_TOKEN));
   setSurface(surfaceFromConfig(config));
+  // What the server itself says of an approval (a push, an outside chat surface) reads as the apps' cards do.
+  setApprovalWording(approvalWording);
   // Where each workspace gets its own computer, the computers people bring are targets, never agents' homes.
   setWorkspaceComputers(config.MACHINE_PROVISIONING === "external");
   setWakeAtRunStart(config.WAKE_AT_RUN_START);
@@ -261,6 +266,11 @@ async function boot(
     url: config.DATABASE_URL,
     poolMax: config.DATABASE_POOL_MAX,
     applicationName: `agentes:${config.SERVER_ROLE}:${hostname()}`,
+    timeouts: {
+      statementMs: config.DATABASE_STATEMENT_TIMEOUT_MS,
+      lockMs: config.DATABASE_LOCK_TIMEOUT_MS,
+      idleInTransactionMs: config.DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS,
+    },
   });
   await prepareDatabase(database, log, config.RUN_MIGRATIONS_ON_BOOT);
   // Best effort: a replica that boots before the migrations ran (RUN_MIGRATIONS_ON_BOOT=false) still starts.
@@ -622,6 +632,7 @@ async function boot(
     quickSlots: config.OUTBOX_QUICK_SLOTS,
     // The runs a restart left waiting start over a minute, the starting long slots in their first 10 seconds.
     startupRamp: { perSecond: Math.max(1, Math.ceil(slots.long / 10)), forMs: STARTUP_RAMP_MS },
+    ...(config.OUTBOX_MAX_PER_WORKSPACE && { maxPerWorkspace: config.OUTBOX_MAX_PER_WORKSPACE }),
     ...(worker && { skipKinds: APP_JOB_KINDS }),
     // The built-in database is one process's, on one computer: its slots stay where they start.
     ...(database.client && {
@@ -805,6 +816,15 @@ async function boot(
     url: `http://${config.HOST}:${config.PORT}`,
   });
   const eventLoopLag = watchEventLoopLag(log);
+  // The built-in database has no pool to get stuck.
+  const poolWatch = database.client
+    ? watchPool({
+        ping: database.ping,
+        probe: database.probe,
+        log,
+        exit: () => void log.flush(EXIT_FLUSH_MS).finally(() => process.exit(1)),
+      })
+    : null;
   const processHealth = watchProcessHealth({
     db: database.db,
     log,
@@ -864,6 +884,7 @@ async function boot(
     // promise resolves only once every socket is closed, and browser tabs never close theirs.
     telemetry?.stop();
     load?.stop();
+    poolWatch?.stop();
     processHealth.stop();
     void server?.stop();
     void operator?.stop();

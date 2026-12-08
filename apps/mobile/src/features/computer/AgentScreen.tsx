@@ -84,7 +84,7 @@ import { useNotNow } from "../browser/HandoffCard";
 import { keyPastDraft } from "../browser/logic";
 import { TypeBar } from "../browser/parts";
 import { useFinishHandoff } from "../browser/useFinishHandoff";
-import { AskButtons, AskCard, AskFoot } from "../chat/asks";
+import { AskButtons, AskCard, AskFoot, useAskTint } from "../chat/asks";
 import { mayStopRun } from "../chat/logic";
 import { useColors, useDirectory, useMeId, useNow } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
@@ -418,8 +418,9 @@ export function AgentScreen({
   ) : null;
   const docked = dock !== null && !wide;
 
-  // A request on this screen is the chat's request card, under the screen: Ajudar and Agora não for whom it asks.
+  // A request on this screen is the chat's request card, under the screen: Help and Not now for whom it asks.
   const notNow = useNotNow(waiting);
+  const tint = useAskTint(agentId);
   const askCard = waiting ? (
     <AskCard
       id={waiting.id}
@@ -437,17 +438,18 @@ export function AgentScreen({
         mine ? (
           <AskFoot>
             <AskButtons
+              request
               primary={
                 <Button
                   variant="primary"
-                  size="card"
-                  wide
+                  size="ask"
+                  tint={tint}
                   label={t("agentComputer.help")}
                   loading={taking}
                   onPress={() => void take()}
                 />
               }
-              secondary={<Button variant="secondary" size="card" wide label={t("approval.notNow")} onPress={notNow} />}
+              secondary={<Button variant="ghost" size="ask" muted label={t("approval.notNow")} onPress={notNow} />}
             />
           </AskFoot>
         ) : null

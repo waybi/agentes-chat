@@ -45,6 +45,7 @@ const { agentScopes, connectorConnections, agents } = schema;
 export const BUILTIN_TOOLS: Record<string, string[]> = {
   "": [
     "ask_user",
+    "ask_location",
     "request_approval",
     "react",
     "show_block",
@@ -199,6 +200,10 @@ export interface AccessTool {
  */
 export const BUILTIN_TOOL_INFO: Record<string, { label: string; description: string }> = {
   ask_user: { label: "Ask the person", description: "Asks a short question and waits for the answer." },
+  ask_location: {
+    label: "Ask for the location",
+    description: "Asks the person to share where they are, once, for what they asked (places nearby, routes).",
+  },
   react: { label: "React", description: "Reacts with an emoji instead of replying to a simple thanks or ok." },
   search_context: { label: "Search context", description: "Searches messages, summaries, facts and lessons." },
   get_summary: { label: "Read summary", description: "Reads the summary of a thread or period." },

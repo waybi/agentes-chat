@@ -45,6 +45,8 @@ export interface PushTextInput {
   serverText?: string | null;
   /** A GIF or a sticker with no words (ADR 0091), or a voice message (ADR 0100): the push says so in place of the snippet. */
   media?: "gif" | "sticker" | "voice" | null;
+  /** An approval's title in a device's language, as the apps' cards word it (`approvalTitleIn`). */
+  titleIn?: ((locale: PushLocale) => string) | null;
   /** An approval of a production, irreversible or external action. */
   highRisk?: boolean;
   /** The routine that asked for an approval while nobody watched (ADR 0053 §8): the push says so. */
@@ -96,8 +98,8 @@ function renderOne(locale: PushLocale, input: PushTextInput): { title: string; b
       // Asked by a routine while nobody watched: its name leads, so the person knows where it comes from.
       const routine = input.routine?.trim();
       const from = (body: string) => (routine ? `${s.approvalFromRoutine(routine)}: ${body}` : body);
-      // Its title is the tool's, in English: the apps word it (`approvalTitle`), a push in another language can't.
-      const asked = locale === "en" ? what : "";
+      // Its stored title is the tool's, in English: without the apps' words for it, only an English device reads it.
+      const asked = input.titleIn?.(locale).trim() || (locale === "en" ? what : "");
       // High risk and no title to show: the warning alone.
       if (input.highRisk)
         return out(s.approvalTitle(actor), from(asked ? s.approvalHighRisk(clip(asked, 120)) : s.approvalHighRiskBody));

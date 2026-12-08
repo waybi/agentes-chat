@@ -1,12 +1,23 @@
 import { isPortMove, type ServerCheck } from "@agenteschat/client/lib/server";
 
 /**
+ * What the cover says (`data-showing` on its root), besides the server here's own states (`coverHere`): nothing yet (the
+ * wordmark while the page loads), a workspace on a private network that is off here, no internet, a server out of
+ * reach, something other than agentes.chat at its address, an app API one of the two no longer speaks, a page that
+ * never painted.
+ */
+export type CoverState = "loading" | "private" | "offline" | "unreachable" | "notApp" | "tooOld" | "stuck";
+
+/**
  * The server answers but the page never painted (cover.rs): it loads again after the first wait, again with the
  * web cache cleared after the second, and after the third the cover says it didn't open. Never a blank window.
  */
 export const STUCK_STEPS_MS = [12_000, 24_000, 36_000] as const;
 
 export type StuckAction = "reload" | "fresh" | "say";
+
+/** How long the sky takes to fill from a showing: from then on it is drawn full. */
+export const SKY_FILL_MS = 1800;
 
 /**
  * What the cover does now, `waited` ms into a showing with `taken` steps already done; null: nothing new. One step

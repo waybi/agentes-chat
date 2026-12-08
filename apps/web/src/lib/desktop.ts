@@ -4,6 +4,7 @@ import { firstName } from "@agenteschat/client/lib/format";
 import { noticeLine } from "@agenteschat/client/lib/island";
 import { mediaWord } from "@agenteschat/client/lib/media";
 import { openTarget, targetPath } from "@agenteschat/client/lib/notifications";
+import { setWindowSeen } from "@agenteschat/ui";
 import type { i18n as I18n, TFunction } from "i18next";
 import { useEffect } from "react";
 import type { DesktopServerWorkspaces } from "./workspaces";
@@ -36,6 +37,18 @@ export function desktopRenderer(): "gpu" | "cpu" | null {
   const renderer = (window as { __agentesDesktop?: { renderer?: unknown } }).__agentesDesktop?.renderer;
   if (renderer === "gpu" || renderer === "cpu") return renderer;
   return platform === "linux" ? "cpu" : "gpu";
+}
+
+/**
+ * Whether the app's window can be seen, where its page isn't told (Windows' WebView2 stays visible minimized, covered
+ * or in the tray, ADR 0228): the app says it through `window.__agentesSeen` (`seen` in `window.__agentesDesktop`,
+ * seen.rs). Windows apps from before don't: there a window without the focus counts as out of sight.
+ */
+export function followWindowSeen() {
+  if (desktopPlatform() !== "windows") return;
+  const app = window as { __agentesDesktop?: { seen?: unknown }; __agentesSeen?: (seen: boolean) => void };
+  if (app.__agentesDesktop?.seen === true) app.__agentesSeen = setWindowSeen;
+  else setWindowSeen(false);
 }
 
 /** The desktop app's own version ("1.4.0"), or null outside it. */

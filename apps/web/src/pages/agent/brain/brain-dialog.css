@@ -98,9 +98,6 @@
   line-height: 20px;
   color: var(--muted);
 }
-.bd-moves > .ac-icon {
-  color: var(--faint);
-}
 /* Whom a switch is for, then the account it goes to: the body's own gap between them, no margin of the cards' own. */
 .bd .arrival-for {
   margin-bottom: 0;

@@ -41,14 +41,12 @@ export const surfaceLinks = pgTable(
     confirmedAt: timestamp({ withTimezone: true }),
     lastSeenAt: timestamp({ withTimezone: true }),
     /**
-     * The person's six-digit PIN for confirming a sensitive act from the surface (ADR 0226), hashed. Null until they
-     * choose one. It goes with the link, so a new password or an unlink clears it too.
+     * Unused: nothing reads or writes these four (ADR 0226 decides approvals on the surface itself). They stay until
+     * no running version reads them (`scripts/check-migrations.ts`), then a migration drops them.
      */
     pinHash: text(),
     pinFailures: integer().notNull().default(0),
-    /** Three wrong PINs in a row lock confirming until then. */
     pinLockedUntil: timestamp({ withTimezone: true }),
-    /** Locks since the last right PIN: each one lasts longer (15 minutes, an hour, then a day). */
     pinLockouts: integer().notNull().default(0),
     /**
      * The unread nudge (ADR 0234): on, after how many hours unread, never between `quiet_from` and `quiet_to` (whole
@@ -93,7 +91,10 @@ export const surfaceDeliveries = pgTable(
     kind: text().$type<"reply" | "linked" | "nudge">().notNull(),
     messageId: uuid(),
     messageCreatedAt: timestamp({ withTimezone: true }),
-    /** The person's surface message the run read last. */
+    /**
+     * The person's surface message the run read last. Null for a reply that answers none: what the right hand posted
+     * by itself, or its line about a voice note that was dropped.
+     */
     inReplyTo: uuid(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     takenAt: timestamp({ withTimezone: true }),
@@ -132,8 +133,8 @@ export const surfaceCalls = pgTable(
 );
 
 /**
- * A page of ours opened from a link sent on the surface (ADR 0226): one page, opened once within 10 minutes, then
- * open for its kind's time in that browser alone (`browser_hash`). It ends with its surface link.
+ * Unused: no page opens from a link sent on the surface (ADR 0226), so nothing reads or writes this table. It stays
+ * until no running version reads it (`scripts/check-migrations.ts`), then a migration drops it.
  */
 export const surfacePageLinks = pgTable(
   "surface_page_links",
@@ -151,11 +152,8 @@ export const surfacePageLinks = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     kind: text().$type<"confirm" | "screen" | "control">().notNull(),
-    /** What the page shows: an approval for `confirm`. */
     targetId: uuid().notNull(),
-    /** SHA-256 of the token in the URL; the token itself is never kept. */
     tokenHash: text().notNull(),
-    /** SHA-256 of the secret the first browser to open it holds in a cookie. */
     browserHash: text(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     openedAt: timestamp({ withTimezone: true }),

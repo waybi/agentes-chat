@@ -5,6 +5,7 @@ import {
   useApprovals,
   useApprovalsDeciding,
   useRoles,
+  useRoutineZone,
 } from "@agenteschat/client";
 import { ownerNameOf } from "@agenteschat/client/lib/agent-owner";
 import {
@@ -59,7 +60,7 @@ import {
   RefuseBox,
   useApprovalVia,
 } from "@/pages/ApprovalsPage";
-import { type RequestAnswer, RequestCard, useExpired } from "./RequestCard";
+import { type RequestAnswer, RequestCard, RequestResultMark, useExpired } from "./RequestCard";
 
 /** The warning line's icon, by what it warns of. */
 const WARNING_ICON: Record<ApprovalWarning, IconName> = {
@@ -162,6 +163,7 @@ export function ApprovalAsk({
   const { org, me } = useOrg();
   const deciding = useApprovalsDeciding(org.id, [row.id]);
   const known = useApprovals(org.id).data;
+  const zone = useRoutineZone(org.id, row.routineId);
   // Past its deadline it has expired, even before the server's event says so.
   const expired = useExpired(row.status === "pending" ? row.expiresAt : null);
   const approval: Approval = expired && row.status === "pending" ? { ...row, status: "expired" } : row;
@@ -206,10 +208,8 @@ export function ApprovalAsk({
       answer={
         pending
           ? undefined
-          : approvalAnswer(t, i18n.language, approval, me.user.id, members, approvalLine([approval], known))
+          : approvalAnswer(t, i18n.language, approval, me.user.id, members, approvalLine([approval], known), zone)
       }
-      // No kind line: the title says what it asks.
-      kindless
       heading={{
         title: glance.title,
         where: glance.card.card ?? undefined,
@@ -264,11 +264,13 @@ function approvalAnswer(
   members: Map<string, Member>,
   /** Where it stands among the requests asked before it (`approvalLine`): approved and waiting, it says for what. */
   line: Map<string, LinePlace>,
+  /** The zone its routine runs in (`useRoutineZone`): a run's time reads as on the routine's page. */
+  zone: string,
 ): RequestAnswer {
   const ahead = aheadPhase(approval);
   const waitsOn = line.get(approval.id)?.waitsOn;
   const ended = approvalEndedAt(approval);
-  const lines = endNotes(t, locale, approval);
+  const lines = endNotes(t, locale, approval, zone);
   return {
     done: approval.status === "approved",
     refused: approval.status === "refused",
@@ -284,11 +286,11 @@ function approvalAnswer(
 }
 
 /** What a decided request says under how it ended: when an approved-ahead one runs or ran, and the refusal's reason. */
-function endNotes(t: TFunction, locale: string, approval: Approval): string[] {
+function endNotes(t: TFunction, locale: string, approval: Approval, zone: string): string[] {
   const ahead = aheadPhase(approval);
   return [
     ahead === "scheduled" && approval.runAt
-      ? t("approval.ahead.scheduled", { when: nextLabel(locale, approval.runAt) })
+      ? t("approval.ahead.scheduled", { when: nextLabel(locale, approval.runAt, zone) })
       : ahead === "ran" && approval.executedAt
         ? t("approval.ahead.ran", { when: whenAt(t, locale, approval.executedAt) })
         : aheadEndLine(t, approval),
@@ -422,8 +424,6 @@ export function ApprovalGroupAsk({
       label={t("approval.group")}
       mine={mine}
       ended={dated ? "dated" : waiting.length === 0}
-      // No kind line: each request's title says what it asks.
-      kindless
       waitingFor={waits ? t("ask.waitingFor", { name: waits }) : t("approval.waitingAdmin")}
       lead={why ?? approvalAskLine(t, mine, waiting.length || items.length)}
       object={one ? { title: runHead(t, one, agent), more: t("approval.run.show") } : undefined}
@@ -573,7 +573,8 @@ function GroupItem({
   members: Map<string, Member>;
 }) {
   const { t, i18n } = useTranslation();
-  const { me } = useOrg();
+  const { org, me } = useOrg();
+  const zone = useRoutineZone(org.id, approval.routineId);
   const via = useApprovalVia(approval);
   const [refusing, setRefusing] = useState(false);
   const [open, setOpen] = useState(false);
@@ -585,7 +586,7 @@ function GroupItem({
   const pending = approval.status === "pending";
   const own = itemOwnWords(approval, lead);
   const ahead = aheadPhase(approval);
-  const runAt = approval.runAt ? nextLabel(i18n.language, approval.runAt) : "";
+  const runAt = approval.runAt ? nextLabel(i18n.language, approval.runAt, zone) : "";
   const tt = t as unknown as (key: string, options?: Record<string, unknown>) => string;
   const letter = approvalLetter(approval);
   if (!pending) {
@@ -593,7 +594,7 @@ function GroupItem({
     // Replaced by the agent's newer request for the same action, on the card under it: quiet, nothing to do about it.
     const replaced = approval.status === "canceled" && Boolean(approval.supersededById);
     // As the card of one says it, unless something before it holds it (that line says why).
-    const notes = replaced || place?.waitsOn ? [] : endNotes(t, i18n.language, approval);
+    const notes = replaced || place?.waitsOn ? [] : endNotes(t, i18n.language, approval, zone);
     return (
       <li
         className={cx("rq__item rq__item--done ac-actline", replaced && "rq__item--replaced")}
@@ -608,12 +609,12 @@ function GroupItem({
           className="rq__result"
           data-tone={approval.status === "approved" ? "ok" : approval.status === "refused" ? "danger" : undefined}
         >
-          <p className="rq__result-line">
-            <span className="rq-done__mark" data-done={approval.status === "approved" || undefined} aria-hidden="true">
-              <span />
-            </span>
+          <p className="rq__result-line ac-iconline">
+            <RequestResultMark done={approval.status === "approved"} refused={approval.status === "refused"} />
             <span>
-              {decisionOutcome(t, approval, me.user.id, (id) => members.get(id)?.name)}
+              <span className="rq__result-text">
+                {decisionOutcome(t, approval, me.user.id, (id) => members.get(id)?.name)}
+              </span>
               {ended && (
                 <>
                   {" · "}
@@ -631,7 +632,7 @@ function GroupItem({
             </div>
           )}
           {!replaced && (place?.waitsOn || (ahead === "scheduled" && approval.canCancel)) && (
-            <div className="rq__result-acts">
+            <div className="rq__result-acts ac-acts">
               {place?.waitsOn && <HeldLine approval={approval} waitsOn={place.waitsOn} />}
               {ahead === "scheduled" && approval.canCancel && <CancelAhead id={approval.id} />}
             </div>

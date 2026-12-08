@@ -488,9 +488,9 @@ describe("agent questions (ask_user)", () => {
     const done = screen().getByRole("group", { name: "Pergunta de Ada" });
     expect(done.classList.contains("rq--ended")).toBe(true);
     expect(done.querySelector(".rq__lead")?.textContent).toBe("Faço o deploy agora ou depois das 18h?");
-    expect(done.querySelector(".rq__answer-text")?.textContent).toBe("Você respondeu: Depois das 18h");
+    expect(done.querySelector(".rq__result-text")?.textContent).toBe("Você respondeu: Depois das 18h");
     expect(within(done).queryByRole("button")).toBeNull();
-    expect(done.querySelector(".rq-done__mark[data-done]")).not.toBeNull();
+    expect(done.querySelector(".rq__result-mark[data-done]")).not.toBeNull();
     expect(done.querySelector("b")?.textContent).toBe("Depois das 18h");
     expect(done.closest("article")?.textContent).toContain("Faço o deploy agora ou depois das 18h?");
     expect(state.calls.find((c) => c.method === "questions.answer")?.args).toEqual([

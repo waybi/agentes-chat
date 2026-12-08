@@ -240,7 +240,7 @@ describe("The room a bubble's last line keeps for its time", () => {
 });
 
 describe("a row with no bubble in a DM", () => {
-  test("a request alone is its bubble: no line over it, its time at its title's end (a DM names nobody)", async () => {
+  test("a request alone is its bubble: no line over it, its first line the agent and what it asks, no time", async () => {
     const state = seedState();
     const channelId = seedDm(state, { type: "agent", id: ADA_ID }, { body: "x" });
     state.messages = [
@@ -255,13 +255,15 @@ describe("a row with no bubble in a DM", () => {
     const card = row("c1");
     expect(card.dataset.look).toBe("bubbles");
     expect(card.dataset.names).toBeUndefined();
-    // The card is the bubble and says when (ADR 0273, addendum of 2026-12-03): no line over it, where a time alone
-    // beside a face would read as a broken line, and no top line of its own to hold only a time: it ends the title's
-    // line. The row's name stays for screen readers.
+    // The card is the bubble (ADR 0273, addendum of 2026-12-03): no line over it, where a time alone beside a face
+    // would read as a broken line. Its first line is the agent's face and what it asks, with no time while it waits
+    // (ADR 0277). The row's name stays for screen readers.
     expect(card.querySelector(".ac-msg__head")).toBeNull();
     const request = card.querySelector(".rq.rq--alone") as HTMLElement;
-    expect(request.querySelector(".rq__head")).toBeNull();
-    expect(request.querySelector(".rq__title-row .rq__asked")?.textContent).toMatch(/\d{2}:\d{2}/);
+    const head = request.querySelector(".rq__head") as HTMLElement;
+    expect(head.querySelector(".rq__face")).not.toBeNull();
+    expect(head.querySelector(".rq__kind")?.textContent).toBe("Pede sua aprovação");
+    expect(request.textContent).not.toMatch(/\d{2}:\d{2}/);
     expect(card.querySelector(".ac-visually-hidden .ac-msg__author")?.textContent).toContain("Ada");
   });
 });
@@ -469,7 +471,8 @@ test("in bubbles, the cards under someone else's words are bubbles of that messa
   expect(looks).toMatch(
     /\.ac-msg\[data-look="bubbles"\]:not\(\.ac-msg--own\)\s*\.ac-msg__body\s*:is\(\.ag-rc, \.ag-rcg, \.rq\) \{\s*background: var\(--msg-bubble\);\s*box-shadow: none;\s*border-radius: 6px 18px 18px 6px;/,
   );
-  expect(looks).toContain('.ac-msg[data-look="bubbles"]:not(.ac-msg--own) .rq > .ac-approval__sky {\n  display: none;');
+  // A request card keeps the agent's sky there too, as wide as its words (ADR 0277).
+  expect(looks).not.toContain(".rq > .ac-approval__sky");
   expect(looks).toMatch(/\.ac-msg__body > \.ac-msg__text ~ :is\(\.ag-rcs, \.rq\) \{\s*margin-top: 3px;/);
   // A request alone is its message's bubble: a bubble's corners in its run.
   expect(looks).toMatch(/:not\(\.ac-msg--own\) \.ac-msg__body \.rq\.rq--alone \{\s*border-radius: 18px;/);

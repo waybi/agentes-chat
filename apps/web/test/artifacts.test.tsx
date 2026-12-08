@@ -712,6 +712,24 @@ describe("Drive", () => {
     expect(screen().getByRole("button", { name: `Canal: #${home?.name}` })).toBeTruthy();
   });
 
+  test("a conversation's See all: ?in= opens the Drive on that channel's files, or a DM's, each with its chip", async () => {
+    const api = createFakeApi(seedState(), { seed: true });
+    const home = (await api.artifacts.list(ORG_ID))[0]?.channelId ?? "";
+    const channel = (await api.chat.channels(ORG_ID)).find((c) => c.id === home);
+    await goDrive({ api, path: `?in=${home}` });
+    expect(names().length).toBeGreaterThan(0);
+    expect(screen().getByRole("button", { name: `Canal: #${channel?.name}` })).toBeTruthy();
+    cleanup();
+    // A DM isn't a channel to pick in the menu: its chip names who it is with.
+    const dmApi = createFakeApi(seedState(), { seed: true });
+    const dm = (await dmApi.dms.open(ORG_ID, { agentId: ATLAS_ID })).channelId;
+    const content = { kind: "document" as const, markdown: "x" };
+    await dmApi.artifacts.create(ORG_ID, { title: "Notas da DM", channelId: dm, content });
+    await goDrive({ api: dmApi, path: `?in=${dm}` });
+    expect(names()).toEqual(["Notas da DM"]);
+    expect(screen().getByRole("button", { name: "Mensagem direta: Atlas" })).toBeTruthy();
+  });
+
   // The worst case for CI's geometry check (the capture keeps each of these screens): German words, a long channel,
   // a chip for every kind of filter, the filter menu open, then Japanese. One toolbar, on two rows only where one
   // can't hold it.

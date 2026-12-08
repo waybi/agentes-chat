@@ -85,13 +85,17 @@ const openDm = async ({ state = seedState(), desktop, forbidden, agentId = ADA_I
 };
 
 describe("the computer section", () => {
-  test("a computer with nothing to show gets its one line saying why, the way to it, and no empty picture", async () => {
+  test("a computer with nothing to show: its one line saying why, the way to it, and the computer at rest", async () => {
     widthIs(DM_SIDE_WIDE_QUERY);
     await openDm({ desktop: { available: false, reason: "desktop_unavailable", running: false } });
     const computer = section("Computador") as HTMLElement;
     expect(computer.textContent).toContain("O Box ainda não mostra telas");
     expect(computer.textContent).not.toContain("Não dá para mostrar agora");
-    expect(side()?.querySelector(".dm-side__noscreen")).toBeNull();
+    // In the picture's place, one block: its computer drawn dark on the agent's sky, its line and its way out on it.
+    const cover = side()?.querySelector(".dm-side__cover") as HTMLElement;
+    expect(cover.querySelector(".ac-computer")?.getAttribute("data-state")).toBe("offline");
+    expect(cover.textContent).toContain("O Box ainda não mostra telas");
+    expect(within(cover).getByRole("button", { name: "Abrir" })).toBeTruthy();
     // The way out: its computer, whose cover says what to do there and tries again.
     await act(async () => fireEvent.click(within(computer).getByRole("button", { name: "Abrir" })));
     await settle(6);
@@ -107,7 +111,9 @@ describe("the toggle", () => {
     await openDm();
     expect(side()).toBeTruthy();
     expect(toggle()?.getAttribute("aria-pressed")).toBe("true");
-    expect(screen().queryByRole("button", { name: "Computador" })).toBeNull();
+    // The conversation's header: the column's own Computador folds its section.
+    const head = () => screen().getByRole("main").querySelector(":scope > .channel__header") as HTMLElement;
+    expect(within(head()).queryByRole("button", { name: "Computador" })).toBeNull();
     await act(async () => fireEvent.click(toggle() as HTMLElement));
     expect(side()).toBeNull();
     expect(localStorage.getItem(KEY)).toBe("0");
@@ -161,12 +167,11 @@ describe("the toggle", () => {
     expect(side()).toBeNull();
   });
 
-  test("sits under the header, in the members' place, and stays under the agent's page floating over it", async () => {
+  test("stands beside the conversation's page, in the members' place, and stays under the agent's page over it", async () => {
     widthIs(DM_SIDE_WIDE_QUERY);
     await openDm();
-    const body = screen().getByRole("main").querySelector(":scope > .channel__body") as HTMLElement;
     const column = side();
-    expect(body.lastElementChild).toBe(column);
+    expect(screen().getByRole("main").nextElementSibling === column).toBe(true);
     const header = screen().getByRole("main").querySelector(".channel__header") as HTMLElement;
     await act(async () => fireEvent.click(within(header).getByRole("button", { name: "Perfil de Ada" })));
     await settle(6);
@@ -191,7 +196,7 @@ describe("the toggle", () => {
 });
 
 describe("what the viewer sees", () => {
-  test("at work, heard here: its face wears its aura, the word under its name stands alone", async () => {
+  test("no head: who it is, how it is and what it thinks with are the header's, said once", async () => {
     widthIs(DM_SIDE_WIDE_QUERY);
     const state = seedState();
     state.agentStatuses = [{ agentId: ADA_ID, presence: "online", status: null, activeAt: null }];
@@ -213,11 +218,12 @@ describe("what the viewer sees", () => {
       ],
     };
     await openDm({ state });
-    const status = (side() as HTMLElement).querySelector("p.dm-side__status") as HTMLElement;
-    expect(status.textContent).toBe("Trabalhando agora");
-    // One sign (ADR 0084 §26): the aura on its face, no "working" badge beside the word.
-    expect(status.querySelector(".ac-presence")).toBeNull();
-    expect((side() as HTMLElement).querySelector(".dm-side__face .ac-avatar--running .ac-aura")).not.toBeNull();
+    const aside = side() as HTMLElement;
+    expect(within(aside).queryByRole("heading", { name: "Ada" })).toBeNull();
+    expect(aside.querySelector(".ac-avatar, .agp-cover")).toBeNull();
+    expect(section("Como pensa")).toBeNull();
+    // It starts with its computer.
+    expect(aside.querySelector(".side-sec .side-sec__title")?.textContent).toBe("Computador");
   });
 
   test("whoever may watch: the picture, Assumir o controle, the eye", async () => {
@@ -225,7 +231,8 @@ describe("what the viewer sees", () => {
     const { calls } = await openDm();
     const computer = section("Computador") as HTMLElement;
     expect(computer.querySelector("img")?.getAttribute("src")).toBe("data:image/jpeg;base64,c2NyZWVu");
-    expect(computer.textContent).toContain("Agora há pouco");
+    // How fresh it is goes under the state, quiet: never a badge over the picture, and never "live".
+    expect(computer.querySelector(".dm-side__sub")?.textContent).toBe("Atualizada agora há pouco");
     expect(computer.textContent).not.toContain("Ao vivo");
     expect(within(computer).getByRole("button", { name: "Assumir o controle" })).toBeTruthy();
     expect(within(computer).getByRole("button", { name: "Assistir" })).toBeTruthy();
@@ -258,7 +265,7 @@ describe("what the viewer sees", () => {
     expect(within(computer).getByRole("button", { name: "Assistir" })).toBeTruthy();
   });
 
-  test("the public card's viewer: only the head", async () => {
+  test("the public card's viewer: only the conversation's files, which say where they will show", async () => {
     widthIs(DM_SIDE_WIDE_QUERY);
     const state = seedState();
     if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
@@ -270,10 +277,13 @@ describe("what the viewer sees", () => {
     }
     await openDm({ state });
     const aside = side() as HTMLElement;
-    expect(within(aside).getByRole("heading", { name: "Ada" })).toBeTruthy();
-    expect(aside.querySelectorAll(".dm-side__sec")).toHaveLength(0);
-    // Its head has no computer, so one who may still watch keeps the header's way in.
-    expect(screen().queryByRole("button", { name: "Computador" })).toBeTruthy();
+    expect([...aside.querySelectorAll(".side-sec .side-sec__title")].map((s) => s.textContent)).toEqual([
+      "Arquivos recentes",
+    ]);
+    expect(section("Arquivos recentes")?.textContent).toContain("Os arquivos desta conversa aparecem aqui.");
+    // The column has no computer, so one who may still watch keeps the header's way in.
+    const head = screen().getByRole("main").querySelector(":scope > .channel__header") as HTMLElement;
+    expect(within(head).queryByRole("button", { name: "Computador" })).toBeTruthy();
   });
 
   test("its right hand: its computer as any agent's, and the viewer's own plan for it", async () => {
@@ -284,9 +294,9 @@ describe("what the viewer sees", () => {
     const computer = section("Computador") as HTMLElement;
     expect(computer).toBeTruthy();
     expect(within(computer).getByRole("button", { name: "Assistir" })).toBeTruthy();
+    // Each person's AI for it (ADR 0137 §11): its header names no model, so its column keeps Como pensa.
     expect(section("Como pensa")?.textContent).toContain("Sua IA");
-    // One role name, the sidebar's and its header's: never a second one in its panel.
-    expect((side() as HTMLElement).querySelector(".dm-side__role")?.textContent).toBe("Seu braço direito");
+    expect(section("Uso no mês")).toBeNull();
     expect(side()?.textContent).not.toContain("Assistente do workspace");
     // The sidebar closed, its header keeps the way in, as for any agent.
     await act(async () => fireEvent.click(toggle() as HTMLElement));
@@ -305,7 +315,7 @@ describe("what the viewer sees", () => {
     expect(within(computer).queryByRole("button", { name: "Escolher um computador" })).toBeNull();
   });
 
-  test("on Automático it is named by the maker of the key it thinks with, in its panel and its header", async () => {
+  test("on Automático its header names the maker of the key it thinks with; the column doesn't repeat it", async () => {
     widthIs(DM_SIDE_WIDE_QUERY);
     const state = seedState();
     const ada = state.agents.find((a) => a.id === ADA_ID);
@@ -315,9 +325,9 @@ describe("what the viewer sees", () => {
       agents: state.agents.map((a) => ({ agentId: a.id, state: "ready" as const, provider: "anthropic" })),
     };
     await openDm({ state });
-    expect(section("Como pensa")?.textContent).toContain("Claude");
-    expect(section("Como pensa")?.textContent).not.toContain("Automático");
     expect(document.querySelector(".channel__header .channel__brain")?.textContent).toBe("Claude");
+    expect(side()?.textContent).not.toContain("Claude");
+    expect(side()?.textContent).not.toContain("Automático");
   });
 
   test("routines: a switch for who may change one, read-only for who may not, at most three, with the count", async () => {
@@ -344,7 +354,7 @@ describe("what the viewer sees", () => {
       },
     });
     const rows = section("Rotinas") as HTMLElement;
-    expect(rows.querySelector(".ac-grouphead__count")?.textContent).toBe("4");
+    expect(rows.querySelector(".side-sec__count")?.textContent).toBe("4");
     const switches = within(rows).getAllByRole("switch") as HTMLButtonElement[];
     expect(switches.map((s) => s.disabled)).toEqual([false, true, false]);
     expect(within(rows).getByRole("link", { name: "Ver todas" }).getAttribute("href")).toContain("/routines");
@@ -378,43 +388,76 @@ describe("what the viewer sees", () => {
       },
     });
     const rows = section("Rotinas") as HTMLElement;
-    expect(rows.querySelector(".ac-grouphead__count")?.textContent).toBe("2");
+    expect(rows.querySelector(".side-sec__count")?.textContent).toBe("2");
     expect(rows.textContent).toContain("Reunião de sexta");
     expect(rows.textContent).not.toContain("Dentista");
   });
 
-  test("como pensa and the recent tasks: model, owner, this month; the agent's latest tasks", async () => {
+  test("a section folds from its header, as a coding session's, and stays folded for that person", async () => {
+    widthIs(DM_SIDE_WIDE_QUERY);
+    await openDm();
+    const computer = section("Computador") as HTMLElement;
+    const toggle = within(computer).getByRole("button", { name: "Computador" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(computer.querySelector(".side-sec__body")).toBeTruthy();
+    await act(async () => fireEvent.click(toggle));
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(computer.querySelector(".side-sec__body")).toBeNull();
+    cleanup();
+    await openDm();
+    const again = section("Computador") as HTMLElement;
+    expect(within(again).getByRole("button", { name: "Computador" }).getAttribute("aria-expanded")).toBe("false");
+    expect(again.querySelector(".side-sec__body")).toBeNull();
+  });
+
+  test("recent files: the conversation's newest three, each opens; See all opens the Drive on this conversation", async () => {
+    widthIs(DM_SIDE_WIDE_QUERY);
+    let dm = "";
+    await openDm({
+      prepare: async (api) => {
+        dm = (await api.dms.open(ORG_ID, { agentId: ADA_ID })).channelId;
+        // A minute apart, oldest first: the newest change comes first.
+        const from = Date.now() - 10 * 60_000;
+        for (const [i, title] of ["Ata", "Faltas", "Orçamento", "Resumo"].entries()) {
+          setSystemTime(new Date(from + i * 60_000));
+          await api.artifacts.create(ORG_ID, { title, channelId: dm, content: { kind: "document", markdown: title } });
+        }
+        setSystemTime();
+      },
+    });
+    const files = section("Arquivos recentes") as HTMLElement;
+    const rows = [...files.querySelectorAll<HTMLButtonElement>("button.side-row")];
+    const titles = rows.map((r) => r.querySelector(".side-row__title")?.textContent);
+    expect(titles).toEqual(["Resumo", "Orçamento", "Faltas"]);
+    // Its name on one line with when it last changed at its end, who changed it (the viewer: "Você") under it; its
+    // kind's mark before it, the whole name on hover.
+    expect(rows[0]?.querySelector(".side-row__line > .side-row__title + time.side-row__time")).toBeTruthy();
+    expect(rows[0]?.querySelector(".side-row__sub")?.textContent).toBe("Você");
+    expect(rows[0]?.getAttribute("title")).toBe("Resumo");
+    expect(rows[0]?.querySelector(".ac-kindmark")).toBeTruthy();
+    const all = within(files).getByRole("link", { name: "Ver todos" }).getAttribute("href") ?? "";
+    expect(all).toContain("/drive");
+    expect(all).toContain(`in=${dm}`);
+    // A document is a live file: it opens where a click in the conversation opens it, its panel over the conversation.
+    await act(async () => fireEvent.click(rows[0] as HTMLElement));
+    await settle(8);
+    expect(screen().getByRole("complementary", { name: "Resumo" })).toBeTruthy();
+  });
+
+  test("this month's usage: one line where its budget shows, its figure at the heading's end", async () => {
     widthIs(DM_SIDE_WIDE_QUERY);
     await openDm({
       prepare: async (api) => {
-        await api.issues.create(ORG_ID, {
-          title: "Relatório de faltas",
-          assignees: [{ type: "agent", id: ADA_ID }],
-        } as never);
+        const detail = api.agents.detail;
+        api.agents.detail = async (orgId, id) => ({ ...(await detail(orgId, id)), budgetUsedPercent: 25 });
       },
     });
-    const thinks = section("Como pensa") as HTMLElement;
-    expect(thinks.textContent).toContain("Pensa com");
-    expect(thinks.textContent).toContain("Responsável");
-    const tasks = section("Tarefas recentes") as HTMLElement;
-    expect(within(tasks).getByRole("link", { name: /Relatório de faltas/ })).toBeTruthy();
-  });
-});
-
-describe("Como pensa", () => {
-  const thinks = async (speed?: "fast") => {
-    widthIs(DM_SIDE_WIDE_QUERY);
-    const state = seedState();
-    const ada = state.agents.find((a) => a.id === ADA_ID);
-    if (ada) ada.brain = { kind: "codex", model: "GPT-6.1 Sol", ...(speed ? { speed } : {}) };
-    await openDm({ state });
-    return (section("Como pensa") as HTMLElement).textContent;
-  };
-
-  test("says Rápida next to the model when that is its speed, and nothing at the standard one", async () => {
-    expect(await thinks("fast")).toMatch(/GPT-6\.1 Sol pelo plano do ChatGPT.* · Rápida/);
-    cleanup();
-    expect(await thinks()).not.toContain("Rápida");
+    const usage = section("Uso no mês") as HTMLElement;
+    // Spent of the limit for who manages it, else the share.
+    expect(usage.querySelector(".side-sec__value")?.textContent).toMatch(/ de |%/);
+    // Under it, the kit's meter of the month's budget; folded, the figure stays on the header.
+    expect(usage.querySelector(".side-sec__head .side-sec__value")).toBeTruthy();
+    expect(within(usage).getByRole("meter")).toBeTruthy();
   });
 });
 

@@ -153,7 +153,16 @@
       "request": "La demande",
       "why": "Pourquoi",
       "service": "Service",
-      "nextTime": "La prochaine fois"
+      "nextTime": "La prochaine fois",
+      "asks": "{{name}} demande votre approbation",
+      "asksOther": "{{name}} demande une approbation",
+      "asked": "{{name}} a demandé votre approbation",
+      "askedOther": "{{name}} a demandé une approbation",
+      "wholeEmail": "Voir l'e-mail en entier",
+      "emailTitle": "L'e-mail",
+      "whenAsks": "Quand {{name}} demande",
+      "nextOnes": "S'applique aux prochaines demandes.",
+      "nextOnesLikeWorkspace": "Comme l'espace de travail. S'applique aux prochaines demandes."
     },
     "fromMailbox": "depuis {{from}}",
     "details": {
@@ -458,6 +467,11 @@
       "answeredByYou": "Vous avez répondu : {{answer}}",
       "taken": "Cette question a déjà reçu une réponse ou a été fermée.",
       "closed": "Fermée sans réponse."
+    },
+    "location": {
+      "denied": "La position n'a pas été autorisée. Touchez Partager pour l'autoriser.",
+      "blocked": "L'accès à la position est désactivé. Activez-le dans Réglages.",
+      "off": "La localisation est désactivée sur cet appareil. Activez-la pour partager."
     },
     "approvalPreview": "Demande à approuver",
     "reactionLabel": "{{emoji}} {{count}}",
@@ -859,11 +873,6 @@
     "keepEditing": "Continuer à modifier"
   },
   "newAgent": {
-    "identityQuestion": "Qui est l'agent ?",
-    "identityLead": "Son nom, comment l'appeler dans la discussion et son visage.",
-    "handleMention": "Mentionnez @{{handle}} pour l'appeler.",
-    "handleFromName": "Dans la discussion : @{{handle}}. Il vient du nom. Vous pouvez le changer.",
-    "handleFromNameEmpty": "Son @ dans la discussion vient du nom.",
     "planHint": "Ou connectez votre abonnement IA : {{name}} s'en servira pour réfléchir, sans utiliser la clé.",
     "partly": "L'agent a été créé, mais une partie de ce qu'apporte son rôle n'est pas passée. Ajustez-le sur son profil.",
     "import": {
@@ -2588,7 +2597,37 @@
     },
     "machine": {
       "toolsHow": "Touchez un outil activé pour le désactiver. Pour le réactiver : sur l'ordinateur lui-même, ou ici par la personne qui l'a connecté.",
-      "toolsHowOwner": "Touchez un outil pour l'activer ou le désactiver."
+      "toolsHowOwner": "Touchez un outil pour l'activer ou le désactiver.",
+      "agents": "Agents",
+      "seeScreen": "Voir l'écran",
+      "specs": "{{cpus}} CPU · {{memoryGb}} Go · {{diskGb}} Go de disque",
+      "folders": "Dossiers",
+      "toolsOn_one": "{{count}} activé",
+      "toolsOn_many": "{{count}} activés",
+      "toolsOn_other": "{{count}} activés",
+      "toolsNone": "Aucun activé",
+      "proxyOn": "Activé",
+      "proxyWorkspace": "De l'espace de travail",
+      "proxyNone": "Aucun",
+      "proxyNow": "Maintenant",
+      "proxyNoneLabel": "Aucun proxy",
+      "proxyWorks": "Ça marche",
+      "proxyFailed": "Ça n'a pas marché",
+      "proxyTesting": "Test en cours…",
+      "proxyRemove": "Retirer le proxy",
+      "tasksRoom": "{{running}} en cours · encore {{more}} possibles",
+      "tasksFull": "{{running}} en cours · complet pour l'instant",
+      "helpTeam": "Aider l'équipe",
+      "helpOffWorkspace": "Désactivé pour l'espace de travail",
+      "lendInternet": "Prêter sa connexion",
+      "lendOnly": "N'utiliser que cette connexion",
+      "wifiNear": "Sur le même Wi-Fi",
+      "pauseOutdated": "Mettez son app à jour pour le suspendre",
+      "browserAny": "Tous les sites",
+      "browserOnly": "Seulement {{sites}}",
+      "browserHelping": "Une personne a la main",
+      "version": "Version",
+      "disk": "Disque"
     },
     "import": {
       "preparing": "Préparation du fichier…",

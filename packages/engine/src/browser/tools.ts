@@ -450,7 +450,10 @@ export function runnerFailureText(error: string | undefined, code?: string): str
     return "Those aren't fields for a code (text, number or one-time-code boxes), so nothing was typed. Read the page and give the code's field, or its boxes in order.";
   }
   if (code === "unguarded") {
-    return `The browser didn't confirm in time that it can keep the password out of the page's addresses, so nothing was typed. Running it again won't change that on this page: ask the person to type it themselves with ${ASK_PERSON_TOOL}.`;
+    return `The browser didn't confirm that it can keep the password out of the page's addresses, so nothing was typed. Try once more; if it is refused again, ask the person to type it themselves with ${ASK_PERSON_TOOL}.`;
+  }
+  if (code === "browser_restarted") {
+    return "The browser had to be restarted before the password could be typed, so nothing was typed. It is open again: read the page again (its numbers changed and its fields are empty; open the sign-in if it isn't there), then run that step again. The person doesn't need to do anything.";
   }
   // Its code stays ahead of the words: `vaultTypingRefusal` reads it for a login and words it its own way.
   if (code === "in_frame") {
@@ -654,6 +657,7 @@ function trailOf(report: PlanReport) {
         tool,
         ...(detail ? { detail } : {}),
         ...(s.status === "failed" && !s.ran ? { failed: true as const } : {}),
+        ...(tool === "browser_open" && s.status === "done" ? { opened: true as const } : {}),
       };
     });
 }

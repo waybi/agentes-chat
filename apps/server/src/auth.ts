@@ -44,6 +44,7 @@ import {
   normalizeUserCode,
   onUserCreated,
   pinnedOwner,
+  productEventsOn,
   queueEmail,
   recordNewSignIn,
   recordSession,
@@ -52,6 +53,7 @@ import {
   revokeUserApps,
   type SignupPolicy,
   sendProofCode,
+  setAnalyticsAsk,
   sha256,
   signupAdmission,
   signupOpenToAll,
@@ -82,6 +84,7 @@ import { z } from "zod";
 import { listOf } from "./app-links";
 import { desktopSignIn, FRESH_SIGN_IN_MS } from "./desktop-sign-in";
 import { requestIp, requestLimitIp } from "./http/client-ip";
+import { asksFirst } from "./http/consent-region";
 import { humanCheckRefusal } from "./http/human-check";
 import { humanPassesFor } from "./http/human-pass";
 import { atLoopbackBesidePublic } from "./http/native-hosts";
@@ -604,10 +607,16 @@ export function createAuth(deps: {
       account: {
         create: {
           // A provider joined (a provider's return from a sign-in begun before the undo included) or a password added.
-          after: async (account) => {
+          after: async (account, context) => {
             if (await undoneMeanwhile(account.userId)) {
               await db.delete(schema.accounts).where(eq(schema.accounts.id, account.id));
               throw new APIError("UNAUTHORIZED", SIGN_IN_UNDONE);
+            }
+            // Before the sign-up's event, whose job goes by it, and may run before the app asks for `me`.
+            if (productEventsOn()) {
+              await setAnalyticsAsk(db, account.userId, asksFirst(context?.headers)).catch((error) =>
+                log.error("analytics region not kept", { userId: account.userId, error }),
+              );
             }
             await recordSignUp(db, account).catch((error) =>
               log.error("operator event failed", { type: "user.signed_up", error }),

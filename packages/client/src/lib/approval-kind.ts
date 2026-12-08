@@ -20,24 +20,60 @@ const MAIL_ACTION: Record<string, ApprovalAction> = {
   "mail:read": "other",
 };
 
-/** The verb of the action, from the tool and scope the agent asked for. */
-export function approvalAction(a: Pick<Approval, "tool" | "scope">): ApprovalAction {
+/**
+ * The connectors' tools that run another of their tools by name (`{ name, arguments }`), as their servers name them.
+ * Only these: on any other tool `name` is a value like the rest, and says nothing about what runs.
+ */
+const RUNS_BY_NAME = /(^|_)execute_sentry_tool$/;
+
+type CalledTool = Partial<Pick<Approval, "tool" | "params" | "connector">>;
+
+/** The tool a connector's run-by-name call (`RUNS_BY_NAME`) will run; null for any other call. */
+export function innerTool(a: CalledTool): string | null {
+  const name = a.params?.name;
+  if (!a.connector || !RUNS_BY_NAME.test(a.tool ?? "")) return null;
+  return typeof name === "string" && /^[a-z][a-z0-9_]*$/i.test(name) ? name : null;
+}
+
+const HIGH_RISK = new Set<ApprovalAction>(["deploy", "rollback", "delete", "send"]);
+
+/** The actions a call of Composio's executor runs (its `tools`' slugs); none for any other call. */
+function executorSlugs(a: CalledTool): string[] {
+  const tools = a.params?.tools;
+  if (!a.connector || !a.tool?.endsWith("_COMPOSIO_MULTI_EXECUTE_TOOL") || !Array.isArray(tools)) return [];
+  return tools.flatMap((x) => (typeof x?.tool_slug === "string" ? [x.tool_slug] : []));
+}
+
+/**
+ * The verb of the action, from the tool and scope the agent asked for and the tool a run-by-name call runs. Of the
+ * actions Composio's executor runs at once, the riskiest one's.
+ */
+export function approvalAction(a: Pick<Approval, "tool" | "scope"> & CalledTool): ApprovalAction {
   const mail = MAIL_ACTION[a.scope];
   if (mail) return mail;
-  const text = `${a.tool} ${a.scope}`.toLowerCase();
+  const ran = executorSlugs(a).map((tool) => approvalAction({ tool, scope: "" }));
+  const one = ran.find((x) => HIGH_RISK.has(x)) ?? ran.find((x) => x !== "other");
+  if (one) return one;
+  // A merge request is a thing (GitLab's pull request): creating, commenting on or deleting one merges nothing,
+  // accepting it does.
+  const text = `${a.tool} ${innerTool(a) ?? ""} ${a.scope}`
+    .toLowerCase()
+    .replace(/(accept[_-]?)?merge[_-]?requests?/g, (words, accepts) => (accepts ? words : ""));
   if (text.includes("merge")) return "merge";
   if (text.includes("rollback")) return "rollback";
   if (text.includes("deploy") || text.includes("workflow") || text.includes("actions.run")) return "deploy";
   if (/delete|remove|destroy|drop|purge/.test(text)) return "delete";
-  if (/send|email|mail\b|sms/.test(text) && !text.includes("post_message")) return "send";
+  // The app's own message to a channel or to a person of the workspace leaves nothing.
+  if (/send|email|mail\b|sms/.test(text) && !text.includes("post_message") && !text.startsWith("send_dm ")) {
+    return "send";
+  }
   if (text.includes("share") || text.includes("publish")) return "publish";
   return "other";
 }
 
 /** Production, can't be undone, or leaves the company: approving takes a hold. A draft stays in the mailbox. */
-export function approvalRisk(a: Pick<Approval, "tool" | "scope">): "high" | "normal" {
-  const action = approvalAction(a);
-  return action === "deploy" || action === "rollback" || action === "delete" || action === "send" ? "high" : "normal";
+export function approvalRisk(a: Pick<Approval, "tool" | "scope"> & CalledTool): "high" | "normal" {
+  return HIGH_RISK.has(approvalAction(a)) ? "high" : "normal";
 }
 
 /** An "Aprovar sempre leituras" rule's action prefix; mirrors engine `approval-rules.ts` `SQL_READS`. */

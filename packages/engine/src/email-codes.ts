@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from "node:crypto";
 import type { RateLimiter } from "@agenteschat/adapters";
-import { type Database, type Executor, eq, schema, sql } from "@agenteschat/db";
+import { type Database, type Executor, eq, rowsOf, schema, sql } from "@agenteschat/db";
 import { sha256 } from "./crypto";
 import { type EmailLocale, type EmailTemplate, emailLocale, queueEmail } from "./email";
 import { ConflictError, ForbiddenError, TooManyError, ValidationError } from "./errors";
@@ -59,6 +59,17 @@ export const codeWait = (flow: CodeFlow, ms: number) =>
 export const codeLimit = (flow: CodeFlow) =>
   new TooManyError("Too many codes for this email. Try again later.", `${flow}.code_limit`);
 
+/**
+ * Takes `key`'s transaction lock, or refuses with a 429 while another send or check holds it. Never waits: these
+ * endpoints are public, and a waiter holds a pooled connection, so enough of them at once would drain the pool.
+ */
+export async function lockCodeOrBusy(tx: Executor, key: string) {
+  const [lock] = rowsOf<{ ok: boolean }>(
+    await tx.execute(sql`select pg_try_advisory_xact_lock(hashtext(${key})) as ok`),
+  );
+  if (!lock?.ok) throw new TooManyError("A code for this email is being handled. Try again in a moment.");
+}
+
 /** The emails that hold a code, by template kind, with the start of their outbox key (`queueEmail`'s `key`). */
 export const CODE_EMAILS: Readonly<Record<string, string>> = {
   join_code: "join-code",
@@ -89,8 +100,7 @@ const proofCodeId = (userId: string, purpose: ProofPurpose) => `deletion-code:${
 const proofCodeHash = (id: string, code: string, bound: string) =>
   sha256(bound ? `${id}:${bound}:${code}` : `${id}:${code}`);
 /** A person's codes are sent and checked one at a time, whatever they prove: their wrong tries are counted together. */
-const lockProofCodes = (tx: Executor, userId: string) =>
-  tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`deletion-code:${userId}`}))`);
+const lockProofCodes = (tx: Executor, userId: string) => lockCodeOrBusy(tx, `deletion-code:${userId}`);
 /** The account's wrong tries in its day (`CODE_LIMITS.wrongDay`): one `verifications` row, the count till the day ends. */
 const wrongTriesId = (userId: string) => `deletion-code:${userId}:wrong`;
 async function wrongTries(tx: Executor, userId: string, now: Date) {
@@ -152,7 +162,26 @@ export async function sendProofCode(
     .where(eq(users.id, userId));
   if (!account || account.blockedAt) throw new ForbiddenError();
   const id = proofCodeId(userId, purpose);
-  return db.transaction(async (tx) => {
+  // ponytail: counted in the rate limiter (in memory on a self-hosted server), so a restart resets them; count them
+  // in the database, as asking to join does, if that ever matters.
+  // Spent before the transaction and given back when it refuses: the Postgres limiter takes a pooled connection of
+  // its own, and taking it while the transaction holds one can deadlock a full pool.
+  const caps = [
+    ["hour", CODE_LIMITS.hour, HOUR_MS],
+    ["day", CODE_LIMITS.day, DAY_MS],
+  ] as const;
+  const spentKeys: string[] = [];
+  const giveBack = () => Promise.all(spentKeys.map((key) => deps.rateLimiter.release(key)));
+  for (const [span, limit, windowMs] of caps) {
+    const key = `deletion-code:${span}:${userId}`;
+    const spent = await deps.rateLimiter.consume(key, { limit, windowMs });
+    spentKeys.push(key);
+    if (!spent.allowed) {
+      await giveBack();
+      throw codeLimit("reauth");
+    }
+  }
+  const sent = db.transaction(async (tx) => {
     await lockProofCodes(tx, userId);
     if (await triesSpent(tx, userId, now)) throw codeLimit("reauth");
     const [row] = await tx
@@ -161,16 +190,6 @@ export async function sendProofCode(
       .where(eq(verifications.identifier, id));
     const wait = codeWaitMs(row?.sentAt, now);
     if (wait > 0) throw codeWait("reauth", wait);
-    // ponytail: counted in the rate limiter (in memory on a self-hosted server), so a restart resets them; count them
-    // in the database, as asking to join does, if that ever matters.
-    const caps = [
-      ["hour", CODE_LIMITS.hour, HOUR_MS],
-      ["day", CODE_LIMITS.day, DAY_MS],
-    ] as const;
-    for (const [span, limit, windowMs] of caps) {
-      const spent = await deps.rateLimiter.consume(`deletion-code:${span}:${userId}`, { limit, windowMs });
-      if (!spent.allowed) throw codeLimit("reauth");
-    }
     const code = newCode();
     await tx.delete(verifications).where(eq(verifications.identifier, id));
     await tx.insert(verifications).values({
@@ -191,6 +210,10 @@ export async function sendProofCode(
       runAt: now,
     });
     return { email: account.email, resendIn: CODE_RESEND_SECONDS };
+  });
+  return sent.catch(async (error: unknown) => {
+    await giveBack();
+    throw error;
   });
 }
 

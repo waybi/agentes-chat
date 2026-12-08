@@ -145,7 +145,7 @@ export const en: PushStrings = {
   approvalBody: "Tap to see the request.",
   approvalHighRisk: (what) => `${what}. Open the app to review it.`,
   approvalHighRiskBody: "A high-risk request. Open the app to review it.",
-  approvalFromRoutine: (routine) => `Routine «${routine}»`,
+  approvalFromRoutine: (routine) => `Routine “${routine}”`,
   questionTitle: (a) => `${a} has a question for you`,
   questionBody: "Tap to answer.",
   mentionTitle: (a) => `${a} mentioned you`,

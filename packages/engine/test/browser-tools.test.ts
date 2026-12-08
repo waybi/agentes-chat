@@ -355,7 +355,7 @@ test("browser_do runs a sign-in across pages, checks what it expects and stops w
   expect(out.content).toContain("Now at https://app.acme.example/home");
   // Each step goes to the chat's trail as the tool it stands for; the open names its page (no query string).
   expect(out.data?.browserTrail).toEqual([
-    { tool: "browser_open", detail: "app.acme.example/login" },
+    { tool: "browser_open", detail: "app.acme.example/login", opened: true },
     { tool: "browser_fill" },
     { tool: "browser_click" },
     { tool: "browser_click" },

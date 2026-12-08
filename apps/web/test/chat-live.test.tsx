@@ -1313,9 +1313,9 @@ describe("memory changes and proposals in the chat", () => {
     await settle(4);
     const done = screen().getByRole("group", { name: "Proposta de mudança de Ada" });
     expect(done.classList.contains("rq--ended")).toBe(true);
-    expect(done.querySelector(".rq-done__mark[data-done]")).not.toBeNull();
-    expect(done.querySelector(".rq__answer-text")?.firstChild?.textContent).toBe("Aplicado pela Ada");
-    expect(done.querySelector(".rq__answer-note")?.textContent).toBe("O João pediu isso três vezes.");
+    expect(done.querySelector(".rq__result-mark[data-done]")).not.toBeNull();
+    expect(done.querySelector(".rq__result-text")?.textContent).toBe("Aplicado pela Ada");
+    expect(done.querySelector(".rq__result-note")?.textContent).toBe("O João pediu isso três vezes.");
     expect(within(done).getByRole("button", { name: "Desfazer" })).toBeTruthy();
     expect(state.calls.some((c) => c.method === "proposals.accept")).toBe(false);
   });

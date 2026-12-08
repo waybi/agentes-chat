@@ -248,8 +248,7 @@ describe("Settings › This computer › Overview", () => {
     pane(
       "selfhost",
       <Settings />,
-      (el) =>
-        el.querySelector(".dk-sx__head h2")?.textContent === "MacBook de Você" && el.querySelector(".dk-sx__warn"),
+      (el) => el.querySelector(".dk-sx__head h2")?.textContent === "Ana's MacBook" && el.querySelector(".dk-sx__warn"),
       (el) => {
         // The three permissions are off on this Mac until allowed: one row, one thing that needs the person.
         expect(el.querySelector(".dk-sx__headtext > p")?.className).toBe("dk-sx__warn");
@@ -309,7 +308,7 @@ describe("Settings › This computer › Overview", () => {
       async (el, host) => {
         await act(async () => el.querySelector<HTMLButtonElement>(".dk-sx__head h2 button")?.click());
         const input = el.querySelector<HTMLInputElement>("#machine-name") as HTMLInputElement;
-        expect(input.value).toBe("MacBook de Você");
+        expect(input.value).toBe("Ana's MacBook");
         const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
         await act(async () => input.dispatchEvent(esc));
         expect(el.querySelector("#machine-name")).toBeNull();
@@ -344,6 +343,46 @@ describe("Settings › This computer › Overview", () => {
         expect(el.querySelector('[data-focus="reach"] .dk-sx__choose')).not.toBeNull();
       },
     ));
+
+  test("the asked row stays centred while rows arrive after it, until the person acts", async () => {
+    const centred: string[] = [];
+    // What watches the settings page's size once the asked row was centred (the kit's own observers start earlier).
+    const watching = new Set<() => void>();
+    const scroll = HTMLElement.prototype.scrollIntoView;
+    const Observer = globalThis.ResizeObserver;
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      if (this.dataset.focus) centred.push(this.dataset.focus);
+    };
+    globalThis.ResizeObserver = class {
+      constructor(private cb: () => void) {}
+      observe(el: Element) {
+        if (centred.length > 0 && el.classList.contains("dk-page")) watching.add(this.cb);
+      }
+      unobserve() {}
+      disconnect() {
+        watching.delete(this.cb);
+      }
+    } as unknown as typeof ResizeObserver;
+    try {
+      await pane(
+        "here",
+        <Settings section="app" focus="updates" />,
+        () => watching.size > 0,
+        async () => {
+          expect(centred).toEqual(["updates"]);
+          // The page grew under it: centred again.
+          for (const cb of [...watching]) cb();
+          expect(centred).toEqual(["updates", "updates"]);
+          // The person pressed something: the page stays where it is.
+          window.dispatchEvent(new Event("pointerdown"));
+          expect(watching.size).toBe(0);
+        },
+      );
+    } finally {
+      HTMLElement.prototype.scrollIntoView = scroll;
+      globalThis.ResizeObserver = Observer;
+    }
+  });
 
   test("the order: what needs the person, then what is optional and off, then what is on", () => {
     const e = (id: Essential["id"], state: Essential["state"], optional = false): Essential => ({

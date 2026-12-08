@@ -1,3 +1,5 @@
+// Picture builds only (metro.config.js, EXPO_PUBLIC_PICTURES): the made-up workspace's host loads before anything else.
+import "@/lib/pictures";
 import { keys, type Me, meQuery, useApi, useAuthConfig } from "@agenteschat/client";
 import { ErrorBoundary } from "@agenteschat/client/lib/error-boundary";
 import { joinInstead } from "@agenteschat/client/lib/guards";
@@ -39,6 +41,7 @@ import { newWorkspaceDone, newWorkspaceMade, newWorkspaceShown, useNewWorkspaceA
 import { enteringShown, firstRunMounted, joinFirstOf, suspendedOf } from "@/lib/org-choice";
 import { followScreens } from "@/lib/orientation";
 import { countStartupFrom, markReady } from "@/lib/perf";
+import { PicturesHost } from "@/lib/pictures";
 // Measuring builds only: a launch argument opens a link inside the app (`perf-bench`), the threads' frames are watched
 // and a scripted walk can run (`perf-watch`). Inert in store builds.
 import "@/lib/perf-bench";
@@ -71,11 +74,14 @@ countStartupFrom(() => ({ snapshot: snapshotStats(), requests: startupRequestCou
  */
 export default function RootLayout() {
   return (
-    <AppProviders>
-      <ErrorBoundary fallback={(error, reset) => <ScreenError error={error as Error} retry={async () => reset()} />}>
-        <Gate />
-      </ErrorBoundary>
-    </AppProviders>
+    <>
+      <AppProviders>
+        <ErrorBoundary fallback={(error, reset) => <ScreenError error={error as Error} retry={async () => reset()} />}>
+          <Gate />
+        </ErrorBoundary>
+      </AppProviders>
+      <PicturesHost />
+    </>
   );
 }
 

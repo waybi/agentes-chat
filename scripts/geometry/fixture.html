@@ -21,6 +21,8 @@
 
 <span class="ac-token bad-pad" style="display: inline-flex; border: 1px solid #000; padding: 0 20px 0 4px">suporte@acme.com</span>
 <span class="ac-token good-pad" style="display: inline-flex; border: 1px solid #000; padding: 0 10px">suporte@acme.com</span>
+<span class="ac-eventpill__frame bad-pad--tab" style="min-height: 28px; border-radius: 4px 12px 12px; background: #eee; overflow: hidden"><span class="ac-eventpill__main" style="padding-block: 5px"><span class="ac-eventpill__text">#suporte</span></span><span class="ac-eventpill__actions"><button type="button" class="ac-eventpill__action ac-eventpill__action--primary" style="min-height: 28px; background: #fde7c4">Abrir</button></span></span>
+<span class="ac-eventpill__frame good-pad--tab" style="min-height: 28px; padding-inline: 8px; border-radius: 4px 12px 12px; background: #eee"><span class="ac-eventpill__main" style="padding-block: 5px"><span class="ac-eventpill__text">#suporte</span></span><span class="ac-eventpill__actions"><button type="button" class="ac-eventpill__action ac-eventpill__action--primary" style="min-height: 20px; padding-inline: 8px; margin-inline: 0; border-radius: 8px; background: #fde7c4">Abrir</button></span></span>
 <span class="ac-chip good-pad" style="display: inline-flex; width: 80px; border: 1px solid #000; padding: 0 8px"><span style="min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis">Lê e manda tarefas</span></span>
 <div style="width: 200px"><button type="button" class="cal-chip cal-chip--moment good-pad" style="width: 100%; background: #e3eefd">Ligar para o banco 07:00</button></div>
 
@@ -297,3 +299,6 @@
 <!-- Every modal is the kit's dialog. -->
 <div role="dialog" aria-modal="true" class="bad-dialogshell" style="width: 120px; height: 40px">Janela</div>
 <div role="dialog" aria-modal="true" class="good-dialogshell ac-dialog" style="position: static; transform: none; width: 120px; height: 40px">Janela</div>
+<!-- A layout piece holds its children: a row with no room runs past its box, a wrapping one does not. -->
+<div class="bad-pieceout ac-lay-row ac-lay--gap-2" style="width: 200px"><span style="flex: none; width: 150px">Ada</span><span style="flex: none; width: 150px">Atlas</span></div>
+<div class="good-pieceout ac-lay-row ac-lay--gap-2 ac-lay--wrap" style="width: 200px"><span style="flex: none; width: 150px">Ada</span><span style="flex: none; width: 150px">Atlas</span></div>

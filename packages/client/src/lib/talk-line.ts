@@ -1,5 +1,8 @@
+import { listParts } from "@agenteschat/i18n/format";
+import type { TFunction } from "i18next";
 import type { WorkView } from "../api/types";
 import { type ConsultPair, type ConsultPairItem, handOffOf, pairItemOf } from "./consult-group";
+import { plainLines } from "./markdown";
 import { consultationOfNotice } from "./notices";
 
 /**
@@ -94,7 +97,7 @@ export function talkSideParts(
   const rest = ids.length - shown.length;
   const items = rest > 0 ? [...shown, more(rest)] : shown;
   let next = 0;
-  return new Intl.ListFormat(locale, { type: "conjunction" }).formatToParts(items).map((p) => {
+  return listParts(locale, items).map((p) => {
     if (p.type !== "element") return p.value;
     const at = next++;
     return at < shown.length ? { agentId: shown[at] as string } : p.value;
@@ -142,3 +145,82 @@ export function talkSides(list: readonly Pick<TalkNotice, "askerId" | "askedId">
 } {
   return { askers: unique(list.map((x) => x.askerId)), asked: unique(list.map((x) => x.askedId)) };
 }
+
+/**
+ * The phone's talk card (the line's place in the conversation): "[face] Theo › [face] Atlas", the question in the
+ * asker's words, and its state while it says something (no clock). `live`: the agent's colour; `you`: amber, it waits
+ * on the reader; `wait`: on someone or something else; `bad`: red.
+ */
+export type TalkCardTone = "live" | "you" | "wait" | "bad";
+
+export interface TalkCardFoot {
+  text: string;
+  tone: TalkCardTone;
+}
+
+/** Markdown in plain words on one line, for a card's few lines. */
+export const plainWords = (markdown: string) => plainLines(markdown).join(" ").trim();
+
+/** The question the card quotes: the one its tap opens, in plain words; null when none was kept. */
+export function talkCardQuestion(items: readonly ConsultPairItem[], pair: Pick<ConsultPair, "opens">): string | null {
+  const shown = items.find((x) => x.id === pair.opens) ?? items[0];
+  return shown?.question ? plainWords(shown.question) || null : null;
+}
+
+/** The agents still at work on what they were asked: each in its aura. */
+export const talkCardWorking = (items: readonly ConsultPairItem[], pair: Pick<ConsultPair, "tone">) =>
+  pair.tone === "live" ? items.filter((c) => c.status === "open").map((c) => c.consultedAgentId) : [];
+
+/**
+ * The card's state for each word of a pair's line (`chat.consultPair`, the group's count): the same words as a line
+ * of their own, each language's way to start one (ADR 0122). A question out is said of the agent answering it.
+ */
+const CARD_STATE: Record<string, string> = {
+  "chat.consultPair.asking": "chat.talkCard.state.answering",
+  "chat.consultPair.working": "chat.talkCard.state.working",
+  "chat.consultPair.waitingApproval": "chat.talkCard.state.waitingApproval",
+  "chat.consultPair.waitingInput": "chat.talkCard.state.waitingInput",
+  "chat.consultPair.waitingComputer": "chat.talkCard.state.waitingComputer",
+  "chat.consultPair.waitingProvider": "chat.talkCard.state.waitingProvider",
+  "chat.consultPair.waitingYourApproval": "chat.talkCard.state.waitingYourApproval",
+  "chat.consultPair.waitingYourAnswer": "chat.talkCard.state.waitingYourAnswer",
+  "chat.consultPair.queued": "chat.talkCard.state.queued",
+  "chat.consultPair.handedOn": "chat.talkCard.state.handedOn",
+  "chat.consultPair.noAnswer": "chat.talkCard.state.noAnswer",
+  "chat.consultPair.notFinished": "chat.talkCard.state.notFinished",
+  "chat.consultPair.stopped": "chat.talkCard.state.stopped",
+  "chat.consultPair.neverStarted": "chat.talkCard.state.neverStarted",
+  "chat.consultPair.noReply": "chat.talkCard.state.noReply",
+  "chat.consultPair.someAnswered": "chat.talkCard.state.someAnswered",
+  "chat.consultGroup.progress": "chat.talkCard.state.someAnswered",
+};
+
+/** A pair's word as the card's state, or null for a word the card has none for. */
+function cardState(t: TFunction, key: string | undefined, values?: Record<string, unknown>): string | null {
+  const say = t as unknown as (key: string, options?: Record<string, unknown>) => string;
+  const own = key ? CARD_STATE[key] : undefined;
+  return own ? say(own, values) : null;
+}
+
+/**
+ * The card's footer: the pair's state, "Respondendo", "Esperando sua aprovação", "1 de 2 responderam", "Não
+ * terminou", never a clock. None once it all came back: the card is the talk, its tap the conversation.
+ */
+export function talkCardFoot(t: TFunction, pair: ConsultPair): TalkCardFoot | null {
+  if (pair.tone === null) return null;
+  const word = cardState(t, pair.word?.key, pair.word?.values);
+  return word ? { text: word, tone: pair.tone } : null;
+}
+
+/** A handed work's footer, from its line's word (`talkStateOfWork`); none once done. */
+export function talkCardWorkFoot(t: TFunction, state: AgentTalkState | null): TalkCardFoot | null {
+  const word = state ? cardState(t, state.key, state.values) : null;
+  if (!state || !word) return null;
+  return { text: word, tone: state.tone === "waiting" ? "you" : state.tone === "failed" ? "bad" : "live" };
+}
+
+/** The card's footer for handed work its agent couldn't finish ("Não terminou"). */
+export const talkCardFailedFoot = (t: TFunction): TalkCardFoot => ({
+  text: t("chat.talkCard.state.notFinished"),
+  tone: "bad",
+});

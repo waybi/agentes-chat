@@ -1,6 +1,6 @@
 import type { AppNotification, MediaKind, NotificationActor, Routine } from "@agenteschat/client";
 import { approvalOriginWords } from "@agenteschat/client/lib/approval-origin";
-import { namesText, upperFirst } from "@agenteschat/client/lib/format";
+import { daysBetween, namesText, upperFirst } from "@agenteschat/client/lib/format";
 import { upcomingRoutines } from "@agenteschat/client/lib/home";
 import { mediaKindOf } from "@agenteschat/client/lib/media";
 import { askersOf, runFailedGroupOf } from "@agenteschat/client/lib/notifications";
@@ -216,9 +216,9 @@ export const nextRoutine = <T extends Pick<Routine, "active" | "nextRunAt">>(
   now = Date.now(),
 ) => upcomingRoutines(routines, now, 1)[0] ?? null;
 
-/** How "when" is said for the next event: today, tomorrow, or a later day. */
-export function upcomingDay(iso: string, now = new Date()): "today" | "tomorrow" | "later" {
-  const days = -daysAgo(iso, now);
+/** How "when" is said for the next event: today, tomorrow, or a later day (in `timeZone`'s days when given). */
+export function upcomingDay(iso: string, now = new Date(), timeZone?: string): "today" | "tomorrow" | "later" {
+  const days = -daysBetween(iso, now, timeZone);
   if (days <= 0) return "today";
   return days === 1 ? "tomorrow" : "later";
 }

@@ -31,25 +31,31 @@ const between = (source: string, from: string, to: string) => {
 };
 
 describe("the approval card in a conversation", () => {
-  test("no kind line: no shield and no kind words on its top line, one request or several", () => {
+  test("the first line: the agent's face where the row has none beside the card, then what it asks in words, no icon", () => {
     const cards = src("chat/cards.tsx");
-    // Their titles say what they ask: the card of one request and the card of several are headless.
+    // The card of one request and the card of several say it ("Asks for your approval"), in the past once decided:
+    // "your" for whom it's asked, or who decided it.
     for (const name of ["ApprovalAsk", "ApprovalGroupAsk"]) {
       const card = fn(cards, name);
-      expect([name, /\n\s+headless\n/.test(card)]).toEqual([name, true]);
-      for (const gone of ["kindNote", "asker=", "ASK_ICON", "askKindWords"])
+      expect([name, /\bheadless\b/.test(card)]).toEqual([name, false]);
+      expect([name, card.includes("mine={")]).toEqual([name, true]);
+      for (const gone of ["kindNote", "asker=", "ASK_ICON"])
         expect([name, gone, card.includes(gone)]).toEqual([name, gone, false]);
     }
-    // A headless card draws neither the kind's icon nor its words; its top line holds who asks and when it was asked,
-    // and goes away when it has neither (a DM, the compact look).
-    const card = fn(src("chat/asks.tsx"), "AskCard");
-    const kind = between(card, "{headless ? null : (", "{asked ? (");
-    expect(kind).toContain("name={ASK_ICON[kind]}");
-    expect(kind).toContain("kindWords");
-    expect(card).toContain("{headless && !who && !asked ? null : (");
-    expect(card.indexOf("{who ? <View style={styles.who}>{who}</View> : null}")).toBeLessThan(
-      card.indexOf("{headless ? null : ("),
+    const asks = src("chat/asks.tsx");
+    expect(asks).not.toContain("ASK_ICON");
+    expect(fn(asks, "askWords")).toContain("if (!ended) return askKindWords(t, kind, mine);");
+    const card = fn(asks, "AskCard");
+    const head = between(card, "<View style={styles.head}>", "{lead ? (");
+    // The face where the row doesn't draw it beside the card (a DM's bubbles, a screen of its own), the message's name
+    // in bubbles, then the words.
+    expect(card).toContain("const face = !inRow || !look.faces;");
+    expect(head).toContain("{face && !headless ? <AgentFace agentId={agentId} size={ASK_FACE} live={false} /> : null}");
+    expect(head.indexOf("<AgentFace")).toBeLessThan(
+      head.indexOf("{who ? <View style={styles.who}>{who}</View> : null}"),
     );
+    expect(head.indexOf("{who ? <View")).toBeLessThan(head.indexOf("{headless ? null : ("));
+    expect(card).toContain("{headless && !who ? null : (");
   });
 
   test("a secret's card keeps its kind words: its title is the agent's own label, which needn't say a secret is asked", () => {
@@ -69,17 +75,20 @@ describe("the approval card in a conversation", () => {
     expect(entries).toContain('label: t("approvalsLevel.change"), value: when.value');
   });
 
-  test("when its agent asks is on the request's own screen: a row that says what it changes, with the choice now", async () => {
-    const sheet = src("approvals/ApprovalSheet.tsx");
-    const row = between(sheet, "{when.shown ? (", ") : null}");
-    expect(row).toContain('label={t("approvalsLevel.whenAsks")}');
-    expect(row).toContain("value={when.value}");
-    // While the agent follows the workspace's choice, its value says so.
-    expect(row).toContain("valueNote={when.note}");
-    // It changes in its row through the picker (the value's up-down mark), never on a screen of its own.
-    expect(row).toContain("menu");
-    expect(row).not.toContain("chevron");
-    expect(row).toContain("onPress={when.open}");
+  test("when its agent asks is in the request's details: its group, the choice and what it does, for the next ones", async () => {
+    const details = src("approvals/RequestScreens.tsx");
+    const group = between(details, "{pending && when.shown ? (", ") : null}");
+    expect(group).toContain('t("mobile.approval.sheet.whenAsks", { name })');
+    expect(group).toContain("label={when.title}");
+    expect(group).toContain("sub={when.text}");
+    // While the agent follows the workspace's choice, the line under it says so.
+    expect(group).toContain('when.follows ? t("mobile.approval.sheet.nextOnesLikeWorkspace")');
+    // It changes in its row through the picker (the up-down mark), never on a screen of its own.
+    expect(group).toContain("menu");
+    expect(group).not.toContain("chevron");
+    expect(group).toContain("onPress={when.open}");
+    // The request's own sheet has no row for it.
+    expect(src("approvals/ApprovalSheet.tsx")).not.toContain("useWhenAsks");
     // While a choice saves, the row says the one asked for, a choice for every agent following the workspace; saved,
     // the agents' list already holds it (`changeWhenAsksMutation`), so the old one never shows again in between.
     const when = src("approvals/when-asks.tsx");
@@ -111,12 +120,12 @@ describe("the approval card in a conversation", () => {
       levels.map((level) => [tr("approvalsLevel.whenAsks"), tr(`approvalsLevel.${level}.when`)]);
     expect(said(pt)).toEqual([
       ["Perguntar antes de agir", "Sempre"],
-      ["Perguntar antes de agir", "Só no arriscado"],
+      ["Perguntar antes de agir", "Só o arriscado"],
       ["Perguntar antes de agir", "Nunca"],
     ]);
     expect(said(en)).toEqual([
       ["Ask before acting", "Always"],
-      ["Ask before acting", "Only when risky"],
+      ["Ask before acting", "Only what is risky"],
       ["Ask before acting", "Never"],
     ]);
     for (const [tr, verb] of [
@@ -146,69 +155,60 @@ describe("the approval card in a conversation", () => {
     expect(src("ai/OfferApprovals.tsx")).toContain("{oneAgent ? <WhenAsksLink approval={oneAgent} /> : null}");
     const pt = await translator("pt-BR");
     const en = await translator("en");
-    expect(pt("approvalsLevel.whenAsksLine", { level: "Só no arriscado · como o workspace" })).toBe(
-      "Perguntar antes de agir: Só no arriscado · como o workspace",
+    expect(pt("approvalsLevel.whenAsksLine", { level: "Só o arriscado · como o workspace" })).toBe(
+      "Perguntar antes de agir: Só o arriscado · como o workspace",
     );
     expect(en("approvalsLevel.whenAsksLine", { level: "Never" })).toBe("Ask before acting: Never");
   });
 
-  test("one time: when it was asked while it waits, when it was decided once it is, never both", () => {
+  test("no time on the card: it reads as a message; decided, its result line says when it ended", () => {
     const card = fn(src("chat/asks.tsx"), "AskCard");
-    // While it waits the message's time ends the top line; once it ends with a time of its own (its answer's, or every
-    // request's on a card of several), the result lines' are the only ones.
-    expect(card).toContain(
-      'const asked = bubbleHead && !(ended && (answer?.time || over === "dated")) ? bubbleHead.time : null;',
-    );
-    expect(card.match(/bubbleHead\.time/g)).toHaveLength(1);
+    // The first line holds no time: the name line over the card keeps the message's, a bubble's is on the pull.
+    expect(card).not.toContain("bubbleHead.time");
+    expect(between(card, "<View style={styles.head}>", "{lead ? (")).not.toContain(".time");
     // biome-ignore lint/suspicious/noTemplateCurlyInString: the component's own template, read as source text
     expect(fn(src("chat/asks.tsx"), "AskResult")).toContain("`${answer.words} · ${answer.time}`");
     // A decision's own time, or an expired one's deadline (expiring records no decision), as the web dates it.
     const answer = fn(src("chat/cards.tsx"), "useApprovalAnswer");
     expect(answer).toContain("const endedAt = approvalEndedAt(a);");
     expect(answer).toContain("time: endedAt ? when.short(endedAt) : undefined,");
-    // A message that is only a request dates itself on its card, in every look but compact's (its times are on the
-    // pull): the name line over it keeps none.
+    // A message that is only a request keeps its time on its name line, as every message.
     const row = src("chat/MessageRow.tsx");
-    expect(row).toContain(
-      "const bubbleHead = askOnly && !compact ? { who: askAlone ? who(true) : null, time: when.time(m.createdAt) } : null;",
-    );
-    expect(row).toContain("{inBubble || compact || askOnly ? null : (");
+    expect(row).toContain("const bubbleHead = askAlone && !compact ? { who: who(true) } : null;");
+    expect(row).toContain("{inBubble || compact ? null : (");
   });
 
-  test("a card of several says one time: when it was asked while any waits, each result's own once all ended with one", () => {
+  test("a card of several: each decided request says how it ended and when, the card itself no time", () => {
     const cards = src("chat/cards.tsx");
     const group = fn(cards, "ApprovalGroupAsk");
-    // Every request ended with a time of its own: only then do the result lines say when, and the asked time leaves.
-    expect(group).toContain("const dated = waiting.length === 0 && items.every((a) => approvalEndedAt(a) !== null);");
-    expect(group).toContain('ended={waiting.length === 0 && (dated ? "dated" : true)}');
-    expect(group).toContain("timed={dated}");
-    // The card ends with no answer of its own: each item says how it ended.
+    // Decided once none waits; the card ends with no answer of its own: each item says how it ended.
+    expect(group).toContain("ended={waiting.length === 0}");
     expect(group).not.toContain("answer=");
-    // A decided request's line has no time while another waits (the top line's asked time is the card's one), nor
-    // while one ended with no time of its own (the asked time stays, so the card still says when, once). Its time is
-    // the card of one request's: its decision's, or an expired one's deadline.
+    for (const gone of ["dated", "timed="]) expect([gone, group.includes(gone)]).toEqual([gone, false]);
+    // Each one's line is the card of one request's, with its time: its decision's, or an expired one's deadline.
     const item = fn(cards, "ApprovalGroupItem");
     expect(item).toContain("const answer = useApprovalAnswer(a);");
-    expect(item).toContain("const said = timed ? answer : { ...answer, time: undefined };");
     const decided = between(item, "if (answer) {", "{/* Its words across the card's whole width");
     expect(decided).toContain(
-      '<AskResult answer={notRun ? { ...said, note: [notRun, said.note].filter(Boolean).join("\\n") } : said} />',
+      '<AskResult answer={notRun ? { ...answer, note: [notRun, answer.note].filter(Boolean).join("\\n") } : answer} />',
     );
-    expect(decided).not.toContain("answer={answer}");
   });
 
   test("decided, it keeps what it did and one line of how it ended in that state's color, no hairline, no buttons", () => {
     const asks = src("chat/asks.tsx");
     const card = fn(asks, "AskCard");
-    expect(card).toContain("const folded = Boolean(heading && answer);");
-    // What it did stays to read: where it acted, what it changed and "See the whole request ›".
+    // What it did stays to read: where it acted, what it changed and "See the whole request ›"; the agent's words and
+    // the notice go (its callers pass no words once decided).
     expect(card).toContain("{heading.where ? <WhereLine where={heading.where} mark={heading.mark} /> : null}");
     expect(card).toContain("{see ? (");
+    expect(card).toContain("{notice && !ended ? notice : null}");
     // How it ended where the buttons were: after what it did.
-    expect(card.indexOf("{answer && folded ? (")).toBeGreaterThan(card.indexOf("{see ? ("));
-    const folded = card.slice(card.indexOf("{answer && folded ? ("), card.indexOf(") : answer ? ("));
-    expect(folded).toContain("<AskResult answer={answer} />");
+    expect(card.indexOf("{answer ? (")).toBeGreaterThan(card.indexOf("{see ? ("));
+    const folded = card.slice(card.indexOf("{answer ? ("), card.indexOf(") : waits && !foot ? ("));
+    expect(folded).toContain("<AskResult answer={answer} column={marked || (face && !headless)} />");
     expect(folded).not.toContain("styles.edge");
+    // The sky goes fainter once decided.
+    expect(fn(asks, "CardSky")).toContain("const opacity = SKY_OPACITY[scheme] * (ended ? SKY_ENDED : 1);");
     // One line in its state's color: green when it went through, red when refused, quiet otherwise.
     const result = fn(asks, "AskResult");
     expect(result).toContain("const tone = answer.done ? c.ok : answer.refused ? c.danger : c.muted;");
@@ -326,36 +326,26 @@ describe("the approval card in a conversation", () => {
     expect(details).toContain("const facts = approvalTable(a, Number.POSITIVE_INFINITY, nameOf, true);");
   });
 
-  test("the top line wraps instead of cutting: the name keeps its line, the rest goes under it whole", () => {
+  test("the first line wraps instead of cutting: the name keeps its line, the words go under it whole", () => {
     const asks = src("chat/asks.tsx");
     const card = fn(asks, "AskCard");
     expect(style(asks, "head")).toContain('flexWrap: "wrap"');
-    // The kind (on a card that has one) and its end are one piece that grows into what the name leaves, wrapping again
-    // under the kind.
-    const rest = style(asks, "headRest");
-    for (const piece of ['flexWrap: "wrap"', "flexGrow: 1"])
-      expect([piece, rest.includes(piece)]).toEqual([piece, true]);
-    expect(card.indexOf("<View style={styles.headRest}>")).toBeGreaterThan(card.indexOf("{who ? <View"));
-    expect(card.indexOf("<View style={styles.headEnd}>")).toBeGreaterThan(
-      card.indexOf("<View style={styles.headRest}>"),
-    );
-    // The kind's words are never cut (they wrap at a large text size), and with no kind the time still sits at the
-    // line's end.
-    expect(card).toContain('<Text variant="cardKind" style={styles.shrink}>');
-    expect(style(asks, "headEnd")).not.toContain("maxWidth");
-    expect(style(asks, "headEnd")).toContain('marginLeft: "auto"');
+    expect(style(asks, "who")).toContain("flexShrink: 1");
+    // The words are never cut (they wrap at a large text size).
+    const words = between(card, '<Text variant="cardKind" tone="ink2" style={styles.shrink}>', "</Text>");
+    expect(words).not.toContain("numberOfLines");
+    for (const gone of ["headRest", "headEnd"]) expect([gone, asks.includes(gone)]).toEqual([gone, false]);
   });
 
   test("who else decides is said where the buttons would be, never on the top line beside a long name", () => {
     const card = fn(src("chat/asks.tsx"), "AskCard");
-    const top = between(card, "<View style={styles.head}>", "{heading ? (");
-    // The top line holds the name and the time only.
+    const top = between(card, "<View style={styles.head}>", "{lead ? (");
+    // The first line holds the face, the name and the words only.
     expect(top).not.toContain("{waits");
-    expect(top).toContain("{asked ? (");
     // In the buttons' place, at the card's left, the first letter up ("Esperando Rui").
     expect(card).toContain(") : waits && !foot ? (");
     expect(card).toContain("{capitalize(waits)}");
-    expect(card.indexOf("{capitalize(waits)}")).toBeGreaterThan(card.indexOf("{answer && folded ? ("));
+    expect(card.indexOf("{capitalize(waits)}")).toBeGreaterThan(card.indexOf("{answer ? ("));
   });
 
   test("no tile and no plate: a connector's mark at the text's size, the app's own tools and a mailbox bare", () => {

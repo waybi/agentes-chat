@@ -122,3 +122,23 @@ it fell behind again. Four changes keep a process that falls behind from taking 
 Tests: server `load-shed.test.ts` (each signal, the 503s and the health check, writes and open sockets carrying on,
 a tab's socket replaced, the per-person cap); engine `outbox.test.ts` (the ramp, the ceiling, `poolNeededFor`);
 client `busy-retry-lib.test.ts`, `realtime.test.ts` (the tab id).
+
+## Addendum (2026-12-06): a cap per workspace, gates that don't wait on their locks
+
+Taking turns orders the claims but caps nothing: a workspace alone in a lane for a moment took every slot, and its
+slow jobs then held them, and the database connections behind them, while other workspaces' jobs came in.
+
+- **A cap per workspace and lane** (`claimWhere`'s `cap`, `workspaceCapOf`, `ClaimOptions.workspaceCaps`): while
+  another workspace (or, for jobs of none, another kind) has jobs due or running in a lane, a workspace holds at most
+  a quarter of that lane's slots in the claiming process, at least 2, across every process (`busy` counts them all).
+  The quick lane counts every slot it may take now. Alone in the lane, it still takes every slot. The cap grows with
+  the slots; `OUTBOX_MAX_PER_WORKSPACE` sets it instead. It is checked as the claim ranks, so workers claiming at the
+  same instant may each fill it once.
+- **Gates that look again instead of waiting** (`tryXactLock`): a computer's room gate (`room:`, and a sign-in's
+  `sign-in:`), a key's line (`key-line:`) and a parked wake's look (`inbox:`) take their advisory lock only if it is
+  free within a few looks 25 ms apart (its holders keep it for a few short queries, so a gate that only raced another
+  one goes on). Busy, they answer when to look again (`ROOM_BEHIND_RETRY_MS`, `KEY_LINE_SPACING_MS`, the next look after
+  `INBOX_LOOK_MS`) instead of holding a connection while they wait.
+
+Tests: engine `outbox.test.ts` (a burst of 500 against another workspace's jobs, the pump's default cap),
+`calm-wakes.test.ts` (a busy room gate, a busy parked wake), `key-line.test.ts` (a busy line).

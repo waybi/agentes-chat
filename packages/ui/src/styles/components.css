@@ -251,6 +251,27 @@ html[data-pointer] :focus-visible {
 .ac-icon--inline {
   vertical-align: calc(var(--cap-top) - var(--cap-mid) - var(--glyph, 20px) / 2);
 }
+.ac-icon--faint {
+  color: var(--faint);
+}
+.ac-icon--muted {
+  color: var(--muted);
+}
+.ac-icon--ink {
+  color: var(--ink);
+}
+.ac-icon--ink2 {
+  color: var(--ink2);
+}
+.ac-icon--ok {
+  color: var(--ok);
+}
+.ac-icon--warn {
+  color: var(--warn);
+}
+.ac-icon--danger {
+  color: var(--danger);
+}
 
 /*
  * A line of text led by an icon (or a mark, a spinner, a stack of logos): the lead's middle sits on the first line's
@@ -1161,6 +1182,12 @@ textarea.ac-input:not(:hover, :focus-visible) {
   height: 56px;
   font-size: 20px;
 }
+/* The face as large as the box around it (`size="fill"`): the screen sizes that box, so faces keep no per-screen
+   pixel sizes. Its type, frame and aura are the default size's. */
+.ac-avatar--fill {
+  width: 100%;
+  height: 100%;
+}
 /*
  * The presence badge (ADR 0084, `PresenceBadge`): pixels in the agents' two-tone dither (light top left, deep bottom
  * right) with a white mark, and a one-pixel ring in the color of the surface behind (`--presence-ring`, set where a
@@ -1291,9 +1318,15 @@ html:not([data-pointer]) .ac-face-edit:focus-visible {
   display: flex;
   align-items: center;
 }
-/* Each ringed in the surface under it (`--stack-ring` where that isn't the page's). */
+/* Each ringed in the surface under it (`--stack-ring` where that isn't the page's), and a layer of its own, so the next
+   face covers it whole: a tile's hairline (`.ac-avatar--framed::before`, raised) was drawn over the face after it. */
 .ac-avatar-stack > .ac-avatar {
+  --stack-overlap: 6px;
+  isolation: isolate;
   box-shadow: 0 0 0 2px var(--stack-ring, var(--surface));
+}
+.ac-avatar-stack > .ac-avatar--xs {
+  --stack-overlap: 4px;
 }
 /*
  * A raised container names its own face as that surface, resolved on the container itself (its children's `--raised`
@@ -1307,12 +1340,13 @@ html:not([data-pointer]) .ac-face-edit:focus-visible {
 :where(.ac-menu, .ac-toast, .ac-glass) {
   --stack-ring: var(--glass-solid);
 }
+/* Every face about a quarter under the next, its ring cutting the one before cleanly. Initials stay whole: one letter
+   in a stack (Avatar), centred in the part that shows. */
 .ac-avatar-stack > .ac-avatar + .ac-avatar {
-  margin-left: -6px;
+  margin-left: calc(-1 * var(--stack-overlap));
 }
-/* Initials fill their tile: the next one starts past it, only its ring overlapping, so no letter is cut. */
-.ac-avatar-stack > .ac-avatar[data-kind="person"]:not(:has(img)) + .ac-avatar {
-  margin-left: 0;
+.ac-avatar-stack > .ac-avatar:has(+ .ac-avatar) > .ac-avatar__initials {
+  translate: calc(var(--stack-overlap) / -2) 0;
 }
 
 /*
@@ -1785,7 +1819,7 @@ html:not([data-pointer]) .ac-msg__time--details:focus-visible {
   padding: 0 4px;
   border-radius: var(--radius-sm);
 }
-/* A face before a name in a line of text: text-sized by default (`--who-face` sets another size), centred on the
+/* A face before a name in a line of text: text-sized by default (`--who-face` sets another size, `--who-gap` the room after it), centred on the
    capitals. `font-size: inherit` keeps `em` on the line's size, not the avatar's own 9px. A word's space plus 0.2em
    before it, the same 0.4em after, so the face reads as a word of its own; none before it where it opens its block
    (`data-lead`, set by `AgentWho` and `ActorWho`). */
@@ -1798,7 +1832,9 @@ html:not([data-pointer]) .ac-msg__time--details:focus-visible {
   width: var(--who-face, 1.15em);
   height: var(--who-face, 1.15em);
   vertical-align: calc(var(--cap-top) - var(--cap-mid) - var(--who-face, 1.15em) / 2);
-  margin-inline: 0.2em 0.4em;
+  margin-inline: 0.2em var(--who-gap, 0.4em);
+  /* A line that hangs its wrapped words past the face (a negative indent) never moves what is drawn in it. */
+  text-indent: 0;
 }
 .ac-who[data-lead] > .ac-avatar {
   margin-inline-start: 0;
@@ -1917,10 +1953,13 @@ html:not([data-pointer]) .ac-msg__time--details:focus-visible {
 .ac-approval > :not(.ac-approval__sky) {
   position: relative;
 }
+/* A card that holds it lower or lighter says so on itself: `--card-sky-h` and `--card-sky-opacity` (a request card's
+   first line, light). */
 .ac-approval__sky {
   position: absolute;
   inset: 0 0 auto;
-  height: 76px;
+  height: var(--card-sky-h, 76px);
+  opacity: var(--card-sky-opacity, 1);
   overflow: hidden;
   border-radius: inherit;
   border-bottom-left-radius: 0;
@@ -2449,6 +2488,11 @@ html:not([data-pointer]) .ac-chip--button:focus-visible {
 .ac-logo--mono .ac-logo__eyes {
   fill: var(--surface);
 }
+@media (max-width: 640px) {
+  .ac-logo--compact > span {
+    display: none;
+  }
+}
 .ac-logo__word {
   display: inline-flex;
   align-items: baseline;
@@ -2464,8 +2508,7 @@ html:not([data-pointer]) .ac-chip--button:focus-visible {
   color: var(--ink-muted);
 }
 .ac-logo--mono .ac-logo__chat {
-  background: var(--ink);
-  color: var(--surface);
+  color: inherit;
 }
 
 /* Select: our own trigger + listbox, never the native <select> */
@@ -6049,7 +6092,44 @@ html:not([data-pointer]) .ac-switch:focus-visible {
   --person-a: #e9e9e5;
   --person-b: #d9d9d4;
   --person-ink: #2a2a28;
-  --b1-light: rgba(255, 255, 255, 0.18);
+  /*
+   * Button faces: one color each, a few percent lighter at the top, and nothing outside the button (no shadow, no
+   * ring, no edge lines). b1 is the ink, b2 a gray plate, danger a plate of its color. Hovered, a face takes one step
+   * of ink; pressed, it goes flat (`.ac-btn:active`). Under each gradient lies its foot color (`--*-ground`): nothing
+   * changes to the eye, and whatever reads the computed color alone (the layout checks in scripts/geometry) still
+   * finds a painted face.
+   */
+  --b1-ground: var(--ink);
+  --b2-ground: color-mix(in srgb, var(--ink) 7.5%, var(--raised));
+  --danger-ground: color-mix(in srgb, var(--danger) 12%, var(--raised));
+  --b1-face: linear-gradient(180deg, color-mix(in srgb, var(--ink) 89%, #fff) 0%, var(--ink) 100%);
+  --b1-face-hover: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ink) 83%, #fff) 0%,
+    color-mix(in srgb, var(--ink) 92%, #fff) 100%
+  );
+  --b2-face: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ink) 4%, var(--raised)) 0%,
+    color-mix(in srgb, var(--ink) 7.5%, var(--raised)) 100%
+  );
+  --b2-face-hover: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ink) 8%, var(--raised)) 0%,
+    color-mix(in srgb, var(--ink) 11.5%, var(--raised)) 100%
+  );
+  --b2-face-press: color-mix(in srgb, var(--ink) 15%, var(--raised));
+  --danger-face-press: color-mix(in srgb, var(--danger) 18%, var(--raised));
+  --danger-face: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--danger) 7%, var(--raised)) 0%,
+    color-mix(in srgb, var(--danger) 12%, var(--raised)) 100%
+  );
+  --danger-face-hover: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--danger) 12%, var(--raised)) 0%,
+    color-mix(in srgb, var(--danger) 17%, var(--raised)) 100%
+  );
   /* Cards: flat on the white page, a hairline and the cut corner, no shadow.
      Keys (the head icon) are a bare icon, no frame; the well is pressed in. */
   --card-face-top: var(--surface-raised);
@@ -6066,7 +6146,34 @@ html:not([data-pointer]) .ac-switch:focus-visible {
   --person-a: #3a3a37;
   --person-b: #2a2a28;
   --person-ink: #efefec;
-  --b1-light: rgba(255, 255, 255, 0.12);
+  /* Light from the top here too: the bone b1 darkens toward its foot, the plates lighten toward their top. */
+  --b1-ground: color-mix(in srgb, var(--ink) 90%, var(--bg));
+  --b2-ground: color-mix(in srgb, var(--ink) 7.5%, var(--raised));
+  --danger-ground: color-mix(in srgb, var(--danger) 9%, var(--raised));
+  --b1-face: linear-gradient(180deg, var(--ink) 0%, color-mix(in srgb, var(--ink) 90%, var(--bg)) 100%);
+  --b1-face-hover: linear-gradient(180deg, #fff 0%, color-mix(in srgb, var(--ink) 96%, var(--bg)) 100%);
+  --b2-face: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ink) 11%, var(--raised)) 0%,
+    color-mix(in srgb, var(--ink) 7.5%, var(--raised)) 100%
+  );
+  --b2-face-hover: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ink) 15%, var(--raised)) 0%,
+    color-mix(in srgb, var(--ink) 11.5%, var(--raised)) 100%
+  );
+  --b2-face-press: color-mix(in srgb, var(--ink) 18%, var(--raised));
+  --danger-face-press: color-mix(in srgb, var(--danger) 22%, var(--raised));
+  --danger-face: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--danger) 14%, var(--raised)) 0%,
+    color-mix(in srgb, var(--danger) 9%, var(--raised)) 100%
+  );
+  --danger-face-hover: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--danger) 19%, var(--raised)) 0%,
+    color-mix(in srgb, var(--danger) 14%, var(--raised)) 100%
+  );
   --card-face-top: var(--surface-raised);
   --card-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1);
   --card-shadow-hover: 0 0 0 1px rgba(255, 255, 255, 0.18);
@@ -6079,7 +6186,10 @@ html:not([data-pointer]) .ac-switch:focus-visible {
   --msg-well: var(--sunken);
 }
 
-/* Buttons: b1 (primary), b2 (default), ghost. Sizes follow the control ruler (tokens.css --control-*). */
+/*
+ * Buttons: b1 (primary), b2 (default), ghost. Sizes follow the control ruler (tokens.css --control-*). Each face is
+ * its color alone (`--b1-face`, `--b2-face`, `--danger-face`): no shadow under it and no line around it.
+ */
 .ac-btn {
   height: var(--control-h-md);
   padding: 0 var(--control-px-md);
@@ -6087,22 +6197,37 @@ html:not([data-pointer]) .ac-switch:focus-visible {
   border: 0;
   border-radius: var(--control-r-md);
   letter-spacing: -0.005em;
-  background: var(--raised);
+  background: var(--b2-face) var(--b2-ground);
   color: var(--ink);
-  box-shadow: var(--e1), var(--top);
+  box-shadow: none;
   transition:
     transform 0.18s var(--spring),
     box-shadow 0.18s var(--out),
     background-color 0.15s,
-    color 0.15s,
-    filter 0.15s;
+    color 0.15s;
 }
 .ac-btn:hover {
-  background: var(--raised);
-  box-shadow: var(--e2), var(--top);
+  background: var(--b2-face-hover) var(--b2-ground);
+  box-shadow: none;
 }
 .ac-btn:active:not(:disabled) {
   transform: scale(0.97) translateY(0.5px);
+}
+/*
+ * Pressed, a face goes flat: its gradient goes and its ground takes one step more of its color. Only the kit's faces
+ * change (their variables), so a ghost keeps its plate and a button painted by a rule of its own keeps its look and
+ * only shrinks.
+ */
+.ac-btn:active:not(:disabled) {
+  --b1-face: none;
+  --b1-face-hover: none;
+  --b1-ground: var(--ink);
+  --b2-face: none;
+  --b2-face-hover: none;
+  --b2-ground: var(--b2-face-press);
+  --danger-face: none;
+  --danger-face-hover: none;
+  --danger-ground: var(--danger-face-press);
 }
 /*
  * A toggle that is on (`aria-pressed`) stays pushed in, hovered or not; a ghost one keeps its hover plate. Keyboard
@@ -6125,21 +6250,12 @@ html:not([data-pointer]) .ac-btn:focus-visible {
 }
 .ac-btn--primary {
   color: var(--bg);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--ink) 82%, var(--bg)) 0%, var(--ink) 100%);
-  box-shadow:
-    inset 0 1px 0 var(--b1-light),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.3),
-    0 1px 2px rgba(0, 0, 0, 0.18),
-    0 6px 14px -6px rgba(0, 0, 0, 0.45);
+  background: var(--b1-face) var(--b1-ground);
+  box-shadow: none;
 }
 .ac-btn--primary:hover {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--ink) 82%, var(--bg)) 0%, var(--ink) 100%);
-  filter: brightness(1.08);
-  box-shadow:
-    inset 0 1px 0 var(--b1-light),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.3),
-    0 1px 2px rgba(0, 0, 0, 0.18),
-    0 10px 22px -8px rgba(0, 0, 0, 0.5);
+  background: var(--b1-face-hover) var(--b1-ground);
+  box-shadow: none;
 }
 html:not([data-pointer]) .ac-btn--primary:focus-visible {
   box-shadow: var(--focus-ring);
@@ -6156,13 +6272,12 @@ html:not([data-pointer]) .ac-btn--primary:focus-visible {
 }
 .ac-btn--danger {
   color: var(--danger);
-  box-shadow:
-    var(--e1),
-    var(--top),
-    inset 0 0 0 1px color-mix(in srgb, var(--danger) 35%, transparent);
 }
-.ac-btn--ghost.ac-btn--danger {
-  box-shadow: none;
+.ac-btn--danger:not(.ac-btn--ghost) {
+  background: var(--danger-face) var(--danger-ground);
+}
+.ac-btn--danger:not(.ac-btn--ghost, :disabled, [aria-disabled="true"]):hover {
+  background: var(--danger-face-hover) var(--danger-ground);
 }
 .ac-btn--agent {
   border-bottom-left-radius: var(--radius-cut);
@@ -6207,6 +6322,21 @@ html:not([data-pointer]) .ac-btn--primary:focus-visible {
 }
 .ac-on-dark .ac-btn--ghost.ac-btn--glyph:hover::before {
   background: var(--on-dark-plate);
+}
+/*
+ * On the pixel sky (`.ac-on-sky`): colours only, the same in both themes. A rule that reads --ink, --ink2, --plate or
+ * --line takes the sky's. A custom property computes where it is declared, so the theme's tokens built from these
+ * (--action, the button faces --b1-* and --b2-*, --e1, --e2, --chosen-shadow, --focus-color) keep the theme's
+ * colours, unless a rule declares them on the element inside: a pressed button's `--b1-ground: var(--ink)` turns sky
+ * ink under theme-coloured text. It gives no glass face. A kit part goes inside only once a story shows it there in
+ * both themes, pressed included. --success is the one alias of a base this scope re-points.
+ */
+.ac-on-sky {
+  --ink: var(--sky-ink);
+  --ink2: var(--sky-ink2);
+  --plate: var(--sky-glass);
+  --line: var(--sky-line);
+  --success: var(--ink);
 }
 .ac-btn .ac-icon {
   width: var(--control-icon-md);
@@ -6257,6 +6387,65 @@ html:not([data-pointer]) .ac-btn--primary:focus-visible {
 .ac-btn--lg.ac-btn--icon {
   width: var(--control-h-lg);
 }
+/*
+ * A main action in a color of its own (`Button tint`, or a `primary` in a `ButtonTint`: an agent asking a person, in
+ * its deep tone, `--btn-tint`): a capsule filled with it and white words, 30 tall, flat. Hovered a step darker (a
+ * step lighter in dark, as the kit's buttons lift there), pressed darker still; off, the kit's faint plate; busy, the
+ * spinner in the words' white. After the sizes, so it keeps its shape at any of them. Words longer than its place (a
+ * choice in an agent's own words) wrap, never cut.
+ */
+.ac-btn--tint {
+  --btn-tint-hover: color-mix(in srgb, var(--btn-tint) 90%, black);
+  height: auto;
+  min-height: 30px;
+  padding: var(--space-1) var(--control-px-md);
+  border-radius: 15px;
+  font-size: var(--control-fs-md);
+  white-space: normal;
+  background: var(--btn-tint);
+  color: var(--on-dark);
+  box-shadow: none;
+}
+[data-theme="dark"] .ac-btn--tint {
+  --btn-tint-hover: color-mix(in srgb, var(--btn-tint) 90%, white);
+}
+.ac-btn--tint:hover:not(:disabled) {
+  background: var(--btn-tint-hover);
+  box-shadow: none;
+  filter: none;
+}
+.ac-btn--tint:active:not(:disabled) {
+  background: color-mix(in srgb, var(--btn-tint) 82%, black);
+}
+.ac-btn--tint.ac-btn--loading:disabled {
+  background: var(--btn-tint);
+}
+.ac-btn--tint.ac-btn--loading .ac-btn__spinner {
+  color: var(--on-dark);
+}
+/*
+ * The other choices beside a tinted main action (`variant="quiet"`, or any button with words in a `ButtonTint`): the
+ * words alone, muted, as tall as the capsule, ink on hover with no plate. Leading a row, the words start on its edge.
+ */
+.ac-btn--quiet {
+  height: 30px;
+  padding: 0 var(--space-2);
+  font-size: var(--control-fs-md);
+  color: var(--muted);
+}
+.ac-btn--quiet,
+.ac-btn--quiet:hover,
+.ac-btn--quiet:disabled,
+.ac-btn--quiet.ac-btn--loading:disabled {
+  background: transparent;
+  box-shadow: none;
+}
+.ac-btn--quiet:hover:not(:disabled) {
+  color: var(--ink);
+}
+:is(.ac-acts, .ac-tailrow) > .ac-btn--quiet:first-child {
+  margin-inline-start: calc(-1 * var(--space-2));
+}
 .ac-btn__kbd {
   display: inline-flex;
   gap: 3px;
@@ -6277,11 +6466,11 @@ html:not([data-pointer]) .ac-btn--primary:focus-visible {
   -webkit-text-fill-color: currentColor;
 }
 .ac-btn--loading:disabled {
-  background: var(--raised);
-  box-shadow: var(--e1), var(--top);
+  background: var(--b2-face) var(--b2-ground);
+  box-shadow: none;
 }
 .ac-btn--primary.ac-btn--loading:disabled {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--ink) 82%, var(--bg)) 0%, var(--ink) 100%);
+  background: var(--b1-face) var(--b1-ground);
 }
 
 /* Kbd */
@@ -6309,8 +6498,7 @@ html:not([data-pointer]) .ac-btn--primary:focus-visible {
   --split-r: var(--control-r-md);
   display: inline-flex;
   border-radius: var(--split-r);
-  background: var(--raised);
-  box-shadow: var(--e1), var(--top);
+  background: var(--b2-face) var(--b2-ground);
 }
 .ac-split .ac-btn {
   box-shadow: none;
@@ -9954,7 +10142,7 @@ html:not([data-pointer]) button.ac-tools__row:focus-visible {
     animation: ac-tools-swap 0.35s var(--out) both;
   }
   .ac-tools__shimmer {
-    animation: ac-tools-shimmer 1.6s linear infinite;
+    animation: ac-tools-shimmer 1.6s var(--shine-ease, linear) infinite;
   }
   .ac-tools__line {
     animation: ac-rise 0.25s var(--out) both;
@@ -10500,14 +10688,17 @@ html:not([data-pointer]) .ac-recur__day:focus-visible {
    line sits beside the control. */
 .ac-pagehead__metaline {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--space-3);
+  gap: 0 var(--space-3);
   min-width: 0;
   margin-top: calc(-1 * var(--space-6));
 }
-/* Wraps beside the control rather than ending in "…": the counts are the line's point, and a phone has no hover. */
+/* The counts keep one line: when they and the control don't fit side by side, the control goes under them. Words
+   longer than the whole line still wrap rather than end in "…": they are the line's point, and a phone has no hover. */
 .ac-pagehead__metaline > .ac-pagehead__meta {
-  flex: 1 1 0;
+  contain: none;
+  flex: 1 1 auto;
   margin: 0;
 }
 .ac-pagehead__metaacts {
@@ -10535,10 +10726,15 @@ html:not([data-pointer]) .ac-recur__day:focus-visible {
     flex-basis: 100%;
     min-height: 0;
   }
-  /* A line of its own here: with nothing in it yet (Settings' "Saved" between saves) it left a blank row and its gap
-     under the title. */
+  /* A line of its own here: with nothing in it yet it left a blank row and its gap under the title. */
   .ac-pagehead__actions:not(:has(> :not(:empty))) {
     display: none;
+  }
+  /* A slot holding only a status (Settings' "Saved", there between saves too, to fade in place) stays on the title's
+     line: on a line of its own each save would push the page down and back. */
+  .ac-pagehead__actions:has(> .ac-acts:only-child):not(:has(> .ac-acts > :not([role="status"]))) {
+    flex-basis: auto;
+    align-self: center;
   }
   .ac-pagehead__actions > .ac-btn:not(.ac-btn--icon) {
     flex: 1 1 auto;
@@ -12019,6 +12215,7 @@ html:not([data-pointer]) .ac-run-bars__bar:focus-visible {
 }
 .ac-inlinename--fit {
   width: auto;
+  max-width: 100%;
 }
 .ac-inlinename[aria-busy] {
   opacity: 0.6;

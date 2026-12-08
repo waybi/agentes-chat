@@ -1,8 +1,8 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { coverage, newlyUncovered, unknownCovers } from "./coverage";
+import { coverage, desktopStates, newlyUncovered, unknownCovers } from "./coverage";
 
 const roots: string[] = [];
 function tree(files: Record<string, string>) {
@@ -66,6 +66,8 @@ describe("coverage", () => {
           "apps/web/src/components/Row.tsx",
         ],
       },
+      webInDesktop: { covered: [], uncovered: [] },
+      desktop: { covered: [], uncovered: [] },
     });
   });
 
@@ -103,4 +105,122 @@ test("a story's covers naming a route or a file that does not exist", () => {
   });
   expect(unknownCovers(root)).toEqual(["route: /settings/", "file: apps/web/src/components/Gone.tsx"]);
   expect(unknownCovers(tree(base))).toEqual([]);
+});
+
+const DESKTOP = {
+  "apps/desktop/src/host/types.ts": `export type WindowName = "popover" | "app";
+export const WINDOW_NAMES: readonly WindowName[] = ["popover", "app"];
+export const LAYER_SECTIONS: readonly LayerSection[] = ["overview", "server"];
+export type LayerRoute =
+  | { screen: "firstRun"; mode?: "add" | "owner" }
+  /** A link: read it with \`takeLink()\`. */
+  | { screen: "link" };
+
+export type LayerMode = "hidden" | "full";`,
+  "apps/desktop/src/dev/first-run-start.ts": `const STARTS: readonly FirstStart[] = [\n  "welcome",\n  "done",\n];`,
+  "apps/desktop/src/windows/popover/state.ts": `export type HeadLine =
+  | { kind: "needs"; count: number }
+  | { kind: "allSet" };
+
+export function headLine() {
+  return { kind: "elsewhere" };
+}`,
+  "apps/desktop/src/control/local-server.ts": `export function coverHere(
+  status: LocalServerStatus,
+): "starting" | "failing" | null {
+  return "starting";
+}`,
+  "apps/desktop/src/control/notch.ts": `export interface NotchState {
+  kind: "idle" | "needs";
+  work: NotchWork[];
+}`,
+  "apps/desktop/src/control/essentials.ts": `export const ESSENTIAL_IDS: readonly EssentialId[] = [\n  "screen",\n  "awake",\n];`,
+  "apps/desktop/src/cover/stuck.ts": `export type CoverState = "loading" | "stuck";`,
+};
+
+test("the desktop app's windows and states, and what its stories name", () => {
+  const root = tree({
+    ...base,
+    ...DESKTOP,
+    "apps/desktop/stories/Popover.stories.tsx": `const meta = { parameters: { covers: ["window/popover"] } };
+export const AllSet = desktopWindow("window=popover", { covers: ["popover/allSet", "popover/gone"] });`,
+  });
+  const c = coverage(root);
+  expect(c.desktop.covered).toEqual(["popover/allSet", "window/popover"]);
+  expect(c.desktop.uncovered).toEqual([
+    "cover/failing",
+    "cover/loading",
+    "cover/starting",
+    "cover/stuck",
+    "essential/awake",
+    "essential/screen",
+    "first-run/done",
+    "first-run/welcome",
+    "layer/firstRun",
+    "layer/link",
+    "notch/idle",
+    "notch/needs",
+    "popover/needs",
+    "settings/overview",
+    "settings/server",
+    "window/app",
+    "window/cover",
+    "window/report",
+  ]);
+  expect(unknownCovers(root)).toEqual(["desktop window: popover/gone"]);
+  // A base from before the desktop was counted: nothing to compare with.
+  const { desktop: _, ...older } = c;
+  expect(newlyUncovered(c, older as typeof c)).toEqual([]);
+  const grown = { ...c, desktop: { ...c.desktop, uncovered: [...c.desktop.uncovered, "x"] } };
+  expect(newlyUncovered(grown, c)).toEqual(["desktop windows and states: x"]);
+});
+
+test("the desktop's states as its code lists them today: every group finds its names", () => {
+  const states = desktopStates(join(import.meta.dir, "../.."));
+  for (const group of ["window", "layer", "settings", "first-run", "popover", "notch", "essential", "cover"])
+    expect(states.filter((s) => s.startsWith(`${group}/`)).length).toBeGreaterThan(1);
+  for (const known of [
+    "window/notch",
+    "layer/permissionAsk",
+    "settings/server",
+    "first-run/done",
+    "popover/allSet",
+    "notch/paused",
+    "essential/backup",
+    "cover/failing",
+    "cover/stuck",
+  ])
+    expect(states).toContain(known);
+});
+
+test("every desktop story is fixed-size: its window is the same at any width, pictured once", () => {
+  const dir = join(import.meta.dir, "../../apps/desktop/stories");
+  const files = [...new Bun.Glob("*.stories.tsx").scanSync(dir)];
+  expect(files.length).toBeGreaterThan(0);
+  for (const file of files) {
+    const meta = /const meta = \{([\s\S]*?)\} satisfies Meta/.exec(readFileSync(join(dir, file), "utf8"))?.[1] ?? "";
+    expect({ file, fixed: /tags:\s*\[[^\]]*"fixed-size"/.test(meta) }).toEqual({ file, fixed: true });
+  }
+});
+
+test("the web app's looks in the desktop app: covered by name, a name that does not exist refused", () => {
+  const root = tree({
+    ...base,
+    "apps/web/src/lib/desktop.ts": "export const inDesktopApp = () => Boolean(window.__agentesDesktop);\n",
+    "apps/web/src/components/Bar.tsx": "export function Bar() {\n  return inDesktopApp() && <header />;\n}\n",
+    "apps/web/src/desktop.css": 'html[data-desktop="mac"] .bar { padding: 0; }\n',
+    "apps/web/stories/desktop/Bar.stories.tsx": `const meta = {
+  parameters: { covers: { desktop: ["components/Bar.tsx#Bar", "components/Gone.tsx#Gone"] } },
+};`,
+  });
+  expect(coverage(root).webInDesktop).toEqual({
+    covered: ["components/Bar.tsx#Bar"],
+    uncovered: ["css/html[data-desktop=mac] .bar"],
+  });
+  expect(unknownCovers(root)).toEqual(["desktop: components/Gone.tsx#Gone"]);
+  const before = { ...coverage(root), webInDesktop: undefined } as unknown as Parameters<typeof newlyUncovered>[1];
+  expect(newlyUncovered(coverage(root), before)).toEqual([]);
+  const c = coverage(root);
+  const grown = { ...c, webInDesktop: { ...c.webInDesktop, uncovered: [...c.webInDesktop.uncovered, "x"] } };
+  expect(newlyUncovered(grown, c)).toEqual(["web app looks in the desktop app: x"]);
 });

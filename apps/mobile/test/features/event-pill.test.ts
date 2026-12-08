@@ -177,7 +177,7 @@ describe("the event pill", () => {
     );
     // The card says it where its decision was, and stops telling the conversation it waits.
     const asks = src("features/chat/asks.tsx");
-    expect(asks).toContain("{pillWords(answer.words, c.ink)}");
+    expect(asks).toContain("{pillWords(answer.time ? ");
     expect(asks).toContain("if (!store || !card || ended) return;");
     // Answered on screen, how it ended fades in where the buttons were; the card's height never animates (the list
     // sizes its row), and what it holds when it mounts again just shows.
@@ -193,6 +193,8 @@ describe("a request still waiting, as a pill", () => {
     expect(pill).not.toContain("borderColor");
     expect(pill).toContain("withAlpha(c.amber, pressed ? 0.18 : 0.1)");
     expect(pill).toContain('tone={primary ? "ink" : "ink2"}');
+    // Beside the sentence the tint is a rounded plate, never a square block.
+    expect(pill).toContain("borderRadius: Math.round(ACTION_H * 0.3),");
   });
 
   test("for the viewer, the breathing square the requests already use; for someone else, a quiet icon", () => {

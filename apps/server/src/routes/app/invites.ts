@@ -596,7 +596,9 @@ export function inviteRoutes(deps: AppDeps) {
       },
       responses: {
         200: json(z.object({ verified: z.literal(true) })),
-        429: errorResponse("Too many checks from here (`join.rate_limited`)"),
+        429: errorResponse(
+          "Too many checks from here (`join.rate_limited`), or one for the address under way (`rate_limited`)",
+        ),
         ...errors,
       },
     }),
@@ -649,7 +651,10 @@ export function inviteRoutes(deps: AppDeps) {
       responses: {
         200: json(Asked, "Already waiting"),
         201: json(Asked, "Sent"),
-        429: errorResponse("Too many requests (`join.rate_limited` from here, `join.link_busy` through the link)"),
+        429: errorResponse(
+          "Too many requests (`join.rate_limited` from here, `join.link_busy` through the link), or a check of the " +
+            "address's code under way (`rate_limited`)",
+        ),
         ...errors,
       },
     }),

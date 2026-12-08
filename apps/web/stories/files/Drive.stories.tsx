@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
-import { ORG_ID } from "../../test/fake-api";
-import { dialogOpen, press } from "../plays";
+import { ENG_ID, ORG_ID } from "../../test/fake-api";
+import { dialogOpen, openMenu, press } from "../plays";
 import { filesScreen as screen } from "./page";
 
 const meta = {
@@ -15,6 +15,9 @@ const meta = {
         "components/live/NewFile.tsx",
         "components/artifacts/ArtifactViewer.tsx",
         "components/artifacts/HtmlFrame.tsx",
+        "components/artifacts/ArtifactActions.tsx",
+        "components/artifacts/ArtifactCard.tsx",
+        "components/drive/DriveFolders.tsx",
       ],
     },
   },
@@ -146,5 +149,58 @@ export const PageViewer: StoryObj = screen(drive, {
   play: async () => {
     await press(/This week's errors/);
     await dialogOpen();
+  },
+});
+
+/** A diagram opened in the viewer: its code with "Show diagram" where the drawing waits to be asked for. */
+export const DiagramViewer: StoryObj = screen(drive, {
+  play: async () => {
+    await press("Team chart");
+    const viewer = await dialogOpen();
+    await within(viewer).findByRole("button", { name: "Show diagram" }, { timeout: 15000 });
+  },
+});
+
+/** A folder's ⋯: open, rename, move and delete. */
+export const FolderMenu: StoryObj = screen(drive, {
+  prepare: async (api) => {
+    await api.artifacts.createFolder(ORG_ID, { name: "Reports", parentId: null });
+  },
+  play: async () => {
+    await openMenu("More actions for Reports");
+  },
+});
+
+/** The viewer's ⋯ on a table: what else can be done with the file. */
+export const ViewerMenu: StoryObj = screen(drive, {
+  play: async () => {
+    await press("Most asked for in reviews");
+    const viewer = await dialogOpen();
+    await userEvent.click(await within(viewer).findByRole("button", { name: /^More actions: / }, { timeout: 5000 }));
+    await page().findByRole("menu", {}, { timeout: 5000 });
+  },
+});
+
+/** A file Walter attached in #eng, its card's ⋯ open. */
+export const FileCardMenu: StoryObj = screen(`/org/${ORG_ID}/c/${ENG_ID}`, {
+  prepare: async (api) => {
+    // A file of its own: the message keeps the first version, and the Drive's seeded files are English from their second.
+    const table = await api.artifacts.create(ORG_ID, {
+      title: "Review requests",
+      channelId: ENG_ID,
+      content: {
+        kind: "table",
+        columns: ["Request", "Mentions"],
+        rows: [
+          ["Offline mode", "31"],
+          ["Export to PDF", "18"],
+          ["Dark theme", "12"],
+        ],
+      },
+    });
+    await api.chat.post(ORG_ID, ENG_ID, { body: "The review requests, as a table.", attachments: [table.id] });
+  },
+  play: async () => {
+    await openMenu(/^More actions: /);
   },
 });

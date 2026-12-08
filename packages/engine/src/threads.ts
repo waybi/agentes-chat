@@ -14,7 +14,7 @@ import {
   sql,
 } from "@agenteschat/db";
 import { outageIn, waitSinceIn, workStateOf } from "./agent-work";
-import { decidableBySql } from "./approvals";
+import { askedOfSql } from "./approvals";
 import { recordAudit } from "./audit";
 import { caches } from "./cache";
 import { type Channel, requireChannelAccess } from "./channels";
@@ -1190,10 +1190,11 @@ async function queryThreads(
               and aq.expires_at > now()
               and (aq.requested_for_user_id = ${userId} or (aq.requested_for_user_id is null and ${participated}))
             union all
-            -- Who decides by the one rule of decides(): a role, the agent's owner, the people it names, a cover.
+            -- Whom it was asked of, as its inbox item (askedOfSql): the people it names, the agent's owner, a cover;
+            -- the admins only for an agent nobody answers for.
             select ${schema.approvals.createdAt} from ${schema.approvals} where ${schema.approvals.orgId} = ${orgId}::uuid
               and ${schema.approvals.status} = 'pending' and ${schema.approvals.threadRootId} = root.id
-              and ${decidableBySql(userId)}
+              and ${askedOfSql(userId)}
           ) y) as needs_you_since,
           -- The model's "resolved?" holds while no message came after the one it read.
           (coalesce(t.state, 'open') = 'open' and t.resolved_suggested_at is not null
@@ -1594,7 +1595,7 @@ export async function countWaitingThreads(db: Database, userId: string, orgId: s
         union
         select ${schema.approvals.threadRootId} from ${schema.approvals}
         where ${schema.approvals.orgId} = ${orgId}::uuid and ${schema.approvals.status} = 'pending'
-          and ${schema.approvals.threadRootId} is not null and ${decidableBySql(userId)}
+          and ${schema.approvals.threadRootId} is not null and ${askedOfSql(userId)}
         union
         select ur.thread_id from visible v
         join ${messages} ur on ur.channel_id = v.id and ${userId} = any(ur.mentioned_user_ids)

@@ -215,11 +215,6 @@
 .arrival .ac-dialog__foot-note {
   line-height: 18px;
 }
-.arrival .ac-dialog__foot-note .ac-icon {
-  width: 16px;
-  height: 16px;
-  color: var(--faint);
-}
 
 /* ---------- Connect an AI, with the team on its stage ---------- */
 .ac-dialog.arrival-connect {
@@ -334,8 +329,7 @@
 .arrival-chat__acts:empty {
   display: none;
 }
-/* With no footer under it, the body keeps the dialog's own edge at its foot. */
-.arrival-chat > .ac-dialog__body:last-child,
+/* Before the plan's empty actions, the body keeps the dialog's own edge at its foot, as the kit gives a last body. */
 .arrival-chat > .ac-dialog__body:has(+ .arrival-chat__acts:empty) {
   padding-bottom: var(--dialog-pad);
 }

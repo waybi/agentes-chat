@@ -82,6 +82,17 @@ export const newcomer = (cloud = false) => {
   return state;
 };
 
+/** `newcomer` on a server that collects product analytics; `ask`: where the law asks first. */
+export const usageNoted = (ask: boolean) => {
+  const state = newcomer();
+  state.authConfig = {
+    analytics: { cookiePrefix: "pa_", cookieDomain: null, asks: ask },
+    privacyUrl: "https://example.com/privacy",
+  };
+  if (state.me) Object.assign(state.me.user, { productAnalytics: !ask, productAnalyticsAsk: ask });
+  return state;
+};
+
 /** Walter's new Acme (or his personal one) at its onboarding, its right hand alone. */
 export const settingUp = (
   opts: { step?: OnboardingStepId; personal?: boolean; area?: FirstArea; cloud?: boolean; name?: string } = {},

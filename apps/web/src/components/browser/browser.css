@@ -412,9 +412,6 @@ html:not([data-pointer]) .brw-key:focus-visible {
   color: var(--ink);
   font-weight: 600;
 }
-.brw-log li.is-now > .ac-icon {
-  color: var(--ink);
-}
 
 /* ---------- the agent's browser in its card ---------- */
 .brw-ac {
@@ -523,9 +520,6 @@ html:not([data-pointer]) .brw-ac__tt:focus-visible {
   align-items: center;
   gap: var(--space-2);
   flex: none;
-}
-.brw-ac__acts .ac-btn--icon:not(.ac-btn--ghost) {
-  background: var(--raised);
 }
 .brw-ac__chev .ac-icon {
   transition: transform 0.22s var(--spring, ease);
@@ -1233,10 +1227,6 @@ html:not([data-pointer]) .brw-kc:focus-visible {
   border-radius: 4px;
   background: var(--plate);
 }
-.brw-trail__shot .ac-page-silhouette {
-  flex: 1;
-  min-height: 0;
-}
 .brw-ac.brw-trail .brw-trail__log {
   max-height: none;
   padding: 6px 14px 10px;
@@ -1313,9 +1303,6 @@ html:not([data-pointer]) .brw-trail__ext:focus-visible {
 /* The steps as pixel columns in the header, one column marking each line. */
 .brw-ac__tx small.brw-trail__sum {
   gap: 8px;
-}
-.brw-trail__sum .ac-run-strip {
-  flex: none;
 }
 .brw-trail .brw-ac__hint {
   display: inline-flex;
@@ -1536,7 +1523,9 @@ html:not([data-pointer]) .brw-trail__ext:focus-visible {
   height: 14px;
   object-fit: contain;
 }
+/* Not part of what is copied with the words beside it. */
 .brw-site-icon--letter {
+  user-select: none;
   color: var(--site-ink);
   font-size: 10px;
   font-weight: 700;

@@ -168,6 +168,7 @@ export interface WorkerDeps {
     memoryBytes?: number;
     skipKinds?: string[];
     startupRamp?: { perSecond: number; forMs: number };
+    maxPerWorkspace?: number;
   };
   /** Error reports (ADR 0104): phones whose setup stays stuck on one step go there, one each. */
   errors?: ErrorReporter;

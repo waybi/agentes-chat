@@ -106,7 +106,7 @@ describe("a help request opens the agent's browser in its card", () => {
     // The same card, the request still its words, how it ended where its button was.
     const ended = document.querySelector('.rq--ended[data-ask-kind="browser"]') as HTMLElement;
     expect(ended.textContent).toContain("Entrar no painel com a conta de teste");
-    expect(ended.querySelector(".rq__answer")?.textContent).toContain("Ninguém abriu a tempo. A Ada parou e avisou.");
+    expect(ended.querySelector(".rq__result")?.textContent).toContain("Ninguém abriu a tempo. A Ada parou e avisou.");
     expect(within(ended).queryByRole("button")).toBeNull();
   }, 15_000);
 

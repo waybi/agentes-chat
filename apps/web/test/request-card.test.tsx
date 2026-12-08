@@ -17,13 +17,13 @@ const last = (sheet: string, selector: string, property: string) =>
     .at(-1)?.[1];
 
 describe("a request card on the compact rhythm", () => {
-  test("its parts 12 apart, a foot 12 above and below as the card's top, its buttons 32 tall and 8 apart, their targets 44 on touch", () => {
-    expect(last(top, ".rq", "padding")).toBe("12px 16px 0");
-    expect(last(top, ".rq__lead", "margin")).toBe("6px 0 0");
-    expect(last(top, ".rq__foot", "margin")).toBe("12px -16px 0");
-    expect(last(top, ".rq__foot", "padding")).toBe("var(--space-3) var(--space-4)");
-    expect(last(top, ".rq__foot", "min-height")).toBe("calc(var(--control-h-sm) + 2 * var(--space-3))");
-    expect(last(top, ".rq__foot > .ac-btn", "height")).toBe("32px");
+  test("16 around, the agent's words 8 under the first line, the decision on the card's own padding (no band), its buttons 32 tall and 8 apart, their targets 44 on touch", () => {
+    expect(last(top, ".rq", "padding")).toBe("var(--space-4)");
+    expect(last(top, ".rq__lead", "margin")).toBe("var(--space-2) 0 0");
+    expect(last(top, ".rq__foot", "margin")).toBe("14px 0 0");
+    expect(last(top, ".rq__foot", "padding")).toBeUndefined();
+    expect(last(top, ".rq__foot", "min-height")).toBeUndefined();
+    expect(last(top, ".rq:not(.rq--ask) .rq__foot > .ac-btn", "height")).toBe("32px");
     expect(last(top, ".rq__foot", "column-gap")).toBe("var(--space-2)");
     expect(last(top, ".rq__item-acts", "column-gap")).toBe("var(--space-2)");
     // A ghost keeps its own padding: no reach into the gap, so its plate never meets the button before it.
@@ -39,7 +39,8 @@ describe("a request card on the compact rhythm", () => {
     expect(more["place-self"] ?? more["align-self"]).toMatch(/^flex-start/);
     // Its words, past its 8 of padding, start where the words above do.
     expect(more.margin).toBe("2px 0 0 -8px");
-    expect(last(top, ".rq__well", "padding")).toBe("var(--row-py) 16px");
+    // The well is no band across the card: its mark and words on the card's own edge.
+    expect(last(top, ".rq__well", "padding")).toBeUndefined();
     const narrow = atRule(shipped, "@container (max-width: 479px)");
     expect(last(narrow, ".rq__well", "display")).toBe("grid");
     expect(last(narrow, ".rq__well > .rq__wt", "display")).toBe("contents");
@@ -48,13 +49,13 @@ describe("a request card on the compact rhythm", () => {
     expect(last(narrow, ".rq__item > :is(.rq__item-acts, .rq__item-outcome)", "margin-inline-start")).toBe("0");
     // Several requests: the decision for all, and its link, start on the items' column (one column of buttons), back
     // at the card's edge in a narrow card; an item's buttons end it 12 above the next hairline.
-    expect(last(top, ".rq__items ~ .rq__foot", "padding-inline-start")?.replace(/\s+/g, "")).toMatch(
-      /^calc\(var\(--space-4\)\+(22px\+10px|32px)\)$/,
+    expect(last(top, ".rq__items ~ .rq__foot", "padding-inline-start")).toBe("var(--rq-words)");
+    // The same column where the result's mark stands under a face or a mark: its words, its why and Undo.
+    expect(last(top, ".rq:has(> .rq__head > .rq__face,> .rq__well > .rq__logo,.proposal-row)", "--rq-end")).toBe(
+      "var(--rq-mark)",
     );
-    expect(last(narrow, ".rq__items ~ .rq__foot", "padding-inline-start")).toBe("var(--space-4)");
+    expect(last(narrow, ".rq__items ~ .rq__foot", "padding-inline-start")).toBe("0");
     expect(last(top, ".rq__item:has(> .rq__item-acts)", "padding-bottom")).toBe("var(--space-3)");
-    // Its Cancelar on the words' middle, not lifted by its icon's baseline.
-    expect(last(top, ".rq__item-outcome > .ac-btn", "vertical-align")).toBe("middle");
     // The old column beside the words, and the grouped card's own narrow rule, are gone.
     expect(shipped).not.toContain("@container (max-width:520px)");
     expect(shipped).not.toContain(".rq__well>.rq__more");

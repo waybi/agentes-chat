@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { fakeDevicesOf, fakeMachinesOf, NOW } from "../../test/fake-api";
 import { acmeDevices, acmeState, BUILD_PC, IMAC, IPHONE, MAC, ORG_ID, PIXEL } from "../../test/fixtures/devices";
-import { dialogOpen, press } from "../plays";
+import { dialogOpen, openMenu, press } from "../plays";
 import { filesScreen as screen } from "./page";
 
 const meta = {
@@ -18,6 +18,7 @@ const meta = {
         "components/devices/PhoneLive.tsx",
         "components/devices/WhoCanUse.tsx",
         "components/devices/flow.tsx",
+        "components/devices/dialogs.tsx",
       ],
     },
   },
@@ -99,28 +100,91 @@ export const ConnectComputer: StoryObj = withDevices(devices, async () => {
 });
 
 /** A Mac's page: its specs, toolchains, who can use it and its phones. */
-export const Computer: StoryObj = withDevices(`${devices}/${MAC}`);
+export const Computer: StoryObj = {
+  ...withDevices(`${devices}/${MAC}`),
+  parameters: { layout: "fullscreen", covers: { route: "/org/$orgId/settings/devices/$deviceId" } },
+};
 
 /** A computer that is offline. */
-export const ComputerOffline: StoryObj = withDevices(`${devices}/${IMAC}`);
+export const ComputerOffline: StoryObj = {
+  ...withDevices(`${devices}/${IMAC}`),
+  parameters: { layout: "fullscreen", covers: { route: "/org/$orgId/settings/devices/$deviceId" } },
+};
 
 /** A Windows computer that a person connected for the workspace, busy with a task. */
-export const ComputerBusy: StoryObj = withDevices(`${devices}/${BUILD_PC}`);
+export const ComputerBusy: StoryObj = {
+  ...withDevices(`${devices}/${BUILD_PC}`),
+  parameters: { layout: "fullscreen", covers: { route: "/org/$orgId/settings/devices/$deviceId" } },
+};
 
 /** The workspace's own computer. */
-export const WorkspaceComputer: StoryObj = withDevices(`${devices}/m-workspace`, async () => {
-  await expect(page().queryByText("Computer not found")).toBeNull();
-  await expect((await page().findAllByText("Workspace computer"))[0]).toBeVisible();
-});
+export const WorkspaceComputer: StoryObj = {
+  ...withDevices(`${devices}/m-workspace`, async () => {
+    await expect(page().queryByText("Computer not found")).toBeNull();
+    await expect((await page().findAllByText("Workspace computer"))[0]).toBeVisible();
+  }),
+  parameters: { layout: "fullscreen", covers: { route: "/org/$orgId/settings/devices/$deviceId" } },
+};
 
 /** A phone an agent is using. */
-export const PhoneInUse: StoryObj = withDevices(`${devices}/phones/${PIXEL}`);
+export const PhoneInUse: StoryObj = {
+  ...withDevices(`${devices}/phones/${PIXEL}`),
+  parameters: { layout: "fullscreen", covers: { route: "/org/$orgId/settings/devices/phones/$phoneId" } },
+};
 
 /** An iPhone that needs Developer Mode turned on. */
-export const PhoneNeedsYou: StoryObj = withDevices(`${devices}/phones/${IPHONE}`);
+export const PhoneNeedsYou: StoryObj = {
+  ...withDevices(`${devices}/phones/${IPHONE}`),
+  parameters: { layout: "fullscreen", covers: { route: "/org/$orgId/settings/devices/phones/$phoneId" } },
+};
 
 /** The iPhone setup guide. */
-export const IphoneSetup: StoryObj = withDevices(`${devices}/iphone-setup?computer=${MAC}`);
+export const IphoneSetup: StoryObj = {
+  ...withDevices(`${devices}/iphone-setup?computer=${MAC}`),
+  parameters: { layout: "fullscreen", covers: { route: "/org/$orgId/settings/devices/iphone-setup" } },
+};
 
 /** The Android setup guide. */
-export const AndroidSetup: StoryObj = withDevices(`${devices}/android-setup?computer=${MAC}`);
+export const AndroidSetup: StoryObj = {
+  ...withDevices(`${devices}/android-setup?computer=${MAC}`),
+  parameters: { layout: "fullscreen", covers: { route: "/org/$orgId/settings/devices/android-setup" } },
+};
+
+/** A device's row menu, then the item named `item`, then its dialog. */
+const fromRowMenu = (device: string, item: string, dialog: string) =>
+  withDevices(devices, async () => {
+    await openMenu(`${device} actions`);
+    await press(item, "menuitem");
+    await dialogOpen(dialog);
+  });
+
+/** Rename a computer: one field. */
+export const RenameDialog: StoryObj = fromRowMenu("Sam's MacBook Pro", "Rename", "Rename the device");
+
+/** Remove a computer, after one confirmation. */
+export const RemoveDialog: StoryObj = fromRowMenu("Sam's MacBook Pro", "Remove", "Remove Sam's MacBook Pro?");
+
+/** Forget a phone, after one confirmation. */
+export const ForgetPhoneDialog: StoryObj = fromRowMenu("Pixel 8", "Forget", "Forget Pixel 8?");
+
+/** A computer that ran a connect link asks to join: its facts and its name, then Let it join or Deny. */
+export const JoinRequestDialog: StoryObj = withDevices(devices, async () => {
+  await press("Let it join");
+  await dialogOpen("ci-runner wants to join Acme");
+});
+
+/** Let in: the computer as connected, and whether the whole workspace may use it. */
+export const JoinedDialog: StoryObj = withDevices(devices, async () => {
+  await press("Let it join");
+  const dialog = await dialogOpen("ci-runner wants to join Acme");
+  await userEvent.click(within(dialog).getByRole("button", { name: "Let it join" }));
+  await dialogOpen("ci-runner is connected");
+});
+
+/** A computer's old address, from emails and notifications, opens its page. */
+export const OldComputerAddress: StoryObj = {
+  ...withDevices(`/org/${ORG_ID}/settings/computers/${MAC}`, async () => {
+    await expect((await page().findAllByText("Sam's MacBook Pro"))[0]).toBeVisible();
+  }),
+  parameters: { layout: "fullscreen", covers: { route: "/org/$orgId/settings/computers/$machineId" } },
+};

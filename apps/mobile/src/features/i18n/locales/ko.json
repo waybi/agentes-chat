@@ -141,7 +141,16 @@
       "request": "요청 내용",
       "why": "이유",
       "service": "서비스",
-      "nextTime": "다음부터"
+      "nextTime": "다음부터",
+      "asks": "{{name}}이(가) 승인을 요청해요",
+      "asksOther": "{{name}}이(가) 승인을 요청해요",
+      "asked": "{{name}}이(가) 승인을 요청했어요",
+      "askedOther": "{{name}}이(가) 승인을 요청했어요",
+      "wholeEmail": "이메일 전체 보기",
+      "emailTitle": "이메일",
+      "whenAsks": "{{name}}이(가) 물어보는 때",
+      "nextOnes": "다음 요청부터 적용돼요.",
+      "nextOnesLikeWorkspace": "워크스페이스와 같아요. 다음 요청부터 적용돼요."
     },
     "fromMailbox": "{{from}}에서 보냄",
     "details": {
@@ -426,6 +435,11 @@
       "answeredByYou": "내 답: {{answer}}",
       "taken": "이미 답했거나 닫힌 질문이에요.",
       "closed": "답변 없이 닫혔어요."
+    },
+    "location": {
+      "denied": "위치가 허용되지 않았어요. 허용하려면 공유를 탭하세요.",
+      "blocked": "위치 접근이 꺼져 있어요. 설정에서 켜 주세요.",
+      "off": "이 기기의 위치 서비스가 꺼져 있어요. 공유하려면 켜 주세요."
     },
     "approvalPreview": "승인 요청",
     "reactionLabel": "{{emoji}} {{count}}",
@@ -811,11 +825,6 @@
     "keepEditing": "계속 편집"
   },
   "newAgent": {
-    "identityQuestion": "에이전트는 누구인가요?",
-    "identityLead": "이름, 채팅에서 부르는 방법, 얼굴을 정해요.",
-    "handleMention": "부르려면 @{{handle}}을(를) 멘션하세요.",
-    "handleFromName": "채팅에서는 @{{handle}}(으)로 불러요. 이름에서 따왔고 바꿀 수 있어요.",
-    "handleFromNameEmpty": "채팅에서 쓰는 @는 이름에서 따와요.",
     "planHint": "또는 내 AI 요금제를 연결하세요. 그러면 {{name}}이(가) 키 비용 없이 요금제로 생각해요.",
     "partly": "에이전트는 만들어졌지만, 역할에 포함된 일부가 반영되지 않았어요. 프로필에서 조정해 주세요.",
     "import": {
@@ -2370,7 +2379,35 @@
     },
     "machine": {
       "toolsHow": "켜져 있는 도구를 탭하면 꺼집니다. 다시 켜려면 그 컴퓨터에서, 또는 연결한 사람이 여기서 켜세요.",
-      "toolsHowOwner": "도구를 탭해서 켜거나 끄세요."
+      "toolsHowOwner": "도구를 탭해서 켜거나 끄세요.",
+      "agents": "에이전트",
+      "seeScreen": "화면 보기",
+      "specs": "CPU {{cpus}}개 · {{memoryGb}}GB · 디스크 {{diskGb}}GB",
+      "folders": "폴더",
+      "toolsOn_other": "{{count}}개 켜짐",
+      "toolsNone": "켜진 것 없음",
+      "proxyOn": "켜짐",
+      "proxyWorkspace": "워크스페이스 공용",
+      "proxyNone": "없음",
+      "proxyNow": "지금",
+      "proxyNoneLabel": "프록시 없음",
+      "proxyWorks": "잘 작동해요",
+      "proxyFailed": "작동하지 않았어요",
+      "proxyTesting": "테스트 중…",
+      "proxyRemove": "프록시 제거",
+      "tasksRoom": "{{running}}개 실행 중 · {{more}}개 더 가능",
+      "tasksFull": "{{running}}개 실행 중 · 지금은 가득 참",
+      "helpTeam": "팀 돕기",
+      "helpOffWorkspace": "워크스페이스에서 꺼짐",
+      "lendInternet": "인터넷 빌려주기",
+      "lendOnly": "이 인터넷만 사용",
+      "wifiNear": "같은 Wi-Fi",
+      "pauseOutdated": "일시 중지하려면 앱 업데이트",
+      "browserAny": "모든 사이트",
+      "browserOnly": "{{sites}}만 허용",
+      "browserHelping": "사람이 제어 중",
+      "version": "버전",
+      "disk": "디스크"
     },
     "import": {
       "preparing": "파일을 준비하는 중…",

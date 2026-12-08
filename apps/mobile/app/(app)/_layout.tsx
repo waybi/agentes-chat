@@ -166,6 +166,11 @@ function AppSheets() {
       {/* Another workspace (ADR 0154): a short sheet fitted to its rows. */}
       <Sheet.Screen name="me/add-workspace" options={auto} />
       <Sheet.Screen name="push-ask" options={auto} />
+      {/* A request to approve, sized to what it holds, over any screen or a section's sheet; its details and the whole
+          of what it changes over it, each a sheet of its own (a sheet sized to its content holds no stack). */}
+      <Sheet.Screen name="approval/[id]" options={auto} />
+      <Sheet.Screen name="approval-details/[id]" options={full} />
+      <Sheet.Screen name="approval-text/[id]" options={full} />
       <Sheet.Screen name="paid-moment" options={auto} />
       <Sheet.Screen name="wiki-new" options={o.wikiNew} />
       <Sheet.Screen name="new-channel" options={o.newChannel} />

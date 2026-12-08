@@ -221,12 +221,7 @@ export function MissionThreadHeader({ thread, mission: m }: { thread: ThreadInfo
                 {t("missions.menu.share")}
               </MenuItem>
               {open && m.canManage && (
-                <MenuItem
-                  icon="archive"
-                  danger
-                  description={t("missions.menu.closeHint")}
-                  onSelect={() => setDialog("close")}
-                >
+                <MenuItem icon="check" description={t("missions.menu.closeHint")} onSelect={() => setDialog("close")}>
                   {t("missions.menu.close")}
                 </MenuItem>
               )}

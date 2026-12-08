@@ -1,6 +1,9 @@
 import type { Agent } from "@agenteschat/client";
 import { askKindWords } from "@agenteschat/client/lib/approval-words";
+import { choiceOfKey } from "@agenteschat/client/lib/choices";
 import {
+  actionTone,
+  ButtonTint,
   cx,
   EventPill,
   EventPillMore,
@@ -11,6 +14,7 @@ import {
   Spinner,
   useMorph,
 } from "@agenteschat/ui";
+import type { TFunction } from "i18next";
 import {
   createContext,
   type FormEvent,
@@ -23,19 +27,22 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { lookOf } from "@/lib/look";
 import { inlineWords } from "@/lib/markdown";
+import { AgentAvatar } from "./AgentAvatar";
 import { CardSky, colorOf } from "./Sky";
 import "./request-card.css";
 
 /**
  * What an agent can ask of a person in the conversation: each says so in the card's header and in the bar.
- * "proposal": a change to the workspace's context or an agent's instructions; "agent": a new agent; "code": a code
- * session for a change asked in the chat (ADR 0215 §11).
+ * "location": the person's location, shared once (`ask_location`); "proposal": a change to the workspace's context or
+ * an agent's instructions; "agent": a new agent; "code": a code session for a change asked in the chat (ADR 0215 §11).
  */
 export type RequestKind =
   | "approval"
   | "secret"
   | "question"
+  | "location"
   | "browser"
   | "desktop"
   | "proposal"
@@ -43,6 +50,31 @@ export type RequestKind =
   | "team"
   | "firstTask"
   | "code";
+
+/**
+ * The kinds where an agent asks a person for something: in a message such a card is one of its bubbles, as wide as its
+ * words (request-card.css `.rq--ask`). The others (a proposal, a team, a code session) hold wider things and keep the
+ * card's width.
+ */
+const ASKS: ReadonlySet<RequestKind> = new Set<RequestKind>([
+  "approval",
+  "secret",
+  "question",
+  "location",
+  "browser",
+  "desktop",
+]);
+
+/**
+ * What a decided request asked, in the past tense ("Asked for your approval"): of the viewer only when it was theirs
+ * to answer, else said of no one ("Asked for approval"). A kind with no past of its own (a first task) keeps its words.
+ */
+const askedWords = (t: TFunction, kind: RequestKind, theirs: boolean) =>
+  (t as unknown as (keys: string[]) => string)(
+    theirs
+      ? [`ask.kindDone.${kind}`, `ask.kind.${kind}`]
+      : [`ask.kindDoneOther.${kind}`, `ask.kindDone.${kind}`, `ask.kindOther.${kind}`, `ask.kind.${kind}`],
+  );
 
 /**
  * A request waiting for the viewer, as its card registers it: the bar above the composer says it. `runId`: the run that
@@ -158,13 +190,12 @@ export function useExpired(expiresAt: string | null | undefined) {
 }
 
 /**
- * A message that is only this request (an approval, a question, a secret): its card dates the message, so the row
- * draws no time of its own (ADR 0273, addendum of 2026-12-03). While it waits the card's top line ends with when it was
- * asked; once it ends with a time of its own, that time says it instead, never both. In bubbles the card is the
- * message's bubble and its name (`who`) leads that line. Null elsewhere: a request under words, a grouped row, Compact,
- * a card away from its conversation.
+ * A message that is only this request (an approval, a question, a secret): in bubbles the card is the message's bubble
+ * and its name (`who`) leads the card's first line. That line says no time while it waits (it reads as a message, not a
+ * form); once it ends with a time of its own, the row's time leaves (one time, ADR 0273, addendum of 2026-12-03).
+ * Null elsewhere: a request under words, a grouped row, Compact, a card away from its conversation.
  */
-export type RequestHead = { who: ReactNode | null; time: ReactNode };
+export type RequestHead = { who: ReactNode | null };
 export const RequestHeadContext = createContext<RequestHead | null>(null);
 
 /** How a request ended, where its fields and buttons were: the card keeps its box, its words and its object. */
@@ -184,20 +215,20 @@ export type RequestAnswer = {
 };
 
 /**
- * One card for every request an agent makes in the conversation, so each reads the same way and its decision
- * sits in the same place: a quiet top line (what kind of request; none when its title says it, `kindless`), the agent's
- * own words, what will happen drawn edge to edge (its preview, as an attachment's cover), the object on a line of its own
- * between hairlines with "Ver …" under its words opening it whole, anything to fill in, and the footer with the decision
- * on the left. Someone else decides: who, in the decision's place. One surface: nothing inside has a background of its
- * own.
+ * One card for every request an agent makes in the conversation, read as one of its messages, so each reads the same
+ * way and its decision sits in the same place: the agent's sky, light, across its top; a first line with its face and
+ * what it asks in words ("Asks for your approval"; the face only where the row shows none beside the card); the agent's
+ * own words at a message's size; then what it asks for, quieter (its title and one muted line: `heading`, or `object`
+ * with "See …" under its words opening it whole); what will happen drawn edge to edge (its preview, as an attachment's
+ * cover); anything to fill in; and the decision under them on the left. Someone else decides: who, in the decision's
+ * place. One surface, the bubbles' fill: nothing inside has a background of its own. Never a big title: what it asks
+ * reads as the agent's words.
  *
- * Decided (`answer`), it is the same card: the header, the words and the object stay where they were, and the footer
- * strip says how it ended, who did it and when, in the buttons' place. A card with a `heading` (an approval, a secret)
- * keeps what it is about (its title, where it acts, its preview and "Ver …", so what was decided is still there to
- * read) and drops what asked (the agent's why, the warning, the buttons): one line of how it ended, who did it and
- * when, in that state's color, takes the buttons' place.
- *
- * A message that is only this request dates itself on it (`RequestHeadContext`): one time on the card at any moment.
+ * Decided (`answer`), it is the same card: its first line says it in the past ("Asked for your approval"), what was
+ * asked stays to read, and one line of how it ended, who did it and when, in that state's color, takes the buttons'
+ * place. A card with a `heading` (an approval, a secret) keeps what it is about (its title, where it acts, its preview
+ * and "See …", so what was decided is still there to read) and drops what asked (the agent's why, the warning, the
+ * buttons).
  *
  * While it waits for the viewer it registers with its conversation (`AskRegistryProvider`), so the bar above the
  * composer can say it waits while it is out of view; `data-ask-id` lets "Ver" find it and bring it back.
@@ -213,12 +244,12 @@ export function RequestCard({
   who,
   asker,
   source,
+  close,
   lead,
   heading,
   warning,
   more,
   headless = false,
-  kindless = false,
   preview,
   object,
   details,
@@ -241,7 +272,10 @@ export function RequestCard({
   runId?: string | null;
   /** The group's accessible name. */
   label: string;
-  /** The viewer can answer it: the header says it waits for you (and the bar may bring it back). */
+  /**
+   * The viewer can answer it: its first line says it asks them (and the bar may bring it back). Kept once it ended, so
+   * the first line still says it asked them.
+   */
   mine: boolean;
   /** Who it waits for when it isn't the viewer. */
   waitingFor?: string;
@@ -251,40 +285,40 @@ export function RequestCard({
   asker?: string;
   /** Where it was asked, after the kind ("Thread · #eng"), where the card stands away from its conversation. */
   source?: ReactNode;
-  /** The agent's own words: what it asks. None on a card whose object says it all (one of a summary's). */
+  /** A close at the first line's end (a choice card's ×, ADR 0124: folds it for this reader, declines nothing). */
+  close?: ReactNode;
+  /**
+   * The agent's own words, at a message's size: what it asks (a question), or why (an approval, a secret: three lines
+   * at most). None on a card whose object says it all (one of a summary's).
+   */
   lead?: ReactNode;
   /**
-   * What it will do, first under the top line (an approval, ADR 0273): the action with its object as the title, then
-   * where it acts, after the service's `mark` at the text's size (never a tile). With it, `lead` reads as the why under
-   * it (three lines at most); decided, the card folds to its title and how it ended.
+   * What it asks for, under the agent's words, quieter (an approval's action, a secret's key, ADR 0273): its title,
+   * then where it acts, after the service's `mark` at the text's size (never a tile). Decided, the card folds to it and
+   * how it ended.
    */
   heading?: { title: ReactNode; where?: ReactNode; mark?: ReactNode };
   /** The one warning worth saying before deciding (production, leaving the company), on a line of its own. */
   warning?: { text: ReactNode; icon: IconName; tone: "warn" | "quiet" };
   /** "Ver …" right under the preview, with no object line: it opens `details` in the preview's place. */
   more?: string;
-  /** One of several cards under a line that already says what they are: no header of its own. */
+  /** One of several cards under a line that already says what they are: no first line of its own. */
   headless?: boolean;
-  /**
-   * No kind words on the top line: its title says what it asks (an approval). The line keeps who asks, where and when
-   * while it has any of them, and goes away when it would be empty.
-   */
-  kindless?: boolean;
   /**
    * What will happen, drawn edge to edge between hairlines above the object's line (an email as it will go out, an
    * action's values): its start, fading at the foot. "Ver …" replaces it with the whole thing.
    */
   preview?: ReactNode;
-  /** The thing it is about, in two lines with a logo; `more` labels the button that opens `details`. */
+  /** The thing it is about, in two quiet lines with a logo; `more` labels the button that opens `details`. */
   object?: { logo?: ReactNode; title: ReactNode; detail?: ReactNode; more?: string };
   /** What "Ver …" opens: the whole action (an email as the email), the change, where it came from. */
   details?: ReactNode;
   /** Controlled "Ver …" (otherwise the card keeps it); with no `details`, what it opens lives outside the card. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  /** Anything to fill in before deciding (a secret's field), above the footer. */
+  /** Anything to fill in before deciding (a secret's field), above the decision. */
   body?: ReactNode;
-  /** The footer's decision, primary first. Without it (and without `end`) the card has no footer. */
+  /** The decision, primary first. Without it (and without `end`) the card has no footer. */
   actions?: ReactNode;
   /** The footer's right end, after the decision (a question's Skip). Nothing counts down there (ADR 0273). */
   end?: ReactNode;
@@ -296,11 +330,11 @@ export function RequestCard({
   muted?: boolean;
   /** Its decision is on its way or can't be made any more: what is filled in and clicked turns off, "Ver …" stays. */
   locked?: boolean;
-  /** Decided: the footer says how it ended in place of `actions` and `end`; `body` is then what stays to read. */
+  /** Decided: how it ended takes the place of `actions` and `end`; `body` is then what stays to read. */
   answer?: RequestAnswer;
   /**
    * Decided with nothing to say in the footer (a card of several requests: each row says how it ended). `"dated"`:
-   * each says when too, so the time it was asked leaves the top line, as a card of one request's does once it ends.
+   * each says when too, so the message's own time leaves, as it does once a card of one request ends with its time.
    */
   ended?: boolean | "dated";
 }) {
@@ -333,30 +367,24 @@ export function RequestCard({
     onOpenChange?.(next);
   };
   // Someone else decides. A card with a heading (an approval, a secret) says who where the buttons would be, at its
-  // left as the rest of its words (ADR 0273, addendum of 2026-12-03); the others at the top line's end.
+  // left as the rest of its words (ADR 0273, addendum of 2026-12-03); the others at the first line's end.
   const waitsOnOther = !mine && !ended && Boolean(waitingFor);
   const waits =
     waitsOnOther && heading && waitingFor ? (
       <span className="rq__waits">{waitingFor.charAt(0).toLocaleUpperCase(i18n.language) + waitingFor.slice(1)}</span>
     ) : null;
   const waitsOnTop = waitsOnOther && !heading;
+  // Decided, how it ended takes the buttons' place: one line in its state's color.
   const foot = answer ? (
-    <div className="rq__foot rq__answer">
-      <span className="rq-done__mark" data-done={answer.done || undefined} aria-hidden="true">
-        <span />
-      </span>
-      <span className="rq__answer-text">
-        {answer.text}
-        {answer.note && <small className="rq__answer-note">{answer.note}</small>}
-      </span>
-      {answer.action}
-      {answer.time && <time className="rq__answer-time">{answer.time}</time>}
-    </div>
+    <RequestResult answer={answer} />
   ) : (
     (actions || end || waits) && (
       <div className="rq__foot ac-tailrow">
-        {actions ?? waits}
-        {end && <span className="rq__end ac-tail">{end}</span>}
+        {/* An agent asking a person: its main action in the agent's deep tone, the others their words alone. */}
+        <ButtonTint color={ASKS.has(kind) ? actionTone(colorOf(agent)) : null}>
+          {actions ?? waits}
+          {end && <span className="rq__end ac-tail">{end}</span>}
+        </ButtonTint>
       </div>
     )
   );
@@ -369,37 +397,46 @@ export function RequestCard({
       {foot}
     </Locked>
   );
-  // The card's one time while the message has no other: when it was asked, until how it ended brings its own (each
-  // request's, on a card of several: `ended="dated"`). An ending with no time of its own keeps it, so a card always says
-  // when.
+  // A message that is only this request, ended with a time of its own (each request's, on a card of several:
+  // `ended="dated"`): that time says when, and the message's own leaves (request-card.css).
   const dated = Boolean(head && ended && (answer?.time || over === "dated"));
-  const asked = head && !dated ? head.time : null;
-  const kindShown = !headless && !kindless;
-  // With nothing else to hold (a DM's bubbles name nobody), the time ends the title's line instead of a line of its own.
-  const askedOnTitle = Boolean(heading && asked && !head?.who && !kindShown && !who && !source);
-  const topLine =
-    waitsOnTop || (!headless && Boolean(kindShown || who || source || head?.who || (asked && !askedOnTitle)));
+  // What it asks, in words: of the viewer while it waits on them, in the past once decided.
+  const kindWords = ended
+    ? askedWords(t, kind, waitsOnMe)
+    : asker && mine
+      ? t("chat.request.asksYou", { name: asker })
+      : askKindWords(t, kind, mine);
+  const topLine = !headless || waitsOnTop;
   const inner = (
     <>
-      <CardSky color={colorOf(agent)} />
+      <CardSky color={colorOf(agent)} seeThrough />
       {topLine && (
-        // Who asks and what, in one quiet line: the message's name in bubbles, the kind (none when the title says it),
-        // where it was asked, then at its end who else decides (on a card with no heading) and when it was asked.
+        // The agent's face and what it asks, in one quiet line (the face hidden where the row shows it beside the
+        // card): the message's name first in bubbles, who asks and where it was asked around the kind away from its
+        // conversation, then at its end who else decides (on a card with no heading). No time.
         <div className="rq__head">
+          {!headless && (
+            <AgentAvatar
+              appearance={lookOf(agent)}
+              name={agent?.name ?? ""}
+              size="sm"
+              className="rq__face"
+              state={mine ? "waiting" : undefined}
+            />
+          )}
           {head?.who && <span className="rq__name">{head.who}</span>}
-          {!headless && (kindShown || who || source) && (
+          {!headless && (
             <span className="rq__kind">
               {who && (
                 <>
                   <span className="rq__who">{who}</span>
-                  {kindShown || source ? " · " : null}
+                  {" · "}
                 </>
               )}
-              {kindShown &&
-                (asker && mine ? t("chat.request.asksYou", { name: asker }) : askKindWords(t, kind, Boolean(mine)))}
+              {kindWords}
               {source && (
                 <span className="rq__source">
-                  {kindShown ? " · " : null}
+                  {" · "}
                   {source}
                 </span>
               )}
@@ -407,19 +444,15 @@ export function RequestCard({
           )}
           {/* Who else it waits for; waiting for me needs no words (the buttons say it). */}
           {waitsOnTop && <span className="rq__state rq__state--other">{waitingFor}</span>}
-          {asked && !askedOnTitle && <span className="rq__asked">{asked}</span>}
+          {close && <span className="rq__close ac-acts">{close}</span>}
         </div>
+      )}
+      {!folded && lead != null && lead !== "" && (
+        <p className={heading ? "rq__why" : "rq__lead"}>{inlineWords(lead, "rq")}</p>
       )}
       {heading && (
         <div className="rq__heading">
-          {askedOnTitle ? (
-            <span className="rq__title-row">
-              <b>{heading.title}</b>
-              <span className="rq__asked">{asked}</span>
-            </span>
-          ) : (
-            <b>{heading.title}</b>
-          )}
+          <b>{heading.title}</b>
           {heading.where && (
             // The service's mark at the text's size on the words' first line, also when they wrap (the kit's icon line).
             <span className={cx("rq__where", heading.mark ? "ac-iconline" : undefined)}>
@@ -428,9 +461,6 @@ export function RequestCard({
             </span>
           )}
         </div>
-      )}
-      {!folded && lead != null && lead !== "" && (
-        <p className={heading ? "rq__why" : "rq__lead"}>{inlineWords(lead, "rq")}</p>
       )}
       {!folded && warning && (
         <p className="rq__warning ac-iconline" data-tone={warning.tone}>
@@ -487,6 +517,8 @@ export function RequestCard({
       ref={root}
       className={cx(
         "rq",
+        // An agent asking a person: in a message, one of its bubbles.
+        ASKS.has(kind) && "rq--ask",
         muted && "rq--muted",
         ended && "rq--ended",
         heading && "rq--headed",
@@ -520,19 +552,18 @@ export function RequestMore({ open, onClick, children }: { open: boolean; onClic
 }
 
 /**
- * How a request ended on a card with a heading, in the buttons' place: the pixel mark and its words in that state's
- * color (green when it went through, red when a person refused it, quiet when it was canceled or ran out), then when it
+ * How a request ended, in the buttons' place: its mark and its words in that state's color (a check in green when it
+ * went through, a cross in red when a person refused it, a dash, quiet, when it was canceled or ran out), then when it
  * ended; a quiet line under them (when one approved ahead runs, the reason), then what can still be done about it.
  */
 function RequestResult({ answer }: { answer: RequestAnswer }) {
   return (
     <div className="rq__result" data-tone={answer.done ? "ok" : answer.refused ? "danger" : undefined}>
-      <p className="rq__result-line">
-        <span className="rq-done__mark" data-done={answer.done || undefined} aria-hidden="true">
-          <span />
-        </span>
+      <p className="rq__result-line ac-iconline">
+        <RequestResultMark done={answer.done} refused={answer.refused} />
+        {/* The words and when, wrapping as one. */}
         <span>
-          {answer.text}
+          <span className="rq__result-text">{answer.text}</span>
           {answer.time && (
             <>
               {" · "}
@@ -542,8 +573,23 @@ function RequestResult({ answer }: { answer: RequestAnswer }) {
         </span>
       </p>
       {answer.note && <div className="rq__result-note">{answer.note}</div>}
-      {answer.action && <div className="rq__result-acts">{answer.action}</div>}
+      {answer.action && <div className="rq__result-acts ac-acts">{answer.action}</div>}
     </div>
+  );
+}
+
+/**
+ * The mark that starts how a request ended, in its line's color: a check when it went through, a cross when a person
+ * refused it, a dash when it was canceled or ran out.
+ */
+export function RequestResultMark({ done, refused = false }: { done: boolean; refused?: boolean }) {
+  return (
+    <Icon
+      name={done ? "check" : refused ? "close" : "dash"}
+      size={16}
+      className="rq__result-mark"
+      data-done={done || undefined}
+    />
   );
 }
 
@@ -717,7 +763,7 @@ export function RequestNote({
   return (
     // biome-ignore lint/a11y/useSemanticElements: a labelled group inside a message, not a fieldset
     <div className="rq rq--note" role="group" aria-label={title}>
-      <CardSky color={colorOf(agent)} />
+      <CardSky color={colorOf(agent)} seeThrough />
       <p className="rq__title">
         <span className="ac-hintline">
           <b>{title}</b>
@@ -733,14 +779,15 @@ export function RequestNote({
 /** The keys a request's answers take: one to nine. */
 const CHOICE_KEYS = 9;
 
-/** Number keys pick an answer while the focus is in the list (never while typing elsewhere). */
-function choiceKeys(pick: (index: number) => void) {
+/** Number keys pick one of `count` answers while the focus is in the list (never while typing elsewhere). */
+function choiceKeys(count: number, pick: (index: number) => void) {
   return (list: HTMLElement | null) => {
     if (!list) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || !/^[1-9]$/.test(e.key)) return;
+      const i = e.metaKey || e.ctrlKey || e.altKey ? null : choiceOfKey(e.key, Math.min(count, CHOICE_KEYS));
+      if (i === null) return;
       e.preventDefault();
-      pick(Number(e.key) - 1);
+      pick(i);
     };
     list.addEventListener("keydown", onKey);
     return () => list.removeEventListener("keydown", onKey);
@@ -749,26 +796,42 @@ function choiceKeys(pick: (index: number) => void) {
 
 /**
  * The answers an agent offers, in a request card's body: a list, one a line in the full width with its number key
- * (1 to 9 pick while the focus is in the list), whole sentences wrapping in their line, and `other` ("Outra
- * resposta") its last line. Only answers: deciding (approve, accept, create) stays the footer's buttons.
+ * (1 to 9 pick while the focus is in the list), whole sentences wrapping in their line, an answer's `description` a
+ * quiet line under its words, and `other` ("Another answer") its last line. `picked`: the answer chosen before, back on
+ * its question (a choice card's steps, ADR 0124). Only answers: deciding (approve, accept, create) stays the footer's
+ * buttons.
  */
 export function RequestChoices({
   choices,
   onPick,
   disabled = false,
   other,
+  words = (text) => text,
 }: {
-  choices: readonly { label: string; busy?: boolean }[];
+  choices: readonly { label: string; description?: string; busy?: boolean; picked?: boolean }[];
   onPick: (index: number) => void;
   disabled?: boolean;
   /** The last line, writing an answer of one's own; none while that field is open. */
-  other?: { label: string; onClick: () => void; ref?: Ref<HTMLButtonElement> };
+  other?: {
+    label: string;
+    onClick: () => void;
+    ref?: Ref<HTMLButtonElement>;
+    picked?: boolean;
+    /** What was written there before. */
+    description?: string;
+  };
+  /** How an answer's words are drawn (an agent's `code` and **bold**); as they are by default. */
+  words?: (text: string, key: string) => ReactNode;
 }) {
   return (
     <ul
       className="rq__choices"
-      ref={choiceKeys((i) => {
-        if (!disabled && choices[i]) onPick(i);
+      aria-keyshortcuts={choices
+        .slice(0, CHOICE_KEYS)
+        .map((_, i) => String(i + 1))
+        .join(" ")}
+      ref={choiceKeys(choices.length, (i) => {
+        if (!disabled) onPick(i);
       })}
     >
       {choices.map((c, i) => (
@@ -779,6 +842,7 @@ export function RequestChoices({
             data-choice=""
             disabled={disabled}
             aria-busy={c.busy || undefined}
+            aria-pressed={c.picked}
             onClick={() => onPick(i)}
           >
             {i < CHOICE_KEYS && (
@@ -786,7 +850,10 @@ export function RequestChoices({
                 {i + 1}
               </span>
             )}
-            <span className="rq__choice-text">{c.label}</span>
+            <span className="rq__choice-text">
+              {words(c.label, `l${i}`)}
+              {c.description && <small className="rq__choice-detail">{words(c.description, `d${i}`)}</small>}
+            </span>
             {c.busy && <Spinner size={14} />}
           </button>
         </li>
@@ -798,12 +865,16 @@ export function RequestChoices({
             type="button"
             className="rq__choice rq__choice--other"
             disabled={disabled}
+            aria-pressed={other.picked}
             onClick={other.onClick}
           >
             <span className="rq__key" aria-hidden="true">
               <Icon name="edit" size={14} />
             </span>
-            <span className="rq__choice-text">{other.label}</span>
+            <span className="rq__choice-text">
+              {other.label}
+              {other.description && <small className="rq__choice-detail">{other.description}</small>}
+            </span>
           </button>
         </li>
       )}

@@ -66,3 +66,9 @@ the same three pieces:
 
 Where a request stands (`approvalPhase`, `PHASE_STATUS`) moved from the web's page to the client
 (`lib/approval-card.ts`) so both apps read it the same way.
+
+## Addendum 2026-12-06: the phone's request is a sheet again
+
+A request to approve opens as its conversation card in the system's sheet, sized to what it holds, its details and
+the whole of what it changes as sheets over it (ADR 0277, addendum of 2026-12-06). A question still opens on a pushed
+screen as §6 says.

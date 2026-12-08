@@ -141,7 +141,16 @@
       "request": "リクエスト内容",
       "why": "理由",
       "service": "サービス",
-      "nextTime": "次回以降"
+      "nextTime": "次回以降",
+      "asks": "{{name}}があなたの承認を求めています",
+      "asksOther": "{{name}}が承認を求めています",
+      "asked": "{{name}}があなたの承認を求めました",
+      "askedOther": "{{name}}が承認を求めました",
+      "wholeEmail": "メール全体を見る",
+      "emailTitle": "メール",
+      "whenAsks": "{{name}}が確認を求めるとき",
+      "nextOnes": "次回以降の依頼に適用されます。",
+      "nextOnesLikeWorkspace": "ワークスペースと同じです。次回以降の依頼に適用されます。"
     },
     "fromMailbox": "{{from}}から",
     "details": {
@@ -426,6 +435,11 @@
       "answeredByYou": "あなたの回答: {{answer}}",
       "taken": "この質問はすでに回答済みか、終了しています。",
       "closed": "回答がないまま終了しました。"
+    },
+    "location": {
+      "denied": "位置情報が許可されませんでした。「共有」をタップして許可してください。",
+      "blocked": "位置情報へのアクセスがオフです。設定でオンにしてください。",
+      "off": "このデバイスの位置情報サービスがオフです。共有するにはオンにしてください。"
     },
     "approvalPreview": "承認のリクエスト",
     "reactionLabel": "{{emoji}} {{count}}",
@@ -811,11 +825,6 @@
     "keepEditing": "編集を続ける"
   },
   "newAgent": {
-    "identityQuestion": "エージェントはだれですか？",
-    "identityLead": "名前、チャットでの呼び方、顔です。",
-    "handleMention": "@{{handle}}とメンションすると呼べます。",
-    "handleFromName": "チャットでは@{{handle}}です。名前から作られます。変更もできます。",
-    "handleFromNameEmpty": "チャットでの@は名前から作られます。",
     "planHint": "または、あなたのAIプランを接続してください。{{name}}はそのプランで考えるので、キーを消費しません。",
     "partly": "エージェントは作成されましたが、役割に含まれる一部の設定が反映されませんでした。プロフィールで調整してください。",
     "import": {
@@ -2370,7 +2379,35 @@
     },
     "machine": {
       "toolsHow": "オンのツールをタップするとオフになります。再びオンにするには、そのコンピューター上で、またはここで接続した人が行います。",
-      "toolsHowOwner": "ツールをタップしてオン・オフを切り替えます。"
+      "toolsHowOwner": "ツールをタップしてオン・オフを切り替えます。",
+      "agents": "エージェント",
+      "seeScreen": "画面を見る",
+      "specs": "CPU {{cpus}}個 · {{memoryGb}} GB · ディスク {{diskGb}} GB",
+      "folders": "フォルダ",
+      "toolsOn_other": "{{count}}個オン",
+      "toolsNone": "オンなし",
+      "proxyOn": "オン",
+      "proxyWorkspace": "ワークスペースのもの",
+      "proxyNone": "なし",
+      "proxyNow": "現在",
+      "proxyNoneLabel": "プロキシなし",
+      "proxyWorks": "動作しています",
+      "proxyFailed": "動作しませんでした",
+      "proxyTesting": "テスト中…",
+      "proxyRemove": "プロキシを削除",
+      "tasksRoom": "{{running}}件実行中 · あと{{more}}件可能",
+      "tasksFull": "{{running}}件実行中 · 現在満杯",
+      "helpTeam": "チームを手伝う",
+      "helpOffWorkspace": "ワークスペースでオフ",
+      "lendInternet": "インターネットを貸す",
+      "lendOnly": "このインターネットのみ使う",
+      "wifiNear": "同じWi-Fi上",
+      "pauseOutdated": "一時停止するにはアプリを更新",
+      "browserAny": "すべてのサイト",
+      "browserOnly": "{{sites}}のみ",
+      "browserHelping": "人が操作中",
+      "version": "バージョン",
+      "disk": "ディスク"
     },
     "import": {
       "preparing": "ファイルを準備中…",

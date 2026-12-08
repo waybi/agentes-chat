@@ -479,6 +479,8 @@ export async function handleGitHubRoutineEvent(deps: GitHubRoutineDeps, orgId: s
       dedupeKey: e.identity,
       line: `github:${key}#${e.number}`,
       dailyCap: filter.maxRunsPerPr,
+      // A busy routine hands the job back; the routines it already reached find the event's identity then.
+      refuseWhenBusy: true,
     });
     if (outcome !== "duplicate" && outcome !== "capped") fired++;
   }

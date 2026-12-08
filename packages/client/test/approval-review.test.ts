@@ -118,7 +118,7 @@ describe("a request's line under its title", () => {
 
 describe("what a request does to the outside", () => {
   const of = (tool: string, scope: string, params: Record<string, unknown> = {}, connector: string | null = null) =>
-    approvalEffects({ tool, scope, params, connector });
+    approvalEffects({ tool, scope, params, connector, title: "Linear: Any" });
 
   test("a send leaves the company for good; a publish leaves it", () => {
     expect(of("send_email", "mail:send")).toEqual({ effect: "external", undo: "irreversible" });
@@ -142,7 +142,7 @@ describe("what a request does to the outside", () => {
   });
 
   test("a read only reads, also through a connector", () => {
-    expect(of("get_issue", "custom:conn-linear:approval", {}, "custom:conn-linear")).toEqual({
+    expect(of("linear_get_issue", "custom:conn-linear:approval", {}, "custom:conn-linear")).toEqual({
       effect: "readsOnly",
       undo: null,
     });

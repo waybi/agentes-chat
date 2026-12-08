@@ -46,13 +46,14 @@ test("buttons side by side stand 8 apart: header glyph boxes 32, bulk pairs, a r
   expect(rule(approvals, ".ap-group__head")).toContain("padding: 0");
   expect(rule(approvals, ".ap-group__acts")).toContain("gap: var(--space-2)");
   const card = await sheet("components/request-card.css");
-  // A lone button with nothing else to press fills the footer; one main button beside ghosts (Depois, or a waiting
-  // card's Lembrar depois and Concluído) grows into their row; two main buttons keep their widths.
-  expect(rule(card, ".rq__foot:not(:has(> .ac-btn ~ .ac-btn)):not(:has(.ac-btn--ghost)) > .ac-btn")).toContain(
-    "flex: 1 1 100%",
+  // A lone button with nothing else to press fills the footer; one main button beside ghosts (a waiting card's
+  // Remind me later and Done) grows into their row; two main buttons keep their widths. An agent asking a person keeps
+  // its buttons at their words' width (ADR 0277).
+  expect(card.replace(/\s+/g, " ")).toContain(
+    ".rq:not(.rq--ask) .rq__foot:not(:has(> .ac-btn ~ .ac-btn)):not(:has(.ac-btn--ghost)) > .ac-btn { flex: 1 1 100%; }",
   );
   expect(card.replace(/\s+/g, " ")).toContain(
-    ".rq__foot:has(.ac-btn--ghost):not(:has(> .ac-btn:not(.ac-btn--ghost) ~ .ac-btn:not(.ac-btn--ghost))) > .ac-btn:not(.ac-btn--ghost) { flex: 1 1 auto; }",
+    ".rq:not(.rq--ask) .rq__foot:has(.ac-btn--ghost):not(:has(> .ac-btn:not(.ac-btn--ghost) ~ .ac-btn:not(.ac-btn--ghost))) > .ac-btn:not(.ac-btn--ghost) { flex: 1 1 auto; }",
   );
   for (const [path, selector] of [
     ["components/members/members.css", ".members-sheet__acts"],

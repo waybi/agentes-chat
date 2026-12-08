@@ -1760,6 +1760,10 @@ body[data-window="popover"] {
   align-items: flex-start;
   background: var(--sunken);
 }
+/* Without the bar (`?bare=1`): the window alone, for pictures. */
+.dk-dev[data-bare] {
+  padding: 0;
+}
 .dk-dev__bar {
   position: fixed;
   top: 0;

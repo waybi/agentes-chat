@@ -5,9 +5,10 @@
  * and an agent under the pointer, about 12 (every blink still shows; a slow
  * turn reads the same). An agent at rest or asleep stands still, drawn once
  * as with reduced motion: its blinks and turns cost a frame each for every
- * avatar on screen, with nothing to say. With nobody looking (`sight`, ADR
- * 0228) none moves, after a while with no input only one at work does, and
- * with nothing moving the loop stops. A page can set a gaze point
+ * avatar on screen, with nothing to say. Out of sight (`sight`, ADR 0228)
+ * none moves; after a while with no input, or with another window in front,
+ * only one at work or making a face does, and with nothing moving the loop
+ * stops. A page can set a gaze point
  * (the landing's pointer): avatars inside an element marked `data-gaze` turn
  * their heads toward it.
  */
@@ -120,6 +121,8 @@ const hovered = new WeakSet<HTMLElement>();
 /** Moving on the last frame drawn: one that stops gets its still frame, once. */
 const moving = new Set<LiveAgent>();
 let raf = 0;
+/** The wait before the next frame is asked for: asking for every frame of the screen kept the page busy between draws. */
+let pause: ReturnType<typeof setTimeout> | undefined;
 /** An agent on screen moved on the last frame drawn: the loop asks for the next one. */
 let wanted = false;
 let last = 0;
@@ -129,6 +132,10 @@ let observer: IntersectionObserver | null = null;
 /** Frame gaps (ms): an agent at work, and one at rest. */
 const ACTIVE_MS = 40;
 const REST_MS = 80;
+/** The gap to the next frame drawn: rest's while no agent moves at the full rate. */
+let gap = ACTIVE_MS;
+/** The wait ends this long before the gap does (a 60 Hz screen's frame), so the frame drawn is never a late one. */
+const FRAME_LEAD_MS = 17;
 
 // Read every frame for every avatar: kept here instead of asking the page (a layout read, a media query).
 const sizes = new WeakMap<HTMLElement, number>();
@@ -328,18 +335,22 @@ export type AgentMotion = "full" | "rest" | "still";
 
 /**
  * How an agent moves now. Busy (at work, waiting on someone, making a face, following the gaze): the full rate; at
- * rest or asleep under the pointer: rest's rate; else still. With no input for a while (`idle`) only an agent at work
- * moves: one waiting on someone who isn't there would move for hours. Never with reduced motion, nor with nobody
- * looking.
+ * rest or asleep under the pointer: rest's rate; else still. With no input for a while (`idle`), or with another window
+ * in front (`away`, at rest's rate: nobody follows it closely there), only an agent at work moves: one waiting on
+ * someone who isn't there would move for hours. A face being made always plays to its end, or it would stay on. Never
+ * with reduced motion, nor out of sight.
  */
 export function agentMotion(
   state: ReturnType<LiveAgent["look"]>["state"],
   on: { sight: Sight; reduced: boolean; reacting: boolean; gazing: boolean; hovered: boolean },
 ): AgentMotion {
-  if (on.reduced) return "still";
-  if (on.sight === "idle") return state === "thinking" || state === "writing" ? "full" : "still";
-  if (on.sight !== "present") return "still";
-  if ((state !== "idle" && state !== "sleeping") || on.reacting || on.gazing) return "full";
+  if (on.reduced || on.sight === "hidden") return "still";
+  if (on.reacting) return "full";
+  if (on.sight !== "present") {
+    if (state !== "thinking" && state !== "writing") return "still";
+    return on.sight === "away" ? "rest" : "full";
+  }
+  if ((state !== "idle" && state !== "sleeping") || on.gazing) return "full";
   return on.hovered ? "rest" : "still";
 }
 
@@ -356,9 +367,10 @@ const motionOf = (a: LiveAgent): AgentMotion => {
 
 function tick(now: number) {
   raf = 0;
-  if (now - last >= ACTIVE_MS) {
+  if (now - last >= gap) {
     last = now;
     wanted = false;
+    gap = REST_MS;
     const rest = now - lastRest >= REST_MS;
     if (rest) lastRest = now;
     const t = now / 1000;
@@ -369,17 +381,25 @@ function tick(now: number) {
       if (!visible.has(a.box)) continue;
       const motion = motionOf(a);
       if (motion === "still") {
-        // It just stopped (back at rest, the pointer gone, nobody looking): its still frame.
+        // It just stopped (back at rest, the pointer gone, out of sight): its still frame.
         if (moving.delete(a)) drawLive(a, t);
         continue;
       }
       moving.add(a);
       wanted = true;
+      if (motion === "full") gap = ACTIVE_MS;
       if (covered && !a.box.closest(".ac-mo")) continue;
       if (rest || motion === "full") drawLive(a, t);
     }
   }
-  if (wanted) raf = requestAnimationFrame(tick);
+  if (!wanted) return;
+  const wait = gap - (now - last) - FRAME_LEAD_MS;
+  if (wait > 0) {
+    pause = setTimeout(() => {
+      pause = undefined;
+      raf = requestAnimationFrame(tick);
+    }, wait);
+  } else raf = requestAnimationFrame(tick);
 }
 
 /**
@@ -387,7 +407,8 @@ function tick(now: number) {
  * someone looks again). The first frame finds out; with nothing moving the loop stops again.
  */
 export function wakeLiveAgents() {
-  if (raf || !agents.size || typeof requestAnimationFrame !== "function") return;
+  gap = ACTIVE_MS;
+  if (raf || pause !== undefined || !agents.size || typeof requestAnimationFrame !== "function") return;
   wanted = true;
   raf = requestAnimationFrame(tick);
 }
@@ -398,7 +419,7 @@ let followsSight = false;
 export function addLiveAgent(agent: LiveAgent): () => void {
   agents.add(agent);
   watchTheme();
-  // Seen again: the loop starts (busy agents move); unseen, the next frame stills them and the loop stops.
+  // Seen again: the loop starts (busy agents move); out of sight, the next frame stills them and the loop stops.
   if (!followsSight) {
     followsSight = true;
     onSight(wakeLiveAgents);

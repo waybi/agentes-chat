@@ -38,7 +38,12 @@ export interface AnalyticsTrack extends AnalyticsCallBase {
   properties: Record<string, string | number | boolean>;
 }
 
-export type AnalyticsCall = AnalyticsIdentify | AnalyticsTrack;
+/** Their account is gone: the collector deletes the person (by `userId`, else `context.traits.email`) and their data. */
+export interface AnalyticsDelete extends AnalyticsCallBase {
+  type: "delete";
+}
+
+export type AnalyticsCall = AnalyticsIdentify | AnalyticsTrack | AnalyticsDelete;
 
 /**
  * Where a tracker call came from: the visitor's address as this server read it (null when it couldn't), and their

@@ -103,11 +103,14 @@ test("the kit's screens, grouped rows and toolbar controls read those numbers in
 test("a small button and a card's footer button are 34 tall (Android: 40), their targets grown to a finger's above and below only", () => {
   const button = source("Button.tsx");
   expect(button).toMatch(/const SMALL: ButtonMetrics = \{\s*height: 34,\s*radius: controlRadius\(34\),\s*padding: 14,/);
-  // Touch first, the wide one 50; primary the ink, solid; secondary the tonal fill.
+  // Touch first, the wide one 50; primary the ink, solid (a request's main action its agent's color); secondary the
+  // tonal fill.
   expect(button).toMatch(
     /md: \{ height: 50, radius: controlRadius\(50\), padding: 22, text: "headline", weight: weights\.semibold \},/,
   );
-  expect(button).toContain('const fill = primary ? colors.ink : variant === "secondary" ? colors.tonal : null;');
+  expect(button).toContain(
+    'const fill = primary ? (tint ?? colors.ink) : variant === "secondary" ? colors.tonal : null;',
+  );
   expect(button).not.toContain("LinearGradient");
   expect(button).toMatch(/card: SMALL,\s*sm: SMALL,/);
   // Android: Material 3's buttons. Small 40 with 16 at its sides and Label Large words; medium (the wide one) 56 with

@@ -11,7 +11,18 @@ import {
   agentWhyKey,
   isOutOfOffice,
 } from "@agenteschat/client/lib/presence";
-import { Avatar, Button, CloseButton, Icon, matchesWords, OPEN_LAYER, RoleMark, SearchField } from "@agenteschat/ui";
+import {
+  Avatar,
+  Button,
+  CloseButton,
+  cx,
+  GroupHeading,
+  Icon,
+  matchesWords,
+  OPEN_LAYER,
+  RoleMark,
+  SearchField,
+} from "@agenteschat/ui";
 import { type KeyboardEvent, type TouchEvent, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -24,6 +35,7 @@ import { useOrg } from "@/components/org-context";
 import { StatusLine } from "@/components/Presence";
 import { ProfileTrigger } from "@/components/ProfileCard";
 import { unshownRow } from "@/components/Sidebar";
+import { RecentFiles, SideHead, SideSection, useRecentFiles } from "@/components/SideColumn";
 import { ChannelThreadsButton } from "@/components/threads/ThreadLines";
 import { useArrived } from "@/hooks/useArrived";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -56,12 +68,36 @@ interface Lists {
   pending?: boolean;
 }
 
-/** The channel's members on the right, as Discord's: grouped by the owner, hoisted roles, agents, online, offline. */
-export function MembersColumn({ channel, ...lists }: Omit<Lists, "channelId"> & { channel: Channel }) {
+/**
+ * The channel's right column: its recent files, then its members (a section that folds), grouped by the owner, hoisted roles,
+ * agents, online, offline. The groups wait unseen for the files too, so the files coming in never push them down.
+ * `onClose`: its header's ×.
+ */
+export function MembersColumn({
+  channel,
+  pending,
+  onClose,
+  ...lists
+}: Omit<Lists, "channelId"> & { channel: Channel; onClose?: () => void }) {
   const { t } = useTranslation();
+  const files = useRecentFiles(channel.id);
+  const waiting = Boolean(pending) || files.pending;
   return (
     <aside className="members-side" aria-label={t("members.column.label", { channel: channel.name })}>
-      <MembersList channelId={channel.id} {...lists} />
+      <SideHead onClose={onClose} />
+      <div className="side-col__scroll">
+        <RecentFiles channelId={channel.id} files={files} />
+        {/* Unseen with its count until the files are in too, so their section never pushes it down. */}
+        <SideSection
+          id="members"
+          icon="members"
+          title={t("members.title")}
+          count={lists.people.length + lists.agents.length}
+          className={waiting ? "members-side__sec is-waiting" : "members-side__sec"}
+        >
+          <MembersList channelId={channel.id} pending={waiting} {...lists} />
+        </SideSection>
+      </div>
     </aside>
   );
 }
@@ -223,7 +259,6 @@ function MembersList({ channelId, people, agents, onAdd, pending }: Lists) {
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: arrow keys between the row buttons
     <div ref={list} className="members-side__groups" data-pending={waiting || undefined} onKeyDown={onKey}>
-      <h2 className="members-side__title">{t("members.title")}</h2>
       {groups.map((g) => {
         const label = g.role?.name ?? name(g.key);
         // ponytail: every row is in the DOM (offline capped at 100); virtualize if a channel reaches thousands.
@@ -236,11 +271,18 @@ function MembersList({ channelId, people, agents, onAdd, pending }: Lists) {
             data-off={g.key === "offline" || undefined}
             aria-label={label}
           >
-            <h2 className="members-side__head">
-              {g.key === "owner" && <RoleMark color="violet" icon="audienceOwner" size={16} />}
-              {g.role && <RoleMark color={g.role.color} icon={g.role.icon} size={16} />}
-              {t("members.column.group", { name: label, count: g.rows.length })}
-            </h2>
+            <GroupHeading
+              level={3}
+              className="members-side__head"
+              title={
+                <>
+                  {g.key === "owner" && <RoleMark color="violet" icon="audienceOwner" size={16} />}
+                  {g.role && <RoleMark color={g.role.color} icon={g.role.icon} size={16} />}
+                  {label}
+                </>
+              }
+              count={g.rows.length}
+            />
             {/* A row that fails to draw is one quiet row: the rest of the list and the channel stay. */}
             {rows.map((r) =>
               r.kind === "person" ? (
@@ -248,6 +290,7 @@ function MembersList({ channelId, people, agents, onAdd, pending }: Lists) {
                   <PersonRow
                     member={r.person}
                     you={r.person.userId === me.user.id}
+                    crowned={g.key !== "owner"}
                     arrival={arrivalProps(arrived, r.person.userId)}
                   />
                 </ErrorBoundary>
@@ -282,14 +325,19 @@ function MembersList({ channelId, people, agents, onAdd, pending }: Lists) {
   );
 }
 
-/** A person: their face with the badge, the crown on an owner, and their line (or away/busy when they wrote none). */
+/**
+ * A person: their face with the badge, the crown on an owner outside the owner's group (`crowned`; in it, its heading
+ * says so), and their line (or away/busy when they wrote none).
+ */
 function PersonRow({
   member: m,
   you,
+  crowned,
   arrival,
 }: {
   member: Member;
   you: boolean;
+  crowned: boolean;
   /** Its marks while it lands (`arrivalProps`). */
   arrival?: ReturnType<typeof arrivalProps>;
 }) {
@@ -300,6 +348,7 @@ function PersonRow({
   const looks = presence === "hidden" ? "offline" : presence;
   const line = shown?.status ? personLine(shown.status) : null;
   const word = t(`presence.${presence}`);
+  const saysAway = presence === "away" || presence === "busy" || presence === "out";
   const seen = looks === "offline" ? shown?.person.lastSeenAt : null;
   const owner = t("members.column.ownerTitle");
   const shows = useId();
@@ -320,9 +369,9 @@ function PersonRow({
       >
         <Avatar size="sm" name={m.name} imageUrl={m.avatarUrl ?? m.image} presence={presence} presenceLabel={word} />
         <span className="members-side__text">
-          <span className="members-side__name">
+          <span className={cx("members-side__name", (line || saysAway) && "ac-captop")}>
             <span className="members-side__label">{m.name}</span>
-            {m.role === "owner" && (
+            {m.role === "owner" && crowned && (
               <span className="members-side__crown" role="img" aria-label={owner} title={owner}>
                 <Icon name="crown" size={14} />
               </span>
@@ -332,9 +381,7 @@ function PersonRow({
           {line ? (
             <StatusLine emoji={line.emoji} text={line.text} className="members-side__line" />
           ) : (
-            (presence === "away" || presence === "busy" || presence === "out") && (
-              <span className="members-side__line">{word}</span>
-            )
+            saysAway && <span className="members-side__line">{word}</span>
           )}
         </span>
       </span>
@@ -392,7 +439,7 @@ function AgentRow({
       : work?.state === "working"
         ? workWords || agentFaceWord(t, "working")
         : null;
-  // Under the name, one line of one height: `agentMemberLine`, else its role (the agent's fixed label) as a tag, else its
+  // Under the name, one line of one height: `agentMemberLine`, else its role (the agent's fixed label), else its
   // presence. Working, its face wears its aura, so the row never jumps; the aura says it, so its "working" badge goes.
   const atWork = doing !== null || shown?.presence === "working";
   const face = (
@@ -427,7 +474,12 @@ function AgentRow({
       >
         {face}
         <span className="members-side__text">
-          <span className="members-side__name">
+          <span
+            className={cx(
+              "members-side__name",
+              Boolean(under?.work || under?.line || under?.why || agent.role || word) && "ac-captop",
+            )}
+          >
             <span className="members-side__label">{agent.name}</span>
           </span>
           {/* What it does, for screen readers, after its name (the aura before it says it to the eye). */}
@@ -439,7 +491,7 @@ function AgentRow({
           ) : under?.why ? (
             <span className="members-side__line">{t(`presence.agentWhy.${under.why}`)}</span>
           ) : agent.role ? (
-            <span className="members-side__line ac-tag">{agent.role}</span>
+            <span className="members-side__line">{agent.role}</span>
           ) : (
             word && <span className="members-side__line">{word}</span>
           )}

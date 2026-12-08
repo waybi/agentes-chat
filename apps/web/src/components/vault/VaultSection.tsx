@@ -295,7 +295,7 @@ export function VaultSection() {
             <>
               {current === "personal" && personal.length > 0 && (
                 <p className="vlt-tabnote ac-iconline">
-                  <Icon name="lock" size={14} />
+                  <Icon name="lock" size={14} tone="faint" />
                   <span>{t("vault.list.personalNote")}</span>
                 </p>
               )}

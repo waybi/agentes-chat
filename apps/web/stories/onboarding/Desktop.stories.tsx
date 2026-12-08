@@ -1,11 +1,12 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
-import { ORG_ID, screen } from "../app";
+import { ENG_ID, ORG_ID, screen } from "../app";
 import { out } from "./setup";
 
 const meta = {
   title: "Web/Onboarding/Desktop app sign-in",
   parameters: {
+    layout: "fullscreen",
     covers: {
       route: "/desktop/sign-in",
       files: [
@@ -51,14 +52,29 @@ export const RefusedByProvider: StoryObj = screen(
 export const RequestExpired: StoryObj = screen("/desktop/sign-in", { state: signedOut });
 
 /** After a connector's round trip with no app link in the address (a link would open the app itself). */
-export const BackLinkMissing: StoryObj = screen("/desktop/back", { state: signedOut });
+export const BackLinkMissing: StoryObj = {
+  ...screen("/desktop/back", { state: signedOut }),
+  parameters: { covers: { route: "/desktop/back" } },
+};
 
 /** The one-time code from another device. */
-export const HandoverNoToken: StoryObj = screen("/desktop/handover", { state: signedOut });
+export const HandoverNoToken: StoryObj = {
+  ...screen("/desktop/handover", { state: signedOut }),
+  parameters: { covers: { route: "/desktop/handover" } },
+};
 
 /** Back in the workspace's connectors, with the refusal said in a toast. */
-export const ConnectorRefused: StoryObj = screen(`/desktop/connector?org=${ORG_ID}&error=access_denied`, {
-  play: async () => {
-    await page().findByText("The connection was cancelled. Nothing changed.", {}, { timeout: 5000 });
-  },
-});
+export const ConnectorRefused: StoryObj = {
+  ...screen(`/desktop/connector?org=${ORG_ID}&error=access_denied`, {
+    play: async () => {
+      await page().findByText("The connection was cancelled. Nothing changed.", {}, { timeout: 5000 });
+    },
+  }),
+  parameters: { covers: { route: "/desktop/connector" } },
+};
+
+/** The app's window once the browser handed the sign-in over: on to the page it was asked for. */
+export const SignedInWindow: StoryObj = {
+  ...screen(`/desktop/signed-in?to=${encodeURIComponent(`/org/${ORG_ID}/c/${ENG_ID}`)}`),
+  parameters: { covers: { route: "/desktop/signed-in" } },
+};

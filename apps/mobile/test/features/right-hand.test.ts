@@ -308,7 +308,7 @@ test("it waves on the person's first visit only: its DM never read by them, on a
 });
 
 test("its wave moves, then ends on its still frame, so stopping shows no jump", () => {
-  const look = { color: "teal", eyes: "happy", accessory: "headset" };
+  const look = { color: "sky", eyes: "round", accessory: "headset" };
   const still = JSON.stringify(stickerFrame(look, "wave", 110, STICKER_STILL_T));
   expect(JSON.stringify(stickerFrame(look, "wave", 110, 0.1))).not.toBe(still);
   expect(JSON.stringify(stickerFrame(look, "wave", 110, WAVE_SECONDS))).toBe(still);

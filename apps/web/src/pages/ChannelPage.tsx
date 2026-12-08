@@ -88,7 +88,7 @@ import {
   useWikiTree,
   type WaitingItem,
 } from "@agenteschat/client";
-import { actionCardOf } from "@agenteschat/client/lib/action-cards";
+import { actionCardOf, cardKeepsWords } from "@agenteschat/client/lib/action-cards";
 import {
   barConsultTime,
   barEntries,
@@ -272,6 +272,7 @@ import { tokenizeBody } from "@/chat/body";
 import { ChatMedia } from "@/chat/ChatMedia";
 import { ChatVoice } from "@/chat/ChatVoice";
 import { ClippedBody } from "@/chat/ClippedBody";
+import { LinkPreviews } from "@/chat/LinkPreviews";
 import { LongDraftNotice } from "@/chat/LongDraftNotice";
 import { useConversationLook, useConversationWallpaper } from "@/chat/look";
 import { MessageBody } from "@/chat/MessageBody";
@@ -414,6 +415,7 @@ import {
 } from "@/components/RequestCard";
 import { ReturnLine } from "@/components/ReturnLine";
 import { SectorSelect } from "@/components/SectorSelect";
+import { SideSheet } from "@/components/SideColumn";
 import { SidePanel } from "@/components/SidePanel";
 import { ChannelWelcome, colorOf } from "@/components/Sky";
 import { isStoppable, StopButton, useContinueRun, useStopRun, useWasContinued } from "@/components/StopRun";
@@ -836,8 +838,9 @@ export function ChannelPage({
 
 /**
  * The whole conversation loading (header, messages, composer) with the real layout, so nothing jumps when it
- * arrives: the header's one row (a thread's in the panel), the same message rows the conversation shows while its
- * messages load, and the composer's box at its resting height (its text line and its toolbar, no bar in it).
+ * arrives: the header (a thread's two rows, as a page or in the panel), the same message rows the conversation shows
+ * while its messages load, and the composer's box at its resting height (its text line and its toolbar, no bar in
+ * it).
  */
 export function ChannelSkeleton({
   thread,
@@ -869,29 +872,29 @@ export function ChannelSkeleton({
             {dm === "agent" && <Skeleton shape="block" width={88} height={28} />}
           </header>
         ) : thread ? (
-          // `ThreadHeader`: back to the channel (as a page), who, the title and its line, ⋯ (and, in the panel,
-          // full screen and close).
-          <header className={cx("channel__header thread-head", panel && "thread-head--panel")}>
-            {!panel && (
-              <>
-                <NavToggle />
-                <Skeleton shape="block" width={28} height={28} />
-              </>
-            )}
-            <span className="thread-head__who">
-              <Skeleton shape="circle" width={24} height={24} />
-            </span>
-            <div className="thread-head__text">
-              <span className="channel__skeleton-title">
-                <Skeleton width={180} height={14} />
+          // `ThreadHeader`'s two rows: the bar (back to the channel as a page, who, where, ⋯ and, in the panel, full
+          // screen and close), then the title.
+          <header className={cx("channel__header thread-head thread-head--rows", panel && "thread-head--panel")}>
+            <div className="thread-head__bar">
+              {!panel && (
+                <>
+                  <NavToggle />
+                  <Skeleton shape="block" width={28} height={28} />
+                </>
+              )}
+              <span className="thread-head__who">
+                <Skeleton shape="square" width={24} height={24} />
               </span>
-              <span className="channel__skeleton-meta">
-                <Skeleton width={140} height={10} />
+              <span className="thread-head__place">
+                <Skeleton width={72} height={10} />
               </span>
+              {(panel ? [0, 1, 2] : [0]).map((i) => (
+                <Skeleton key={i} shape="block" width={28} height={28} />
+              ))}
             </div>
-            {(panel ? [0, 1, 2] : [0]).map((i) => (
-              <Skeleton key={i} shape="block" width={28} height={28} />
-            ))}
+            <span className="channel__skeleton-title thread-head__skeleton-title">
+              <Skeleton width={220} height={12} />
+            </span>
           </header>
         ) : (
           // `ChannelHeader`'s rows: the # and the name on its line, the glyphs after them.
@@ -1235,6 +1238,14 @@ function ChannelView({
   const [detailsOpen, setDetailsOpen] = useState(false);
   const membersColumn = useMembersColumn();
   const dmSidebar = useDmSidebar();
+  // The conversation's page: the docked right column stands beside it, a sheet of its own on the work's (`SideSheet`).
+  const [page, setPage] = useState<HTMLElement | null>(null);
+  // When the person last opened or closed the column by hand.
+  const columnMoved = useRef(0);
+  const pageRef = useCallback((el: HTMLElement | null) => {
+    root.current = el;
+    setPage(el);
+  }, []);
   // Opened from a sidebar row's "Adicionar pessoas ou agentes": straight to adding, and closing that closes it all.
   const [addFirst, setAddFirst] = useState(false);
   // The members column's "Adicionar pessoa ou agente": the details' add flow alone, as from a sidebar row.
@@ -2913,6 +2924,8 @@ function ChannelView({
   // Anything open in the column's place: its toggle closes that and shows the column.
   const paneOpen = Boolean(panel || profile || searchOpen || tasksOpen || filePlace);
   const toggleColumn = (column: { open: boolean; toggle: () => void }) => {
+    // The column opens or closes by hand: it glides in or out (`SideSheet`), never on a page's first paint.
+    columnMoved.current = performance.now();
     if (!paneOpen) return column.toggle();
     if (profileKeeps()) return;
     setPanel(null);
@@ -2933,6 +2946,25 @@ function ChannelView({
       : null;
   // It takes over from the conversation's skeleton (`ChannelSkeleton`): no second entrance of the whole view.
   const [continues] = useState(skeletonOnScreen);
+  // Beside the conversation: a DM's details, else a channel's members, unless a file docked there takes the room.
+  const dmDocked = Boolean(side && dmAgent && side.docked && !dmSidebar.sheet);
+  const membersDocked = !chrome && membersColumn.column;
+  const columnDocked = !filePlace && (dmDocked || membersDocked);
+  // The work's sheet the page stands on, where the docked column goes beside it.
+  const pages = page?.parentElement?.classList.contains("shell__pages") ? page.parentElement : null;
+  const sideColumn =
+    dmDocked && dmAgent ? (
+      <AgentSidebar agent={dmAgent} channelId={channel.id} onClose={side?.toggle} />
+    ) : (
+      <MembersColumn
+        channel={channel}
+        people={channelPeople}
+        agents={channelAgents}
+        pending={!members.data || dir.loading}
+        onClose={() => toggleColumn(membersColumn)}
+        {...(addsMembers ? { onAdd: addMembers } : {})}
+      />
+    );
 
   return (
     <PushAskContext.Provider value={pushAsk}>
@@ -2945,7 +2977,7 @@ function ChannelView({
               {/* A DM with an agent reads as one centered column; channels, threads and DMs between people
             are a left-aligned team chat. */}
               <Tag
-                ref={root}
+                ref={pageRef}
                 className={cx("shell__main shell__main--chat", chrome?.panel && "thread-panel__chat")}
                 data-continues={continues || undefined}
               >
@@ -2972,7 +3004,7 @@ function ChannelView({
                     searching={searchOpen}
                   />
                 )}
-                {/* Under the header: the conversation, and the members beside it (the header spans both, as Discord's). */}
+                {/* Under the header: the conversation. */}
                 <div className="channel__body">
                   <div
                     ref={column}
@@ -3602,25 +3634,20 @@ function ChannelView({
                   ) : (
                     side &&
                     dmAgent &&
-                    dmSidebar.sheet && <AgentSidebar agent={dmAgent} onClose={dmSidebar.closeSheet} />
-                  )}
-                  {/* A file docked beside the conversation takes the column's room. */}
-                  {filePlace ? null : side && dmAgent && side.docked && !dmSidebar.sheet ? (
-                    <AgentSidebar agent={dmAgent} />
-                  ) : (
-                    !chrome &&
-                    membersColumn.column && (
-                      <MembersColumn
-                        channel={channel}
-                        people={channelPeople}
-                        agents={channelAgents}
-                        pending={!members.data || dir.loading}
-                        {...(addsMembers ? { onAdd: addMembers } : {})}
-                      />
+                    dmSidebar.sheet && (
+                      <AgentSidebar agent={dmAgent} channelId={channel.id} floating onClose={dmSidebar.closeSheet} />
                     )
                   )}
+                  {/* A file docked beside the conversation takes the column's room. Docked, the column is a sheet
+                  beside the page's (`SideSheet`); where the page has no sheet around it, it stays in the body. */}
+                  {columnDocked && page && !pages && sideColumn}
                 </div>
               </Tag>
+              {columnDocked && pages && (
+                <SideSheet pages={pages} moved={columnMoved}>
+                  {sideColumn}
+                </SideSheet>
+              )}
               {consultId && (
                 /* Rows from more than the two people of a DM: they keep their names there too. */
                 <MessageLookContext.Provider value={namedLook}>
@@ -5118,8 +5145,9 @@ export const TimelineMessage = memo(function TimelineMessage({
   const noAi = m.author.type === "agent" && noAiCardOf(meta) !== null;
   // An agent's card whose button opens the app's own dialog, filled in ("Conectar uma IA para Ada").
   const actionCard = m.author.type === "agent" && actionCardOf(meta) !== null;
-  // Lodi's weekly card opens with its week in words: the message's text, in a bubble where words go, the card under it.
-  const weekCard = actionCard && actionCardOf(meta)?.kind === "team_week";
+  // A card whose message's words carry what it means (Lodi's week, why an agent gave no answer): the text in a
+  // bubble where words go, the card under it.
+  const cardWords = actionCard && cardKeepsWords(actionCardOf(meta));
   // "I'll answer when the plan resets": "Don't run it" while that run still waits.
   const usageWait = m.author.type === "agent" ? usageWaitOf(meta) : null;
   // A picture or PDF it opened reached its AI as text only: "Trocar modelo" under the reply that says so.
@@ -5163,7 +5191,7 @@ export const TimelineMessage = memo(function TimelineMessage({
       !issueWork &&
       !waitNotice &&
       !noAi &&
-      !(actionCard && !weekCard) &&
+      !(actionCard && !cardWords) &&
       // A question's card already says it: its own text isn't repeated above.
       !(question && body.trim() === question.text.trim()) &&
       !(voice && !body.trim()) &&
@@ -5244,10 +5272,10 @@ export const TimelineMessage = memo(function TimelineMessage({
     ) : (
       name
     );
-  // A message that is only a request (an approval, a question, a secret) says one time: when it was asked while it
-  // waits, when it ended once it has, never both (ADR 0273, addendum of 2026-12-03). In bubbles it is a bubble of its
-  // own: its name leads the card's top line and the asked time ends it. In the other looks its name line keeps the asked
-  // time until the card ends with its own (request-card.css). A grouped row and Compact keep their own times.
+  // A message that is only a request (an approval, a question, a secret) says one time at most, never two (ADR 0273,
+  // addendum of 2026-12-03). In bubbles it is a bubble of its own: its name leads the card's first line, which says no
+  // time while it waits. In the other looks its name line keeps the asked time until the card ends with its own
+  // (request-card.css). A grouped row and Compact keep their own times.
   const rowLook = helpingLook ?? look;
   const askOnly =
     !live &&
@@ -5259,12 +5287,7 @@ export const TimelineMessage = memo(function TimelineMessage({
     !voice &&
     [approvalId, question, secretRequest].filter(Boolean).length === 1;
   const bubbled = rowLook?.style === "bubbles";
-  const requestHead = askOnly
-    ? {
-        who: bubbled && rowLook?.names !== false ? authorNode : null,
-        time: bubbled ? <time dateTime={m.createdAt}>{formatTime(i18n.language, m.createdAt)}</time> : null,
-      }
-    : null;
+  const requestHead = askOnly ? { who: bubbled && rowLook?.names !== false ? authorNode : null } : null;
   const row = (
     <>
       {pair}
@@ -5460,6 +5483,7 @@ export const TimelineMessage = memo(function TimelineMessage({
               )}
               {choiceReply && <ChoiceReply body={body} meta={m.meta} />}
               {media && <ChatMedia media={media} />}
+              {bodyShown && !m.local && <LinkPreviews body={shownBody} messageId={m.id} />}
               {voice && <ChatVoice message={m} voice={voice} />}
               {m.author.type === "agent" && meta.speedFallback === true && <SpeedFallbackLine agent={agent} />}
               {m.author.type === "agent" && standIn && <ModelStandInLine text={standIn} agent={agent} meta={meta} />}

@@ -83,6 +83,13 @@ export const FilterMenuOpen: StoryObj = screen(path, {
 });
 
 /** The old approvals address redirects into the inbox. */
-export const FromOldApprovalsAddress: StoryObj = screen(`/org/${ORG_ID}/approvals?open=ap-merge`, {
-  state: { notifications: items() },
-});
+export const FromOldApprovalsAddress: StoryObj = {
+  ...screen(`/org/${ORG_ID}/approvals?open=ap-merge`, { state: { notifications: items() } }),
+  parameters: { layout: "fullscreen", covers: { route: "/org/$orgId/approvals" } },
+};
+
+/** The old address of what waits on me opens the inbox on its Waiting filter. */
+export const FromOldWaitingAddress: StoryObj = {
+  ...screen(`/org/${ORG_ID}/waiting`, { state: { notifications: items() } }),
+  parameters: { layout: "fullscreen", covers: { route: "/org/$orgId/waiting" } },
+};

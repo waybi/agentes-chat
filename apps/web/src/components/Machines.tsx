@@ -13,7 +13,7 @@ import {
 } from "@agenteschat/client";
 import { maintenanceOf } from "@agenteschat/client/lib/computer-maintenance";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { clockAt, joinNames, relativeTime } from "@agenteschat/client/lib/format";
+import { clockAt, joinNames, newName, relativeTime } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import {
   allowedFolders,
@@ -247,7 +247,7 @@ function RenameDialog({ machine, onClose }: { machine: Machine | null; onClose: 
     setName(machine?.name ?? "");
     setError(null);
   }, [machine]);
-  const clean = name.trim();
+  const clean = newName(name, machine?.name);
   return (
     <Dialog
       open={machine !== null}

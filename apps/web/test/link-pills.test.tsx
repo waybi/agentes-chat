@@ -49,13 +49,22 @@ describe("a bare address of a known service", () => {
     expect(el.querySelectorAll("strong a.link-pill, li a.link-pill, td a.link-pill")).toHaveLength(3);
   });
 
-  test("a link with its own words and an unknown address stay as written", () => {
+  test("a link with its own words stays as written", () => {
     const own = anchor(body(`[o PR de ontem](${PR})`));
     expect(own.textContent).toBe("o PR de ontem");
     expect(own.className).toBe("ac-link");
-    const unknown = anchor(body("https://example.com/a/pull/1"));
-    expect(unknown.textContent).toBe("https://example.com/a/pull/1");
-    expect(unknown.className).toBe("ac-link");
+  });
+
+  test("any other site's address is its pill: a globe and a few words, a link to the full address; nothing is asked of the site", () => {
+    const href = "https://example.com/a/pull/1";
+    const site = anchor(body(href));
+    expect(site.textContent).toBe("example.com/a/…");
+    expect(site.className).toBe("channel-ref link-pill link-pill--site");
+    expect(site.getAttribute("href")).toBe(href);
+    expect(site.getAttribute("title")).toBe(href);
+    expect(site.getAttribute("target")).toBe("_blank");
+    expect(site.querySelector("svg")).not.toBeNull();
+    expect(site.outerHTML).not.toMatch(/<img|favicon/);
   });
 
   test("a link whose words are another address stays as written, with no pill inside it", () => {

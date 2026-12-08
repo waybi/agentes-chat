@@ -1181,7 +1181,13 @@ describe("several accounts of one service", () => {
     const dialog = screen().getByRole("dialog", { name: "Renomear Zapier 2" });
     const name = within(dialog).getByLabelText("Nome") as HTMLInputElement;
     expect(name.value).toBe("Zapier 2");
+    const save = () => within(dialog).getByRole("button", { name: "Salvar" }) as HTMLButtonElement;
+    // Nothing to save until the name is another one.
+    expect(save().disabled).toBe(true);
+    await type(name, "  Zapier 2 ");
+    expect(save().disabled).toBe(true);
     await type(name, "GitHub");
+    expect(save().disabled).toBe(false);
     await click(within(dialog).getByRole("button", { name: "Salvar" }));
     await settle(4);
     expect(dialog.textContent).toContain("Já existe um conector com esse nome.");

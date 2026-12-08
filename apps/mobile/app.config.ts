@@ -273,6 +273,19 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         enableBackgroundPlayback: true,
       },
     ],
+    [
+      // An agent's location request (ADR 0277): the point is read once, while the app is open, only when the person
+      // taps Share on the request. While in use only: no Always texts, no motion, no temporary full accuracy, no
+      // background location or location service on Android (the plugin's defaults leave those off).
+      "expo-location",
+      {
+        locationWhenInUsePermission: "To share your location with an agent, only when you tap Share on its request.",
+        locationAlwaysAndWhenInUsePermission: false,
+        locationAlwaysPermission: false,
+        motionUsagePermission: false,
+        locationFullAccuracyPermission: false,
+      },
+    ],
     // A video in the viewer goes on with the app away, in the system's controls (Now Playing, the media notification);
     // no picture in picture.
     ["expo-video", { supportsBackgroundPlayback: true, supportsPictureInPicture: false }],

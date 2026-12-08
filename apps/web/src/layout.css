@@ -505,8 +505,7 @@ p {
   .shell__main,
   .shell__main .page-split > *,
   .issues-col > .issues-col__cards,
-  .members-side,
-  .dm-side__scroll,
+  .side-col__scroll,
   .thread-panel__page,
   .wiki-nav,
   .wiki__center,
@@ -911,6 +910,7 @@ html:not([data-pointer]) .sidebar__user:focus-visible {
 /* Under the header: the conversation's column, and the members column beside it, so the header and its line
    span both (Discord's). */
 .channel__body {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -1118,10 +1118,6 @@ span.work-line {
   flex: none;
   color: var(--faint);
   font-variant-numeric: tabular-nums;
-}
-/* In the role tag's place, at its height (its 1px above included): the row doesn't move when work starts or ends. */
-.members-side__line.work-line {
-  margin-top: 1px;
 }
 .sidebar__item[data-status="active"] .work-line__time {
   color: var(--muted);
@@ -3623,6 +3619,11 @@ html:not([data-pointer]) .artifact-table__sort:focus-visible {
   background: var(--plate);
   color: var(--ink-muted);
 }
+/* Words in quotation marks inside a sentence (`splitQuoted`): italics between typographic marks, the rest of the line's
+   color, so a caption or a title an agent quotes reads apart from its own words. */
+.md-quoted {
+  font-style: italic;
+}
 /* A message's list has no indent to pull a task back into: its box starts on the text's edge. `.md` too, so this
    outranks the wiki's `.md .md__task` pull-back further down, which a message (`md md--message`) also matches. */
 .md.md--message .md__task {
@@ -3859,6 +3860,22 @@ html:not([data-pointer]) .channel-ref:focus-visible {
 [data-theme="dark"] .link-pill__mark {
   background: color-mix(in srgb, var(--connector-color, var(--ink)) 75%, var(--ink));
 }
+/* Any other site's address (SitePill): a globe where a service's logo stands, and the words' own weight (an address,
+   not a name). */
+.link-pill--site {
+  font-weight: inherit;
+}
+.link-pill__globe {
+  position: absolute;
+  top: 0.27em;
+  left: 3px;
+  width: 1em;
+  height: 1em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-muted);
+}
 .link-pill__ref {
   white-space: nowrap;
 }
@@ -3869,6 +3886,75 @@ html:not([data-pointer]) .channel-ref:focus-visible {
   margin-right: 1px;
   vertical-align: -0.17em;
   color: var(--ink-muted);
+}
+/* The cards of a message's links (LinkPreviews, ADR 0278): a card's face and edge, narrower than a message's other cards
+   (a page's title and two lines read in 480px; wider, the picture drifts away from them), the page's site with its
+   icon, its title, two lines of what it is, and its picture square at the end. The whole card is the link. */
+.link-previews {
+  display: flex;
+  flex-direction: column;
+  gap: var(--msg-card-gap);
+  max-width: min(100%, 480px);
+}
+.link-preview {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  color: var(--ink);
+  text-decoration: none;
+}
+.link-preview:hover {
+  border-color: var(--line2);
+}
+html:not([data-pointer]) .link-preview:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.link-preview__words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  flex: 1;
+  min-width: 0;
+}
+.link-preview__site {
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  line-height: 18px;
+  color: var(--ink-muted);
+}
+/* A long site name wraps under its icon's line rather than being cut. */
+.link-preview__site-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.link-preview__title,
+.link-preview__text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: var(--text-md);
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.link-preview__title {
+  font-weight: 600;
+}
+.link-preview__text {
+  color: var(--ink-muted);
+}
+.link-preview__thumb {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  background: var(--surface-sunken);
 }
 /* A long text an agent wrote, folded on a page (FoldedBody): the air between its blocks follows its smaller type. */
 .folded-body .md--message > * + * {
@@ -5967,10 +6053,11 @@ html:not([data-pointer]) .tr-ok:focus-visible {
   font-weight: 600;
 }
 /* The unread pill stands whole inside the sidebar, 4 in from its edge: flush with the edge it was cut in half by the
-   window, and the phone's drawer drew its frame through it. */
+   window, and the phone's drawer drew its frame through it. A mark over the row, not its hover plate under it. */
 .sidebar__item[data-kind="channel"][data-unread="true"]::before {
   content: "";
   position: absolute;
+  z-index: 1;
   left: -8px;
   top: 50%;
   width: 4px;
@@ -7150,15 +7237,15 @@ html:not([data-pointer]) .run-continue:focus-visible {
   .working-tail .ac-typing__step .ac-turn__in {
     animation:
       ac-turn-in var(--dur-panel) var(--out) both,
-      working-tail-shine 2.8s linear infinite;
+      working-tail-shine 2.8s var(--shine-ease, linear) infinite;
   }
   .working-tail .ac-typing__step .ac-turn__in[data-first] {
     animation:
       ac-fade-in 160ms ease-out both,
-      working-tail-shine 2.8s linear infinite;
+      working-tail-shine 2.8s var(--shine-ease, linear) infinite;
   }
   .working-tail__words:not(:has(.ac-typing__step)) > .ac-typing__text {
-    animation: working-tail-shine 2.8s linear infinite;
+    animation: working-tail-shine 2.8s var(--shine-ease, linear) infinite;
   }
 }
 @keyframes working-tail-shine {
@@ -7293,13 +7380,9 @@ html:not([data-pointer]) .run-continue:focus-visible {
 .ac-typing .ac-typing__tok {
   background: var(--pane);
 }
-.ac-typing__rest-mark {
-  flex: none;
-  color: var(--faint);
-}
 /* One line: her words (with their " · ") that don't fit beside the time wrap onto a second line the box hides, so
    they show whole or not at all, never cut. */
-.ac-typing__rest {
+.chat-typing__rest {
   display: flex;
   flex: 1 1 0;
   flex-wrap: wrap;
@@ -7590,12 +7673,6 @@ html:not([data-pointer]) .run-continue:focus-visible {
 /* ---------- The pixel sky in the app ----------
  * The sky is the agents' world: the same blue in both themes, ink on it is
  * the deep sky ink. It shows only where the subject is the agents. */
-:root {
-  --sky-ink: #04203f;
-  --sky-ink2: rgba(4, 32, 63, 0.78);
-  --sky-glass: rgba(241, 248, 255, 0.74);
-  --sky-line: rgba(4, 32, 63, 0.12);
-}
 /* A label on a sky (a name, a state): the kit's chip in the sky's glass and ink, readable on every tone of the sky's
    dither in both themes. */
 .ac-chip.sky-chip {
@@ -9286,7 +9363,8 @@ html:not([data-pointer]) .newag__addrow:focus-visible {
   flex: none;
 }
 /* 44px tiles: the agent canvas draws at the box's device pixels, so any whole-pixel size stays crisp. */
-.newag__role-head > .ac-avatar {
+.newag__role-face {
+  display: flex;
   width: 44px;
   height: 44px;
 }
@@ -10619,9 +10697,6 @@ html:not([data-pointer]) .agp-cell:focus-visible {
   font-size: 13px;
   font-weight: 500;
   line-height: 20px;
-}
-.agp-ficha__card .agp-frow__tail .ac-btn {
-  height: var(--control-h-sm);
 }
 .agp-ficha__card .agp-frow .agp-cell__chev,
 .agp-ficha__card .agp-frow__tail {
@@ -12154,13 +12229,6 @@ html[data-menu-overlay] .shell {
   gap: 8px;
   font-size: 14px;
 }
-/* "Criar agente" is one of the rows: their height, its + in their icons' column. */
-.sidebar:not([data-rail="true"]) .sidebar__create.ac-btn {
-  height: 32px;
-  padding: 0 8px;
-  gap: 8px;
-  border-radius: var(--control-r-sm);
-}
 .sidebar:not([data-rail="true"]) .sidebar__foot {
   gap: 4px;
 }
@@ -12449,7 +12517,6 @@ html:not([data-pointer]) .sidebar__section-toggle:focus-visible {
   flex-direction: column;
   padding-top: 12px;
 }
-.channel-settings__pane > .ac-dialog__body,
 .channel-settings__pane > .ac-dialog__list {
   padding-bottom: var(--dialog-pad);
 }
@@ -13311,18 +13378,6 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
   border-radius: 4px;
-}
-.ac-typing__hint {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--faint);
-}
-@media (hover: none) {
-  .ac-typing__hint {
-    display: none;
-  }
 }
 
 /* Arquivos on the agent's page: the Drive's preview, title, one line, Abrir. */

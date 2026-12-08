@@ -11,7 +11,13 @@ import type {
   RunConsultation,
   TypingWho,
 } from "@agenteschat/client";
-import { agentProposalOf, costlyProposalOf, stretchCardOf } from "@agenteschat/client/lib/action-cards";
+import {
+  actionCardOf,
+  agentProposalOf,
+  cardKeepsWords,
+  costlyProposalOf,
+  stretchCardOf,
+} from "@agenteschat/client/lib/action-cards";
 import { type ActivityEntry, barEntries, type barWords, markedPieces, markInk } from "@agenteschat/client/lib/activity";
 import { splitChannelRefs } from "@agenteschat/client/lib/channel-refs";
 import type { ChatStyle, ChatTextSize } from "@agenteschat/client/lib/chat-look";
@@ -31,6 +37,8 @@ import {
   noticeView,
   settledNotices,
 } from "@agenteschat/client/lib/notices";
+import { splitPhones } from "@agenteschat/client/lib/phones";
+import { CLOSE_QUOTE, OPEN_QUOTE, splitQuoted, wholeQuote } from "@agenteschat/client/lib/quoted-words";
 import { replyOf } from "@agenteschat/client/lib/reply";
 import { isRoutineCall, routineReplyOf } from "@agenteschat/client/lib/routines";
 import { secretRequestOf } from "@agenteschat/client/lib/secret-requests";
@@ -478,6 +486,7 @@ export function questionOf(meta: Message["meta"]): AgentQuestion | null {
   const q = obj(meta?.question);
   if (!q || !str(q.id) || !str(q.text) || !str(q.agentId)) return null;
   const choices = Array.isArray(q.choices) ? q.choices.filter((c): c is string => typeof c === "string" && !!c) : [];
+  const shared = obj(q.sharedLocation);
   return {
     id: str(q.id),
     agentId: str(q.agentId),
@@ -493,13 +502,25 @@ export function questionOf(meta: Message["meta"]): AgentQuestion | null {
     ...(str(q.requestedForUserId) ? { requestedForUserId: str(q.requestedForUserId) } : {}),
     ...(q.withdrawn === true ? { withdrawn: true as const } : {}),
     ...(q.dismissed === true ? { dismissed: true as const } : {}),
+    // A request for the person's location (`ask_location`): Share and Decline on its card, never choices.
+    ...(q.kind === "location" ? { kind: "location" as const } : {}),
+    ...(shared
+      ? { sharedLocation: { address: str(shared.address) || null, approximate: shared.approximate === true } }
+      : {}),
   };
+}
+
+/** An Open card or a rule card that says it all itself, as on the web: its message's text is the fallback for pushes. */
+function cardSaysItAll(meta: Message["meta"]): boolean {
+  const card = actionCardOf(meta);
+  return (card?.kind === "open_page" || card?.kind === "rule_choice") && !cardKeepsWords(card);
 }
 
 /** A message the person never needs to read as text (the card says it all; a question's card repeats it). */
 export const hidesBody = (m: Message) =>
   Boolean(
     approvalIdOf(m.meta) ||
+      cardSaysItAll(m.meta) ||
       secretRequestOf(m.meta) ||
       agentProposalOf(m.meta) ||
       stretchCardOf(m.meta) ||
@@ -806,6 +827,8 @@ export function threadFaces<T extends { type: string; id: string | null }>(parti
 export type Inline =
   | { kind: "text" | "bold" | "italic" | "code" | "mention"; text: string }
   | { kind: "link"; text: string; href: string }
+  /** A phone number in the words (`splitPhones`): a tap calls it. */
+  | { kind: "phone"; text: string; tel: string }
   /** An internal id (`splitIdRefs`, `code` when alone in a code span): the pill of what it names, or its text as written. */
   | { kind: "id"; text: string; id: string; code?: true }
   /** `#name` (`name` lower case): a channel link when it means a channel the viewer sees, else its text. */
@@ -1019,8 +1042,24 @@ export function agentsByHandleIn<A extends MentionAgent>(agentById: ReadonlyMap<
   return made;
 }
 
-/** Internal ids, then `#channel` references, then @mentions in the words between them. */
+/**
+ * Quotes first (`splitQuoted`: in italics between typographic marks), then internal ids, `#channel` references and
+ * @mentions in the words between them.
+ */
 function mentions(text: string, out: Inline[], kind: "text" | "bold" | "italic") {
+  for (const part of splitQuoted(text)) {
+    if (!part.quoted) {
+      refs(part.text, out, kind);
+      continue;
+    }
+    out.push({ kind: "italic", text: OPEN_QUOTE });
+    refs(part.text, out, "italic");
+    out.push({ kind: "italic", text: CLOSE_QUOTE });
+  }
+}
+
+/** Internal ids, then `#channel` references, then @mentions in the words between them. */
+function refs(text: string, out: Inline[], kind: "text" | "bold" | "italic") {
   for (const piece of splitIdRefs(text)) {
     if (piece.id !== undefined) {
       out.push({ kind: "id", text: piece.text, id: piece.id });
@@ -1038,11 +1077,17 @@ function atMentions(text: string, out: Inline[], kind: "text" | "bold" | "italic
   for (const match of text.matchAll(MENTION)) {
     const prefix = match[1] ?? "";
     const start = (match.index ?? 0) + prefix.length;
-    if (start > last) out.push({ kind, text: text.slice(last, start) });
+    if (start > last) phones(text.slice(last, start), out, kind);
     out.push({ kind: "mention", text: `@${match[2] ?? ""}` });
     last = start + 1 + (match[2]?.length ?? 0);
   }
-  if (last < text.length) out.push({ kind, text: text.slice(last) });
+  if (last < text.length) phones(text.slice(last), out, kind);
+}
+
+/** Plain words, their phone numbers apart (`splitPhones`). */
+function phones(text: string, out: Inline[], kind: "text" | "bold" | "italic") {
+  for (const part of splitPhones(text))
+    out.push(part.tel ? { kind: "phone", text: part.text, tel: part.tel } : { kind, text: part.text });
 }
 
 /** Only these open from a message; anything else stays plain text. */
@@ -1177,7 +1222,11 @@ function plainBlocks(body: string): Block[] {
 function textBlocks(chunk: string, out: Block[]) {
   let para: string[] = [];
   const flush = () => {
-    if (para.length) out.push({ kind: "paragraph", inline: parseInline(para.join("\n")) });
+    const text = para.join("\n");
+    // A paragraph that is one quotation (a message the agent sent, a caption) reads as a quote, its marks left out.
+    const quoted = para.length ? wholeQuote(text) : null;
+    if (quoted) out.push({ kind: "quote", inline: parseInline(quoted) });
+    else if (para.length) out.push({ kind: "paragraph", inline: parseInline(text) });
     para = [];
   };
   const lines = chunk.split("\n");

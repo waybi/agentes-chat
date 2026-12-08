@@ -3,17 +3,22 @@
 The web and desktop apps' parts, tokens and styles (exported from `src/index.ts`); the phone has its own kit
 (`apps/mobile/AGENTS.md`). Each rule names its check: a test, or a counter (`apps/web/test/ratchets/<name>.json`, a
 count per file: CI fails when a file's count rises above the committed one, so a raised count shows in the JSON's diff
-for the reviewer). [advisory]: nothing fails yet. [judgment]: a reviewer decides.
+for the reviewer), or a UI counter (`scripts/ui-counters.ts`: CI fails a pull request that raises its total over the
+commit it sits on). [advisory]: nothing fails yet. [judgment]: a reviewer decides.
 
 ## Tokens
 
-- `src/styles/tokens.css` is a copy of `docs/design/design-system/tokens.css`: change both. Icons are generated from
-  `docs/design/icons` (`bun run icons` here). [`test/design-source.test.ts`]
+- `src/styles/tokens.css` is the one source of the tokens: after a change, `bun run tokens` in `packages/tokens`
+  regenerates the TypeScript twin the phone, the emails and the error page read. [`packages/tokens/test/tokens.test.ts`]
+  Icons are generated from `docs/design/icons` (`bun run icons` here). [`test/design-source.test.ts`]
 - Spacing is `--space-1` 4, `-2` 8, `-3` 12, `-4` 16, `-6` 24, `-8` 32, `--form-gap`, `--row-py`, `--dialog-pad`:
   `tokens.css` is the one sheet with raw values. [counters `spacing-raw`, `spacing-offscale`,
   `apps/web/test/spacing-ratchet.test.ts`]
 - Group by space, never a drawn `border-top/bottom: 1px solid var(--line…)`. [counter `hairlines`, same test]
-- Type `--text-*`, radius `--radius-*`, control heights `--control-h-sm|md|lg` (32, 40, 48). [advisory]
+- Type `--text-*`, never a font size in px or rem [UI counter `type-raw`]; radius `--radius-*`, control heights
+  `--control-h-sm|md|lg` (32, 40, 48) [advisory].
+- A width query uses the breakpoints of `apps/web/src/responsive.css`: 640, 760, 1199 (641, 761, 1200 as a lower
+  bound), never em or rem. [UI counter `breakpoints`]
 - The agent colour only in an agent's identity. [`test/design-source.test.ts`]
 - Text wraps: no new `text-overflow: ellipsis`. [counter `ellipsis`, `apps/web/test/wrap-and-fit-css.test.ts`]
 - No transition on `all`. The theme changes only through `switchTheme`. [`test/no-blink.test.ts`]

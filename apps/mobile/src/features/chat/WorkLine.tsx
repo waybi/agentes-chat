@@ -13,7 +13,7 @@ import {
   workWaitsOnPerson,
 } from "@agenteschat/client/lib/long-work";
 import { can } from "@agenteschat/client/lib/permissions";
-import { talkStateOfWork } from "@agenteschat/client/lib/talk-line";
+import { plainWords, talkCardFailedFoot, talkCardWorkFoot, talkStateOfWork } from "@agenteschat/client/lib/talk-line";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
 import { createContext, type ReactNode, useCallback, useContext, useState } from "react";
@@ -29,7 +29,7 @@ import { agentLook } from "../shared/logic";
 import { ownsIn } from "../shared/owner";
 import { tapHaptic, useSurface } from "../shared/parts";
 import { StatusBadge } from "../shared/StatusBadge";
-import { AgentTalkLine } from "./AgentTalkLine";
+import { AgentTalkCard } from "./AgentTalkCard";
 import { RowPartContext, useCardTop, useMessageCardFrame } from "./look";
 import { useRowDirectory, useRowMeId } from "./row-data";
 
@@ -362,10 +362,10 @@ export function MessageWorkLine({ message, threaded }: { message: Message; threa
 }
 
 /**
- * Under the reply of the agent that handed work over: one talk line per hand-off, as the web's ("Ada ⇄ Atlas", a
- * state word only until it is done), and two or more that failed for one reason as one line ("Ada ⇄ Atlas and
- * Rio", red, why read to a screen reader) whose tap lists each one's line. A tap on a line opens the two agents'
- * conversation. Their end is said here alone: the helper's report and the answer's notice give way to it
+ * Under the reply of the agent that handed work over: one talk card per hand-off ("Ada › Atlas", what was handed, its
+ * state while it says something), and two or more that failed for one reason as one card ("Ada ›
+ * Atlas e Rio", red, why read to a screen reader) whose tap lists each one's card. A tap on a card opens the two
+ * agents' conversation. Their end is said here alone: the helper's report and the answer's notice give way to it
  * (`handedReportsShown`, `consultNoticeFolds`).
  */
 export function HandedWorkLines({ message }: { message: Message }) {
@@ -377,12 +377,15 @@ export function HandedWorkLines({ message }: { message: Message }) {
   const askerId = message.author.id ?? "";
   const one = (w: WorkView) => {
     const talk = w.handedBy?.consultationId;
+    const state = talkStateOfWork(w, meId);
     return (
-      <AgentTalkLine
+      <AgentTalkCard
         key={w.id}
         askers={[w.handedBy?.agentId ?? askerId]}
         asked={[w.agentId]}
-        state={talkStateOfWork(w, meId)}
+        working={state?.tone === "working" && w.status === "live" && w.state === "working" ? [w.agentId] : []}
+        question={plainWords(w.title) || null}
+        foot={talkCardWorkFoot(t, state)}
         onOpen={talk ? () => router.push(consultationHref(talk, message.channelId)) : undefined}
       />
     );
@@ -393,11 +396,11 @@ export function HandedWorkLines({ message }: { message: Message }) {
         if (row.kind === "one") return one(row.work);
         const id = row.works[0]?.id ?? "";
         return (
-          <AgentTalkLine
+          <AgentTalkCard
             key={id}
             askers={[askerId]}
             asked={row.works.map((w) => w.agentId)}
-            state={{ key: "chat.consultPair.notFinished", tone: "failed" }}
+            foot={talkCardFailedFoot(t)}
             hint={row.text}
             onOpen={() => setOpen((o) => (o === id ? null : id))}
             below={open === id ? row.works.map(one) : undefined}

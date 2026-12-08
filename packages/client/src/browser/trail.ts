@@ -13,6 +13,8 @@ export interface BrowserTrailStep {
   detail: string | null;
   at: string;
   failed: boolean;
+  /** An open its browser ran: not one refused, or waiting for an approval. */
+  opened?: true;
   /** The shared browser profile it ran in, by its name then (ADR 0110); null: the agent's own browser. */
   profileName?: string | null;
 }
@@ -43,6 +45,7 @@ export function screenTrailOf(meta: unknown, screen: ScreenKind): BrowserTrailSt
             detail: typeof s.detail === "string" && s.detail ? s.detail : null,
             at: s.at,
             failed: s.failed === true,
+            ...(s.opened === true ? { opened: true as const } : {}),
             ...(typeof s.profileName === "string" && s.profileName ? { profileName: s.profileName } : {}),
           },
         ]
@@ -90,6 +93,13 @@ export function browserTrailHosts(steps: BrowserTrailStep[]): string[] {
   for (const p of browserTrailPages(steps)) if (p.host && !hosts.includes(p.host)) hosts.push(p.host);
   return hosts;
 }
+
+/**
+ * Whether the reader's app may ask `host` for its icon: the agent's browser opened it. A host the agent only wrote (an
+ * open refused, or waiting for an approval) can carry what it read (ADR 0278 §8).
+ */
+export const browserTrailOpened = (steps: BrowserTrailStep[], host: string) =>
+  steps.some((s) => s.opened && s.detail !== null && splitSite(s.detail)[0] === host);
 
 /** From its first call to its last. */
 export function browserTrailSpanMs(steps: BrowserTrailStep[]): number {

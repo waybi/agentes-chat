@@ -307,7 +307,8 @@ describe("Criar agente: steps", () => {
     const css = await Bun.file(new URL("../src/layout.css", import.meta.url).pathname).text();
     expect(css).toMatch(/\n\.newag__role-head \{\s*display: flex;\s*align-items: center;/);
     // Smaller tiles than a profile's 56px face, the + as big as a face.
-    expect(css).toMatch(/\n\.newag__role-head > \.ac-avatar \{\s*width: 44px;\s*height: 44px;/);
+    expect(css).toMatch(/\n\.newag__role-face \{[^}]*width: 44px;\s*height: 44px;/);
+    expect(step.querySelector(".newag__role-face > .ac-avatar--fill")).not.toBeNull();
     expect(css).toMatch(/\n\.newag__blank-icon \{[^}]*width: 44px;\s*height: 44px;/);
 
     // Do zero's Função comes right under its card, in the same column with the cards' gap, before the templates; the

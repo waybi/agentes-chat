@@ -10,15 +10,15 @@ import { getMembership } from "../organizations";
 import { personLocale } from "../requester";
 import { lodiFor } from "../right-hand-proactive";
 import { acceptVoiceClip, type VoiceDeps } from "../voice";
-import { surfaceAllowed, surfaceOn } from "./config";
-import { activeLink, takeSurfaceCap } from "./links";
+import { surfaceOn } from "./config";
+import { requireSenderLink, surfaceWorkspaces, takeSurfaceCap } from "./links";
 
 /**
  * A linked sender's message from the outside chat surface (ADR 0187), posted as that person in their DM with the
  * workspace's right hand, so its run starts as for any DM message.
  */
 
-const { voiceClips, surfaceLinks, users } = schema;
+const { voiceClips, surfaceLinks } = schema;
 
 /** A voice note's bytes may not outgrow its stated length by more than this: a bigger one is a file in disguise. */
 export const VOICE_BYTES_PER_SECOND = 8192;
@@ -60,6 +60,8 @@ export type SurfacePosted = {
   orgId: string;
   orgName: string;
   locale: string;
+  /** How many workspaces the account can be answered in: past one, the service names the workspace it speaks for. */
+  workspaces: number;
 };
 
 export type SurfaceInboundDeps = Parameters<typeof postPersonMessage>[0] & {
@@ -83,13 +85,10 @@ async function takeLimit(rateLimiter: RateLimiter, key: string, rule: typeof PER
 export async function postFromSurface(deps: SurfaceInboundDeps, input: SurfacePost): Promise<SurfacePosted> {
   const { db } = deps;
   const surface = surfaceOn();
-  const link = surface ? await activeLink(db, input.externalId) : null;
-  if (!surface || !link) throw new NotFoundError("This sender is not linked", "surface.unlinked");
+  if (!surface) throw new NotFoundError("This sender is not linked", "surface.unlinked");
+  const link = await requireSenderLink(db, input.externalId);
   const { userId } = link;
-  // Taken off the list of who may use it while it is tried: the link stays, but no longer carries messages.
-  const [person] = await db.select({ email: users.email }).from(users).where(eq(users.id, userId));
-  if (!person || !surfaceAllowed(person.email))
-    throw new NotFoundError("This sender is not linked", "surface.unlinked");
+  // The workspace is the link's, never the service's choice: what a quote or a tap names can't move a message.
   const orgId = link.orgId;
   const membership = orgId ? await getMembership(db, userId, orgId) : null;
   if (!orgId || !membership) throw new ConflictError("The person is not in this workspace", "surface.no_workspace");
@@ -101,6 +100,7 @@ export async function postFromSurface(deps: SurfaceInboundDeps, input: SurfacePo
     orgId,
     orgName: membership.orgName,
     locale: await personLocale(db, userId),
+    workspaces: (await surfaceWorkspaces(db, userId)).length,
   });
 
   const sent = await sentWithClientId(db, orgId, userId, clientId);

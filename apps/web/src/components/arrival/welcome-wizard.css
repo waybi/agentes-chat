@@ -3,9 +3,6 @@
  * last step's list and beta line, and the way on. The words come in once as each step opens, unless the person asked
  * for less motion.
  */
-.ac-dialog.wiz {
-  overflow: hidden;
-}
 .wiz__art {
   position: relative;
   flex: none;
@@ -178,10 +175,6 @@
   color: var(--muted);
   font-size: 13.5px;
   line-height: 19px;
-}
-/* The row is an .ac-iconline: the icon on the first line's capitals. */
-.wiz-betaline .ac-icon {
-  color: var(--ink);
 }
 .wiz-betaline b {
   color: var(--ink);

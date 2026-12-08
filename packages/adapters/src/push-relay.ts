@@ -295,6 +295,10 @@ function relayMessageOf(m: PushMessage) {
     // An iPhone's app and environment, and the buttons its notification shows (ADR 0178).
     ...(m.platform === "ios" && m.apns ? { apns: m.apns } : {}),
     ...(m.platform === "ios" && m.category ? { category: m.category } : {}),
+    // How it presents and groups on an iPhone (ADR 0071, addendum of 2026-12-07). A relay from before these drops them.
+    ...(m.platform === "ios" && m.quiet ? { quiet: true } : {}),
+    ...(m.platform === "ios" && m.thread ? { thread: m.thread } : {}),
+    ...(m.platform === "ios" && m.collapseId ? { collapseId: m.collapseId } : {}),
   };
 }
 

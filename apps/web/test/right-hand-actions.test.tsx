@@ -184,6 +184,39 @@ describe("opening a screen", () => {
     expect(router.state.location.search).toMatchObject({ delete: 1 });
   });
 
+  test("why an agent gave no answer: the card has no line of its own, so the message's words show above it", async () => {
+    const state = withLodiCard(seedState(), {
+      kind: "open_page",
+      forUserId: "u-walter",
+      params: { page: "agent", agentId: ADA_ID, why: "" },
+    });
+    const card = state.messages.at(-1);
+    if (!card) throw new Error("no card");
+    card.body = "Your messages got no answer today.";
+    card.meta = { ...card.meta, bodyCode: "no_reply_mention_only", bodyParams: { agent: "Ada", channel: "suporte" } };
+    await go(state);
+    expect(document.querySelector('[data-message-id="m-card"]')?.textContent).toContain(
+      "Suas mensagens em #suporte ficaram sem resposta hoje. Lá, Ada só responde com menção.",
+    );
+    expect(screen().getByRole("button", { name: "Abrir" })).toBeTruthy();
+  });
+
+  test("an Open card with its own line shows only the card, never its fallback text too", async () => {
+    const state = withLodiCard(seedState(), {
+      kind: "open_page",
+      forUserId: "u-walter",
+      params: { page: "roles", why: "Os cargos." },
+    });
+    const card = state.messages.at(-1);
+    if (!card) throw new Error("no card");
+    card.body = "Open roles: Os cargos.";
+    card.meta = { ...card.meta, bodyCode: "action_open_page" };
+    await go(state);
+    const row = document.querySelector('[data-message-id="m-card"]')?.textContent;
+    expect(row).toContain("Os cargos.");
+    expect(row).not.toContain("Abrir uma tela");
+  });
+
   test("who can't use the screen reads it, with no button", async () => {
     const state = withLodiCard(seedState(), {
       kind: "open_page",

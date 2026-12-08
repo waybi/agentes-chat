@@ -183,8 +183,6 @@ describe("bar words Android has no word for", () => {
 
 describe("docked bars are Material 3's bottom bar on Android", () => {
   test("16 at the sides, 12 over and under (over the navigation bar's inset), the bars' tone, no line", () => {
-    const approval = flat(src("features/approvals/ApprovalSheet.tsx"));
-    expect(approval).toContain("? { backgroundColor: c.chrome, borderTopWidth: 0 }");
     const page = src("features/me/parts.tsx");
     expect(page).toContain(
       "const footerBottom = ANDROID ? insets.bottom + FOOTER_GAP : Math.max(insets.bottom, FOOTER_GAP);",
@@ -219,10 +217,6 @@ describe("docked bars are Material 3's bottom bar on Android", () => {
 
   test("the snackbar keeps over each docked bar while its screen is in view, from Android's leaf alone", () => {
     const anchors: [string, string][] = [
-      [
-        "features/approvals/ApprovalSheet.tsx",
-        '{Platform.OS === "android" ? <ToastAnchorInView height={dockHeight - 24} /> : null}',
-      ],
       [
         "features/me/parts.tsx",
         "{ANDROID ? <ToastAnchorInView height={footerHeight} ridesKeyboard keyboardLift={behind} /> : null}",

@@ -2,6 +2,7 @@ import type { Agent, AgentGroup } from "@agenteschat/client";
 import { useAgentGroupAction, useAgentGroups, useChannelsPick, useRoles } from "@agenteschat/client";
 import { groupOf, NO_GROUP } from "@agenteschat/client/lib/agent-groups";
 import { errorText } from "@agenteschat/client/lib/errors";
+import { newName } from "@agenteschat/client/lib/format";
 import {
   Button,
   Dialog,
@@ -46,10 +47,14 @@ export function GroupNameDialog({ purpose, onClose }: { purpose: GroupDialogFor;
   const [picked, setColor] = useState(renaming ? (renaming.color ?? "graphite") : undefined);
   const color = picked ?? looks?.colors.find((c) => !groups?.some((g) => (g.color ?? "graphite") === c)) ?? "graphite";
   const [icon, setIcon] = useState(renaming?.icon ?? "person");
+  const same =
+    renaming !== null &&
+    newName(name, renaming.name) === null &&
+    color === (renaming.color ?? "graphite") &&
+    icon === (renaming.icon ?? "person");
   const save = () => {
     const value = name.trim();
-    if (!value) return;
-    if (renaming && value === renaming.name && color === renaming.color && icon === renaming.icon) return onClose();
+    if (!value || same) return;
     // A change to a group shows at once, so the dialog closes now; a new one waits for the server to make it.
     if (renaming) {
       action.mutate({ type: "update", groupId: renaming.id, name: value, color, icon });
@@ -138,7 +143,7 @@ export function GroupNameDialog({ purpose, onClose }: { purpose: GroupDialogFor;
           <Button
             type="submit"
             variant="primary"
-            disabled={!name.trim() || action.isPending}
+            disabled={!name.trim() || same || action.isPending}
             loading={action.isPending}
           >
             {renaming ? t("common.save") : t("agentGroups.create")}

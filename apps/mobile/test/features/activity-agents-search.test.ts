@@ -109,8 +109,8 @@ describe("Atividade", () => {
     );
     const request = notification({ id: "n1", kind: "approval", waiting: true, source: { approvalId: "ap1" } });
     expect(notificationHref(request)).toBe("/approval/ap1");
-    for (const route of ["approval/[id].tsx", "question/[id].tsx"])
-      expect({ route, there: existsSync(join(import.meta.dir, "../../app/(app)/(main,sheet)", route)) }).toEqual({
+    for (const route of ["(main,sheet)/question/[id].tsx", "approval/[id].tsx"])
+      expect({ route, there: existsSync(join(import.meta.dir, "../../app/(app)", route)) }).toEqual({
         route,
         there: true,
       });

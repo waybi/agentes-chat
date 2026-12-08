@@ -16,11 +16,12 @@ import { approvalOriginWords } from "@agenteschat/client/lib/approval-origin";
 import { approvalDoing, approvalTitle } from "@agenteschat/client/lib/approval-words";
 import { computerOutageLine, isComputerOutage } from "@agenteschat/client/lib/computer-outage";
 import { errorText, restrictionLine } from "@agenteschat/client/lib/errors";
-import { dateFormat, upperFirst } from "@agenteschat/client/lib/format";
+import { dateFormat, formatTime, upperFirst } from "@agenteschat/client/lib/format";
 import { mediaWord } from "@agenteschat/client/lib/media";
 import { latestText } from "@agenteschat/client/lib/message-body";
 import { canClearAll, teamWatchOf } from "@agenteschat/client/lib/notifications";
 import { usageLimitLine } from "@agenteschat/client/lib/person-usage";
+import { zoneOf } from "@agenteschat/client/lib/routines";
 import { useLocalSearchParams } from "expo-router";
 import type { TFunction } from "i18next";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
@@ -468,7 +469,7 @@ function AllClear({ cheer }: { cheer: boolean }) {
   const next = useMemo(() => (deleting ? null : nextRoutine<Routine>(routines.data ?? [])), [deleting, routines.data]);
   const nextAgent = next ? dir.agentById.get(next.agentId) : undefined;
   const when = useWhen();
-  const date = next?.nextRunAt ? nextRunWords(t, when, next.nextRunAt) : null;
+  const date = next?.nextRunAt ? nextRunWords(t, when, next.nextRunAt, zoneOf(next)) : null;
   const reduced = useReducedMotion();
   // The last card decided: the clear page fades in where the cards were.
   return (
@@ -509,16 +510,21 @@ function AllClear({ cheer }: { cheer: boolean }) {
 }
 
 /** When the next run is: "hoje às 18:00", "amanhã às 9:00", "qua, 12 nov às 9:00". */
-function nextRunWords(t: TFunction, when: ReturnType<typeof useWhen>, iso: string): string {
-  const day = upcomingDay(iso);
-  const time = when.time(iso);
+function nextRunWords(t: TFunction, when: ReturnType<typeof useWhen>, iso: string, timeZone: string): string {
+  const day = upcomingDay(iso, new Date(), timeZone);
+  const time = formatTime(when.locale, iso, timeZone);
   const date =
     day === "today"
       ? t("mobile.activityNow.next.today", { time })
       : day === "tomorrow"
         ? t("mobile.activityNow.next.tomorrow", { time })
         : t("mobile.activityNow.next.later", {
-            day: dateFormat(when.locale, { weekday: "short", day: "numeric", month: "short" })
+            day: dateFormat(when.locale, {
+              weekday: "short",
+              day: "numeric",
+              month: "short",
+              ...(timeZone ? { timeZone } : {}),
+            })
               .format(new Date(iso))
               .replace(/\./g, ""),
             time,

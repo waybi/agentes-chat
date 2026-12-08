@@ -7,13 +7,14 @@ import type { Message } from "@agenteschat/client";
  */
 
 /**
- * What a request asks (`proposal`: a change to the context or to an agent's instructions; `agent`: a new agent;
- * `code`: a code session for a change asked in the chat, ADR 0215 §11).
+ * What a request asks (`location`: the person's location, once, ADR 0277; `proposal`: a change to the context or to an
+ * agent's instructions; `agent`: a new agent; `code`: a code session for a change asked in the chat, ADR 0215 §11).
  */
 export type AskKind =
   | "approval"
   | "secret"
   | "question"
+  | "location"
   | "browser"
   | "desktop"
   | "proposal"

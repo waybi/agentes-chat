@@ -240,15 +240,13 @@ export type EmailTemplate =
       orgName: string;
       url: string;
     } & Beside)
+  /**
+   * A sender on the surface asked to link the account (`requestLink`): `display` is how the surface shows them, `url`
+   * the app's settings on the confirm step, where the signed-in person types the digits the chat shows.
+   */
+  | ({ kind: "surface_request"; locale: EmailLocale; surface: string; display: string; url: string } & Beside)
   /** The surface unlinked the account because the sender's identity there changed. `url`: the server, for the pictures. */
   | ({ kind: "surface_unlinked"; locale: EmailLocale; surface: string; display: string; url: string } & Beside)
-  /**
-   * "Email me a link" or "Forgot your PIN?" on a page the surface linked to (ADR 0226): `url` is the page that chooses
-   * the PIN, once, for an hour.
-   */
-  | ({ kind: "surface_pin_reset"; locale: EmailLocale; surface: string; url: string } & Beside)
-  /** Three wrong PINs locked approving from the surface; `step` 0, 1, 2: for 15 minutes, an hour, a day. `url`: settings. */
-  | ({ kind: "surface_pin_locked"; locale: EmailLocale; surface: string; step: 0 | 1 | 2; url: string } & Beside)
   /**
    * Double opt-in for the landing page's waiting list, in the language they
    * joined in. `email` is the address being confirmed (absent in jobs queued
@@ -520,9 +518,9 @@ export async function emailAssistant(db: Executor, orgId: string | null): Promis
 
 /** The surface emails' stage: the assistant beside the phone, between two of the onboarding's agents. */
 const surfaceCrew = (assistant: Look | undefined): Look[] => {
-  // Lia, not Ada: Ada's green and headphones read as the teal, headset assistant's twin beside it.
-  const [theo, , lia] = ONBOARDING_CREW;
-  return [theo, assistant ?? ASSISTANT_LOOK, lia];
+  // Atlas and Lia: Theo's indigo and Ada's headphones read as the blue, headset assistant's twin beside it.
+  const [, , lia, atlas] = ONBOARDING_CREW;
+  return [atlas, assistant ?? ASSISTANT_LOOK, lia];
 };
 
 /** How many agents a picture shows: two on each side of the computer still fit a 320 px phone. */
@@ -1049,6 +1047,23 @@ function docOf(t: EmailTemplate, sender: string | null): EmailDoc {
         { crew: surfaceCrew(t.assistant), phone: { alt: c.picture, on: true } },
       );
     }
+    case "surface_request": {
+      const c = w.surface.request;
+      return doc(
+        c.subject(t.surface),
+        c.preheader,
+        c.headline(t.surface),
+        [
+          { p: c.body(t.surface, inertSender(t.display)) },
+          { note: c.onlyYou(t.surface) },
+          { button: c.button, url: t.url },
+          { small: c.small },
+          fallback(t.url),
+        ],
+        c.why(t.surface),
+        { crew: surfaceCrew(t.assistant), phone: { alt: w.surface.linked.picture, on: true } },
+      );
+    }
     case "surface_unlinked": {
       const c = w.surface.unlinked;
       return doc(
@@ -1058,32 +1073,6 @@ function docOf(t: EmailTemplate, sender: string | null): EmailDoc {
         [{ p: c.body(t.surface, inertSender(t.display)) }, { small: c.small }],
         c.why(t.surface),
         { crew: surfaceCrew(t.assistant), phone: { alt: c.picture, on: false } },
-      );
-    }
-    case "surface_pin_reset": {
-      const c = w.surface.pinReset;
-      return doc(
-        c.subject(t.surface),
-        c.preheader,
-        c.headline(t.surface),
-        [{ p: c.body(t.surface) }, { button: c.button, url: t.url }, { small: c.small }, fallback(t.url)],
-        c.why(t.surface),
-        { crew: surfaceCrew(t.assistant), phone: { alt: w.surface.linked.picture, on: true } },
-      );
-    }
-    case "surface_pin_locked": {
-      const c = w.surface.pinLocked;
-      return doc(
-        c.subject(t.surface),
-        c.preheader,
-        c.headline(t.surface),
-        [
-          { p: c.body(t.surface, c.lockedFor[t.step]) },
-          { button: c.button, url: t.url },
-          { small: c.small(t.surface) },
-        ],
-        w.surface.pinReset.why(t.surface),
-        { crew: surfaceCrew(t.assistant), phone: { alt: w.surface.linked.picture, on: true } },
       );
     }
     case "autonomy_report": {
@@ -1556,6 +1545,9 @@ export async function sendPlanWaitingEmail(db: Database, publicUrl: string, orgI
   }
 }
 
+/** Kinds no template renders anymore, which a job queued before their removal may still carry. */
+const REMOVED_TEMPLATES: ReadonlySet<string> = new Set(["computer_down", "surface_pin_reset", "surface_pin_locked"]);
+
 /** Job `email.send`. Retries on transient provider errors; permanent ones fail the job. */
 export async function sendQueuedEmail(sender: EmailSender, payload: Record<string, unknown>, art?: EmailArt) {
   const to = Array.isArray(payload.to) ? payload.to.map(String) : [];
@@ -1563,8 +1555,9 @@ export async function sendQueuedEmail(sender: EmailSender, payload: Record<strin
   const template = payload.template as EmailTemplate;
   // A reply whose words are gone was sent, or given up: its job run again (a lease lost after the send) sends nothing.
   if (template.kind === "support_reply" && !template.reply && template.text === undefined) return;
-  // A template since removed (the computer notices, ADR 0241): a job queued before that sends nothing.
-  if ((template.kind as string) === "computer_down") return;
+  // A template since removed (the computer notices, ADR 0241, the surface's PIN): a job queued before that sends
+  // nothing.
+  if (REMOVED_TEMPLATES.has(template.kind)) return;
   const { subject, html, text, inline } = renderEmail(template, art);
   await sender
     .send({

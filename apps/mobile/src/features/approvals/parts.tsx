@@ -7,6 +7,7 @@ import {
   useCustomServers,
   useDecideApproval,
   useDecideApprovals,
+  useRoutineZone,
   useRunApprovalNow,
 } from "@agenteschat/client";
 import { approveAllByAgent } from "@agenteschat/client/lib/approval-card";
@@ -157,6 +158,7 @@ export function useApproveNow(a: Approval, onApproved?: () => void) {
   const dir = useDirectory();
   const toast = useToast();
   const decide = useDecideApproval(orgId);
+  const zone = useRoutineZone(orgId, a.routineId);
   const name = dir.agentById.get(a.agentId)?.name ?? "";
   const g = genderOf(name);
   const high = approvalRisk(a) === "high";
@@ -173,7 +175,7 @@ export function useApproveNow(a: Approval, onApproved?: () => void) {
               : {
                   title: t("mobile.approval.approved"),
                   subtitle: a.runAt
-                    ? t("mobile.approval.approvedAhead", { when: nextLabel(i18n.language, a.runAt) })
+                    ? t("mobile.approval.approvedAhead", { when: nextLabel(i18n.language, a.runAt, zone) })
                     : t(`mobile.approval.approvedSub${g}`, { name }),
                 }),
             agentId: a.agentId,
@@ -644,14 +646,15 @@ export function ApprovalWhy({
 export function ApprovalAheadLine({
   approval: a,
 }: {
-  approval: Pick<Approval, "runAt" | "status" | "executedAt" | "decidedAt">;
+  approval: Pick<Approval, "runAt" | "routineId" | "status" | "executedAt" | "decidedAt">;
 }) {
   const { t, i18n } = useTranslation();
+  const zone = useRoutineZone(useOrgId(), a.routineId);
   if (aheadPhase(a) !== "asking" || !a.runAt) return null;
   // No icon before it: the sentence wraps, and an icon would set it in from the words around it.
   return (
     <Text variant="small" tone="ink" style={styles.medium}>
-      {t("approval.ahead.line", { when: nextLabel(i18n.language, a.runAt) })}
+      {t("approval.ahead.line", { when: nextLabel(i18n.language, a.runAt, zone) })}
     </Text>
   );
 }

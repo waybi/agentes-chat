@@ -39,7 +39,7 @@ import { TAILSCALE_MARK } from "../ui/tailscale-mark";
 import { elapsedClock, fillIn } from "../ui/time";
 import { type NetworkFix, networkFix, networkWords, privateTitle } from "./network";
 import "./private.css";
-import { answeredAs, stuckAction } from "./stuck";
+import { answeredAs, type CoverState, SKY_FILL_MS, stuckAction } from "./stuck";
 
 // In a plain browser while designing (`bun run dev`, cover.html): answers in place of the app (src/dev/fake-cover.ts).
 if (import.meta.env.DEV && !("__TAURI_INTERNALS__" in window)) await import("../dev/fake-cover");
@@ -103,7 +103,7 @@ if (sky) {
     rise: 2.2,
     light: 0.12,
     base: (u, v, t) => {
-      const fill = Math.min(1, (performance.now() - shownAt) / 1800) * (unreachable ? 0.55 : 1);
+      const fill = Math.min(1, (performance.now() - shownAt) / SKY_FILL_MS) * (unreachable ? 0.55 : 1);
       return -0.3 + 1.15 * fill * (0.35 + 0.65 * v) + 0.05 * Math.sin(u * 6 + t);
     },
   }));
@@ -138,6 +138,11 @@ if (agent) {
 
 function say(text: string) {
   if (line) line.textContent = text;
+}
+
+/** What the cover shows now, on its root: for what reads the page from outside (the catalog's pictures). */
+function showing(state: CoverState | NonNullable<ReturnType<typeof coverHere>>) {
+  root?.setAttribute("data-showing", state);
 }
 
 /** The stack's title: what happened, when the person has something to do; the wordmark otherwise. */
@@ -208,6 +213,7 @@ function shown() {
   stuckSteps = 0;
   itself = null;
   tooOld = null;
+  showing("loading");
   title(null);
   say("");
   tick();
@@ -320,6 +326,7 @@ function showHere(state: NonNullable<ReturnType<typeof coverHere>>, status: Loca
   const start = () => void invoke("local_server_start").catch(() => {});
   const fill = (text: string) => fillIn(text, { device });
   hidePrivate();
+  showing(state);
   if (state === "starting" || state === "migrating") {
     if (waitSince?.state !== state) waitSince = { state, at: performance.now() };
     title(null);
@@ -393,6 +400,7 @@ async function showPrivate(server: string, fix: NetworkFix) {
   const named = privateTitle(list?.find((w) => w.server === server)?.orgs);
   const { line: lineKey, button: turnOnKey } = networkWords(fix);
   if (tile) drawMark(tile);
+  showing("private");
   title(named.key === "privateTitle" ? fillIn(words.privateTitle, { org: named.org ?? "" }) : words.privateTitleAny);
   say(fillIn(words[lineKey], { device }));
   buttons([[words.useOther, otherWorkspace]], turnOnKey ? [words[turnOnKey], () => turnOn(fix)] : undefined);
@@ -427,6 +435,7 @@ async function checkVersion() {
   const problem = versionProblem(await checkServer(server).catch(() => null));
   if (!problem || server !== (await currentServer())) return;
   tooOld = problem;
+  showing("tooOld");
   void invoke("cover_hold").catch(() => {});
   const host = serverName(server);
   const connect = strings.connect;
@@ -477,6 +486,7 @@ async function check() {
       return;
     }
     hidePrivate();
+    showing(navigator.onLine ? "unreachable" : "offline");
     title(null);
     say(unreachableText(server));
     buttons([another]);
@@ -516,6 +526,7 @@ async function askItself(server: string): Promise<"app" | "other" | null> {
     return null;
   }
   if (answer.as === "app") return "app";
+  showing("notApp");
   title(fillIn(words.notAppTitle, { host: serverHost(server) }));
   say(words.notAppLine);
   buttons(
@@ -542,6 +553,7 @@ function stuck(waited: number) {
     void invoke("cover_retry", { fresh: next.action === "fresh", why }).catch(() => {});
     return;
   }
+  showing("stuck");
   title(null);
   say(words.stuck);
   buttons(

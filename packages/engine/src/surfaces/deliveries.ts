@@ -13,35 +13,56 @@ import {
   isNull,
   lt,
   ne,
+  not,
+  or,
   schema,
   sql,
 } from "@agenteschat/db";
-import { type ArtifactDeps, artifactFile } from "../artifacts";
+import { serverText } from "@agenteschat/i18n";
+import type { AppLocale } from "@agenteschat/i18n/locale";
+import { normalizeAppearance } from "@agenteschat/tokens/look";
+import { gradientOf, type SkyPair } from "@agenteschat/ui/agent/engine";
+import { workspaceSky } from "@agenteschat/ui/sky/accent";
+import { approvalTitleIn } from "../approval-wording";
+import { getApproval } from "../approvals";
+import { type ArtifactDeps, artifactFile, cleanFileName } from "../artifacts";
 import { markChannelRead } from "../dms";
 import { ForbiddenError, NotFoundError } from "../errors";
 import { isMediaAfterReply, mediaOf } from "../media";
 import { messageLink } from "../message-links";
-import { inMillisecondOf, readMarkFor } from "../message-place";
+import { inMillisecondOf, postedBySql, readMarkFor } from "../message-place";
 import { fileIdsOf } from "../messages";
-import { notifyMessage, quietForPeople } from "../notification-producers";
+import { notifyMessage, quietForPeople, waitsOnPerson } from "../notification-producers";
 import { getMembership } from "../organizations";
 import { enqueue } from "../outbox";
 import { personLocale } from "../requester";
 import { RIGHT_HAND } from "../right-hand";
 import { lodiFor, postFromLodi } from "../right-hand-proactive";
+import { surfaceApprovalText } from "./approval-offer";
 import { surfaceOn } from "./config";
-import { activeLinkOf } from "./links";
-import { unreadFor } from "./nudge";
-import { confirmPageLink, prunePageLinks } from "./pages";
+import { activeLinkOf, surfaceWorkspaces } from "./links";
+import { SURFACE_WINDOW_MS, unreadFor } from "./nudge";
+import { chartOfFile, chartPng, surfaceCharts } from "./pictures";
 
 /**
- * Replies of the right hand that go out on the outside chat surface (ADR 0187) instead of an in-app notification.
+ * What the right hand posts that goes out on the outside chat surface (ADR 0187) instead of an in-app notification:
+ * its answer to a message from there, and what it posts later by itself while the person's conversation is there.
  * The surface's service pulls them, sends them and says which it sent. Anything it doesn't take within
  * `SURFACE_FALLBACK_MS`, or says it couldn't send, falls back to the in-app notification. Nothing older than that
  * is listed, so a service back from an outage never sends stale replies.
  */
 
-const { surfaceDeliveries, surfaceLinks, surfaceCalls, messages, agentRuns, agents, channels, channelMembers } = schema;
+const {
+  surfaceDeliveries,
+  surfaceLinks,
+  surfaceCalls,
+  messages,
+  agentRuns,
+  agents,
+  channels,
+  channelMembers,
+  approvals,
+} = schema;
 
 export const SURFACE_FALLBACK_MS = 5 * 60_000;
 export const SURFACE_FALLBACK_JOB = "surface.fallback";
@@ -57,16 +78,30 @@ export interface SurfaceDeliveryView {
   kind: "reply" | "linked" | "nudge";
   linkId: string;
   externalId: string;
+  /** The workspace the delivery is from, which a reply's may no longer be the one the link answers in. */
   orgId: string;
   orgName: string;
+  /** How many workspaces the account can be answered in: past one, the service heads its message with `orgName`. */
+  workspaces: number;
   locale: string;
   createdAt: string;
   messageId: string | null;
   inReplyTo: string | null;
+  /**
+   * No answer to a message from the surface: a result that came later, a follow-up the right hand posts by itself.
+   * The service treats it as a first message (its own window, the person's stop word) and quotes nothing.
+   */
+  unprompted: boolean;
   text: string;
   files: { id: string; name: string; contentType: string; size: number }[];
   media: { kind: "gif"; id: string; title: string } | { kind: "sticker"; mood: string } | null;
   card: { kind: CardKind; url: string } | null;
+  /**
+   * The card's approval, when it is one of the few the linked person may decide from the surface: the service shows
+   * `title` (`surfaceApprovalText`) with its two buttons, and their tap comes back through `decideSurfaceApproval`.
+   * Null for one decided in the app (`approvalOf`), whose card goes out with its link.
+   */
+  approval: { id: string; title: string } | null;
   choices: string[] | null;
   /** A nudge's counts as listed (ADR 0234): what waits unread in the workspace, and how much of it blocks someone. */
   nudge: { unread: number; waiting: number } | null;
@@ -115,9 +150,44 @@ export async function surfaceOfRun(
 }
 
 /**
- * Called by the message's `notifications.message` job: a reply of the right hand to a surface turn, in the linked
- * person's DM with it, becomes a delivery (and its fallback job) instead of an in-app notification. False, with
- * nothing written, for anything else.
+ * Whether the DM was on the surface when `posted` (a message in it) was posted: the latest message a person had
+ * written in it by then came through the bridge, within `SURFACE_WINDOW_MS` before. That person and the link they
+ * wrote on; null otherwise. Told from `posted` and never from the clock, so a job that runs late decides as one that
+ * ran at once: what the person wrote after `posted` moves nothing. Only a person's own DM with the right hand ever
+ * holds such a message (`postFromSurface`), so another DM or a channel is never on the surface.
+ */
+export async function surfaceConversation(
+  db: Executor,
+  orgId: string,
+  posted: { id: string; channelId: string; createdAt: Date },
+): Promise<{ userId: string; linkId: string } | null> {
+  const [latest] = await db
+    .select({ userId: messages.authorUserId, meta: messages.meta })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.orgId, orgId),
+        eq(messages.channelId, posted.channelId),
+        eq(messages.authorType, "person"),
+        isNull(messages.deletedAt),
+        // The window also bounds the read to the months the partitioned table may hold it in (ADR 0009).
+        gt(messages.createdAt, new Date(posted.createdAt.getTime() - SURFACE_WINDOW_MS)),
+        postedBySql(messages, posted),
+      ),
+    )
+    .orderBy(desc(messages.createdAt))
+    .limit(1);
+  const via = latest?.meta.via as { kind?: unknown; linkId?: unknown } | undefined;
+  if (!latest?.userId || via?.kind !== "surface" || typeof via.linkId !== "string") return null;
+  return { userId: latest.userId, linkId: via.linkId };
+}
+
+/**
+ * Called by the message's `notifications.message` job: what a run of the right hand posts in the linked person's DM
+ * with it becomes a delivery (and its fallback job) instead of an in-app notification, when it answers a surface turn
+ * or, unprompted, when the DM was on the surface as it was posted (`surfaceConversation`). False, with nothing
+ * written, for anything else. The link may answer in another workspace by now: the message still goes out, under its
+ * own workspace's name, while the person is a member of it and the link is the one their message came on.
  */
 export async function queueSurfaceDelivery(db: Database, orgId: string, messageId: string): Promise<boolean> {
   if (!surfaceOn()) return false;
@@ -145,7 +215,11 @@ export async function queueSurfaceDelivery(db: Database, orgId: string, messageI
   if (!message?.runId || message.builtin !== RIGHT_HAND || message.channelKind !== "dm") return false;
   if (quietForPeople(message.meta) || isMediaAfterReply(message.meta)) return false;
   const turn = await surfaceOfRun(db, orgId, message.runId);
-  if (!turn) return false;
+  // Unprompted, a card stays in the app: a request that waits on the person keeps its own notice there, and an
+  // action card or a no-AI line would arrive as words whose buttons the surface can't show.
+  const card = waitsOnPerson(message.meta) || Boolean(message.meta.actionCard || message.meta.noAi);
+  const place = turn ?? (card ? null : await surfaceConversation(db, orgId, message));
+  if (!place) return false;
   const [member] = await db
     .select({ id: channelMembers.id })
     .from(channelMembers)
@@ -153,17 +227,24 @@ export async function queueSurfaceDelivery(db: Database, orgId: string, messageI
       and(
         eq(channelMembers.orgId, orgId),
         eq(channelMembers.channelId, message.channelId),
-        eq(channelMembers.userId, turn.userId),
+        eq(channelMembers.userId, place.userId),
       ),
     );
   if (!member) return false;
-  const link = await activeLinkOf(db, turn.userId);
-  if (!link || link.orgId !== orgId) return false;
-  await db.transaction((tx) => insertReply(tx, { orgId, linkId: link.id, message, inReplyTo: turn.messageId }));
+  const link = await activeLinkOf(db, place.userId);
+  // Only the link the person wrote on: a sender linked since then never asked this, so the reply stays in the app.
+  if (!link || link.id !== place.linkId || !(await getMembership(db, place.userId, orgId))) return false;
+  await db.transaction((tx) =>
+    insertReply(tx, { orgId, linkId: link.id, message, inReplyTo: turn?.messageId ?? null }),
+  );
   return true;
 }
 
-/** A reply's delivery and its fallback job. Nothing when the message already has one (a retried job). */
+/**
+ * A reply's delivery and its fallback job. Nothing when the message already has one (a retried job). `inReplyTo` is
+ * null for what answers no message: an unprompted one, which a run posted, or the line about a dropped voice note,
+ * which none did. `listSurfaceDeliveries` tells the two apart by that.
+ */
 async function insertReply(
   tx: Executor,
   input: { orgId: string; linkId: string; message: { id: string; createdAt: Date }; inReplyTo: string | null },
@@ -204,7 +285,7 @@ export async function tellSurfaceVoiceDropped(
   const surface = surfaceOn();
   if (!surface || clip.via.kind !== "surface") return;
   const link = await activeLinkOf(deps.db, clip.userId);
-  if (!link || link.orgId !== clip.orgId || link.id !== clip.via.linkId) return;
+  if (!link || link.id !== clip.via.linkId) return;
   const id = await postFromLodi(deps, clip.orgId, clip.userId, { bodyCode: "surfaceVoiceDropped", push: false });
   if (!id) return;
   const [message] = await deps.db
@@ -278,15 +359,31 @@ async function markSent(deps: DeliveryDeps, rows: Closed[]) {
 const openSince = () => new Date(Date.now() - SURFACE_FALLBACK_MS);
 
 /**
+ * SQL: the delivery is an unprompted reply, one that answers no message and whose message a run posted
+ * (`insertReply`). The message is read in its own millisecond, so the partitioned table opens one month (ADR 0009).
+ */
+const unpromptedRow = sql`(${surfaceDeliveries.kind} = 'reply' and ${surfaceDeliveries.inReplyTo} is null and exists (
+  select 1 from ${messages}
+  where ${messages.orgId} = ${surfaceDeliveries.orgId}
+    and ${messages.id} = ${surfaceDeliveries.messageId}
+    and ${messages.createdAt} >= ${surfaceDeliveries.messageCreatedAt}
+    and ${messages.createdAt} < ${surfaceDeliveries.messageCreatedAt} + interval '1 millisecond'
+    and ${messages.agentRunId} is not null))`;
+
+/**
  * What the service should send now, oldest first: open rows younger than `SURFACE_FALLBACK_MS`. Each is checked
- * again: a link that ended falls back to the app; a person no longer in the workspace, or a right hand that may no
- * longer talk to them, drops it.
+ * again: a link that ended falls back to the app; a person no longer in the row's workspace, or a right hand that
+ * may no longer talk to them there, drops it. A reply goes out whichever workspace the link answers in now, named by
+ * its own; a `linked` notice or a nudge speaks for the link's workspace, so one from the workspace it left is closed.
  */
 export async function listSurfaceDeliveries(
   deps: DeliveryDeps,
   limit: number,
-  /** Nudges go only to a service that asks for them: an older one can't read their kind. */
-  options: { nudges?: boolean } = {},
+  /**
+   * Nudges go only to a service that asks for them: an older one can't read their kind. Unprompted replies too: one
+   * that doesn't ask can't tell them from answers, and would send them to someone who told it to stop.
+   */
+  options: { nudges?: boolean; unprompted?: boolean } = {},
 ): Promise<SurfaceDeliveryView[]> {
   const { db } = deps;
   if (!surfaceOn()) return [];
@@ -299,13 +396,21 @@ export async function listSurfaceDeliveries(
         isNull(surfaceDeliveries.takenAt),
         gt(surfaceDeliveries.createdAt, openSince()),
         options.nudges ? undefined : ne(surfaceDeliveries.kind, "nudge"),
+        // Left out before the limit counts: however many wait, they never keep the answers behind them unlisted.
+        options.unprompted ? undefined : not(unpromptedRow),
       ),
     )
     .orderBy(asc(surfaceDeliveries.createdAt))
     .limit(limit);
   const out: SurfaceDeliveryView[] = [];
+  const counts = new Map<string, number>();
+  const workspacesOf = async (userId: string) => {
+    const known = counts.get(userId) ?? (await surfaceWorkspaces(db, userId)).length;
+    counts.set(userId, known);
+    return known;
+  };
   for (const { row, link } of rows) {
-    if (link?.status !== "active" || link.orgId !== row.orgId) {
+    if (link?.status !== "active" || (row.kind !== "reply" && link.orgId !== row.orgId)) {
       await notifyInApp(deps, await close(db, [row.id], "fallback"));
       continue;
     }
@@ -316,6 +421,10 @@ export async function listSurfaceDeliveries(
       await close(db, [row.id], "dropped");
       continue;
     }
+    // An answer by a run always names the message it answers (`queueSurfaceDelivery`).
+    const unprompted = row.kind === "reply" && row.inReplyTo === null && Boolean(message?.agentRunId);
+    // Left open: its fallback job hands it to the app, as one that was never taken.
+    if (unprompted && !options.unprompted) continue;
     const base = {
       id: row.id,
       kind: row.kind,
@@ -323,25 +432,40 @@ export async function listSurfaceDeliveries(
       externalId: link.externalId,
       orgId: row.orgId,
       orgName: membership.orgName,
+      workspaces: await workspacesOf(link.userId),
       locale: await personLocale(db, link.userId),
       createdAt: row.createdAt.toISOString(),
       inReplyTo: row.inReplyTo,
+      unprompted,
     };
     if (row.kind === "nudge") {
-      const counts = await unreadFor(db, row.orgId, link.userId, new Date());
-      if (counts.unread === 0) {
+      const waits = await unreadFor(db, row.orgId, link.userId, new Date());
+      if (waits.unread === 0) {
         await close(db, [row.id], "dropped");
         continue;
       }
-      out.push({ ...base, ...NO_CONTENT, nudge: counts });
+      out.push({ ...base, ...NO_CONTENT, nudge: waits });
       continue;
     }
-    out.push(message ? { ...base, ...(await contentOf(db, row.orgId, message, link)) } : { ...base, ...NO_CONTENT });
+    out.push(
+      message
+        ? { ...base, ...(await contentOf(db, row.orgId, message, link, base.locale)) }
+        : { ...base, ...NO_CONTENT },
+    );
   }
   return out;
 }
 
-const NO_CONTENT = { messageId: null, text: "", files: [], media: null, card: null, choices: null, nudge: null };
+const NO_CONTENT = {
+  messageId: null,
+  text: "",
+  files: [],
+  media: null,
+  card: null,
+  approval: null,
+  choices: null,
+  nudge: null,
+};
 
 async function messageOf(db: Executor, orgId: string, id: string, createdAt: Date | null) {
   const [m] = await db
@@ -359,12 +483,149 @@ async function messageOf(db: Executor, orgId: string, id: string, createdAt: Dat
 
 type StoredMessage = NonNullable<Awaited<ReturnType<typeof messageOf>>>;
 
+/** The tones the apps draw an agent's charts in: its own color, or the workspace's for one with none. */
+async function chartTone(db: Executor, orgId: string, agentId: string | null): Promise<SkyPair> {
+  const [agent] = agentId
+    ? await db
+        .select({ appearance: agents.appearance })
+        .from(agents)
+        .where(and(eq(agents.orgId, orgId), eq(agents.id, agentId)))
+    : [];
+  const color = normalizeAppearance(agent?.appearance).color;
+  if (color && color !== "sky") return gradientOf(color);
+  const [org] = await db
+    .select({ accent: schema.organizations.accent })
+    .from(schema.organizations)
+    .where(eq(schema.organizations.id, orgId));
+  return workspaceSky(org?.accent);
+}
+
+/** A chart's picture as a file: named by the chart's title. */
+const pictureFile = (id: string, title: string, png: Uint8Array) => ({
+  id,
+  name: cleanFileName(`${title.replace(/\s*[\\/]\s*/g, " ")}.png`),
+  contentType: "image/png",
+  size: png.byteLength,
+  body: png,
+});
+
 /**
- * A reply as the service sends it: its words, its files, its GIF or sticker, and where its card opens in the app. An
- * approval's card the person decides opens instead a page of its own, where they decide it with their PIN (ADR 0226):
- * minted each time it is listed, so a delivery listed twice carries two links, each good for one browser.
+ * A reply's charts as the surface gets them (`surfaceCharts`): pictures, each one more file of the delivery, and the
+ * reply's text with the charts that aren't pictures written out.
  */
-async function contentOf(db: Database, orgId: string, m: StoredMessage, link: { id: string; userId: string }) {
+async function chartsOf(db: Executor, orgId: string, m: StoredMessage, locale: string) {
+  if (!m.body.includes("```chart")) return { text: m.body, files: [] };
+  const charts = await surfaceCharts(m, locale, await chartTone(db, orgId, m.authorAgentId));
+  return { text: charts.text, files: charts.pictures.map((p) => pictureFile(p.id, p.title, p.png)) };
+}
+
+/**
+ * An approval card as the person reads it on the surface. The stored body is the server's line in English around the
+ * tool's own title, which the apps never show: they word the card themselves. Here the same words are written in the
+ * person's language (`approvalTitleIn`). Null when the request can't be read as the person: the stored body stands.
+ *
+ * `offer`: what the surface shows above its two buttons (ADR 0226). Only for a request it has a text for
+ * (`surfaceApprovalText`), theirs to decide now, with no other request waiting on `messageId`, its card (a run waits
+ * for every request of a card, so one answered there would leave the others unseen). Null otherwise: the card goes
+ * out with its link, and the app shows the rest.
+ */
+async function approvalOf(
+  db: Database,
+  orgId: string,
+  userId: string,
+  card: { approvalId: string; messageId: string },
+  locale: AppLocale,
+) {
+  // Whatever keeps it from being read (gone, not theirs to see, a failed read) leaves the stored body: one request
+  // never holds up everyone's replies.
+  const approval = await getApproval(db, userId, orgId, card.approvalId).catch(() => null);
+  if (!approval) return null;
+  const text = serverText(locale, "chat.body.approval_request", { title: approvalTitleIn(locale, approval) });
+  // Of a pending request alone.
+  if (!approval.canDecide) return { text, offer: null };
+  const shown = await surfaceApprovalText(db, userId, locale, approval.id);
+  if (!shown) return { text, offer: null };
+  const [another] = await db
+    .select({ id: approvals.id })
+    .from(approvals)
+    .where(
+      and(
+        eq(approvals.orgId, orgId),
+        eq(approvals.messageId, card.messageId),
+        eq(approvals.status, "pending"),
+        ne(approvals.id, approval.id),
+      ),
+    )
+    .limit(1);
+  return { text, offer: another ? null : { id: approval.id, title: shown.text, hash: shown.hash } };
+}
+
+/**
+ * Keeps on the card what its buttons were first listed with (`meta.surfaceOffer`), and says whether `hash` is that. The
+ * first one stands: the service may be sending it while the card is listed again, so a text that changed since (a Vault
+ * item renamed) has no buttons and is decided in the app.
+ */
+async function firstOffer(db: Database, card: StoredMessage, hash: string): Promise<boolean> {
+  if (card.meta.surfaceOffer !== undefined) return card.meta.surfaceOffer === hash;
+  const kept = sql`coalesce(${messages.meta} -> 'surfaceOffer', to_jsonb(${hash}::text))`;
+  const [row] = await db
+    .update(messages)
+    .set({ meta: sql`jsonb_set(${messages.meta}, '{surfaceOffer}', ${kept})` })
+    .where(
+      and(
+        eq(messages.orgId, card.orgId),
+        eq(messages.id, card.id),
+        inMillisecondOf(messages.createdAt, card.createdAt),
+      ),
+    )
+    .returning({ meta: messages.meta });
+  return row?.meta.surfaceOffer === hash;
+}
+
+/**
+ * Whether `approval` went to this link with buttons and would again, saying the same: its card was listed with them
+ * (`firstOffer`) in a delivery there that was sent or may be on its way, and the offer made anew is that one. A settled
+ * one is offered no more: that it was is enough.
+ */
+export async function offeredOnSurface(
+  db: Database,
+  link: { id: string; userId: string },
+  approval: Pick<typeof approvals.$inferSelect, "id" | "orgId" | "messageId" | "status">,
+): Promise<boolean> {
+  if (!approval.messageId) return false;
+  const [row] = await db
+    .select({ at: surfaceDeliveries.messageCreatedAt })
+    .from(surfaceDeliveries)
+    .where(
+      and(
+        eq(surfaceDeliveries.orgId, approval.orgId),
+        eq(surfaceDeliveries.linkId, link.id),
+        eq(surfaceDeliveries.kind, "reply"),
+        eq(surfaceDeliveries.messageId, approval.messageId),
+        or(isNull(surfaceDeliveries.outcome), eq(surfaceDeliveries.outcome, "sent")),
+      ),
+    );
+  const card = row ? await messageOf(db, approval.orgId, approval.messageId, row.at) : null;
+  // A request that joined another's card is never the one its delivery offers.
+  if (!card || card.deletedAt || card.meta.approvalId !== approval.id) return false;
+  if (card.meta.surfaceOffer === undefined) return false;
+  if (approval.status !== "pending") return true;
+  const locale = await personLocale(db, link.userId);
+  const shown = await approvalOf(
+    db,
+    approval.orgId,
+    link.userId,
+    { approvalId: approval.id, messageId: card.id },
+    locale,
+  );
+  return shown?.offer?.hash === card.meta.surfaceOffer;
+}
+
+/**
+ * A reply as the service sends it: its words, its files, its GIF or sticker, where its card opens in the app, and the
+ * approval the person may decide from the surface.
+ */
+async function contentOf(db: Database, orgId: string, m: StoredMessage, link: { userId: string }, locale: AppLocale) {
   const { artifacts, artifactVersions, agentQuestions } = schema;
   const ids = fileIdsOf(m.meta);
   const attached = ids.length
@@ -388,6 +649,7 @@ async function contentOf(db: Database, orgId: string, m: StoredMessage, link: { 
     const a = attached.find((x) => x.id === id && x.kind === "file");
     return a ? [{ id: a.id, name: a.name ?? a.title, contentType: a.contentType, size: a.size }] : [];
   });
+  const charts = await chartsOf(db, orgId, m, locale);
   const media = mediaOf(m.meta);
   const meta = m.meta;
   const cardKind: CardKind | null = meta.questionId
@@ -408,30 +670,23 @@ async function contentOf(db: Database, orgId: string, m: StoredMessage, link: { 
           .from(agentQuestions)
           .where(and(eq(agentQuestions.orgId, orgId), eq(agentQuestions.id, meta.questionId)))
       : [];
+  const approval =
+    typeof meta.approvalId === "string"
+      ? await approvalOf(db, orgId, link.userId, { approvalId: meta.approvalId, messageId: m.id }, locale)
+      : null;
+  const offer = approval?.offer;
+  const offered = offer ? await firstOffer(db, m, offer.hash).catch(() => false) : false;
   return {
     messageId: m.id,
-    text: m.body,
-    files,
+    text: approval?.text ?? charts.text,
+    files: [...files, ...charts.files.map(({ body: _, ...file }) => file)],
     media: media
       ? media.kind === "gif"
         ? { kind: "gif" as const, id: media.id, title: media.title }
         : { kind: "sticker" as const, mood: media.mood }
       : null,
-    card: cardKind
-      ? {
-          kind: cardKind,
-          url:
-            (cardKind === "approval" &&
-              typeof meta.approvalId === "string" &&
-              (await confirmPageLink(db, {
-                orgId,
-                linkId: link.id,
-                userId: link.userId,
-                approvalId: meta.approvalId,
-              }))) ||
-            messageLink(orgId, m),
-        }
-      : null,
+    card: cardKind ? { kind: cardKind, url: messageLink(orgId, m) } : null,
+    approval: offer && offered ? { id: offer.id, title: offer.title } : null,
     choices: question?.choices?.length ? question.choices : null,
     nudge: null,
   };
@@ -463,15 +718,16 @@ export async function fallBack(deps: DeliveryDeps, deliveryId: string): Promise<
 }
 
 /**
- * The bytes of one file of a delivery's reply, read as the linked person. `surface.file_gone` when the delivery is
- * unknown or older than `SURFACE_DELIVERY_KEEP_MS`, its link ended, the file isn't on its message, or the bytes are
- * gone: the same answer for each.
+ * The bytes of one file of a delivery's reply, read as the linked person: a file on its message, or one of its charts
+ * as the picture the delivery listed. `surface.file_gone` when the delivery is unknown or older than
+ * `SURFACE_DELIVERY_KEEP_MS`, its link ended, the file isn't on its message, or the bytes are gone: the same answer
+ * for each.
  */
 export async function deliveryFile(deps: DeliveryDeps, deliveryId: string, artifactId: string) {
   const gone = () => new NotFoundError("This file is not available", "surface.file_gone");
   if (!deps.artifacts || !surfaceOn()) throw gone();
   const [found] = await deps.db
-    .select({ row: surfaceDeliveries, userId: surfaceLinks.userId })
+    .select({ row: surfaceDeliveries, userId: surfaceLinks.userId, link: surfaceLinks })
     .from(surfaceDeliveries)
     .innerJoin(surfaceLinks, eq(surfaceLinks.id, surfaceDeliveries.linkId))
     .where(
@@ -484,7 +740,22 @@ export async function deliveryFile(deps: DeliveryDeps, deliveryId: string, artif
     );
   const row = found?.row;
   const message = row?.messageId ? await messageOf(deps.db, row.orgId, row.messageId, row.messageCreatedAt) : null;
-  if (!found || !row || !message || message.deletedAt || !fileIdsOf(message.meta).includes(artifactId)) throw gone();
+  if (!found || !row || !message || message.deletedAt) throw gone();
+  const audit = { linkId: row.linkId, userId: found.userId, orgId: row.orgId };
+  if (!fileIdsOf(message.meta).includes(artifactId)) {
+    // Not a file on the message: one of its charts, by the id its listing derived, or nothing. A picture has no
+    // artifact whose access says who may read it, so the link and the membership are checked as the listing does.
+    // Only the chart asked for is drawn, with no limit of count or time: a picture that was listed is there to read.
+    const spec = chartOfFile(message, artifactId);
+    const { link } = found;
+    if (!spec || link.status !== "active") throw gone();
+    if (!(await getMembership(deps.db, link.userId, row.orgId))) throw gone();
+    const locale = await personLocale(deps.db, link.userId);
+    const png = await chartPng(spec, locale, await chartTone(deps.db, row.orgId, message.authorAgentId));
+    if (!png) throw gone();
+    const { id: _, ...picture } = pictureFile(artifactId, spec.title, png);
+    return { ...picture, audit };
+  }
   try {
     const file = await artifactFile(deps.artifacts, found.userId, row.orgId, artifactId);
     return {
@@ -492,7 +763,7 @@ export async function deliveryFile(deps: DeliveryDeps, deliveryId: string, artif
       contentType: file.contentType,
       size: file.body.byteLength,
       name: file.filename,
-      audit: { linkId: row.linkId, userId: found.userId, orgId: row.orgId },
+      audit,
     };
   } catch (error) {
     if (error instanceof NotFoundError || error instanceof ForbiddenError) throw gone();
@@ -511,5 +782,5 @@ export async function pruneSurfaceRows(db: Executor): Promise<number> {
     .delete(surfaceCalls)
     .where(lt(surfaceCalls.at, new Date(now - SURFACE_CALL_KEEP_MS)))
     .returning({ id: surfaceCalls.id });
-  return deliveries.length + calls.length + (await prunePageLinks(db));
+  return deliveries.length + calls.length;
 }

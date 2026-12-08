@@ -157,6 +157,17 @@ export function mentionTone(color, dark = false) {
 }
 
 /**
+ * An agent's own fill for its main action on a request card ("Approve", "Share"): the deep tone of its sky's gradient,
+ * pushed toward black in 5% steps until white words on it pass WCAG AA (4.5:1). The same in both themes.
+ */
+export function actionTone(color) {
+  const [, deep] = gradientOf(color);
+  let tone = deep;
+  for (let k = 0.05; k <= 1 && contrastOf(tone, "#ffffff") < 4.5; k += 0.05) tone = mixHex(deep, "#000000", k);
+  return tone;
+}
+
+/**
  * A custom color's [top, bottom], built like the presets: the bottom is the color itself, its lightness held
  * between graphite's and a level where the white eyes and text still read (luminance ≤ 0.28, about 3:1 against
  * white, which also keeps it off a dark theme's background); the top is the same hue 26 points lighter.

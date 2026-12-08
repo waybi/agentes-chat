@@ -2,7 +2,7 @@ import { type AgentColorName, gradientOf, mixHex } from "@agenteschat/ui/agent/e
 import { memo, useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { useFrameTime, useLivePaused } from "@/agent/live";
-import { useAppActive } from "@/lib/useAppActive";
+import { INACTIVE_GRACE_MS, useAppActive } from "@/lib/useAppActive";
 import { useReducedMotion, useTheme } from "@/ui/theme";
 import { CellCanvas } from "../browser/TrailPixels";
 import { RUN_SLOTS } from "./logic";
@@ -173,7 +173,7 @@ function LaneSprite({
  */
 function useTicker(active: boolean, ms: number): number {
   const paused = useLivePaused();
-  const inFront = useAppActive();
+  const inFront = useAppActive(INACTIVE_GRACE_MS);
   const on = active && !paused && inFront;
   const [t, setT] = useState(() => Date.now() / 1000);
   useEffect(() => {

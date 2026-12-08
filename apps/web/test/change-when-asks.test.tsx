@@ -39,7 +39,7 @@ describe("Mudar quando perguntar", () => {
     // In the ⋯ that ends the decision's row, with the agent's choice now at its end.
     expect(card().querySelector(".rq__foot > .ap-more")).toBeTruthy();
     expect(await moreItems(card())).toEqual([
-      { name: "Mudar quando perguntar", description: null, hint: "Só no arriscado" },
+      { name: "Mudar quando perguntar", description: null, hint: "Só o arriscado" },
     ]);
     const dialog = await openChoices(card());
     expect(dialog.textContent).toContain("Quando Ada pergunta a uma pessoa antes de agir.");

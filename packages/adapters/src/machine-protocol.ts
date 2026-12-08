@@ -1574,10 +1574,15 @@ export const VAULT_TYPE_REFUSALS = [
    */
   "get_blocked",
   /**
-   * Before a password: the guard that stops it leaving in an address wasn't confirmed by Chrome in time, so nothing
-   * was typed (the guard is armed, and acknowledged, before every fill).
+   * Before a password: the guard that stops it leaving in an address wasn't confirmed by Chrome, so nothing was typed
+   * (the guard is armed, and acknowledged, before every fill).
    */
   "unguarded",
+  /**
+   * The same, because the runner's connection to Chrome was gone and couldn't be made again: the runner restarted that
+   * Chrome on its page, and the agent reads the page and types again. An older server shows the runner's own words.
+   */
+  "browser_restarted",
 ] as const;
 export type VaultTypeRefusal = (typeof VAULT_TYPE_REFUSALS)[number];
 /** Keys one `exec` may carry (`ExecVault`). */

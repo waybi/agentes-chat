@@ -78,11 +78,16 @@ export function World({
   children: ReactNode;
 }) {
   // As the agent page's cover: light tones only, a pool of light behind the lead's face, the faint passing agents clear
-  // of it and of the column.
+  // of it, of the column and of the header's logo and controls.
   const col = useRef<HTMLDivElement>(null);
+  const top = useRef<HTMLElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const cover = useMemo(() => {
-    const clear = () => [col.current?.querySelector(".onbw__agent[data-lead]") ?? null, col.current];
+    const clear = () => [
+      col.current?.querySelector(".onbw__agent[data-lead]") ?? null,
+      col.current,
+      ...(top.current?.children ?? []),
+    ];
     return agentCoverOptions("sky", { clear, pool: facePool(host, clear, 0.5) });
   }, []);
   const speaker = sayBy ?? cast[0]?.id;
@@ -91,7 +96,7 @@ export function World({
       <div className="onbw__cover" ref={host} aria-hidden="true">
         <PixelSky options={cover} />
       </div>
-      <header className="onbw__top">
+      <header className="onbw__top" ref={top}>
         <span className="onbw__top-start">{start}</span>
         {end}
       </header>

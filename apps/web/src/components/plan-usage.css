@@ -263,16 +263,6 @@ html:not([data-pointer]) .plan-row__place--grip:focus-visible {
 .plan-row__body > .plan-details:last-child {
   margin-bottom: var(--space-2);
 }
-/* The head already says where the plan stands. */
-.plan-row__body .ac-planmeter > .ac-planmeter__state {
-  display: none;
-}
-.plan-row__body .ac-planmeter {
-  gap: var(--space-4);
-}
-.plan-row__body .ac-planmeter__windows {
-  gap: var(--space-3);
-}
 /* Open, the bars below say what the head's meter said: it fades and keeps its room, so the name never moves. */
 .plan-row__head > .plan-row__meter {
   transition: opacity var(--dur-base) ease;

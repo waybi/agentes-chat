@@ -4,7 +4,7 @@ import { setupDom } from "../testing/dom";
 setupDom();
 
 import { act, fireEvent, render, within } from "@testing-library/react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Dialog,
   DialogBody,
@@ -70,6 +70,39 @@ describe("floating layers", () => {
     const ask = body().getByRole("dialog", { name: "Usar o plano de Wagner?" });
     expect(card.contains(ask)).toBe(false);
     expect(card.compareDocumentPosition(ask) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test("a popover placed by another box opens beside that box, not beside its trigger inside it", async () => {
+    // The tests' DOM lays nothing out: a day 200px tall whose "+2" sits at its foot.
+    const native = HTMLElement.prototype.getBoundingClientRect;
+    const box = (top: number, height: number) =>
+      ({ top, bottom: top + height, left: 0, right: 150, width: 150, height, x: 0, y: top }) as DOMRect;
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      if (this.hasAttribute("data-day")) return box(100, 200);
+      if (this.textContent === "+2") return box(270, 20);
+      return box(0, 0);
+    };
+    try {
+      function Day() {
+        const day = useRef<HTMLDivElement>(null);
+        return (
+          <div data-day="" ref={day}>
+            <Popover open label="Terça" side="bottom" placeBy={day} trigger={<button type="button">+2</button>}>
+              Cinco eventos
+            </Popover>
+          </div>
+        );
+      }
+      render(<Day />);
+      await act(() => new Promise((r) => setTimeout(r, 20)));
+      const wrapper = document.querySelector("[data-radix-popper-content-wrapper]") as HTMLElement;
+      // 6 past the whole day, under it (300) or, where the room says, over it (100): never 6 past "+2" (296, 264),
+      // which covers part of the day.
+      const y = Number(/translate\([^,]+, (-?[\d.]+)px\)/.exec(wrapper.style.transform)?.[1]);
+      expect([94, 306]).toContain(y);
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = native;
+    }
   });
 
   test("every anchored layer keeps room from the viewport's edges", async () => {
