@@ -270,6 +270,8 @@ test.skipIf(!posix)(
     expect((await detectExecutors(run("grok 1.0.34 (3736acbc8658) [stable]"))).found.grok).toEqual({
       version: "grok 1.0.34 (3736acbc8658) [stable]",
       models: [{ id: "grok-4.6" }],
+      // The computer's own Grok can think: `grok models` listed a model (ADR 0142 addendum).
+      loggedIn: true,
     });
     expect((await detectExecutors(run("1.0.0"))).found.grok).toBeUndefined();
   },
@@ -400,15 +402,13 @@ test.skipIf(!posix)(
 );
 
 test.skipIf(!posix)(
-  "an account's turn: none or gone refused, signed out is not_logged_in, a limit is plan_limit, the agent's secrets never leave",
+  "an account's turn: gone is account_missing, signed out is not_logged_in, a limit is plan_limit; with no account the computer's own `~/.grok` thinks",
   async () => {
     const root = tempDir("brain-grok-");
     dirs.push(root);
-    const { ctx, accountDir } = turnContext(root);
+    const { ctx, accountDir, home } = turnContext(root);
     const run = async (over: Record<string, unknown>, c: object = ctx) =>
       ((await handleRequest(c as never, turn(over), scopeOf() as never)) as { final: CodexBrainEvent }).final;
-    expect(await run({ account: undefined })).toMatchObject({ type: "error", code: "not_logged_in" });
-    expect(await run({ runId: RUN.replace(/1$/, "4") })).toMatchObject({ type: "error", code: "not_logged_in" });
     const gone = { ...ctx, codex: { ...ctx.codex, accounts: { accountDir: () => null } } };
     expect(await run({ runId: RUN.replace(/1$/, "5") }, gone)).toEqual({
       type: "error",
@@ -421,6 +421,18 @@ test.skipIf(!posix)(
       type: "error",
       code: "plan_limit",
     });
+    // No account (ADR 0142 addendum): the computer user's own `~/.grok`. With no config there the turn is refused;
+    // with one it runs in the agent's own home, which holds that config's model tables and our server alone.
+    const person = path.join(root, "person", ".grok");
+    mkdirSync(person, { recursive: true });
+    const ownCtx = { ...ctx, codex: { ...ctx.codex, ownGrokHome: person } };
+    expect(await run({ account: undefined }, ownCtx)).toMatchObject({ type: "error", code: "not_logged_in" });
+    writeFileSync(path.join(person, "config.toml"), '[model.galaxy]\nmodel = "glm"\n');
+    writeFileSync(path.join(person, "auth.json"), "{}");
+    expect(await run({ account: undefined, runId: RUN.replace(/1$/, "4") }, ownCtx)).toMatchObject({ type: "done" });
+    const own = readFileSync(path.join(home, "brain", "grok-own", AGENT.id, "config.toml"), "utf8");
+    expect(own).toContain("[model.galaxy]");
+    expect(own).toContain(`[mcp_servers.${CODEX_MCP_SERVER}]`);
   },
   20_000,
 );

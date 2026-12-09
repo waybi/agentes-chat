@@ -603,7 +603,7 @@ export const ownSignInReady = (
  * agent thinks with it: on a computer its owner connected, whatever that computer reported, and to an admin who
  * doesn't own the agent wherever it is (what it thinks with). To that admin also wherever its owner connected the
  * computer: only the person who connected it sees whether that CLI is signed in there. Never for account-only brains
- * (`antigravity`, `grok`, `devin`), which cannot run without a connected account.
+ * (`antigravity`, `devin`), which cannot run without a connected account.
  */
 export const ownSignInListed = (
   brain: Pick<AgentBrain, "ownSignIn" | "brain" | "account" | "canUsePlans">,

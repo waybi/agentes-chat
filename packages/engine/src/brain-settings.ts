@@ -261,13 +261,22 @@ export const cursorModels = (listed: readonly { id: string; label?: string; inPl
       }),
     );
 
-/** Grok Build's models (ADR 0142): what its CLI listed on the agent's computer (`grok models`), else `GROK_BUILD_MODELS`. */
-export const grokModels = (listed: readonly { id: string; label?: string }[] = []): BrainModelOption[] =>
-  (listed.length ? listed : GROK_BUILD_MODELS).map((m) => ({
-    value: m.id,
-    label: m.label || m.id,
-    ...(catalogModelOf(m.id) ? { modelId: m.id } : {}),
-  }));
+/** Grok Build's models (ADR 0142): what its CLI listed on the agent's computer (`grok models`), else `GROK_BUILD_MODELS`;
+ *  a model's own effort levels as the computer's `~/.grok/config.toml` gives them (ADR 0142 addendum). */
+export const grokModels = (
+  listed: readonly { id: string; label?: string; efforts?: string[] }[] = [],
+): BrainModelOption[] => {
+  const all: readonly { id: string; label?: string; efforts?: string[] }[] = listed.length ? listed : GROK_BUILD_MODELS;
+  return all.map((m) => {
+    const efforts = Array.isArray(m.efforts) ? m.efforts.filter(isBrainEffort) : [];
+    return {
+      value: m.id,
+      label: m.label || m.id,
+      ...(catalogModelOf(m.id) ? { modelId: m.id } : {}),
+      ...(efforts.length ? { efforts } : {}),
+    };
+  });
+};
 
 /** The Pi CLI's models (ADR 0269): what it listed on the agent's computer (`pi --list-models`); with none listed the CLI's own default runs. */
 export const piModels = (
@@ -2444,6 +2453,9 @@ function ownSignIns(
   // Pi's own: the computer user's `~/.pi/agent` providers (`models.json`) or sign-ins (`auth.json`), which its
   // `--list-models` lists (`loggedIn`). No plan, no usage: a provider's key is the person's, not a subscription here.
   if (can("pi") && executors?.pi?.loggedIn === true) out.pi = {};
+  // Grok's own (ADR 0142 addendum): the computer user's `~/.grok` — its grok.com sign-in or a provider of its own
+  // `config.toml` (a BYOK key) — as `grok models` lists them (`loggedIn`). No plan, no usage, as Pi's.
+  if (can("grok") && executors?.grok?.loggedIn === true) out.grok = {};
   return out;
 }
 

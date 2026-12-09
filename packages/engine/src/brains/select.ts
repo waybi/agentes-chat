@@ -5,6 +5,7 @@ import {
   CODEX_WINDOWS_PROTOCOL,
   CURSOR_PROTOCOL,
   DEVIN_PROTOCOL,
+  GROK_OWN_PROTOCOL,
   GROK_PROTOCOL,
   GROK_WINDOWS_PROTOCOL,
   isBrainEffort,
@@ -504,6 +505,14 @@ export function computerBrainUnavailable(
     }
     const old = cliOutdated(status, kind, name);
     if (old) return old;
+    // A Grok turn with no account thinks with the computer's own `~/.grok` (ADR 0142 addendum): a runner before
+    // `GROK_OWN_PROTOCOL` refuses it, so this waits for its update instead.
+    if (kind === "grok" && !account && status.protocol < GROK_OWN_PROTOCOL) {
+      return {
+        code: "runner_outdated",
+        message: `The agentes.chat program on ${status.name} is too old for Grok agents that think with the computer's own Grok config. ${runnerUpdateWay(status)}`,
+      };
+    }
     return accountUnavailable(status, account, kind);
   }
   if (kind !== "codex") return kind satisfies never;

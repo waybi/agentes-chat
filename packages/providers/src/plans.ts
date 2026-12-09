@@ -577,11 +577,12 @@ export const SHARED_SIGN_INS: Readonly<
 };
 
 /**
- * Computer brains whose CLI never thinks with the computer's own sign-in, only a connected account (ADR 0142, ADR 0143
- * §3, ADR 0253 §3). Not Pi: its `~/.pi/agent` is a person's own providers (`models.json`, `auth.json`), and a turn
- * copies that into the agent's own agent dir (ADR 0269 addendum).
+ * Computer brains whose CLI never thinks with the computer's own sign-in, only a connected account (ADR 0143 §3,
+ * ADR 0253 §3). Not Pi, and not Grok: their own config is a person's own providers — Pi's `~/.pi/agent`
+ * (`models.json`, `auth.json`) and Grok's `~/.grok` (`config.toml`'s model tables, `auth.json`) — and a turn copies
+ * that into the agent's own home (ADR 0269 addendum, ADR 0142 addendum).
  */
-export const ACCOUNT_ONLY_BRAINS = ["antigravity", "grok", "devin"] as const;
+export const ACCOUNT_ONLY_BRAINS = ["antigravity", "devin"] as const;
 export const accountOnlyBrain = (kind: string) => (ACCOUNT_ONLY_BRAINS as readonly string[]).includes(kind);
 
 /**

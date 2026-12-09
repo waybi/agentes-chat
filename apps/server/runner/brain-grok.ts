@@ -24,6 +24,7 @@ import { ConsoleDecoder } from "./console-text";
 import { RunnerError } from "./errors";
 import { killTree } from "./exec";
 import { cliSpawn, GROK_BIN } from "./executors";
+import { GROK_PLANTED, grokModelEfforts, prepareGrokHome, readGrokConfig } from "./grok-home";
 import { CODEX_MCP_ENV, CODEX_MCP_SERVER, redactDeep } from "./mcp";
 import { resolveForAgent } from "./paths";
 import type { Spawn } from "./scope-gate";
@@ -36,10 +37,14 @@ import { turnZoneEnv } from "./turn-zone";
  * the same parser. Flags as `grok --help` and Grok Build 1.0.34's docs (`docs/user-guide/14-headless-mode.md`, `18-sandbox.md`,
  * `22-permissions-and-safety.md`) list them, read 2026-11-04.
  *
- * - Always an account: `GROK_HOME` is the account's folder (its `auth.json`), and its `config.toml` holds our MCP
+ * - With an account: `GROK_HOME` is the account's folder (its `auth.json`), and its `config.toml` holds our MCP
  *   server alone, rewritten when it differs. Every value that changes per turn (the run, the token) reaches the
- *   server through the env, so the account's turns of several agents share one file. No account (the computer's own
- *   `~/.grok`): refused, our bridge would have to go into the person's own config.
+ *   server through the env, so the account's turns of several agents share one file.
+ * - With no account (the computer's own `~/.grok`, ADR 0142 addendum): the turn's home is
+ *   `brain/grok-own/<agent>`, holding the person's own model tables (their BYOK providers and models, the key each
+ *   `[auth_provider.*]` command reads) and our MCP server alone — nothing else of their config (`grok-home.ts`),
+ *   with their grok.com sign-in copied in. `--effort` then follows what that model takes there
+ *   (`grokModelEfforts`), so `xhigh` and `max` reach a model that names them.
  * - The chat: `system`/`init` names Grok's session (`session_id`); our session → that session lives in
  *   `<runner home>/brain/grok-chats.json` (per account). The first turn of a chat leads its prompt with the engine's
  *   context (`cursorPrompt`); a runner that lost it, or a resume Grok can't find, starts a new chat with it again.
@@ -148,7 +153,7 @@ export function grokConfig(input: { command?: string[]; url?: string }): string 
  * plugins (Grok Build 1.0.34's docs `10-hooks.md`, `26-config-reference.md`, `05-configuration.md`, `09-plugins.md`).
  * Removed before every turn. Its `hooks/` the sandbox itself keeps read-only, and `requirements.toml` only counts signed.
  */
-export const GROK_PLANTED = ["managed_config.toml", "trusted_folders.toml", "lsp.json", "plugins"] as const;
+export { GROK_PLANTED };
 
 /**
  * Writes `<home>/config.toml` (written whole, then renamed) when it isn't that already, after dropping `GROK_PLANTED`.
@@ -171,8 +176,20 @@ export function writeGrokConfig(home: string, text: string) {
 export const GROK_WINDOWS_RULES =
   "On this Windows computer your own shell runs only read-only commands and your edit tools write only inside the working folder. Run any other command with the run_code tool.";
 
-/** `--effort`: Grok's canonical levels, `xhigh` and `max` as `high` (a model accepts only the levels its menu has). */
-const grokEffort = (effort?: BrainEffort) => (effort === "xhigh" || effort === "max" ? "high" : effort);
+/** `--effort`: Grok's canonical levels, `xhigh` and `max` as `high` (a model accepts only the levels its menu has).
+ *  `efforts`: the levels the person's own `config.toml` gives the model (`grokModelEfforts`): the level itself when it
+ *  names it, else the nearest one under it, and none at all for a model that takes no effort. */
+const EFFORT_ORDER: readonly BrainEffort[] = ["low", "medium", "high", "xhigh", "max"];
+const grokEffort = (effort?: BrainEffort, efforts?: readonly string[] | null): string | undefined => {
+  if (!effort) return undefined;
+  if (efforts === undefined || efforts === null) return effort === "xhigh" || effort === "max" ? "high" : effort;
+  if (efforts.length === 0) return undefined;
+  if (efforts.includes(effort)) return effort;
+  const at = EFFORT_ORDER.indexOf(effort);
+  return EFFORT_ORDER.slice(0, at + 1)
+    .reverse()
+    .find((level) => efforts.includes(level));
+};
 
 /** The `grok` arguments for one turn. */
 export function grokTurnArgs(input: {
@@ -180,6 +197,8 @@ export function grokTurnArgs(input: {
   chat?: string;
   model?: string;
   effort?: BrainEffort;
+  /** The effort levels the model takes in the computer's own config (`grokModelEfforts`); absent: the CLI's own. */
+  efforts?: readonly string[] | null;
   profile?: CommandProfile;
   /** The team's right hand: the meta-tools alone. */
   locked?: boolean;
@@ -189,7 +208,7 @@ export function grokTurnArgs(input: {
   promptFile?: string;
 }): string[] {
   const ours = `MCPTool(${CODEX_MCP_SERVER}__*)`;
-  const effort = grokEffort(input.effort);
+  const effort = grokEffort(input.effort, input.efforts);
   return [
     ...(input.promptFile ? ["--prompt-file", input.promptFile] : ["-p", input.prompt]),
     "--output-format",
@@ -363,6 +382,10 @@ export interface GrokTurnInput {
   mcp: { token: string; url?: string };
   /** The account: its folder is `GROK_HOME`, its chats are its own. */
   account: { id: string; home: string };
+  /** The computer user's own Grok home (`~/.grok`), when this turn thinks with it (`account.id` "own"). */
+  seedFrom?: string;
+  /** The effort levels the model takes in that own config (`grokModelEfforts`); absent: the CLI's own levels. */
+  efforts?: readonly string[] | null;
   profile?: CommandProfile;
   /** The team's right hand (`cwd` its empty `chatFolder`): killed at a tool of Grok's own. */
   chat?: boolean;
@@ -392,10 +415,9 @@ export async function runGrokTurn(input: GrokTurnInput, opts: GrokTurnOptions): 
   const platform = opts.platform ?? process.platform;
   const windows = platform === "win32";
   try {
-    writeGrokConfig(
-      input.account.home,
-      grokConfig(input.mcp.url ? { url: input.mcp.url } : { command: opts.mcpCommand }),
-    );
+    const ours = grokConfig(input.mcp.url ? { url: input.mcp.url } : { command: opts.mcpCommand });
+    if (input.seedFrom) prepareGrokHome(input.account.home, ours, input.seedFrom);
+    else writeGrokConfig(input.account.home, ours);
   } catch (err) {
     return fail("grok_failed", `Couldn't set up the agent's tools for Grok: ${(err as Error).message}`, true);
   }
@@ -432,6 +454,7 @@ export async function runGrokTurn(input: GrokTurnInput, opts: GrokTurnOptions): 
       ...(chat ? { chat } : {}),
       ...(input.model ? { model: input.model } : {}),
       ...(input.effort ? { effort: input.effort } : {}),
+      ...(input.efforts !== undefined ? { efforts: input.efforts } : {}),
       profile: input.profile ?? "work",
       ...(input.chat ? { locked: true } : {}),
       ...(windows ? { windows } : {}),
@@ -594,6 +617,8 @@ export interface GrokBrainContext {
   bin?: string;
   grants?: string[];
   accounts?: AccountFolders;
+  /** Tests: the computer user's own Grok home (`os.homedir()` is read once per process, so a test names its own). */
+  ownGrokHome?: string;
   /** In a worker, a sign-in root keeps for all agents (protocol 67): the copy this turn gets (`AccountManager.grant`). */
   grant?: AccountGrant;
   spawn?: Spawn;
@@ -617,39 +642,51 @@ export async function handleGrokBrainTurn(
   }
   if (typeof req.mcp?.token !== "string" || !req.mcp.token)
     throw new RunnerError("bad_request", "mcp.token is required");
-  // ADR 0041: the account's folder or nothing (the computer's own `~/.grok` would need our bridge in its config).
+  // ADR 0041: the account's folder, or — with none (ADR 0142 addendum) — the computer user's own `~/.grok`, whose
+  // model tables the turn's own home takes (`grok-home.ts`): no connected Grok account is needed for a BYOK provider.
   const accountId: unknown = req.account;
-  if (accountId === undefined || accountId === null || accountId === "") {
+  const own = accountId === undefined || accountId === null || accountId === "";
+  if (!own && !isAccountId(accountId)) throw new RunnerError("bad_request", "Invalid account id");
+  let signIn: Awaited<ReturnType<typeof accountSignIn>> | null = null;
+  if (!own) {
+    try {
+      signIn = await accountSignIn(ctx.accounts, "grok", accountId, ctx.grant);
+    } catch (err) {
+      scope.emit({
+        type: "error",
+        code: "grok_failed",
+        message: `This computer couldn't hand the agent its Grok sign-in (${(err as Error).message}). Try again.`,
+        retryable: true,
+      });
+      return;
+    }
+    if (signIn === "signed_out") {
+      scope.emit({ type: "error", code: "not_logged_in", message: ACCOUNT_SIGNED_OUT, retryable: true });
+      return;
+    }
+    if (signIn === "missing") {
+      scope.emit({ type: "error", code: "account_missing", message: ACCOUNT_MISSING_MESSAGE.grok, retryable: false });
+      return;
+    }
+  }
+  const seedFrom = own ? (ctx.ownGrokHome ?? path.join(os.homedir(), ".grok")) : undefined;
+  const model = typeof req.model === "string" && req.model ? req.model : undefined;
+  // The levels the person's own config gives the model; a grok.com model (or a config that says nothing) keeps the
+  // CLI's own levels.
+  const ownConfig = seedFrom ? readGrokConfig(seedFrom) : null;
+  const efforts = ownConfig !== null && model ? grokModelEfforts(ownConfig, model) : undefined;
+  if (own && ownConfig === null) {
     scope.emit({
       type: "error",
       code: "not_logged_in",
-      message: "Grok thinks only with a Grok account connected for the agent. Connect one on the agent's page.",
+      message: `Grok thinks with the computer's own ${path.join(seedFrom ?? "", "config.toml")}, which isn't there.`,
       retryable: false,
     });
     return;
   }
-  if (!isAccountId(accountId)) throw new RunnerError("bad_request", "Invalid account id");
-  let signIn: Awaited<ReturnType<typeof accountSignIn>>;
-  try {
-    signIn = await accountSignIn(ctx.accounts, "grok", accountId, ctx.grant);
-  } catch (err) {
-    scope.emit({
-      type: "error",
-      code: "grok_failed",
-      message: `This computer couldn't hand the agent its Grok sign-in (${(err as Error).message}). Try again.`,
-      retryable: true,
-    });
-    return;
-  }
-  if (signIn === "signed_out") {
-    scope.emit({ type: "error", code: "not_logged_in", message: ACCOUNT_SIGNED_OUT, retryable: true });
-    return;
-  }
-  if (signIn === "missing") {
-    scope.emit({ type: "error", code: "account_missing", message: ACCOUNT_MISSING_MESSAGE.grok, retryable: false });
-    return;
-  }
-  const home = signIn.home;
+  const home = own
+    ? path.join(ctx.runnerHome, "brain", "grok-own", String(req.agent.id))
+    : (signIn as { home: string }).home;
   try {
     // A `chat` turn starts in an empty folder of its own, whatever the request names.
     const chat = req.permissions?.mode === "chat";
@@ -669,12 +706,14 @@ export async function handleGrokBrainTurn(
         runId: req.runId,
         sessionId: req.session.id,
         cwd,
-        ...(typeof req.model === "string" && req.model ? { model: req.model } : {}),
+        ...(model ? { model } : {}),
         ...(req.effort ? { effort: req.effort } : {}),
+        ...(efforts !== undefined ? { efforts } : {}),
         system: typeof req.system === "string" ? req.system : "",
         prompt: typeof req.prompt === "string" ? req.prompt : "",
         mcp: { token: req.mcp.token, ...(typeof req.mcp.url === "string" && req.mcp.url ? { url: req.mcp.url } : {}) },
-        account: { id: accountId, home },
+        account: own ? { id: "own", home } : { id: accountId as string, home },
+        ...(seedFrom ? { seedFrom } : {}),
         profile: codexProfileOf(req),
         ...(chat ? { chat } : {}),
       },
@@ -691,6 +730,6 @@ export async function handleGrokBrainTurn(
       },
     );
   } finally {
-    signIn.release?.();
+    signIn?.release?.();
   }
 }

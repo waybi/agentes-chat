@@ -504,7 +504,8 @@ describe("the model picker: the agent's AI changed in place", () => {
       allOwnRow,
     );
     expect(geminiTiles.find((x) => x.key === "gemini")?.accounts.map((a) => a.id)).toEqual(["acc-gemini"]);
-    expect(geminiTiles.find((x) => x.key === "grok")).toBeUndefined();
+    // Grok thinks with the computer's own `~/.grok` too (ADR 0142 addendum): its tile holds that sign-in alone.
+    expect(geminiTiles.find((x) => x.key === "grok")?.accounts.map((a) => a.id)).toEqual([null]);
     const brokenGemini = modelPickerTiles(
       t,
       { ...view, brain: "antigravity", account: null, options: [geminiOpt], accounts: [geminiAcc] },

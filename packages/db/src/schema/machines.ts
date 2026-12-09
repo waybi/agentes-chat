@@ -100,8 +100,16 @@ export interface MachineExecutors {
   cursor?: { version: string; models?: { id: string; label?: string; inPlan?: boolean }[] };
   /** OpenCode's CLI (protocol 39, ADR 0132) and the models it lists; `free`: OpenCode's free tier. */
   opencode?: { version: string; models?: { id: string; label?: string; free?: boolean }[] };
-  /** Grok Build, xAI's CLI (protocol 43, ADR 0142), and the models it lists. */
-  grok?: { version: string; models?: { id: string; label?: string }[] };
+  /**
+   * Grok Build, xAI's CLI (protocol 43, ADR 0142), and the models it lists. `loggedIn` (ADR 0142 addendum, protocol
+   * 107): its own `grok models` listed any — the computer's grok.com sign-in or a provider of its own `~/.grok`
+   * config — so the computer's own Grok can think; each model's `efforts` as that config gives them.
+   */
+  grok?: {
+    version: string;
+    loggedIn?: boolean;
+    models?: { id: string; label?: string; efforts?: string[] }[];
+  };
   /** Google's Antigravity CLI (protocol 44, ADR 0143), and the models it lists. */
   antigravity?: { version: string; models?: { id: string; label?: string }[] };
   /**

@@ -8,7 +8,7 @@ import type { PageLayout, PageLayoutRequest, PageSnapshot } from "./page-layout"
  */
 
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
-export const MACHINE_PROTOCOL_VERSION = 106;
+export const MACHINE_PROTOCOL_VERSION = 107;
 export const MIN_RUNNER_PROTOCOL = 1;
 /** From this protocol on, requests carry `agent` and each agent works in its own folder. */
 export const AGENT_FOLDERS_PROTOCOL = 2;
@@ -994,6 +994,14 @@ export const RIGHT_HAND_FOLDER_PROTOCOL = 105;
  * out without a computer below it.
  */
 export const BROWSER_LAYOUT_PROTOCOL = 106;
+/**
+ * From this protocol on (ADR 0142 addendum): a Grok turn with no account thinks with the computer user's own
+ * `~/.grok` — its `config.toml`'s model tables (their BYOK providers and keys) and its `auth.json` copied into the
+ * turn's own home beside our MCP server, `hello.executors.grok` carrying each model's `efforts` as that config gives
+ * them, and `loggedIn` saying whether `grok models` lists any model there. An older runner refuses such a turn
+ * (`not_logged_in`), so the server asks none of them for one.
+ */
+export const GROK_OWN_PROTOCOL = 107;
 /** Most servers a computer reports, most Vault keys one server takes, and most tools reported or hidden per server. */
 export const LOCAL_MCP_LIMITS = { servers: 40, keys: 10, needs: 20, tools: 200 } as const;
 /** A server's name as `claude mcp add` takes it, and a variable's name. */

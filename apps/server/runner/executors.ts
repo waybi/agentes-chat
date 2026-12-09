@@ -21,6 +21,7 @@ import {
 } from "@agenteschat/providers/plans";
 import { type CodexSignIn, codexLoginStatusOf } from "./codex-sign-in";
 import { consoleText } from "./console-text";
+import { grokModelEfforts, readGrokConfig } from "./grok-home";
 import { readSmallJson, writeJson } from "./json-file";
 import { localMcpServers } from "./local-mcp";
 import { usualDirs } from "./login-path";
@@ -360,23 +361,34 @@ export function cliSpawn(
   return { file: resolveCommand(file, pathList), args: [...pre, ...args] };
 }
 
-const defaultRun: Run = (command, args) =>
-  new Promise((resolve) => {
-    const run = cliSpawn([command], args);
-    execFile(
-      run.file,
-      run.args,
-      {
-        encoding: "buffer",
-        timeout: 8000,
-        maxBuffer: 1024 * 1024,
-        windowsHide: true,
-        env: run.env ? { ...process.env, ...run.env } : process.env,
-        windowsVerbatimArguments: run.windowsVerbatimArguments,
-      },
-      (err, stdout, stderr) => resolve(execResult(err, consoleText(stdout), consoleText(stderr))),
-    );
-  });
+/** A command run to its end within `timeout` ms, the way a look reads it. */
+const runFor =
+  (timeout: number): Run =>
+  (command, args) =>
+    new Promise((resolve) => {
+      const run = cliSpawn([command], args);
+      execFile(
+        run.file,
+        run.args,
+        {
+          encoding: "buffer",
+          timeout,
+          maxBuffer: 1024 * 1024,
+          windowsHide: true,
+          env: run.env ? { ...process.env, ...run.env } : process.env,
+          windowsVerbatimArguments: run.windowsVerbatimArguments,
+        },
+        (err, stdout, stderr) => resolve(execResult(err, consoleText(stdout), consoleText(stderr))),
+      );
+    });
+
+const defaultRun: Run = runFor(8000);
+
+/**
+ * The same, for a CLI whose `models` reads the network: Grok Build's takes ~15 s (its own catalog, then each provider
+ * of the config), which the 8 s of a look would kill every time, leaving its models whatever an earlier look kept.
+ */
+const slowRun: Run = runFor(40_000);
 
 /**
  * `execFile`'s answer as a look reads it. One killed past its time limit couldn't tell: on Windows the runtime reports
@@ -596,9 +608,37 @@ export function parsePiModels(output: string): CursorModelInfo[] {
 /** Grok Build's version line: `grok 1.0.34 (3736acbc8658) [stable]`; a `grok` that says anything else is skipped. */
 const GROK_VERSION = /^grok \d+\.\d+\.\d+\b/;
 
-/** Protocol 43 (ADR 0142): Grok Build and the models it lists (`grok models`). */
-function detectGrok(run: Run): Promise<Probe> {
-  return detectWithModels(run, GROK_BIN, GROK_VERSION, parseGrokModels);
+/**
+ * Attaches per-model `efforts` read from the computer user's own `~/.grok/config.toml` (`[model.<id>]`'s
+ * `reasoning_efforts`; none kept when `supports_reasoning_effort = false`), so the apps offer the levels that model
+ * really takes there — a BYOK model's `max` or `xhigh` — as Pi's are read from its `models.json` (ADR 0142 addendum).
+ * A model the config says nothing about keeps the CLI's own levels.
+ */
+export function withGrokModelEfforts(models: CursorModelInfo[], grokHome: string): CursorModelInfo[] {
+  if (!models.length) return models;
+  const config = readGrokConfig(grokHome);
+  if (config === null) return models;
+  return models.map((m) => {
+    const efforts = grokModelEfforts(config, m.id);
+    return efforts?.length ? { ...m, efforts } : m;
+  });
+}
+
+/** Protocol 43 (ADR 0142): Grok Build and the models it lists (`grok models`, which reads the network: `slowRun`). */
+async function detectGrok(run: Run): Promise<Probe> {
+  const own = run === defaultRun;
+  const probe = await detectWithModels(own ? slowRun : run, GROK_BIN, GROK_VERSION, parseGrokModels);
+  if (!probe.entry) return probe;
+  const models =
+    own && probe.entry.models?.length
+      ? withGrokModelEfforts(probe.entry.models, join(homedir(), ".grok"))
+      : probe.entry.models;
+  // The computer's own Grok can think when `grok models` lists any model: its grok.com sign-in, or a provider of its
+  // own `config.toml` (a BYOK key, which needs no sign-in). An empty list is its "not signed in", never unsure.
+  return {
+    ...probe,
+    entry: { ...probe.entry, ...(models ? { models } : {}), loggedIn: (models?.length ?? 0) > 0 },
+  };
 }
 
 /** Google's Antigravity CLI (ADR 0143). */

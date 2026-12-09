@@ -844,7 +844,7 @@ describe("a plan thinks only for its owner's agents, one account each", () => {
     expect(await row()).toMatchObject({ brain: "model", brainAccountId: null });
   });
 
-  test("account-only brains (antigravity, grok) reject account: null or missing account on switch", async () => {
+  test("account-only brains (antigravity) reject account: null or missing account on switch; Grok thinks with the computer's own config", async () => {
     const { fx, deps, machineId, row } = await world();
     await fx.db
       .update(schema.machines)
@@ -886,9 +886,10 @@ describe("a plan thinks only for its owner's agents, one account each", () => {
     const grokNull = await setAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id, {
       brain: "grok",
       account: null,
-    }).catch((e) => e);
-    expect(grokNull).toBeInstanceOf(ValidationError);
-    expect(grokNull.code).toBe("account.invalid");
+    });
+    // Grok is no account-only brain (ADR 0142 addendum): the computer's own `~/.grok` thinks, so no account is a choice.
+    expect(grokNull).toMatchObject({ brain: "grok", account: null });
+    expect(await row()).toMatchObject({ brain: "grok", brainAccountId: null });
     // With a connected account, saving succeeds; clearing back to null afterward is rejected.
     const saved = await setAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id, {
       brain: "antigravity",
@@ -916,10 +917,10 @@ describe("a plan thinks only for its owner's agents, one account each", () => {
   test("an account-only brain's account goes: its agent goes to the API, even on its owner's own computer", async () => {
     const { fx, account, row } = await world();
     await account(ANAS, fx.owner.id);
-    await fx.db.update(schema.machineAccounts).set({ kind: "grok" }).where(eq(schema.machineAccounts.id, ANAS));
+    await fx.db.update(schema.machineAccounts).set({ kind: "antigravity" }).where(eq(schema.machineAccounts.id, ANAS));
     await fx.db
       .update(schema.agents)
-      .set({ brain: "grok", brainAccountId: ANAS })
+      .set({ brain: "antigravity", brainAccountId: ANAS })
       .where(eq(schema.agents.id, fx.agent.id));
     expect(await releaseAgents(fx.db, fx.org.id, [ANAS])).toEqual([fx.agent.id]);
     expect(await row()).toMatchObject({ brain: "model", brainAccountId: null });
