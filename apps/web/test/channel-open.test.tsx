@@ -3,7 +3,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
-import { act, cleanup, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { trimming } from "@/pages/ChannelPage";
 import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
@@ -97,5 +97,43 @@ describe("a first page shorter than the list", () => {
       retry.click();
     });
     await waitFor(() => expect(olderCalls()).toBe(4), { timeout: 3000 });
+  });
+
+  /** The person scrolled up (the first screen's fill lets go) and came back down to the end. */
+  const scrolledBackToEnd = (log: HTMLElement) => {
+    fireEvent.wheel(log, { deltaY: -120 });
+    log.scrollTop = 0;
+    fireEvent.scroll(log);
+    log.scrollTop = log.scrollHeight - log.clientHeight;
+    fireEvent.scroll(log);
+  };
+
+  test("trimming drops the older pages once the person scrolled and the list scrolls", async () => {
+    trimming.afterMs = 100;
+    const { olderCalls, log } = await openShort();
+    await waitFor(() => expect(olderCalls()).toBe(1), { timeout: 3000 });
+    await waitFor(() => expect(document.querySelector('[data-message-id="m-0"]')).not.toBeNull(), {
+      timeout: 3000,
+    });
+    scrolledBackToEnd(log);
+    // Sixty rows scroll, and the fill no longer protects them: the trim clears them, and only the short list that
+    // leaves behind asks for them again (the scroll itself asks nothing: the older page was read whole).
+    await waitFor(() => expect(olderCalls()).toBe(2), { timeout: 3000 });
+  });
+
+  test("trimming keeps the older pages while the list cannot scroll, even after the person scrolled", async () => {
+    trimming.afterMs = 100;
+    const { olderCalls, log } = await openShort();
+    await waitFor(() => expect(olderCalls()).toBe(1), { timeout: 3000 });
+    await waitFor(() => expect(document.querySelector('[data-message-id="m-0"]')).not.toBeNull(), {
+      timeout: 3000,
+    });
+    scrolledBackToEnd(log);
+    // The person scrolled, so the fill's guard is gone; the list still cannot scroll, and clearing the pages would
+    // only leave a short first screen that asks for them again.
+    Object.defineProperty(log, "scrollHeight", { configurable: true, get: () => 100 });
+    await act(() => new Promise((r) => setTimeout(r, 500)));
+    expect(olderCalls()).toBe(1);
+    expect(document.querySelector('[data-message-id="m-0"]')).not.toBeNull();
   });
 });
