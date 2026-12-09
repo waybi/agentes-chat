@@ -1,7 +1,7 @@
 # 会话打开 200ms 优化方案
 
-- 状态：v11，review 004 修复；review 005 判“有条件通过”（私聊 p95 208.2 未严格过线）；本批已修应修 1、补应修 2 的失败/取消反例测试、修应修 4 与文档。v10 的 A 层不是稳定通过：18:27 的 20 样本私聊 p95 211.6、话题 p50 259.1 未过，18:38 的 20 样本五条全过；两次都压线。v11 把首帧从 10 行降到 4 行、话题面板也按首帧窗口挂载、列表不可滚动时自动揭示并补旧页，修掉 PGlite 低队列连续优先和补账把缓存写入当成已读。性能分支 `perf/conversation-open-200ms` 已合并 main `1c17edac60` 并推 origin；审查修复在 `fix/open-review-004`（`a29d6e4e2c`、`bd18b0123d` 与一份文档提交），已推 origin，未合并。4310 服务端是 main `1c17edac60`（20:25 启动）；网页 dist 在 22:44 从 main 重建，入口 `main-B2rwai-f.js`，服务端/网页一致；4311 副本已停
-- 日期：2026-12-07（v1–v7）；2026-12-08（v8、Phase 0 复测、v9、v10、v11）
+- 状态：v11，review 004 修复；review 005、review 006 均判“有条件通过”（私聊 p95 208.2 未严格过线）；review 006 的应修 1–7 已全部修完（1/2/3/7 见 D.15，4/5/6 是本行与下文的订正）。v10 的 A 层不是稳定通过：18:27 的 20 样本私聊 p95 211.6、话题 p50 259.1 未过，18:38 的 20 样本五条全过；两次都压线。v11 把首帧从 10 行降到 4 行、话题面板也按首帧窗口挂载、列表不可滚动时自动揭示并补旧页，修掉 PGlite 低队列连续优先和补账把缓存写入当成已读。性能分支 `perf/conversation-open-200ms` 已合并 main `1c17edac60` 并推 origin；审查修复在 `fix/open-review-004`（`a29d6e4e2c`、`bd18b0123d`、`a8915f2111`、`9c17867def`、`95bc411f53`、`3a84597989`、`66510bfc9a`，本批 `250fcc9567`、`bf688eb630`、`2d3b8bfcdb`、`fd33a74553` 与这份文档），已推 origin，未合并。4310 服务端是 `7a2934ec8a`（= origin/main，12-09 19:57 启动）；网页 dist 在 12-09 20:27 构建，入口 `main-CcylbYrK.js`，服务端/网页一致；4311 副本已停
+- 日期：2026-12-07（v1–v7）；2026-12-08（v8、Phase 0 复测、v9、v10、v11）；2026-12-09（review 005、006 的应修与文档）
 - 代码基线：`0.1.27`，`main`（含本机自定义改动）
 - 目标环境：自部署单机（桌面端 → `127.0.0.1:<port>`），PGlite，`SERVER_ROLE=all`
 - 相关决策：ADR 0268（首屏一次读取）、ADR 0029（Threads）、ADR 0128（任务管理器）
@@ -49,7 +49,7 @@ review 004 判“不通过”的三条阻断，处理如下：4310 的旧服务�
 - **过 A 层**：频道 p95 119ms；toggle p95 57.6ms、关闭 92.1ms、长任务 99ms；话题首次 p50 188ms、长任务 87ms；面板 10/10。
 - **未过 A 层**：私聊 p95 208.2ms，比门槛高 8.2ms。20 条里只有 2 条超过 200（208、210），p50 已从 v10 的 184.5 降到 160.4。同一构建的 10 样本（`open-review004-4rows`）私聊 p95 197.6ms，说明差距在采样与负载边缘，但这次 20 样本不能算通过。
 - **首帧 4 行的实际效果**：私聊 1440×900 首屏由 3 条长消息填满，话题面板由 2 条回复填满，没有空屏（`/private/tmp/agentes-phase0/dm-open-4rows.png`、`thread-open-4rows.png`，非仓库产物）。话题 `响应→行` 从 v10 的 90.7ms 降到 25.3ms，是首帧窗口的直接结果。
-- **短列表自动补页**尚未在真实短会话里复现：现有频道/话题的已加载内容都高于列表高度，自动补页的代码路径没有触发。只能确认长会话不被它拖慢。
+- **短列表自动补页**有 6 项测试在跑这条路径（`apps/web/test/channel-open.test.tsx`：短首页补一页并挂出最早行、失败后先退避、连续失败三次后停手并等人、trim 后不重读、滚回底部后可滚才丢旧页、不可滚仍保留），但尚未在真实短会话里复现：现有频道/话题的已加载内容都高于列表高度，浏览器里的这条路径没有触发。只能确认长会话不被它拖慢。
 
 当晚还跑过几组未进主表的对照（都在 4311、负载约 8）：
 
@@ -59,8 +59,11 @@ review 004 判“不通过”的三条阻断，处理如下：4310 的旧服务�
 | 8 行 | `open-review004b.json` | 20 | 185.2ms | 230.6ms | 未采用 |
 | 8 行 | `open-review004-8rows.json` | 10 | 173.7ms | 188.9ms | 样本少，只作趋势 |
 | 4 行 + `MESSAGES_PAGE=20` | `open-review004-4rows-page20.json` | 20 | 157.3ms | 236.9ms（max 362.4ms） | 有离群，未采用 |
+| 话题面板首帧窗口（`FIRST_ROWS` 仍 10） | `open-window-thread-1.json.json` | 20 | 189.9ms | 214.8ms | 负载约 9，未采用 |
 
 所以当晚私聊 p95 不是单点 208.2：20 样本在 8 行、4 行、page20 下分别是 243.2、230.6、208.2、236.9；10 样本是 188.9、197.6。4 行的 p50 最低（160.4），但 p95 仍受负载与采样影响。page20 是 `messages?limit=20` 的另一次配置试验，不能和 4 行 30 条同口径合并。
+
+三行 8 行是同一个构建：12-08 21:26 把 `FIRST_ROWS` 从 10 改成 8 后重建 `apps/web/dist` 并重启 4311 副本，直到 22:0x 改成 4 行并再次重建之间没有再构建过。`open-review004-8rows`（21:40，10 样本）的私聊 `响应→行` p50 是 45.0ms，`open-review004`（21:50）与 `open-review004b`（22:03）两次 20 样本是 50.6ms 与 50.2ms，这 5ms 左右是负载与样本的差异（21:40 那次 load 约 11–13，21:50 那次约 6.7），不是构建不同；v10 那次 10 行构建的 `响应→行` p50 恰好也是 50.6ms，纯属巧合，不能据此说这两份是 10 行。
 
 本节之后 §0 的 v3–Phase 0b 各段是历史记录，按当时口径读；最新判定以本节和 §1 为准。
 
@@ -429,7 +432,7 @@ v3 的主要空间换时间手段有两条：一是把页面级查询的围栏�
 
 文件：`packages/client/src/api/queries.ts`、`apps/web/src/pages/ChannelPage.tsx`
 
-v3 评审时产品侧选择“首屏保持 100 条”，所以 v1 提的“只挂载 20–30 条”当时没有实施。v11 定为：`MESSAGES_PAGE = 30`（一次打开只读首页 30 条），`FIRST_ROWS = 4`（首帧只挂 4 行），滚动到顶部再按 `OLDER_PAGE = 50` 取更早的页；列表首帧后如果不可滚动，会自动揭示已加载的行并补旧页，避免短消息会话翻不上去。这样首屏的请求体与挂载量都下降，私聊 p95 从 v10 的 199.6 降到 208.2（同一构建另一次 10 样本 197.6，均受负载影响），p50 从 184.5 降到 160.4；1440×900 下首屏由 3 条长消息填满，未出现空屏。
+v3 评审时产品侧选择“首屏保持 100 条”，所以 v1 提的“只挂载 20–30 条”当时没有实施。v11 定为：`MESSAGES_PAGE = 30`（一次打开只读首页 30 条），`FIRST_ROWS = 4`（首帧只挂 4 行），滚动到顶部再按 `OLDER_PAGE = 50` 取更早的页；列表首帧后如果不可滚动，会自动揭示已加载的行并补旧页，避免短消息会话翻不上去。这样首屏的请求体与挂载量都下降，私聊 p95 208.2 仍没过 200ms 门槛（v10 那次是 199.6；同一构建另一次 10 样本 197.6，均受负载影响），p50 从 184.5 降到 160.4；1440×900 下首屏由 3 条长消息填满，未出现空屏。
 
 ```ts
 // packages/client/src/api/queries.ts
@@ -1091,14 +1094,14 @@ Phase 0 的隔离实例（v8）从 `c1123056e6` 的干净 worktree 构建，不�
 | P1-1 `/open` 聚合 | 实测负收益：私聊 settled 306.3 / 325.4，`/open` 到 78ms 才发出，外层多一次 session/排队；已整体回退，代码与测试不留 | `perf-out/open-p11-2026-12-08.*` |
 | 首页 30 条 | `MESSAGES_PAGE` 100 → 30；10 样本私聊 cold 263.4 / 274.3、settled 277.6 / 285.4，相对 100 条明显下降，但仍差 A 层 | `perf-out/open-30-2026-12-08.*` |
 | PGlite 双队列 | `dbLane` high/low；第一版把所有 app HTTP 标 high 无效（竞争请求同为 high），第二版只让 `messages` 走高，私聊 settled 203.2 / 219.8 | `perf-out/open-lane-2026-12-08.*`、`open-lane2-2026-12-08.*` |
-| 首帧 10 行 | 15 行 204.2 未过；10 行 20 样本私聊 189.7 / 197.4，首次过 A 层；话题同轮 268.1 / 270.6 | `perf-out/open-10rows-2026-12-08.*` |
-| 单话题 header 高优先级 | `/threads/{id}` 与 `messages` 同走 high；话题首次从 268 回到 249.4，私聊 184.5 / 199.6，A 层五条全过 | `perf-out/open-final2-2026-12-08.*` |
+| 首帧 10 行 | 15 行 204.2 未过；10 行 20 样本私聊 189.7 / 197.4，首次过 A 层（仅 18:38 那一次；18:27 的同一构建未过，见 §0）；话题同轮 268.1 / 270.6 | `perf-out/open-10rows-2026-12-08.*` |
+| 单话题 header 高优先级 | `/threads/{id}` 与 `messages` 同走 high；话题首次从 268 回到 249.4，私聊 184.5 / 199.6，A 层五条全过（仅 18:38 那一次） | `perf-out/open-final2-2026-12-08.*` |
 | 10 行首屏观感 | 1440×900 私聊打开由真实消息填满，无空屏；截图为临时产物，不入库 | `/private/tmp/agentes-phase0/dm-open-10rows.png` |
 | 回归 | 全仓 typecheck、边界检查通过；`packages/db/test` 37 项（2 skip）、`channel.test.tsx` + `cache-message.test.ts` 37 项、`app.test.ts` + `native.test.ts` 17 项全过 | 本机 |
 | 提交 | `1e6847c422 perf(open): first frame draws 10 rows, reads 30; PGlite two lanes` | 分支 `perf/conversation-open-200ms` |
 | 合并 main | 分支并入 main，main `1c17edac60`，origin/main 同 hash；分支 `8519410ac7` 仍在 origin | §11、`git log` |
 | 4310 重启 | 20:24 从 main 重建 `apps/web/dist`；20:25 launchd `kickstart -k chat.agentes.server`，pid `73327`，0.1.29，health 200，入口 `main-B2rwai-f.js` | 本机 |
-| 4311 副本 | pid `94514`（后换过），数据 `/private/tmp/agentes-phase0/data`，健康 200，跑 fix 分支代码 | 本机 |
+| 4311 副本 | 当晚 pid `94514`（后换过），数据 `/private/tmp/agentes-phase0/data`，健康 200，跑 fix 分支代码；现已停 | 本机 |
 
 ### D.13 v11 实施记录（2026-12-08：review 004 修复）
 
@@ -1106,8 +1109,8 @@ Phase 0 的隔离实例（v8）从 `c1123056e6` 的干净 worktree 构建，不�
 | --- | --- | --- |
 | 阻断 1：4310 网页先行、服务端旧代码 | 20:25 重启后一度一致；21:26 又用 fix 分支重建网页，形成新的混搭。v11 收尾时从 main `1c17edac60` 重新构建 `apps/web/dist`，入口回到 `main-B2rwai-f.js`，4310 服务端/网页恢复一致；文档不再写“干净构建” | §0 状态、D.12 |
 | 阻断 2：A 层只在两次运行中的一次成立 | 接受。§0 同时写 18:27 失败与 18:38 通过；v11 4 行复跑私聊 208.2 仍差 8.2ms，不称通过 | §0、§1 |
-| 阻断 3：短消息会话首屏可能翻不上去 | 首帧后若列表不可滚动，先 `revealMore()` 挂出已读行，再在 `olderState === "idle"` 时 `loadOlder()`，直到可滚动或历史读完；代码在 `ChannelPage.tsx`。尚未在真实短会话复现 | `ChannelPage.tsx`、§0 |
-| 应修：`dbLane` 没有测试、low 可能整批跑完 | `#lowGoesFirst`：low 等满 200ms 只优先一次，下一次走 high；新增 `pglite-lanes.test.ts`，顺序 `low1 → low2 → high → low3` | `packages/db/src/pglite.ts`、测试 |
+| 阻断 3：短消息会话首屏可能翻不上去 | 首帧后若列表不可滚动，先 `revealMore()` 挂出已读行，再在 `olderState === "idle"` 时 `loadOlder()`，直到可滚动或历史读完；代码在 `ChannelPage.tsx`。有 6 项测试覆盖，真实短会话仍未复现 | `ChannelPage.tsx`、`channel-open.test.tsx`、§0 |
+| 应修：`dbLane` 没有测试、low 可能整批跑完 | `#lowGoesFirst`：low 等满 200ms 只优先一次，下一次走 high；新增 `pglite-lanes.test.ts`，顺序 `low1 → low2 → high → low3`（这条顺序测试当时守不住修复：其余回合在第一回合结束后才入队，main 的规则也得到同样顺序；review 006 应修 7 已改写，见 D.15） | `packages/db/src/pglite.ts`、测试 |
 | 应修：`catchUpChannel` 用 `dataUpdatedAt` 误判已读 | 快照时记 `fetching`；只有本来就在读的列表，才可用新 `dataUpdatedAt` 代替补账；缓存写入不再算已读。新增 cache-write 测试 | `packages/client/src/api/queries.ts`、测试 |
 | 应修：本批 lint | 6 个文件 `biome check` 通过；`app.ts` import 顺序、`queries.ts` 逗号运算符已修 | 本机 |
 | 应修：文档四处失真 | 状态行曾写“已合并 main + fix 分支”；D.14 收尾时改为“网页 dist 在 22:44 从 main 重建、服务端/网页一致”。toggle 长任务 175 明确是 v10 那次；冷启/首帧数字更新；D.12 补 main 合并与 4310 重启；`MESSAGES_PAGE=30` 注明手机端共用、只跑 12 项测试 | 本文 |
@@ -1129,7 +1132,27 @@ review 005 判“有条件通过”：A 层 5 条过 4 条，私聊 p95 208.2 �
 | 应修 4：自动补页没有测试 | 新增 3 项：短首页补一页并挂出最早行、失败后先退避再只重试一次、trim 后不重读 | `apps/web/test/channel-open.test.tsx` |
 | 应修 2：在途读失败/取消 | 新增 2 项反例：在途读失败、被取消都不算已读，补账回退直读并保留读到的消息；`packages/client/test` 2359 过 0 失败 | `packages/client/test/cache-message.test.ts` |
 | 文档：v10 p50 | 三处 185.5 → 184.5（§0、§6、D.13） | 本文 |
-| 文档：4310 状态 | 22:50 前后 → 22:44 从 main 重建；删除“当前仍是 main 服务端 + fix 网页”的旧状态 | §0 状态、§0 v11 |
+| 文档：4310 状态 | 22:50 前后 → 22:44 从 main 重建；删除“当前仍是 main 服务端 + fix 网页”的旧状态。此后 4310 已换成 `7a2934ec8a`（12-09 19:57 重启），见状态行与 D.15 | §0 状态、§0 v11 |
 | 文档：v10 数据文件 | `.json` → `.json.json`（`open-final-2026-12-08.json.json`、`open-final2-2026-12-08.json.json`） | §0 |
 | 文档：对照入册 | 补 8 行两次 20 样本（243.2 / 230.6）、8 行 10 样本（188.9）、page20（236.9、max 362.4） | §0 |
 | 未完成 | 应修 2 的“读早于订阅建立”窗口仍在，review 判其窄且本修复仍优于旧版；静窗 20 样本未跑；review 的建议项未逐条处理 | `review.md`、本文 |
+
+### D.15 review 006 应修 1–7（2026-12-09，`fix/open-review-004`，未合并 main）
+
+review 006（`perf-out/handoff/review.md`，12-09 21:35）判“有条件通过”、本批无阻断，列出应修 1–7 与建议 1–5。本批把应修 1–7 全部修完，仍未合并 main。
+
+| 应修 | 处理 | 落点 |
+| --- | --- | --- |
+| 1：`status === "success"` 判据没有测试 | 新增反例：在途读期间缓存写入把 `dataUpdatedAt` 推高，随后该读失败——断言直读 1 次、列表为 `m1 m3 m2`。去掉 `queries.ts` 的 status 判据后 16 条里恰好这一条失败 | `packages/client/test/cache-message.test.ts`、`250fcc9567` |
+| 2：失败退避 1 秒、无上限、无提示 | `OLDER_RETRY_MAX = 3`：失败三次后停手，显示失败药丸并等人点按钮再试；切换会话/话题复位计数。新增“连续失败后放弃”用例，把上限改成 1000 该用例失败 | `ChannelPage.tsx`、`channel-open.test.tsx`、`bf688eb630` |
+| 3：`canDropOlder` 的“列表可滚”那一半没有测试 | 新增两条：滚上再滚回底部后，可滚的列表丢掉旧页并重新补页；不可滚的列表保留旧页。把 `canDropOlder` 改成只看 `autoFillOlder` 后第二条失败 | `channel-open.test.tsx`、`2d3b8bfcdb` |
+| 4：“8 行”标签与数据是否同一构建 | 核对本会话的命令记录后确认标签是对的：21:26 改 `FIRST_ROWS` 10→8 后重建并重启 4311，到 22:0x 改 4 行之前没有再构建，三次运行是同一个 8 行构建；`响应→行` 45.0 与 50.6 / 50.2 的差是负载与样本差异。结论已写进 §0 | §0、`perf-out/open-review004*.json` |
+| 5：4310 状态与文档不符 | 重新实测并改写：4310 pid `74031`，12-09 19:57:20 启动，代码 `7a2934ec8a`（= origin/main），health 200；`apps/web/dist` 12-09 20:27 构建，入口 `main-CcylbYrK.js`；4311 无监听 | 状态行、D.14 |
+| 6：文档多处仍写旧状态 | 状态行补本批提交与 4310 现状；§6 修正“p95 从 199.6 降到 208.2”的方向；D.12 补“仅 18:38 那一次”与 4311 已停；§0 与 D.13 阻断 3 改为“有 6 项测试、真实短会话未复现”；D.13 注明顺序测试当时守不住修复；`open-window-thread-1.json.json`（21:18，20 样本，话题面板首帧窗口、`FIRST_ROWS` 仍 10，负载约 9，私聊 189.9 / 214.8）入册 | 本文 |
+| 7：队列顺序测试守不住修复 | 改写：low1 用事务占住 lane（不占事件循环），low2 / low3 / high 在它等待时入队，期望 `low1 → low2 → high → low3`；把 `pglite.ts` 的 `lowFirst` 改回 main 规则后失败（得到 `low1 low2 low3 high`） | `packages/db/test/pglite-lanes.test.ts`、`fd33a74553` |
+
+失败药丸的实现取舍：复用既有类名 `.channel__older` / `.channel__older-pill` 与既有但此前无人使用的 i18n 键 `channel.loadOlder`（pt-BR “Carregar mensagens anteriores”），按钮用 kit `Button variant="link"`，未新增 i18n 键、未新增 CSS，`olderFailed` 时隐藏 `DatePill` 以免两枚浮层重叠。手机端已有对应实现（`OlderRow failed` + `RetryLine`）。若要明确的“加载失败”措辞，需要新增 i18n 键并补齐全部 ready locale。
+
+回归：全仓 typecheck、`check:boundaries`、改动 4 个文件 `biome check` 通过；`apps/web/test` 的 `channel-open`（6）、`channel`、`chat-fluidity`、`long-sessions` 与 `packages/db/test` 共 82 过、2 skip、0 失败；`packages/client/test` 2360 过、0 失败。
+
+未处理：review 006 的建议 2（`autoFillOlder` 的复位点仍只有会话/话题切换与滚动）、建议 3（自动补页与“调整范围”同帧可能各调一次 `loadOlder`）、建议 4（静窗 20 样本私聊未复跑，现有 20 样本 p95 没有一次 ≤200）、建议 5（手机端首屏未实测、真实浏览器短会话未复现）；应修 2 的“在途读早于订阅建立”窗口仍在。合并 main 的门槛未定：review 006 建议等静窗 20 样本，另一份 `review-006-parallel.md` 答“可以合并”。
