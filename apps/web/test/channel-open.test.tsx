@@ -85,4 +85,17 @@ describe("a first page shorter than the list", () => {
     expect(olderCalls()).toBe(1);
     expect(document.querySelector('[data-message-id="m-0"]')).not.toBeNull();
   });
+
+  test("a first screen that keeps failing gives up: three asks, then it says so and waits for the person", async () => {
+    const { olderCalls } = await openShort(true);
+    await waitFor(() => expect(olderCalls()).toBe(3), { timeout: 6000 });
+    // It stopped asking on its own: no fourth ask a second later, nor two.
+    await act(() => new Promise((r) => setTimeout(r, 2500)));
+    expect(olderCalls()).toBe(3);
+    const retry = screen().getByRole("button", { name: "Carregar mensagens anteriores" });
+    await act(async () => {
+      retry.click();
+    });
+    await waitFor(() => expect(olderCalls()).toBe(4), { timeout: 3000 });
+  });
 });

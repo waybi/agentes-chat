@@ -615,6 +615,8 @@ const IDLE_CATCH_UP_MS = 20_000;
 const OLDER_PAGE = 50;
 /** After an older page fails, the first screen waits this long before asking again: never a frame's pace. */
 const OLDER_RETRY_MS = 1_000;
+/** Failed older pages in a row after which the first screen stops asking on its own and says so. */
+const OLDER_RETRY_MAX = 3;
 /** Rows drawn at an open, and the rows each scroll-up reveals (P1-0): the page reads thirty, mounts a first screen. */
 const FIRST_ROWS = 4;
 const REVEAL_ROWS = 40;
@@ -1491,6 +1493,10 @@ function ChannelView({
   // needed older pages keeps them through a trim: clearing them would only ask for the same page again.
   const olderRetryAt = useRef(0);
   const [olderRetryTick, setOlderRetryTick] = useState(0);
+  // Failed older pages since the last one that landed: at `OLDER_RETRY_MAX` the asking stops and the page says so,
+  // instead of asking once a second for as long as the conversation stays open.
+  const olderRetries = useRef(0);
+  const [olderFailed, setOlderFailed] = useState(false);
   const autoFillOlder = useRef(false);
   // Going to a message far back shows the page around it on its own (`older`), apart from the latest page: newer
   // pages come as the person scrolls down, until they reach it.
@@ -1510,6 +1516,8 @@ function ChannelView({
       .messages(org.id, channel.id, { before: oldest.createdAt, limit, onCards: cardsInto(qc, org.id) })
       .then((page) => {
         olderRetryAt.current = 0;
+        olderRetries.current = 0;
+        setOlderFailed(false);
         // Keep what's on screen where it is: the list moves down by what lands above the oldest row it holds.
         const el = scroller.current;
         const row = el?.querySelector<HTMLElement>(".ac-msg");
@@ -1527,9 +1535,24 @@ function ChannelView({
       })
       .catch(() => {
         setOlderState("idle");
+        olderRetries.current += 1;
+        // A first screen that cannot scroll has no scroll to ask again: a few tries a second apart, then it stops
+        // and says so, rather than asking for as long as the conversation stays open.
+        if (olderRetries.current >= OLDER_RETRY_MAX) {
+          olderRetryAt.current = 0;
+          setOlderFailed(true);
+          return;
+        }
         olderRetryAt.current = Date.now() + OLDER_RETRY_MS;
         setOlderRetryTick((n) => n + 1);
       });
+  };
+  /** The pill's way out after the asking stopped: one more try, counted from the start. */
+  const retryOlder = () => {
+    olderRetries.current = 0;
+    olderRetryAt.current = 0;
+    setOlderFailed(false);
+    loadOlder();
   };
   /** Shows the page around a message: joined to the latest page when they meet, apart (`gap`) when not. */
   const showAround = (page: MessageType[]) => {
@@ -1736,6 +1759,8 @@ function ChannelView({
   useEffect(() => {
     setWindowStart(null);
     olderRetryAt.current = 0;
+    olderRetries.current = 0;
+    setOlderFailed(false);
     autoFillOlder.current = false;
   }, [channel.id, thread?.id]);
   const revealHeight = useRef<number | null>(null);
@@ -1770,6 +1795,8 @@ function ChannelView({
         return;
       }
       if (olderState !== "idle") return;
+      // It gave up asking: only the pill's button asks again.
+      if (olderFailed) return;
       const wait = olderRetryAt.current - Date.now();
       if (wait > 0) {
         retry = setTimeout(() => setOlderRetryTick((n) => n + 1), wait);
@@ -1782,7 +1809,18 @@ function ChannelView({
       cancelAnimationFrame(id);
       if (retry) clearTimeout(retry);
     };
-  }, [opensAtEnd, serverRead, rowsPainted, gap, windowFrom, olderState, older.length, timeline.length, olderRetryTick]);
+  }, [
+    opensAtEnd,
+    serverRead,
+    rowsPainted,
+    gap,
+    windowFrom,
+    olderState,
+    older.length,
+    timeline.length,
+    olderRetryTick,
+    olderFailed,
+  ]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per window move, after its rows mounted
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -3191,7 +3229,16 @@ function ChannelView({
                             </span>
                           </div>
                         )}
-                        {olderState !== "loading" && <DatePill scroller={scroller} ref={datePill} />}
+                        {olderFailed && olderState !== "loading" && (
+                          <div className="channel__older" role="status">
+                            <span className="channel__older-pill">
+                              <Button variant="link" onClick={retryOlder}>
+                                {t("channel.loadOlder")}
+                              </Button>
+                            </span>
+                          </div>
+                        )}
+                        {!olderFailed && olderState !== "loading" && <DatePill scroller={scroller} ref={datePill} />}
                         <RowsProvider
                           asks={askRegistry}
                           stop={stopTarget?.runId}
