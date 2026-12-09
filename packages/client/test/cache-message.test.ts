@@ -232,6 +232,47 @@ test("catching up: a list whose read fails while it waits is read directly", asy
   off();
 });
 
+test("catching up: a cache write while its read fails is not that read's answer", async () => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const key = keys.messages("o1", "c1");
+  const known = msg({ id: "m1" });
+  qc.setQueryData(key, [known]);
+  let fail = (_: Error) => {};
+  const gate = new Promise<void>((_, reject) => {
+    fail = reject;
+  });
+  let directReads = 0;
+  const fresh = msg({ id: "m2", createdAt: "2026-10-16T04:30:00.000Z" });
+  const api = {
+    chat: {
+      messages: async () => {
+        directReads += 1;
+        return [known, fresh];
+      },
+    },
+  } as unknown as ApiClient;
+  const observer = new QueryObserver<Message[]>(qc, {
+    queryKey: key,
+    queryFn: async () => {
+      await gate;
+      return [];
+    },
+    staleTime: 0,
+  });
+  const off = observer.subscribe(() => {});
+  await tick();
+  const catching = catchUpChannel(api, qc, "o1", "c1");
+  // A live message lands while the read is on its way: it moves the list's `dataUpdatedAt`, as a landed read would.
+  qc.setQueryData(key, [known, msg({ id: "m3", createdAt: "2026-10-16T04:29:00.000Z" })]);
+  fail(new Error("down"));
+  await catching;
+  // That read never landed, so the write stands for nothing: the catch-up asks the server itself, and what it read
+  // joins the list. Trusting the write instead would leave `m2` out for good.
+  expect(directReads).toBe(1);
+  expect(qc.getQueryData<Message[]>(key)?.map((m) => m.id)).toEqual(["m1", "m3", "m2"]);
+  off();
+});
+
 test("catching up: a list whose read is cancelled while it waits is read directly", async () => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const key = keys.messages("o1", "c1");
