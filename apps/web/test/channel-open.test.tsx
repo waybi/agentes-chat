@@ -301,4 +301,62 @@ describe("a person reading further up", () => {
     }
     expect(olderCalls()).toBe(6);
   });
+
+  test("a person's failed asks do not count toward giving up: the first screen still gives itself its three", async () => {
+    // What an earlier test left about this conversation (where it was last read) would open it away from its end,
+    // and a conversation that opens away from its end never fills its first screen.
+    localStorage.clear();
+    listSizeFromTheStart();
+    const { olderCalls, log } = await openShort(true);
+    // Everything the latest page holds is mounted, so a scroll asks for the older page.
+    await waitFor(() => expect(document.querySelectorAll(".ac-msg").length).toBeGreaterThanOrEqual(30), {
+      timeout: 3000,
+    });
+    await waitFor(() => expect(olderCalls()).toBe(1), { timeout: 3000 });
+    // While the first screen waits its second, the person scrolls up twice: both asks fail too. Three failures so
+    // far, and it has not given up: only the first screen's own asking counts toward the three.
+    for (let i = 0; i < 2; i++) {
+      await act(async () => {
+        fireEvent.wheel(log, { deltaY: -120 });
+        fireEvent.scroll(log);
+      });
+      await act(() => new Promise((r) => setTimeout(r, 60)));
+    }
+    expect(olderCalls()).toBe(3);
+    expect(pills()).toBe(0);
+    // And it gives up after its own three.
+    await waitFor(() => expect(pills()).toBe(1), { timeout: 8000 });
+    expect(olderCalls()).toBe(5);
+  });
+
+  test("Ajustar trecho: a range that starts further back asks as the first screen does, gives up after three and stops", async () => {
+    listSizeFromTheStart();
+    const state = seedState({ messages: longHistory() });
+    const api = createFakeApi(state);
+    const thread = await api.threads.create(ORG_ID, {
+      channelId: ENG_ID,
+      title: "Trecho antigo",
+      firstMessageId: "m-0",
+      lastMessageId: "m-5",
+    });
+    const original = api.chat.messages;
+    let olderCalls = 0;
+    api.chat.messages = (async (...args: Parameters<typeof original>) => {
+      const options = args[2] ?? {};
+      if (options.before) {
+        olderCalls += 1;
+        throw new Error("older page failed");
+      }
+      return original(...args);
+    }) as typeof api.chat.messages;
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}?adjust=${thread.id}`, { api });
+    await settle(6);
+    // Nobody is scrolling here, so the asks that page back to the range's first message are the first screen's
+    // own: three tries, then the page says so, and nothing asks again on its own.
+    await waitFor(() => expect(pills()).toBe(1), { timeout: 8000 });
+    const asks = olderCalls;
+    expect(asks).toBeGreaterThanOrEqual(3);
+    await act(() => new Promise((r) => setTimeout(r, 1500)));
+    expect(olderCalls).toBe(asks);
+  });
 });
