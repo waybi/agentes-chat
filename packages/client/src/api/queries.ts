@@ -2722,6 +2722,9 @@ export async function catchUpChannel(
     // reads, whatever was on its way: a read that began before the subscription may lack what was said between its
     // own snapshot and the confirmation. The cursor speaks for the channel's own list only: a thread's list may hold
     // that message as its root while replies said since are missing, so it reads as before.
+    // It stands on the list's key holding the channel's newest page and nothing else: pages read around a message
+    // and older pages live outside it (`keys.olderPages`), so a list that holds the newest message is the latest
+    // page, whole. `apps/web/test/channel-open.test.tsx` pins that ("the cursor's premise").
     if (upTo && rootId === null) {
       const rows = Array.isArray(state.data) ? state.data : [];
       return rows.some((m) => m.id === upTo) ? [] : [read(rootId, page)];

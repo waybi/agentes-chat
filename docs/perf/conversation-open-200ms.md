@@ -1310,3 +1310,51 @@ d 不红的原因已定位：调整段不渲染消息行（实测 `.ac-msg` 为 
 已订正 D.18 的 6 处：① 口径措辞（与 `listMessages` 顶层范围同口径，不是“与会话列表同口径”）；② 1227/1263 行读数改回产物里的值（冷 393.9ms/31/52、热 483.3ms/81/107、网页端 390×844 是 4312=121 行、4311=100 行）；③ “1 毫秒”改为 5 毫秒（`freshness.test.ts:322` 是 `setTimeout(r, 5)`）；④ client 全量 2364；⑦ A/B 每侧 n=1 已在正文标注；⑧ 种子规模改为 12315 条消息、40 个频道（另有 12 个 agent 私聊），依据 `/tmp/seed.log` 与 4311 的频道接口。
 
 未采纳的两条（留作后续）：⑤ web/mobile 两处接线（`resync(upTo)`、`useChatLive` 传 `upTo`）没有任何测试，grep 不到 `latestMessageId`/`upTo`/`onSubscribed`/`catchUpLists`；⑥ 游标命中的隐含前提“列表含最新消息 ⇒ 最新页完整”没有代码守护。
+
+### D.20 审查建议 ⑤⑥ 与应修 3 的另一半（分支 `fix/review-008-followups`）
+
+三件都只改测试与注释，没有改生产行为。
+
+#### ⑤ web/mobile 两处接线补测试
+
+web（`apps/web/test/realtime-freshness.test.tsx`，新增 3 条）：确认帧之后数“无 `threadId` 且无 `before`”的频道读。
+
+| 用例 | 断言 |
+| --- | --- |
+| a list that holds the cursor reads nothing when the server confirms | 游标命中 → 0 次读 |
+| a list that lacks the cursor reads what it missed | 游标未命中 → 有读，且那句话落地 |
+| an old server's confirmation, without a cursor, still reads | 无游标 → 照旧读 |
+
+变异验证：把 `context.tsx` 的 `catchUpLists(api, qc, streams, orgId, channelId, upTo)` 去掉 `upTo`，第一条即红（另外两条仍绿——它们守的是“该读的时候读”）。
+
+mobile（`apps/mobile/test/features/subscription-cursor.test.ts`，新增 1 条）：手机端没有 RN 渲染器、没有 `renderHook`，只能按仓库既有约定做文本断言——取 `live.ts` 里 `onSubscribed` 那一段（到 `return () => {` 为止），断言其中 `if (id !== channelId) return;`、`void catchUpChannel(api, qc, orgId, channelId, {`、`upTo: latestMessageId,` 三处都在。变异验证：删掉 `upTo: latestMessageId,` 即红。**这是文本断言，不是行为测试**——手机端的行为要等有渲染器才能测。
+
+#### 应修 3 的另一半：让用例守住 `adjustFirst` 本身
+
+D.19 里变异 d（整个 effect 停用）仍绿。做法是测试侧把首屏补页排除掉，不动生产代码：
+
+- 调整段加 `&m=m-100`（一条已在首屏里的消息）：`opensAtEnd` 因此为假（`ChannelPage.tsx:1775`），首屏补页 effect 的第一道守卫 `if (!opensAtEnd || …) return;` 直接返回，一次都不问；`adjustFirst` 的守卫不看 `opensAtEnd`，照旧问。
+- 失败的读延迟 30ms 再抛：让“问 → 失败”之间真的渲染一次 `olderState: loading`，effect 的依赖因此变化、才会再问。调整段的问原本靠首屏补页的 `olderRetryTick` 驱动补问；补页停用后，状态若被 React 合并成一次渲染，effect 不会重跑——实测会停在 2 次。
+- 等“失败的药丸”而不是“任何药丸”：`.channel__older` 在 `olderState === "loading"` 时也渲染，用 `pills()` 会把在途的转圈当药丸，断言会提前通过。
+
+结果：`olderCalls === 3`、出药丸、之后 2.5 秒不再增长。变异复验（全部红）：
+
+| 变异 | 结果 |
+| --- | --- |
+| a：`adjustFirst` 改回 `loadOlder(OLDER_PAGE)` | 红（不出药丸） |
+| b：去掉 `if (olderFailed) return;` | 红（出药丸后继续问） |
+| d：整个 `adjustFirst` effect 停用 | 红（不出药丸） |
+
+顺带发现（未修）：调整段 + `?m=`（焦点消息）时 `opensAtEnd` 为假，首屏补页不再驱动 `olderRetryTick`，`adjustFirst` 的重试链因此断在第 2 次问上——真实的链接（`?adjust=…&m=…`）会停在两次问、没有药丸。这次没有改生产代码（用例靠 30ms 延迟绕开），如要修，给 `adjustFirst` effect 自己排退避重试。
+
+#### ⑥ 游标命中的隐含前提
+
+前提：列表含最新消息 ⇒ 列表就是最新页、完整。成立的原因：只有最新页的读会写 `keys.messages`，`around` 页与更早页都写在 `keys.olderPages`（`["org", orgId, "older-pages", channelId]`，不在频道前缀下）。
+
+守护（`apps/web/test/channel-open.test.tsx` 新增 1 条 `the cursor's premise`）：打开 120 条的会话并跳到 `?m=m-10`，断言 `keys.messages` 仍是 30 行、末行 `m-119`、不含 `m-10`，而 `m-10` 那行在屏幕上（围绕页确实读了）。变异验证：在 `showAround` 里加一行把 `page` 写进 `keys.messages`，用例即红（收到 110 行而不是 30 行）。
+
+同时在 `catchUpChannel` 的游标分支注释里写明了这个前提与它的依据，并指向该用例。**没有加生产侧的硬校验**（例如要求 `queryKey.length === 5`）：今天 `messages` 前缀下只有频道自己的列表一个键，加了会改变“哪些查询会被补账读”的语义，留给将来真出现第二个键时再定。
+
+#### 回归
+
+`channel-open.test.tsx` 15 过 0 败（203 断言，新增 2 条、改写 1 条）；`realtime-freshness.test.tsx` 10 过 0 败（18 断言，新增 3 条）；`packages/client/test/freshness.test.ts` 11 过 0 败（39 断言）；`apps/mobile/test/features/subscription-cursor.test.ts` 1 过 0 败；全仓 `typecheck` 过；4 个改动文件 `biome check` 干净。
