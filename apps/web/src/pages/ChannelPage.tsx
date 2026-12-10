@@ -626,6 +626,12 @@ export const MESSAGES_KEPT = 300;
 const TRIM_SLACK = 50;
 /** Pinned this long, it lets go of what is far above (shorter in tests). */
 export const trimming = { afterMs: 10_000 };
+/**
+ * Whether a trim may clear the older pages: the first screen's own asking keeps them (clearing them would only ask
+ * for the same page again), and so does a list that cannot scroll. With no list on screen there is nothing to protect.
+ */
+export const olderPagesMayGo = (autoFilled: boolean, el: { scrollHeight: number; clientHeight: number } | null) =>
+  !autoFilled && (!el || el.scrollHeight > el.clientHeight + 1);
 /** Older pages a channel already loaded, and whether there are no more. */
 type OlderPages = { pages: MessageType[]; done: boolean };
 /** Same limit as the server (`MAX_MESSAGE_ATTACHMENTS`). */
@@ -1497,20 +1503,26 @@ function ChannelView({
   // instead of asking once a second for as long as the conversation stays open.
   const olderRetries = useRef(0);
   const [olderFailed, setOlderFailed] = useState(false);
+  /** What the last failed ask said, for the pill that waits for the person. */
+  const [olderError, setOlderError] = useState("");
   const autoFillOlder = useRef(false);
+  // A read on its way, seen at once: two asks in one frame (a scroll while the fill's own frame is pending, or two
+  // scrolls) would both see `olderState` as it was before the first one set it.
+  const olderAsking = useRef(false);
   // Going to a message far back shows the page around it on its own (`older`), apart from the latest page: newer
   // pages come as the person scrolls down, until they reach it.
   const [gap, setGap] = useState(false);
   const [newerLoading, setNewerLoading] = useState(false);
   const anchor = useRef<{ row: HTMLElement; top: number } | null>(null);
-  const loadOlder = (limit = OLDER_PAGE) => {
+  const loadOlder = (limit = OLDER_PAGE, auto = false) => {
     // A thread view loads its whole conversation at once.
-    if (thread || olderState !== "idle" || !messages.data) return;
+    if (thread || olderState !== "idle" || olderAsking.current || !messages.data) return;
     const oldest = older[0] ?? messages.data[0];
     if (!oldest || messages.data.length < MESSAGES_PAGE) {
       setOlderState("done");
       return;
     }
+    olderAsking.current = true;
     setOlderState("loading");
     api.chat
       .messages(org.id, channel.id, { before: oldest.createdAt, limit, onCards: cardsInto(qc, org.id) })
@@ -1518,6 +1530,7 @@ function ChannelView({
         olderRetryAt.current = 0;
         olderRetries.current = 0;
         setOlderFailed(false);
+        setOlderError("");
         // Keep what's on screen where it is: the list moves down by what lands above the oldest row it holds.
         const el = scroller.current;
         const row = el?.querySelector<HTMLElement>(".ac-msg");
@@ -1533,18 +1546,25 @@ function ChannelView({
           setOlderState(page.length < limit ? "done" : "idle");
         });
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         setOlderState("idle");
+        // A person scrolling up asks again by scrolling: only the first screen's own asking counts toward giving up,
+        // and only that asking backs off (a scroll that failed would otherwise hold the fill back for a second).
+        if (!auto) return;
         olderRetries.current += 1;
         // A first screen that cannot scroll has no scroll to ask again: a few tries a second apart, then it stops
         // and says so, rather than asking for as long as the conversation stays open.
         if (olderRetries.current >= OLDER_RETRY_MAX) {
           olderRetryAt.current = 0;
+          setOlderError(errorText(t, error));
           setOlderFailed(true);
           return;
         }
         olderRetryAt.current = Date.now() + OLDER_RETRY_MS;
         setOlderRetryTick((n) => n + 1);
+      })
+      .finally(() => {
+        olderAsking.current = false;
       });
   };
   /** The pill's way out after the asking stopped: one more try, counted from the start. */
@@ -1552,7 +1572,8 @@ function ChannelView({
     olderRetries.current = 0;
     olderRetryAt.current = 0;
     setOlderFailed(false);
-    loadOlder();
+    setOlderError("");
+    loadOlder(OLDER_PAGE, true);
   };
   /** Shows the page around a message: joined to the latest page when they meet, apart (`gap`) when not. */
   const showAround = (page: MessageType[]) => {
@@ -1761,7 +1782,9 @@ function ChannelView({
     olderRetryAt.current = 0;
     olderRetries.current = 0;
     setOlderFailed(false);
+    setOlderError("");
     autoFillOlder.current = false;
+    olderAsking.current = false;
   }, [channel.id, thread?.id]);
   const revealHeight = useRef<number | null>(null);
   const windowFrom = useMemo(() => {
@@ -1803,7 +1826,7 @@ function ChannelView({
         return;
       }
       autoFillOlder.current = true;
-      loadOlder();
+      loadOlder(OLDER_PAGE, true);
     });
     return () => {
       cancelAnimationFrame(id);
@@ -1821,6 +1844,18 @@ function ChannelView({
     olderRetryTick,
     olderFailed,
   ]);
+  // The asking stopped while the connection was down, and nothing else would start it again: a list read that comes
+  // back (a reconnect, a refetch) gives the first screen another few tries.
+  const lastListRead = useRef(messages.dataUpdatedAt);
+  useEffect(() => {
+    const came = messages.dataUpdatedAt !== lastListRead.current;
+    lastListRead.current = messages.dataUpdatedAt;
+    if (!came || !olderFailed) return;
+    olderRetries.current = 0;
+    olderRetryAt.current = 0;
+    setOlderFailed(false);
+    setOlderError("");
+  }, [messages.dataUpdatedAt, olderFailed]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per window move, after its rows mounted
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -1864,7 +1899,7 @@ function ChannelView({
     // A first screen that older pages filled keeps them until the person scrolls: the latest page alone is shorter.
     // The latest list still trims, so a long session at the bottom does not grow because of this guard.
     const el = scroller.current;
-    const canDropOlder = !autoFillOlder.current && el && el.scrollHeight > el.clientHeight + 1;
+    const canDropOlder = olderPagesMayGo(autoFillOlder.current, el);
     if (older.length > 0 && canDropOlder) {
       setOlder([]);
       setOlderState("idle");
@@ -2013,6 +2048,7 @@ function ChannelView({
       if (land.held) {
         landed.current.add(id);
         stick.current = false;
+        autoFillOlder.current = false;
         setHold(true);
         clearUnseen();
         if (smooth && !reducedMotionRef.current && typeof el.scrollTo === "function") {
@@ -2425,6 +2461,7 @@ function ChannelView({
       if (jumping.current && !panel) setSearchOpen(false);
       jumping.current = false;
       stick.current = false;
+      autoFillOlder.current = false;
       highlightMessage(scroller.current, focusTarget);
       return;
     }
@@ -2488,6 +2525,7 @@ function ChannelView({
   const jumpTo = (messageId: string) => {
     if (highlightMessage(scroller.current, messageId)) {
       stick.current = false;
+      autoFillOlder.current = false;
       if (!panel) setSearchOpen(false);
       return;
     }
@@ -2882,6 +2920,7 @@ function ChannelView({
     }
     atReadDone.current = true;
     stick.current = false;
+    autoFillOlder.current = false;
     landingAtRead.current = true;
     catchUp.current = true;
     markUnseen(key);
@@ -3232,8 +3271,9 @@ function ChannelView({
                         {olderFailed && olderState !== "loading" && (
                           <div className="channel__older" role="status">
                             <span className="channel__older-pill">
+                              {olderError}
                               <Button variant="link" onClick={retryOlder}>
-                                {t("channel.loadOlder")}
+                                {t("common.retry")}
                               </Button>
                             </span>
                           </div>

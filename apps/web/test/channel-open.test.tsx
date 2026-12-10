@@ -3,15 +3,57 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
+import { keys } from "@agenteschat/client";
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
-import { trimming } from "@/pages/ChannelPage";
+import { JUMP_TO_MESSAGE } from "@/components/NotificationOpen";
+import { olderPagesMayGo, trimming } from "@/pages/ChannelPage";
 import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => {
   cleanup();
   trimming.afterMs = 10_000;
+  restoreListSize?.();
+  restoreListSize = null;
 });
+
+/**
+ * Counts, never nodes: a failing `expect` on a node prints the whole list, and printing a list that keeps drawing
+ * never comes back. These two answer the same questions without ever handing a node to the matcher.
+ */
+const rowsOf = (id: string) => document.querySelectorAll(`[data-message-id="${id}"]`).length;
+const pills = () => document.querySelectorAll(".channel__older").length;
+
+/**
+ * The list's size from its first frame, for the tests that need the fill to stop asking on its own: the fill reads
+ * the size before the list is on screen, and a list it cannot measure asks until the history ends.
+ */
+let restoreListSize: (() => void) | null = null;
+const listSizeFromTheStart = () => {
+  const real = {
+    clientHeight: Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientHeight"),
+    scrollHeight: Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollHeight"),
+  };
+  const isList = (el: HTMLElement) => el.classList.contains("channel__messages");
+  Object.defineProperty(HTMLElement.prototype, "clientHeight", {
+    configurable: true,
+    get(this: HTMLElement) {
+      return isList(this) ? 500 : (real.clientHeight?.get?.call(this) ?? 0);
+    },
+  });
+  Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
+    configurable: true,
+    get(this: HTMLElement) {
+      return isList(this)
+        ? document.querySelectorAll(".ac-msg").length * 10
+        : (real.scrollHeight?.get?.call(this) ?? 0);
+    },
+  });
+  restoreListSize = () => {
+    if (real.clientHeight) Object.defineProperty(HTMLElement.prototype, "clientHeight", real.clientHeight);
+    if (real.scrollHeight) Object.defineProperty(HTMLElement.prototype, "scrollHeight", real.scrollHeight);
+  };
+};
 
 /** Sixty short messages: the latest page (30) cannot fill a 500px screen, the one older page can only with all 30. */
 const shortHistory = () => {
@@ -30,16 +72,34 @@ const shortHistory = () => {
   }));
 };
 
-const openShort = async (failOlder = false) => {
-  const state = seedState({ messages: shortHistory() });
+/** 120 short messages: after the latest page (30) and one older page (50) there is still history to read. */
+const longHistory = () => {
+  const base = seedState().messages[0];
+  if (!base) throw new Error("seed has no message");
+  const now = Date.now();
+  return Array.from({ length: 120 }, (_, i) => ({
+    ...base,
+    id: `m-${i}`,
+    body: `nota ${i}`,
+    mentionedAgentIds: [],
+    agentRunId: null,
+    threadId: null,
+    meta: undefined,
+    createdAt: new Date(now - (120 - i) * 60_000).toISOString(),
+  }));
+};
+
+const openWith = async (history: ReturnType<typeof shortHistory>, failOlder = false) => {
+  const state = seedState({ messages: history });
   const api = createFakeApi(state);
   const original = api.chat.messages;
   let olderCalls = 0;
+  let failing = failOlder;
   api.chat.messages = (async (...args: Parameters<typeof original>) => {
     const options = args[2] ?? {};
     if (options.before) {
       olderCalls += 1;
-      if (failOlder) throw new Error("older page failed");
+      if (failing) throw new Error("older page failed");
     }
     return original(...args);
   }) as typeof api.chat.messages;
@@ -52,14 +112,47 @@ const openShort = async (failOlder = false) => {
     configurable: true,
     get: () => document.querySelectorAll(".ac-msg").length * 10,
   });
-  return { ...r, state, log, olderCalls: () => olderCalls };
+  return {
+    ...r,
+    state,
+    log,
+    olderCalls: () => olderCalls,
+    failOlderFrom: (on: boolean) => {
+      failing = on;
+    },
+  };
 };
+
+const openShort = (failOlder = false) => openWith(shortHistory(), failOlder);
+const openLong = (failOlder = false) => openWith(longHistory(), failOlder);
+
+/** The person scrolled up (the first screen's fill lets go) and came back down to the end. */
+const scrolledBackToEnd = (log: HTMLElement) => {
+  fireEvent.wheel(log, { deltaY: -120 });
+  log.scrollTop = 0;
+  fireEvent.scroll(log);
+  log.scrollTop = log.scrollHeight - log.clientHeight;
+  fireEvent.scroll(log);
+};
+
+describe("whether a trim may clear the older pages", () => {
+  test("with no list on screen there is nothing to protect", () => {
+    expect(olderPagesMayGo(false, null)).toBe(true);
+    expect(olderPagesMayGo(true, null)).toBe(false);
+  });
+
+  test("the fill's own asking and a list that cannot scroll keep them", () => {
+    expect(olderPagesMayGo(true, { scrollHeight: 600, clientHeight: 500 })).toBe(false);
+    expect(olderPagesMayGo(false, { scrollHeight: 500, clientHeight: 500 })).toBe(false);
+    expect(olderPagesMayGo(false, { scrollHeight: 600, clientHeight: 500 })).toBe(true);
+  });
+});
 
 describe("a first page shorter than the list", () => {
   test("reads the older page and mounts its rows", async () => {
     const { olderCalls } = await openShort();
     await waitFor(() => expect(olderCalls()).toBe(1), { timeout: 3000 });
-    await waitFor(() => expect(document.querySelector('[data-message-id="m-0"]')).not.toBeNull(), {
+    await waitFor(() => expect(rowsOf("m-0")).toBeGreaterThan(0), {
       timeout: 3000,
     });
   });
@@ -77,13 +170,13 @@ describe("a first page shorter than the list", () => {
     trimming.afterMs = 100;
     const { olderCalls } = await openShort();
     await waitFor(() => expect(olderCalls()).toBe(1), { timeout: 3000 });
-    await waitFor(() => expect(document.querySelector('[data-message-id="m-0"]')).not.toBeNull(), {
+    await waitFor(() => expect(rowsOf("m-0")).toBeGreaterThan(0), {
       timeout: 3000,
     });
     // The list scrolls now (sixty rows × 10px), so a scroll-only guard would let the trim clear them and ask again.
     await act(() => new Promise((r) => setTimeout(r, 500)));
     expect(olderCalls()).toBe(1);
-    expect(document.querySelector('[data-message-id="m-0"]')).not.toBeNull();
+    expect(rowsOf("m-0")).toBeGreaterThan(0);
   });
 
   test("a first screen that keeps failing gives up: three asks, then it says so and waits for the person", async () => {
@@ -92,27 +185,29 @@ describe("a first page shorter than the list", () => {
     // It stopped asking on its own: no fourth ask a second later, nor two.
     await act(() => new Promise((r) => setTimeout(r, 2500)));
     expect(olderCalls()).toBe(3);
-    const retry = screen().getByRole("button", { name: "Carregar mensagens anteriores" });
+    const retry = screen().getByRole("button", { name: "Tentar de novo" });
     await act(async () => {
       retry.click();
     });
     await waitFor(() => expect(olderCalls()).toBe(4), { timeout: 3000 });
   });
 
-  /** The person scrolled up (the first screen's fill lets go) and came back down to the end. */
-  const scrolledBackToEnd = (log: HTMLElement) => {
-    fireEvent.wheel(log, { deltaY: -120 });
-    log.scrollTop = 0;
-    fireEvent.scroll(log);
-    log.scrollTop = log.scrollHeight - log.clientHeight;
-    fireEvent.scroll(log);
-  };
+  test("a list read that comes back gives the first screen another few tries", async () => {
+    const { olderCalls, services } = await openShort(true);
+    await waitFor(() => expect(olderCalls()).toBe(3), { timeout: 6000 });
+    expect(screen().getByRole("button", { name: "Tentar de novo" })).toBeTruthy();
+    // The connection came back: the list reads again, and nothing else would have started the asking.
+    await act(async () => {
+      await services.queryClient.invalidateQueries({ queryKey: keys.messages(ORG_ID, ENG_ID) });
+    });
+    await waitFor(() => expect(olderCalls()).toBeGreaterThan(3), { timeout: 3000 });
+  });
 
   test("trimming drops the older pages once the person scrolled and the list scrolls", async () => {
     trimming.afterMs = 100;
     const { olderCalls, log } = await openShort();
     await waitFor(() => expect(olderCalls()).toBe(1), { timeout: 3000 });
-    await waitFor(() => expect(document.querySelector('[data-message-id="m-0"]')).not.toBeNull(), {
+    await waitFor(() => expect(rowsOf("m-0")).toBeGreaterThan(0), {
       timeout: 3000,
     });
     scrolledBackToEnd(log);
@@ -125,7 +220,7 @@ describe("a first page shorter than the list", () => {
     trimming.afterMs = 100;
     const { olderCalls, log } = await openShort();
     await waitFor(() => expect(olderCalls()).toBe(1), { timeout: 3000 });
-    await waitFor(() => expect(document.querySelector('[data-message-id="m-0"]')).not.toBeNull(), {
+    await waitFor(() => expect(rowsOf("m-0")).toBeGreaterThan(0), {
       timeout: 3000,
     });
     scrolledBackToEnd(log);
@@ -134,6 +229,76 @@ describe("a first page shorter than the list", () => {
     Object.defineProperty(log, "scrollHeight", { configurable: true, get: () => 100 });
     await act(() => new Promise((r) => setTimeout(r, 500)));
     expect(olderCalls()).toBe(1);
-    expect(document.querySelector('[data-message-id="m-0"]')).not.toBeNull();
+    expect(rowsOf("m-0")).toBeGreaterThan(0);
+  });
+
+  test("a jump away from the end lets the trim drop the pages the fill asked for", async () => {
+    trimming.afterMs = 100;
+    const { olderCalls, log } = await openShort();
+    await waitFor(() => expect(olderCalls()).toBe(1), { timeout: 3000 });
+    await waitFor(() => expect(rowsOf("m-0")).toBeGreaterThan(0), {
+      timeout: 3000,
+    });
+    // From here the rows are tall: the list scrolls a long way, and reaching its end asks for nothing.
+    Object.defineProperty(log, "scrollHeight", {
+      configurable: true,
+      get: () => document.querySelectorAll(".ac-msg").length * 40,
+    });
+    await act(async () => {
+      fireEvent.wheel(log, { deltaY: 120 });
+      log.scrollTop = 0;
+      fireEvent.scroll(log);
+    });
+    // A notification's jump to a message on screen: the person left the end, and the fill's guard goes with them.
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent(JUMP_TO_MESSAGE, { detail: "m-40" }));
+    });
+    // Back at the end by scrolling down: no scroll up, so `letGo` is not what drops the guard.
+    await act(async () => {
+      fireEvent.wheel(log, { deltaY: 120 });
+      log.scrollTop = log.scrollHeight - log.clientHeight;
+      fireEvent.scroll(log);
+    });
+    // The pages the fill asked for are gone; nothing asked for them again (the list still scrolls). Waited out
+    // plainly: `waitFor` watches the list for changes, and this state keeps drawing it.
+    await act(() => new Promise((r) => setTimeout(r, 800)));
+    expect(rowsOf("m-0")).toBe(0);
+    expect(olderCalls()).toBe(1);
+  });
+});
+
+describe("a person reading further up", () => {
+  test("two asks in one frame read one page", async () => {
+    listSizeFromTheStart();
+    const { olderCalls, log } = await openLong();
+    await waitFor(() => expect(olderCalls()).toBe(1), { timeout: 3000 });
+    // Everything the fill loaded is mounted by now: two scroll events in one frame both see `olderState` as the
+    // first one left it, and both would ask.
+    await act(async () => {
+      fireEvent.wheel(log, { deltaY: -120 });
+      log.scrollTop = 0;
+      fireEvent.scroll(log);
+      fireEvent.scroll(log);
+    });
+    await act(() => new Promise((r) => setTimeout(r, 300)));
+    expect(olderCalls()).toBe(2);
+  });
+
+  test("a person whose reads keep failing is not shown the give-up pill", async () => {
+    listSizeFromTheStart();
+    const { olderCalls, log, failOlderFrom } = await openLong();
+    await waitFor(() => expect(olderCalls()).toBe(1), { timeout: 3000 });
+    failOlderFrom(true);
+    // Five asks by scrolling, each in its own frame: more than the three the first screen gives itself, and the
+    // person asks again by scrolling, so nothing gives up on them.
+    for (let i = 0; i < 5; i++) {
+      await act(async () => {
+        fireEvent.wheel(log, { deltaY: -120 });
+        fireEvent.scroll(log);
+      });
+      await act(() => new Promise((r) => setTimeout(r, 80)));
+      expect(pills()).toBe(0);
+    }
+    expect(olderCalls()).toBe(6);
   });
 });
