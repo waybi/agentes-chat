@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import type { ApiClient, Message } from "../src/index";
 import {
+  cacheMessage,
   catchUpChannel,
   createHttpApi,
   createRequester,
@@ -304,6 +305,38 @@ test("the channel's cursor says nothing about a thread's list: one that holds it
   const off = observer.subscribe(() => {});
   await catchUpChannel(api, qc, "o1", "c1", { upTo: "m-2" });
   expect(asked).toEqual(["m-2"]);
+  off();
+});
+
+test("a list a live message started from nothing is not taken for the newest page: the confirmation reads", async () => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const key = keys.messages("o1", "c1");
+  const reads: string[] = [];
+  const api = {
+    chat: {
+      messages: async () => {
+        reads.push("read");
+        return [msg({ id: "m-1" }), msg({ id: "m-2" })];
+      },
+    },
+  } as unknown as ApiClient;
+  // The conversation's own read failed: its list has no data, and nothing is on its way.
+  const observer = new QueryObserver(qc, {
+    queryKey: key,
+    queryFn: () => Promise.reject(new Error("read failed")),
+    staleTime: 30_000,
+  });
+  const off = observer.subscribe(() => {});
+  for (let i = 0; i < 50 && qc.getQueryState(key)?.status !== "error"; i++) await new Promise((r) => setTimeout(r, 5));
+  expect(qc.getQueryData(key)).toBeUndefined();
+  // A live message lands. One message is not a page: the cursor would take it for the channel's newest page and
+  // skip the read that brings the rest (the list would stay at one row until a reload).
+  cacheMessage(qc, "o1", msg({ id: "m-2" }));
+  expect(qc.getQueryData(key)).toBeUndefined();
+  await catchUpChannel(api, qc, "o1", "c1", { upTo: "m-2" });
+  expect(reads).toEqual(["read"]);
+  // The catch-up's own page is a read: it may start the list.
+  expect(qc.getQueryData<Message[]>(key)?.map((m) => m.id)).toEqual(["m-1", "m-2"]);
   off();
 });
 
