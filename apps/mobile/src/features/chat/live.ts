@@ -657,12 +657,18 @@ export function useChatLive(orgId: string, channelId: string, enabled: boolean, 
     check();
     // The conversation's lists read again with everything else on a reconnect (`RealtimeProvider`).
     const off = connection?.onReconnect(check);
-    const offSubscribed = connection?.onSubscribed((id) => {
+    const offSubscribed = connection?.onSubscribed((id, latestMessageId) => {
       if (id !== channelId) return;
       check();
       heard.current = new Set();
       const before = stateRef.current.receipts;
-      void catchUpChannel(api, qc, orgId, channelId, { recent: CATCH_UP_RECENT, heard: heard.current }).then((read) => {
+      // `upTo`: the channel's newest message when the server confirmed (ADR 0279): a list that holds it needs no
+      // read, not even the short one below.
+      void catchUpChannel(api, qc, orgId, channelId, {
+        recent: CATCH_UP_RECENT,
+        heard: heard.current,
+        upTo: latestMessageId,
+      }).then((read) => {
         if (!alive) return;
         dispatch({ type: "seed", messages: read, before });
         cacheReceipts(qc, orgId, channelId, read);

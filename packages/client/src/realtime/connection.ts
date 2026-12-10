@@ -49,7 +49,9 @@ import type { TypingKind } from "./typing";
 
 export type ServerFrame =
   | { type: "ready"; orgId: string; userId: string }
-  | { type: "subscribed" | "unsubscribed"; channelId: string }
+  /** `latestMessageId`: the channel's newest top-level message when the server confirmed (ADR 0279); absent from an older server. */
+  | { type: "subscribed"; channelId: string; latestMessageId?: string | null }
+  | { type: "unsubscribed"; channelId: string }
   /** `agentId`: about an agent's browser (ADR 0040), for the live view. */
   | { type: "error"; code: string; channelId?: string; agentId?: string }
   | { type: "pong" }
@@ -192,7 +194,7 @@ export class RealtimeConnection {
   private downSince: number | null = null;
   private missedOnClose = false;
   private lastHeardAt = 0;
-  private readonly subscribedListeners = new Set<(channelId: string) => void>();
+  private readonly subscribedListeners = new Set<(channelId: string, latestMessageId: string | null) => void>();
   private readonly errorListeners = new Set<(code: string, channelId?: string) => void>();
   private readonly userListeners = new Set<(event: UserEvent) => void>();
   private readonly browserListeners = new Set<(frame: Record<string, unknown>) => void>();
@@ -419,8 +421,10 @@ export class RealtimeConnection {
   /**
    * The server confirmed a channel's subscription (its first, and again after every reconnect): the channel's
    * events reach us from now on. Whatever happened there before, after a page read it, is only over HTTP.
+   * `latestMessageId`: the channel's newest top-level message when the server confirmed (ADR 0279), or null when it
+   * said nothing (an older server, an empty channel): a list that holds it needs no read.
    */
-  onSubscribed(listener: (channelId: string) => void) {
+  onSubscribed(listener: (channelId: string, latestMessageId: string | null) => void) {
     this.subscribedListeners.add(listener);
     return () => {
       this.subscribedListeners.delete(listener);
@@ -831,7 +835,7 @@ export class RealtimeConnection {
       const opened = this.opening.get(frame.channelId);
       this.opening.delete(frame.channelId);
       if (opened) this.send(opened);
-      for (const l of this.subscribedListeners) l(frame.channelId);
+      for (const l of this.subscribedListeners) l(frame.channelId, frame.latestMessageId ?? null);
     } else if (frame.type === "unsubscribed") {
       // Dropped by the server (archived, membership recheck), or the answer to an unsubscribe overtaken by a new
       // listener: ask again while someone listens.

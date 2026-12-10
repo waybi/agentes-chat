@@ -224,3 +224,112 @@ test("a list a screen kept current reads only what came after its newest message
   expect(asked.at(-1)).toBeUndefined();
   again();
 });
+
+/**
+ * The cursor the server sends with a subscription's confirmation (ADR 0279): the channel's newest top-level message
+ * when it confirmed. A list that holds it needs no read; one that doesn't reads, whatever was on its way.
+ */
+test("with the server's cursor a list that holds it is not read", async () => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const key = keys.messages("o1", "c1");
+  const reads: string[] = [];
+  const api = {
+    chat: {
+      messages: async () => {
+        reads.push("read");
+        return [msg({ id: "m-1" }), msg({ id: "m-2" })];
+      },
+    },
+  } as unknown as ApiClient;
+  qc.setQueryData(key, [msg({ id: "m-1" }), msg({ id: "m-2" })]);
+  const observer = new QueryObserver(qc, {
+    queryKey: key,
+    queryFn: () => api.chat.messages("o1", "c1"),
+    staleTime: 30_000,
+  });
+  const off = observer.subscribe(() => {});
+  expect(await catchUpChannel(api, qc, "o1", "c1", { upTo: "m-2" })).toEqual([]);
+  expect(reads).toEqual([]);
+  off();
+});
+
+test("with the server's cursor a read on its way no longer stands for the catch-up: a list that lacks it reads", async () => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const key = keys.messages("o1", "c1");
+  const answers: ((list: Message[]) => void)[] = [];
+  const api = {
+    chat: {
+      messages: async () => new Promise<Message[]>((resolve) => answers.push(resolve)),
+    },
+  } as unknown as ApiClient;
+  qc.setQueryData(key, [msg({ id: "m-1" })]);
+  // The read the click made, on its way: it answers with what the channel had before `m-2` was posted, and the
+  // subscription was confirmed after that.
+  const observer = new QueryObserver(qc, {
+    queryKey: key,
+    queryFn: () => api.chat.messages("o1", "c1"),
+    staleTime: 0,
+  });
+  const off = observer.subscribe(() => {});
+  expect(answers).toHaveLength(1);
+  const caughtUp = catchUpChannel(api, qc, "o1", "c1", { upTo: "m-2" });
+  answers[0]?.([msg({ id: "m-1" })]);
+  // It lands first, and the list still lacks the message the server named: so the catch-up reads.
+  for (let i = 0; i < 50 && answers.length < 2; i++) await new Promise((r) => setTimeout(r, 5));
+  expect(answers).toHaveLength(2);
+  answers[1]?.([msg({ id: "m-1" }), msg({ id: "m-2" })]);
+  expect((await caughtUp).map((m) => m.id)).toContain("m-2");
+  off();
+});
+
+test("the channel's cursor says nothing about a thread's list: one that holds it as its root still reads", async () => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const key = keys.thread("o1", "c1", "m-2");
+  const asked: (string | undefined)[] = [];
+  const api = {
+    chat: {
+      messages: async (_org: string, _channel: string, options?: { threadId?: string }) => {
+        asked.push(options?.threadId);
+        return [msg({ id: "m-2" }), msg({ id: "r-1", threadId: "m-2" })];
+      },
+    },
+  } as unknown as ApiClient;
+  // The thread's list holds the channel's newest message: as its root. Its replies are another matter.
+  qc.setQueryData(key, [msg({ id: "m-2" })]);
+  const observer = new QueryObserver(qc, {
+    queryKey: key,
+    queryFn: () => api.chat.messages("o1", "c1", { threadId: "m-2" }),
+    staleTime: 30_000,
+  });
+  const off = observer.subscribe(() => {});
+  await catchUpChannel(api, qc, "o1", "c1", { upTo: "m-2" });
+  expect(asked).toEqual(["m-2"]);
+  off();
+});
+
+test("without a cursor a read on its way still stands for the catch-up", async () => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const key = keys.messages("o1", "c1");
+  const answers: ((list: Message[]) => void)[] = [];
+  const api = {
+    chat: {
+      messages: async () => new Promise<Message[]>((resolve) => answers.push(resolve)),
+    },
+  } as unknown as ApiClient;
+  qc.setQueryData(key, [msg({ id: "m-1" })]);
+  // The read that lands has to be newer than the cache write it replaces, and a catch-up tells them apart by their
+  // timestamps: give the write a millisecond of its own.
+  await new Promise((r) => setTimeout(r, 5));
+  const observer = new QueryObserver(qc, {
+    queryKey: key,
+    queryFn: () => api.chat.messages("o1", "c1"),
+    staleTime: 0,
+  });
+  const off = observer.subscribe(() => {});
+  expect(answers).toHaveLength(1);
+  const caughtUp = catchUpChannel(api, qc, "o1", "c1");
+  answers[0]?.([msg({ id: "m-1" })]);
+  expect((await caughtUp).map((m) => m.id)).toEqual(["m-1"]);
+  expect(answers).toHaveLength(1);
+  off();
+});
