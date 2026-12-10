@@ -215,3 +215,48 @@ describe("after a reconnect, every screen of the workspace reads again", () => {
     expect(bar()).toBeNull();
   });
 });
+
+describe("a subscription's confirmation carries the channel's newest message (ADR 0279)", () => {
+  /** The channel's own list reads a catch-up makes: its latest page, not a thread's and not an older page. */
+  const catchUpReads = (api: ReturnType<typeof createFakeApi>) => {
+    const read = api.chat.messages;
+    const asks: string[] = [];
+    api.chat.messages = (async (orgId, channelId, options) => {
+      if (!options?.threadId && !options?.before) asks.push(channelId);
+      return read(orgId, channelId, options);
+    }) as typeof api.chat.messages;
+    return asks;
+  };
+  const newestTopLevel = (state: ReturnType<typeof seedState>) =>
+    state.messages
+      .filter((m) => m.channelId === ENG_ID && m.threadId === null)
+      .reduce((a, b) => (a.createdAt > b.createdAt ? a : b));
+
+  test("a list that holds the cursor reads nothing when the server confirms", async () => {
+    const { socket, state, api } = await openApp(`/org/${ORG_ID}/c/${ENG_ID}`);
+    const asks = catchUpReads(api);
+    const cursor = newestTopLevel(state);
+    await act(async () => socket.push({ type: "subscribed", channelId: ENG_ID, latestMessageId: cursor.id }));
+    await settle(5);
+    expect(asks).toEqual([]);
+  });
+
+  test("a list that lacks the cursor reads what it missed", async () => {
+    const { socket, state, api } = await openApp(`/org/${ORG_ID}/c/${ENG_ID}`);
+    const asks = catchUpReads(api);
+    const m = message("m-cursor-miss", "dito antes da confirmação", { threadId: null });
+    state.messages.push(m);
+    await act(async () => socket.push({ type: "subscribed", channelId: ENG_ID, latestMessageId: m.id }));
+    await settle(6);
+    expect(asks.length).toBeGreaterThan(0);
+    expect(inView(document.body, "dito antes da confirmação")).toHaveLength(1);
+  });
+
+  test("an old server's confirmation, without a cursor, still reads", async () => {
+    const { socket, api } = await openApp(`/org/${ORG_ID}/c/${ENG_ID}`);
+    const asks = catchUpReads(api);
+    await act(async () => socket.push({ type: "subscribed", channelId: ENG_ID }));
+    await settle(5);
+    expect(asks.length).toBeGreaterThan(0);
+  });
+});

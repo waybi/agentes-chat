@@ -2520,7 +2520,13 @@ export function useAddChannelMember(orgId: string) {
  * `clientId`), which always waits in the channel list (a thread may not be loaded yet): a reply's copy is removed
  * from there too, or it would stay "sending…" next to the real one.
  */
-export function cacheMessage(qc: ReturnType<typeof useQueryClient>, orgId: string, landed: Message) {
+export function cacheMessage(
+  qc: ReturnType<typeof useQueryClient>,
+  orgId: string,
+  landed: Message,
+  /** It is a page a catch-up read itself: a read may start a list, an event or a send may not. */
+  { fromRead = false }: { fromRead?: boolean } = {},
+) {
   // A run that handed work over before this message of it came: its lines go under it.
   const handed = landed.agentRunId ? handedByRun.get(`${orgId}:${landed.agentRunId}`) : undefined;
   const message = handed && !landed.handedWorks ? { ...landed, handedWorks: handed } : landed;
@@ -2529,11 +2535,14 @@ export function cacheMessage(qc: ReturnType<typeof useQueryClient>, orgId: strin
   const withoutLocal = (list: Message[] | undefined) =>
     message.clientId ? list?.filter((m) => !(m.local && m.clientId === message.clientId)) : list;
   if (message.threadId && message.clientId) qc.setQueryData<Message[]>(channelKey, withoutLocal);
-  // A thread no one read yet stays unread: a list started by one reply would pass for the whole thread, and open
-  // without the replies before it. A read on its way may have missed this one, which it keeps (`withLocalCopies`).
+  // A list no one read yet stays unread: a list started by one message would pass for the whole page — and a
+  // subscription's cursor would take it for the channel's newest page (ADR 0279) and skip the read it still needs.
+  // A read on its way may have missed this one, which it keeps (`withLocalCopies`). A catch-up's own page may start
+  // the channel's list: it read the newest page, whole.
   const query = qc.getQueryCache().find({ queryKey: key, exact: true });
-  if (message.threadId && query?.state.data === undefined && query?.state.fetchStatus !== "fetching") {
-    // Open on a read that failed: this one mustn't be lost with the rest of the thread.
+  const startsFromNothing = query?.state.data === undefined && query?.state.fetchStatus !== "fetching";
+  if (startsFromNothing && !(fromRead && !message.threadId)) {
+    // Open on a read that failed: this one mustn't be lost with the rest.
     void qc.refetchQueries({ queryKey: key, exact: true, type: "active" });
     return;
   }
@@ -2722,6 +2731,9 @@ export async function catchUpChannel(
     // reads, whatever was on its way: a read that began before the subscription may lack what was said between its
     // own snapshot and the confirmation. The cursor speaks for the channel's own list only: a thread's list may hold
     // that message as its root while replies said since are missing, so it reads as before.
+    // It stands on the list's key holding the channel's newest page and nothing else: pages read around a message
+    // and older pages live outside it (`keys.olderPages`), so a list that holds the newest message is the latest
+    // page, whole. `apps/web/test/channel-open.test.tsx` pins that ("the cursor's premise").
     if (upTo && rootId === null) {
       const rows = Array.isArray(state.data) ? state.data : [];
       return rows.some((m) => m.id === upTo) ? [] : [read(rootId, page)];
@@ -2749,7 +2761,7 @@ export async function catchUpChannel(
     seen.add(m.id);
     return true;
   });
-  for (const m of added) cacheMessage(qc, orgId, m);
+  for (const m of added) cacheMessage(qc, orgId, m, { fromRead: true });
   // Only what it added: this runs on every channel opened, and a reconnect reads the thread lists on its own.
   for (const threadId of new Set(added.flatMap((m) => m.threadId ?? []))) refreshRepliedThread(qc, orgId, threadId);
   return got;

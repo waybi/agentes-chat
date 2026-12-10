@@ -329,7 +329,7 @@ describe("a person reading further up", () => {
     expect(olderCalls()).toBe(5);
   });
 
-  test("Ajustar trecho: paging back to a range that starts further back gives up after three tries and stops", async () => {
+  test("Ajustar trecho: the range's own paging gives up after three tries and stops", async () => {
     listSizeFromTheStart();
     const state = seedState({ messages: longHistory() });
     const api = createFakeApi(state);
@@ -341,23 +341,65 @@ describe("a person reading further up", () => {
     });
     const original = api.chat.messages;
     let olderCalls = 0;
+    const askedAt: number[] = [];
     api.chat.messages = (async (...args: Parameters<typeof original>) => {
       const options = args[2] ?? {};
       if (options.before) {
         olderCalls += 1;
+        askedAt.push(Date.now());
         throw new Error("older page failed");
       }
       return original(...args);
     }) as typeof api.chat.messages;
-    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}?adjust=${thread.id}`, { api });
+    // `m=` opens the conversation at a message, not at its end: the first screen's fill has nothing to do here (it
+    // only fills a list that opened at its end and shows no scrollbar), so every ask below is the range's own — and
+    // its own backoff is what asks again, a second apart.
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}?adjust=${thread.id}&m=m-100`, { api });
     await settle(6);
-    await waitFor(() => expect(pills()).toBe(1), { timeout: 8000 });
-    const asks = olderCalls;
-    expect(asks).toBe(3);
-    // It gave up, and the range's own effect must not start asking again on its own: only the pill's button does.
-    // (The first screen's fill asks here too — the range shows no rows, so the list never scrolls — and it reaches
-    // the limit first, which is why the three asks above are not the range's own.)
+    // The pill that waits for the person, not the one that says a page is on its way.
+    const gaveUp = () => document.querySelectorAll(".channel__older button").length;
+    await waitFor(() => expect(gaveUp()).toBe(1), { timeout: 8000 });
+    expect(olderCalls).toBe(3);
+    // It waited its turn between the asks (a second apart), instead of asking as fast as the network answers.
+    expect((askedAt.at(-1) ?? 0) - (askedAt[0] ?? 0)).toBeGreaterThan(500);
+    // It gave up: only the pill's button asks again.
     await act(() => new Promise((r) => setTimeout(r, 2500)));
-    expect(olderCalls).toBe(asks);
+    expect(olderCalls).toBe(3);
+  });
+
+  test("the cursor's premise: a page read around a message stays out of the list's key (ADR 0279)", async () => {
+    listSizeFromTheStart();
+    const { services } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}?m=m-10`, {
+      api: createFakeApi(seedState({ messages: longHistory() })),
+    });
+    await settle(6);
+    // A confirmation's cursor stands for the list that holds the newest message being the newest page, whole. The
+    // page around `m-10` goes to `older` (and under the older-pages key), never here: a list that held the newest
+    // message without being the latest page would make a confirmation skip the read it still needs.
+    const list = services.queryClient.getQueryData<{ id: string }[]>(keys.messages(ORG_ID, ENG_ID));
+    expect(list).toHaveLength(30);
+    expect(list?.at(-1)?.id).toBe("m-119");
+    expect(list?.some((m) => m.id === "m-10")).toBe(false);
+    // And it was read: the page around the message is on screen.
+    expect(rowsOf("m-10")).toBe(1);
+  });
+
+  test("the cursor's premise: an older page read on scroll-up stays out of the list's key (ADR 0279)", async () => {
+    listSizeFromTheStart();
+    const { services } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, {
+      api: createFakeApi(seedState({ messages: longHistory() })),
+    });
+    // The first screen cannot scroll, so the fill reads older pages until it can.
+    await waitFor(
+      () =>
+        expect(
+          services.queryClient.getQueryData<{ pages: unknown[] }>(keys.olderPages(ORG_ID, ENG_ID))?.pages.length,
+        ).toBeGreaterThan(0),
+      { timeout: 8000 },
+    );
+    // The list the cursor's hit stands for is still the newest page: what the fill read went beside it.
+    const list = services.queryClient.getQueryData<{ id: string }[]>(keys.messages(ORG_ID, ENG_ID));
+    expect(list).toHaveLength(30);
+    expect(list?.at(-1)?.id).toBe("m-119");
   });
 });

@@ -1310,3 +1310,92 @@ d 不红的原因已定位：调整段不渲染消息行（实测 `.ac-msg` 为 
 已订正 D.18 的 6 处：① 口径措辞（与 `listMessages` 顶层范围同口径，不是“与会话列表同口径”）；② 1227/1263 行读数改回产物里的值（冷 393.9ms/31/52、热 483.3ms/81/107、网页端 390×844 是 4312=121 行、4311=100 行）；③ “1 毫秒”改为 5 毫秒（`freshness.test.ts:322` 是 `setTimeout(r, 5)`）；④ client 全量 2364；⑦ A/B 每侧 n=1 已在正文标注；⑧ 种子规模改为 12315 条消息、40 个频道（另有 12 个 agent 私聊），依据 `/tmp/seed.log` 与 4311 的频道接口。
 
 未采纳的两条（留作后续）：⑤ web/mobile 两处接线（`resync(upTo)`、`useChatLive` 传 `upTo`）没有任何测试，grep 不到 `latestMessageId`/`upTo`/`onSubscribed`/`catchUpLists`；⑥ 游标命中的隐含前提“列表含最新消息 ⇒ 最新页完整”没有代码守护。
+
+### D.20 审查建议 ⑤⑥ 与应修 3 的另一半（分支 `fix/review-008-followups`）
+
+三件都只改测试与注释，没有改生产行为。
+
+#### ⑤ web/mobile 两处接线补测试
+
+web（`apps/web/test/realtime-freshness.test.tsx`，新增 3 条）：确认帧之后数“无 `threadId` 且无 `before`”的频道读。
+
+| 用例 | 断言 |
+| --- | --- |
+| a list that holds the cursor reads nothing when the server confirms | 游标命中 → 0 次读 |
+| a list that lacks the cursor reads what it missed | 游标未命中 → 有读，且那句话落地 |
+| an old server's confirmation, without a cursor, still reads | 无游标 → 照旧读 |
+
+变异验证：把 `context.tsx` 的 `catchUpLists(api, qc, streams, orgId, channelId, upTo)` 去掉 `upTo`，第一条即红（另外两条仍绿——它们守的是“该读的时候读”）。
+
+mobile：**没有补上**。两条路都走不通：手机端没有 RN 渲染器也没有 `renderHook`，行为测试做不了；仓库的 ratchet 又明确不让新增“读源码当断言”的手机测试（`apps/web/test/text-pin-ratchet.test.ts` 的 `no new phone test reads the app's source as text`——基线里 240 个旧文件留着，新文件即红；我按审查建议写好并加固的那条一跑全量就把它跑红了，已撤）。所以 `live.ts` 里把 `upTo: latestMessageId` 传下去那一行**没有覆盖**；帧 → connection → `onSubscribed` 这一段由 web 用例覆盖。要补只有两条路：把接线抽成 `logic.ts` 的纯函数再测，或更新 ratchet 基线（`UPDATE_RATCHETS=1`，基线会多一个文件）。
+
+#### 应修 3 的另一半：让用例守住 `adjustFirst` 本身
+
+D.19 里变异 d（整个 effect 停用）仍绿。做法是测试侧把首屏补页排除掉，不动生产代码：
+
+- 调整段加 `&m=m-100`（一条已在首屏里的消息）：`opensAtEnd` 因此为假（`ChannelPage.tsx:1775`），首屏补页 effect 的第一道守卫 `if (!opensAtEnd || …) return;` 直接返回，一次都不问；`adjustFirst` 的守卫不看 `opensAtEnd`，照旧问。
+- （**已作废**，见 D.21 应修 2）失败的读延迟 30ms 再抛：让“问 → 失败”之间真的渲染一次 `olderState: loading`，effect 的依赖因此变化、才会再问。调整段的问原本靠首屏补页的 `olderRetryTick` 驱动补问；补页停用后，状态若被 React 合并成一次渲染，effect 不会重跑——实测会停在 2 次。现在 `adjustFirst` 有自己的退避，测试里不再有延迟。
+- 等“失败的药丸”而不是“任何药丸”：`.channel__older` 在 `olderState === "loading"` 时也渲染，用 `pills()` 会把在途的转圈当药丸，断言会提前通过。
+
+结果：`olderCalls === 3`、出药丸、之后 2.5 秒不再增长。变异复验（全部红）：
+
+| 变异 | 结果 |
+| --- | --- |
+| a：`adjustFirst` 改回 `loadOlder(OLDER_PAGE)` | 红（不出药丸） |
+| b：去掉 `if (olderFailed) return;` | 红（出药丸后继续问） |
+| d：整个 `adjustFirst` effect 停用 | 红（不出药丸） |
+
+顺带发现（**已修**，见 D.21 应修 2）：调整段 + `?m=`（焦点消息）时 `opensAtEnd` 为假，首屏补页不再驱动 `olderRetryTick`，`adjustFirst` 的重试链因此断在第 2 次问上——真实的链接（`?adjust=…&m=…`）会停在两次问、没有药丸。
+
+#### ⑥ 游标命中的隐含前提
+
+前提：列表含最新消息 ⇒ 列表就是最新页、完整。成立的原因：`around` 页与更早页都写在 `keys.olderPages`（`["org", orgId, "older-pages", channelId]`，不在频道前缀下），不写 `keys.messages`；最新页的读才写它。**但 socket 事件原本也会**：一条顶层消息就能把空键写成单行列表——review-009 复现了这条路径，修法见 D.21 应修 1。
+
+守护（`apps/web/test/channel-open.test.tsx` 新增 1 条 `the cursor's premise`）：打开 120 条的会话并跳到 `?m=m-10`，断言 `keys.messages` 仍是 30 行、末行 `m-119`、不含 `m-10`，而 `m-10` 那行在屏幕上（围绕页确实读了）。变异验证：在 `showAround` 里加一行把 `page` 写进 `keys.messages`，用例即红（收到 110 行而不是 30 行）。
+
+同时在 `catchUpChannel` 的游标分支注释里写明了这个前提与它的依据，并指向该用例。**没有加生产侧的硬校验**（例如要求 `queryKey.length === 5`）：今天 `messages` 前缀下只有频道自己的列表一个键，加了会改变“哪些查询会被补账读”的语义，留给将来真出现第二个键时再定。
+
+#### 回归
+
+`channel-open.test.tsx` 15 过 0 败（新增 2 条、改写 1 条）；`realtime-freshness.test.tsx` 10 过 0 败（新增 3 条）；`packages/client/test/freshness.test.ts` 11 过 0 败；全仓 `typecheck` 过；4 个改动文件 `biome check` 干净。**断言数不再写**：`waitFor` 轮询会重复调 `expect`（review-009 测到 200–202，与这里原先写的 203 不符）。
+
+### D.21 review-009 的两条应修与采纳的建议（同一分支 `fix/review-008-followups`）
+
+独立审查（organizer `o_000xWKmhiNS`，只读，范围 `becd8db21d..6fb90ae4b1`，结论在 `perf-out/handoff/review-009.md`）判**有条件通过**：三件本身都成立（它复现了我全部 5 个变异，另外把 `resync()` 与 `connection.ts` 交帧两环分别改坏，web① 都红；adjust 单独 10 次、整文件 3 次不抖），列 2 条应修 + 若干建议。两条应修都已修完。
+
+#### 应修 1：前提守护只守住了 `around` 读路径，socket 写路径会违反前提
+
+它用对照组复现：列表的读失败后，一条顶层 `message.created` 把空键写成单行列表（`cacheMessage` 原本只对**话题**消息有“无数据先 refetch”的守卫），随后带游标的确认帧让 `catchUpChannel` 跳过补账读——同一前置状态下不带游标会读（列表修成 4 行）、带游标不读（停在 1 行）。它验过两个候选判据：`status === "success"` 无效（socket 写会把 status 置成 success）；`keptLive(...)` 能堵住，但会打掉两条现有契约用例。
+
+修法（从写的一侧根治，不动游标判据）：`cacheMessage` 的守卫从“仅话题”扩到“顶层消息也一样”——列表键没有数据、也没有在途读时，事件与发送**不**凭空造列表，先 `refetchQueries({ type: "active" })`；只有 catch-up 自己读回来的页可以开列表（新参数 `{ fromRead: true }`，`catchUpChannel` 传入）。话题侧行为不变。
+
+新用例（`packages/client/test/freshness.test.ts`）`a list a live message started from nothing is not taken for the newest page: the confirmation reads`：读失败 → 事件落下 → 列表仍无数据 → 确认带游标 → 补账读发生，且 catch-up 的页把列表填成 `["m-1","m-2"]`。变异验证：把守卫改回“仅话题”，用例即红。
+
+#### 应修 2：adjust 用例的绿依赖测试里的 30ms 延迟
+
+去掉延迟后只问 2 次、无药丸（`adjustFirst` 没有自己的退避，靠 `olderState` loading→idle 触发重跑；快速失败时两次更新被 React 合并、依赖没变就断链——测试与生产断链是同一个机制）。
+
+修法（生产侧）：`adjustFirst` effect 自己排退避——`olderRetryAt` 未到就 `setTimeout(() => setOlderRetryTick((n) => n + 1), wait)`，依赖加上 `olderRetryTick`；到点才 `loadOlder(OLDER_PAGE, true)`。测试里的 30ms 延迟删掉，并加一条断言“三次问之间至少隔 500ms”（退避是 1 秒）。
+
+变异复验（全部红）：a `loadOlder(OLDER_PAGE)`、b 去掉 `if (olderFailed) return;`、d 整个 effect 停用、**e 去掉自己的退避**（原来绿，现在红）。D.20 里“调整段 + `?m=` 断在第 2 次问、没有药丸”那个缺口随之修掉。
+
+#### 采纳的建议
+
+- mobile 文本断言：**撤掉**。按审查建议加固完（不写死 `offSubscribed`、显式断言结束标记、空白归一化）后跑全量，`apps/web/test/text-pin-ratchet.test.ts` 的 `no new phone test reads the app's source as text` 立刻红——仓库不让新增读源码的手机测试。所以 mobile 接线仍无测试，两条出路见 D.20 ⑤。
+- premise 用例补上更早页那一半（`the cursor's premise: an older page read on scroll-up stays out of the list's key`）：补页读回更早页后，`keys.messages` 仍是 30 行、末行 `m-119`。变异验证：`loadOlder` 把页写进 `keys.messages` → 红。
+- D.20 的断言数删掉（`waitFor` 轮询会重复调 `expect`，审查测到 200–202，与写的 203 不符）。
+
+未采纳：给游标判据加生产侧硬校验（`keptLive`/键长）——写的一侧已经堵住，判据再收窄会打掉两条契约用例。
+
+#### 回归
+
+改动文件：`apps/web/test/channel-open.test.tsx` 16 过 0 败；`apps/web/test/realtime-freshness.test.tsx` 10 过 0 败；`packages/client/test/freshness.test.ts` 12 过 0 败；`apps/web/test/text-pin-ratchet.test.ts` 2 过 0 败（撤掉手机测试之后）。client 全量 2365 过 0 败；mobile 全量 3572 过 0 败（少掉的就是撤掉的那一条）；全仓 `typecheck` 过；5 个改动文件 `biome check` 干净。
+
+web 全量（`bun test apps/web/test`）**一次跑不完**：跑到 `header-search` 之后挂住不再输出，本分支与干净 main（worktree `agentes-fix-007` @ `57494805f5`）挂在同一处。分两批对照，两边失败**逐条相同**：
+
+| 批次 | 本分支 | 干净 main |
+| --- | --- | --- |
+| 挂住前跑到的 210 个文件 | 21 条 | 21 条（同一批用例） |
+| 剩下 278 个文件单独跑 | 694 条（2274 过 / 6 跳 / 1 error） | 694 条（2269 过 / 6 跳 / 1 error） |
+
+两批的失败清单用 `comm` 逐条比对，差集都是空的（分支多出的 5 条用例全过）。这 694 条是同进程互相干扰（`TypeError: undefined is not an object (evaluating 'socket.open')` 56 次、找不到 `[data-testid="editor"]` 等）：单独跑 `live-conversation` / `live-page` / `settings-nav` / `message-markdown` 都是全绿；单独跑 `message-links` 与 `import-flow` 各有 1 条失败，干净 main 上同样失败、同一用例。本批唯一新增过的那条（ratchet）已经随手机测试撤掉而消失。

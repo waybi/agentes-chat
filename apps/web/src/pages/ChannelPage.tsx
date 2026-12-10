@@ -2957,15 +2957,23 @@ function ChannelView({
   // The range starts further back than what is loaded: page back to it (like `?m=`).
   const adjustFirst = adjusting?.context?.firstMessageId;
   const adjustFound = adjustList.some((m) => m.id === adjustFirst);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: steps while older pages arrive
+  // biome-ignore lint/correctness/useExhaustiveDependencies: steps while older pages arrive, and again after a wait
   useEffect(() => {
     if (!adjustFirst || adjustFound || !serverRead || olderState !== "idle") return;
     // Nobody is scrolling here, so this ask is the fill's own: it counts toward giving up, and once it gave up
     // (`olderFailed`) only the pill's button asks again. Without both, a range whose first message keeps failing
     // would ask again on every failed read, as fast as the network answers, with nothing to show for it.
     if (olderFailed) return;
+    // It waits its own turn. The first screen's fill is what normally backs off and asks again, and it has nothing
+    // to do here when the conversation didn't open at its end (`?m=`): without this the chain would stop at the
+    // first failed ask, with no pill to say so.
+    const wait = olderRetryAt.current - Date.now();
+    if (wait > 0) {
+      const retry = setTimeout(() => setOlderRetryTick((n) => n + 1), wait);
+      return () => clearTimeout(retry);
+    }
     loadOlder(OLDER_PAGE, true);
-  }, [adjustFirst, adjustFound, serverRead, olderState, older.length, olderFailed]);
+  }, [adjustFirst, adjustFound, serverRead, olderState, older.length, olderFailed, olderRetryTick]);
   // Esc leaves the selection (back to the thread).
   useEffect(() => {
     if (!adjusting) return;
