@@ -1845,7 +1845,9 @@ function ChannelView({
     olderFailed,
   ]);
   // The asking stopped while the connection was down, and nothing else would start it again: a list read that comes
-  // back (a reconnect, a refetch) gives the first screen another few tries.
+  // back gives the first screen another few tries. That is wider than a reconnect or a refetch — a message that
+  // arrives over the socket writes the same cache — and it is meant to be: the list is being read again, so the
+  // reads may work again.
   const lastListRead = useRef(messages.dataUpdatedAt);
   useEffect(() => {
     const came = messages.dataUpdatedAt !== lastListRead.current;
@@ -2958,8 +2960,12 @@ function ChannelView({
   // biome-ignore lint/correctness/useExhaustiveDependencies: steps while older pages arrive
   useEffect(() => {
     if (!adjustFirst || adjustFound || !serverRead || olderState !== "idle") return;
-    loadOlder();
-  }, [adjustFirst, adjustFound, serverRead, olderState, older.length]);
+    // Nobody is scrolling here, so this ask is the fill's own: it counts toward giving up, and once it gave up
+    // (`olderFailed`) only the pill's button asks again. Without both, a range whose first message keeps failing
+    // would ask again on every failed read, as fast as the network answers, with nothing to show for it.
+    if (olderFailed) return;
+    loadOlder(OLDER_PAGE, true);
+  }, [adjustFirst, adjustFound, serverRead, olderState, older.length, olderFailed]);
   // Esc leaves the selection (back to the thread).
   useEffect(() => {
     if (!adjusting) return;
