@@ -1,4 +1,5 @@
 import { StorageError } from "@agenteschat/adapters";
+import { dbLane } from "@agenteschat/db";
 import {
   hostLook,
   isAgentesCloud,
@@ -10,7 +11,6 @@ import {
 import { helpDocsUrl } from "@agenteschat/i18n/help";
 import { appLocale } from "@agenteschat/i18n/locale";
 import type { AgentesModule, Edition, ModuleContext } from "@agenteschat/modules";
-import { dbLane } from "@agenteschat/db";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { Scalar } from "@scalar/hono-api-reference";
 import { serveStatic } from "hono/bun";

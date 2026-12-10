@@ -5896,7 +5896,8 @@ html:not([data-pointer]) .tr-ok:focus-visible {
     will-change: transform;
   }
 }
-/* "Carregando mensagens anteriores…": floats over the top, takes no space (no jump). */
+/* The pill over the top, taking no space (no jump): "Carregando mensagens anteriores…" while a page is read, and
+   what the last failed ask said with its "Tentar de novo" once the first screen gave up asking. */
 .channel__older {
   position: relative;
   height: 0;
