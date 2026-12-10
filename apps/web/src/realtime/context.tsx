@@ -817,14 +817,14 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
     void reconcileChannelRuns(api, streams, orgId, channelId).then((dropped) => {
       if (dropped) void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
     });
-    const resync = () => {
+    const resync = (upTo?: string | null) => {
       void reconcileChannelRuns(api, streams, orgId, channelId);
-      catchUpLists(api, qc, streams, orgId, channelId);
+      catchUpLists(api, qc, streams, orgId, channelId, upTo);
       // The lines of its computers too: a `computer.queue` it missed leaves a wait's place unsaid.
       void qc.invalidateQueries({ queryKey: [...keys.machines(orgId), "queue"] });
     };
-    const offSubscribed = connection.onSubscribed((id) => {
-      if (id === channelId) resync();
+    const offSubscribed = connection.onSubscribed((id, latestMessageId) => {
+      if (id === channelId) resync(latestMessageId);
     });
     // Back to the tab after a while: read it again at once. The socket may have died in the meantime (its check takes
     // seconds), or stayed up while events never reached it (a sleeping tab, the server's pub/sub reconnecting).
@@ -958,7 +958,8 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
 /**
  * Reads a conversation's open lists and adds what they lack (`catchUpChannel`). A receipt nothing changed while the
  * read was on its way takes it as it is. The lists' copies get the same receipts, so the page seeding them again (on
- * every change) changes nothing.
+ * every change) changes nothing. `upTo`: the channel's newest message when the server confirmed the subscription
+ * (ADR 0279); a list that holds it is not read.
  */
 function catchUpLists(
   api: ApiClient,
@@ -966,9 +967,10 @@ function catchUpLists(
   streams: StreamsStore,
   orgId: string,
   channelId: string,
+  upTo?: string | null,
 ) {
   const before = streams.get().receipts;
-  void catchUpChannel(api, qc, orgId, channelId).then((read) => {
+  void catchUpChannel(api, qc, orgId, channelId, { upTo }).then((read) => {
     streams.seed(read, before);
     cacheReceipts(qc, orgId, channelId, read);
   });

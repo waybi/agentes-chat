@@ -153,7 +153,11 @@ test("subscriptions are limited to channels the person belongs to, in the connec
   await a.opened;
   await a.next((f) => f.type === "ready");
   a.send({ type: "subscribe", channelId });
-  expect(await a.next((f) => f.channelId === channelId)).toEqual({ type: "subscribed", channelId });
+  expect(await a.next((f) => f.channelId === channelId)).toEqual({
+    type: "subscribed",
+    channelId,
+    latestMessageId: null,
+  });
   a.send({ type: "subscribe", channelId: priv.id });
   expect(await a.next((f) => f.channelId === priv.id)).toEqual({
     type: "error",
@@ -174,6 +178,41 @@ test("subscriptions are limited to channels the person belongs to, in the connec
 async function meId(b: ReturnType<typeof browser>) {
   return ((await (await b("/api/app/me")).json()) as { user: { id: string } }).user.id;
 }
+
+test("a subscribed frame carries the channel's newest top-level message: a list that holds it needs no read (ADR 0279)", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId, channelId } = await seedOrg(owner);
+  const post = async (body: string, threadId?: string) =>
+    (await (
+      await owner(`/api/app/organizations/${orgId}/channels/${channelId}/messages`, {
+        json: threadId ? { body, threadId } : { body },
+      })
+    ).json()) as { id: string };
+  const first = await post("first");
+  const second = await post("second");
+  // A reply in the first's thread is newer than `second` and must not become the cursor: the conversation's list
+  // shows top-level messages only.
+  await post("a reply", first.id);
+
+  const c = connect(wsUrl(orgId), { origin: ORIGIN, cookie: owner.cookie() });
+  await c.opened;
+  await c.next((f) => f.type === "ready");
+  c.send({ type: "subscribe", channelId });
+  expect(await c.next((f) => f.channelId === channelId)).toEqual({
+    type: "subscribed",
+    channelId,
+    latestMessageId: second.id,
+  });
+  // Asked again while already subscribed: the same cursor.
+  c.send({ type: "subscribe", channelId });
+  expect(await c.next((f) => f.channelId === channelId)).toEqual({
+    type: "subscribed",
+    channelId,
+    latestMessageId: second.id,
+  });
+  c.ws.close();
+});
 
 test("a subscribe whose check can't run (the database is away) answers an error and closes, so the tab reconnects", async () => {
   const owner = browser(t);
@@ -199,7 +238,11 @@ test("a subscribe whose check can't run (the database is away) answers an error 
   const again = connect(wsUrl(orgId), { origin: ORIGIN, cookie: owner.cookie() });
   await again.opened;
   again.send({ type: "subscribe", channelId });
-  expect(await again.next((f) => f.channelId === channelId)).toEqual({ type: "subscribed", channelId });
+  expect(await again.next((f) => f.channelId === channelId)).toEqual({
+    type: "subscribed",
+    channelId,
+    latestMessageId: null,
+  });
   again.ws.close();
 });
 
@@ -276,7 +319,7 @@ test("a channel subscribed while the periodic membership check runs stays subscr
     await Bun.sleep(100);
     // Each subscribe was `subscribed`, each unsubscribe `unsubscribed` (no reason): nothing refused or dropped.
     expect(answers().filter((f) => f.type === "error" || f.reason)).toEqual([]);
-    expect(answers().at(-1)).toEqual({ type: "subscribed", channelId });
+    expect(answers().at(-1)).toEqual({ type: "subscribed", channelId, latestMessageId: null });
     c.ws.close();
   } finally {
     await Promise.race([fast.stop(true), Bun.sleep(500)]);

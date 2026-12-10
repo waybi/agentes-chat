@@ -2645,13 +2645,17 @@ const idsInLists = (qc: QueryClient, prefix: readonly unknown[]) =>
  * it may lack is the little said since). That read covers the gap when its oldest message is one the list already
  * held from before the subscription (`heard`: the ids heard live since, which prove nothing about what came before
  * them); otherwise the whole page is read, as without it.
+ *
+ * `upTo`: the channel's newest top-level message when the server confirmed the subscription (ADR 0279). The
+ * channel's own list that holds it is not read at all; one that doesn't reads, whatever was on its way. A thread's
+ * list reads as before: the channel's newest message says nothing about its replies.
  */
 export async function catchUpChannel(
   api: ApiClient,
   qc: ReturnType<typeof useQueryClient>,
   orgId: string,
   channelId: string,
-  { recent, heard }: { recent?: number; heard?: ReadonlySet<string> } = {},
+  { recent, heard, upTo }: { recent?: number; heard?: ReadonlySet<string>; upTo?: string | null } = {},
 ): Promise<Message[]> {
   const prefix = ["org", orgId, "channel", channelId];
   // The lists open now. One already reading when this begins lands before the rest (`refetchQueries` below): its own
@@ -2713,6 +2717,15 @@ export async function catchUpChannel(
   };
   const reads = lists.flatMap(({ query, rootId, page, before, fetching }) => {
     const state = query.state;
+    // The server said which message was the channel's newest when it confirmed the subscription (ADR 0279): a list
+    // that holds it has everything up to that moment, and what came after arrives as an event. One that doesn't
+    // reads, whatever was on its way: a read that began before the subscription may lack what was said between its
+    // own snapshot and the confirmation. The cursor speaks for the channel's own list only: a thread's list may hold
+    // that message as its root while replies said since are missing, so it reads as before.
+    if (upTo && rootId === null) {
+      const rows = Array.isArray(state.data) ? state.data : [];
+      return rows.some((m) => m.id === upTo) ? [] : [read(rootId, page)];
+    }
     // It read while this catch-up waited for it: that answer is in the list, not read again. A cache write moves
     // `dataUpdatedAt` too, but not `fetchStatus`, so only a read that was already on its way may stand for this one.
     if (fetching && state.data !== undefined && state.dataUpdatedAt > before && state.status === "success") return [];

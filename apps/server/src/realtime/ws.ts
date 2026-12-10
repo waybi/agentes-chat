@@ -16,7 +16,7 @@ import {
 } from "@agenteschat/adapters";
 import { retryAfterReason } from "@agenteschat/client/lib/backoff";
 import type { Config } from "@agenteschat/config";
-import { and, type Database, eq, inArray, isNotNull, isNull, or, schema, sql } from "@agenteschat/db";
+import { and, type Database, desc, eq, inArray, isNotNull, isNull, or, schema, sql } from "@agenteschat/db";
 import {
   activityAudience,
   adminChannelSql,
@@ -316,6 +316,32 @@ export async function authorizeSubscription(
     if (error instanceof ForbiddenError) return "forbidden";
     if (error instanceof NotFoundError) return "not_found";
     throw error;
+  }
+}
+
+/**
+ * The channel's newest top-level message: the cursor a `subscribed` frame carries (ADR 0279). A client whose list
+ * already holds it needs no read after the confirmation. `null` when the channel has none, or when the database
+ * cannot be asked (the client then reads, as before).
+ */
+export async function latestMessageId(db: Database, orgId: string, channelId: string): Promise<string | null> {
+  try {
+    const [row] = await db
+      .select({ id: schema.messages.id })
+      .from(schema.messages)
+      .where(
+        and(
+          eq(schema.messages.orgId, orgId),
+          eq(schema.messages.channelId, channelId),
+          isNull(schema.messages.deletedAt),
+          isNull(schema.messages.threadId),
+        ),
+      )
+      .orderBy(desc(schema.messages.createdAt), desc(schema.messages.id))
+      .limit(1);
+    return row?.id ?? null;
+  } catch {
+    return null;
   }
 }
 
@@ -1078,7 +1104,12 @@ export function createRealtime(deps: RealtimeDeps) {
           ws.data.subscriptions.delete(channelId);
           return send(ws, { type: "unsubscribed", channelId });
         }
-        if (ws.data.subscriptions.has(channelId)) return send(ws, { type: "subscribed", channelId });
+        if (ws.data.subscriptions.has(channelId))
+          return send(ws, {
+            type: "subscribed",
+            channelId,
+            latestMessageId: await latestMessageId(deps.db, ws.data.orgId, channelId),
+          });
         // One check per channel at a time: a second would take the first's place in `pending`, and a removal that
         // lands meanwhile would mark only one of them. The check in flight answers for both.
         if (ws.data.pending.has(channelId)) return;
@@ -1105,12 +1136,21 @@ export function createRealtime(deps: RealtimeDeps) {
         // Closed while it was checked: `close` already let go of its subscriptions, so one made now would hold the
         // socket and its listener for the life of the process.
         if (ws.readyState !== 1) return;
-        if (ws.data.subscriptions.has(channelId)) return send(ws, { type: "subscribed", channelId });
+        if (ws.data.subscriptions.has(channelId))
+          return send(ws, {
+            type: "subscribed",
+            channelId,
+            latestMessageId: await latestMessageId(deps.db, ws.data.orgId, channelId),
+          });
         const off = deps.pubsub.subscribe(channelTopic(channelId), (event) => {
           if (ws.readyState === 1) sendEvent(ws, event, { channelId });
         });
         ws.data.subscriptions.set(channelId, off);
-        send(ws, { type: "subscribed", channelId });
+        send(ws, {
+          type: "subscribed",
+          channelId,
+          latestMessageId: await latestMessageId(deps.db, ws.data.orgId, channelId),
+        });
       },
       async close(socket: Bun.ServerWebSocket<SocketData>, code: number, reason?: string) {
         if (isFrames(socket)) return frameSocket.close(socket);
