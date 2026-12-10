@@ -1104,12 +1104,15 @@ export function createRealtime(deps: RealtimeDeps) {
           ws.data.subscriptions.delete(channelId);
           return send(ws, { type: "unsubscribed", channelId });
         }
-        if (ws.data.subscriptions.has(channelId))
-          return send(ws, {
-            type: "subscribed",
-            channelId,
-            latestMessageId: await latestMessageId(deps.db, ws.data.orgId, channelId),
-          });
+        if (ws.data.subscriptions.has(channelId)) {
+          const cursor = await latestMessageId(deps.db, ws.data.orgId, channelId);
+          // A drop (an archive, the periodic recheck, a revocation) may have let the channel go while the cursor was
+          // read, and it only answers `unsubscribed`: a frame sent now would clear the client's retry and tell it
+          // the channel is listened to when nothing listens. It would then skip its catch-up read as well.
+          if (ws.readyState === 1 && ws.data.subscriptions.has(channelId))
+            send(ws, { type: "subscribed", channelId, latestMessageId: cursor });
+          return;
+        }
         // One check per channel at a time: a second would take the first's place in `pending`, and a removal that
         // lands meanwhile would mark only one of them. The check in flight answers for both.
         if (ws.data.pending.has(channelId)) return;
@@ -1136,21 +1139,23 @@ export function createRealtime(deps: RealtimeDeps) {
         // Closed while it was checked: `close` already let go of its subscriptions, so one made now would hold the
         // socket and its listener for the life of the process.
         if (ws.readyState !== 1) return;
-        if (ws.data.subscriptions.has(channelId))
-          return send(ws, {
-            type: "subscribed",
-            channelId,
-            latestMessageId: await latestMessageId(deps.db, ws.data.orgId, channelId),
-          });
+        if (ws.data.subscriptions.has(channelId)) {
+          const cursor = await latestMessageId(deps.db, ws.data.orgId, channelId);
+          // A drop (an archive, the periodic recheck, a revocation) may have let the channel go while the cursor was
+          // read, and it only answers `unsubscribed`: a frame sent now would clear the client's retry and tell it
+          // the channel is listened to when nothing listens. It would then skip its catch-up read as well.
+          if (ws.readyState === 1 && ws.data.subscriptions.has(channelId))
+            send(ws, { type: "subscribed", channelId, latestMessageId: cursor });
+          return;
+        }
         const off = deps.pubsub.subscribe(channelTopic(channelId), (event) => {
           if (ws.readyState === 1) sendEvent(ws, event, { channelId });
         });
         ws.data.subscriptions.set(channelId, off);
-        send(ws, {
-          type: "subscribed",
-          channelId,
-          latestMessageId: await latestMessageId(deps.db, ws.data.orgId, channelId),
-        });
+        const cursor = await latestMessageId(deps.db, ws.data.orgId, channelId);
+        // As above: the socket may have closed, or a drop may have let the channel go, while the cursor was read.
+        if (ws.readyState === 1 && ws.data.subscriptions.has(channelId))
+          send(ws, { type: "subscribed", channelId, latestMessageId: cursor });
       },
       async close(socket: Bun.ServerWebSocket<SocketData>, code: number, reason?: string) {
         if (isFrames(socket)) return frameSocket.close(socket);

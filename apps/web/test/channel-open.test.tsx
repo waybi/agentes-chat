@@ -329,7 +329,7 @@ describe("a person reading further up", () => {
     expect(olderCalls()).toBe(5);
   });
 
-  test("Ajustar trecho: a range that starts further back asks as the first screen does, gives up after three and stops", async () => {
+  test("Ajustar trecho: paging back to a range that starts further back gives up after three tries and stops", async () => {
     listSizeFromTheStart();
     const state = seedState({ messages: longHistory() });
     const api = createFakeApi(state);
@@ -351,12 +351,13 @@ describe("a person reading further up", () => {
     }) as typeof api.chat.messages;
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}?adjust=${thread.id}`, { api });
     await settle(6);
-    // Nobody is scrolling here, so the asks that page back to the range's first message are the first screen's
-    // own: three tries, then the page says so, and nothing asks again on its own.
     await waitFor(() => expect(pills()).toBe(1), { timeout: 8000 });
     const asks = olderCalls;
-    expect(asks).toBeGreaterThanOrEqual(3);
-    await act(() => new Promise((r) => setTimeout(r, 1500)));
+    expect(asks).toBe(3);
+    // It gave up, and the range's own effect must not start asking again on its own: only the pill's button does.
+    // (The first screen's fill asks here too — the range shows no rows, so the list never scrolls — and it reaches
+    // the limit first, which is why the three asks above are not the range's own.)
+    await act(() => new Promise((r) => setTimeout(r, 2500)));
     expect(olderCalls).toBe(asks);
   });
 });

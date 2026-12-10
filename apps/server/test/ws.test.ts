@@ -198,15 +198,27 @@ test("a subscribed frame carries the channel's newest top-level message: a list 
   const c = connect(wsUrl(orgId), { origin: ORIGIN, cookie: owner.cookie() });
   await c.opened;
   await c.next((f) => f.type === "ready");
+  // `next` answers from the frames it already holds, so asking again would hand back the first frame: wait for one
+  // that arrives after the mark instead.
+  const nextNew = async (from: number, pred: (f: Record<string, unknown>) => boolean, ms = 5000) => {
+    const end = Date.now() + ms;
+    for (;;) {
+      const found = c.frames.slice(from).find(pred);
+      if (found) return found;
+      if (Date.now() > end) throw new Error(`timeout; frames: ${JSON.stringify(c.frames)}`);
+      await new Promise((r) => setTimeout(r, 20));
+    }
+  };
   c.send({ type: "subscribe", channelId });
-  expect(await c.next((f) => f.channelId === channelId)).toEqual({
+  expect(await nextNew(0, (f) => f.channelId === channelId)).toEqual({
     type: "subscribed",
     channelId,
     latestMessageId: second.id,
   });
-  // Asked again while already subscribed: the same cursor.
+  // Asked again while already subscribed (the answer that does not check again): the same cursor.
+  const seen = c.frames.length;
   c.send({ type: "subscribe", channelId });
-  expect(await c.next((f) => f.channelId === channelId)).toEqual({
+  expect(await nextNew(seen, (f) => f.type === "subscribed")).toEqual({
     type: "subscribed",
     channelId,
     latestMessageId: second.id,
@@ -313,11 +325,21 @@ test("a channel subscribed while the periodic membership check runs stays subscr
       c.send({ type: "subscribe", channelId });
       c.send({ type: "unsubscribe", channelId });
       const deadline = Date.now() + 5000;
-      while (answers().length < before + 2 && Date.now() < deadline) await Bun.sleep(1);
+      // The unsubscribe is always answered. The subscribe is not when the unsubscribe lands while its cursor is
+      // being read: the channel is no longer subscribed, so confirming it would be a lie.
+      while (
+        !answers()
+          .slice(before)
+          .some((f) => f.type === "unsubscribed") &&
+        Date.now() < deadline
+      )
+        await Bun.sleep(1);
+      await Bun.sleep(5);
     }
     c.send({ type: "subscribe", channelId });
     await Bun.sleep(100);
-    // Each subscribe was `subscribed`, each unsubscribe `unsubscribed` (no reason): nothing refused or dropped.
+    // Nothing refused or dropped: no `error`, and no `unsubscribed` with a reason. The last subscribe is still
+    // answered, so the channel ended up subscribed.
     expect(answers().filter((f) => f.type === "error" || f.reason)).toEqual([]);
     expect(answers().at(-1)).toEqual({ type: "subscribed", channelId, latestMessageId: null });
     c.ws.close();
@@ -392,7 +414,7 @@ test("a socket closed while its subscribe was checked keeps no subscription: not
  * A realtime server whose channel membership checks answer only when the test releases them (`held`), and one browser
  * socket on it, made by hand so the test decides when it closes (`closed`).
  */
-async function heldChannelChecks(orgId: string, cookie: string) {
+async function heldChannelChecks(orgId: string, cookie: string, holdsCursor = false) {
   const held: (() => void)[] = [];
   const holds = <T extends object>(query: T): T =>
     new Proxy(query, {
@@ -414,7 +436,10 @@ async function heldChannelChecks(orgId: string, cookie: string) {
       if (key === "select")
         return (fields?: Record<string, unknown>) => {
           const query = (value as (f?: unknown) => object).call(target, fields);
-          return fields?.channel === schema.channels ? holds(query) : query;
+          // The membership check, and (when asked) the newest message the confirmation carries.
+          const isCheck = fields?.channel === schema.channels;
+          const isCursor = holdsCursor && fields?.id === schema.messages.id;
+          return isCheck || isCursor ? holds(query) : query;
         };
       return typeof value === "function" ? value.bind(target) : value;
     },
@@ -466,6 +491,38 @@ async function heldChannelChecks(orgId: string, cookie: string) {
   };
   return { realtime, held, frames, socket, data, until, closed };
 }
+
+test("a channel dropped while its cursor is read is not confirmed afterwards (ADR 0279)", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId, channelId } = await seedOrg(owner);
+  const { realtime, held, frames, socket, data, until, closed } = await heldChannelChecks(orgId, owner.cookie(), true);
+  const pending: Promise<unknown>[] = [];
+  try {
+    await realtime.websocket.open(socket);
+    pending.push(Promise.resolve(realtime.websocket.message(socket, JSON.stringify({ type: "subscribe", channelId }))));
+    // The membership check answers: the channel is subscribed, and the newest message is being read for the frame.
+    await until(() => held.length === 1);
+    for (const release of held.splice(0)) release();
+    await until(() => (data as BrowserSocketData).subscriptions.has(channelId) && held.length === 1);
+    // It is archived in that window: the subscription ends and only `unsubscribed` goes out.
+    await t.adapters.pubsub.publish(orgTopic(orgId), { type: "channel.archived", channelId });
+    await until(() => frames.some((f) => f.type === "unsubscribed" && f.channelId === channelId));
+    expect((data as BrowserSocketData).subscriptions.has(channelId)).toBe(false);
+    // The cursor answers late. Confirming a channel nothing listens to would clear the client's retry, and with the
+    // cursor in hand it would skip its catch-up read as well: the events would be lost without a trace.
+    for (const release of held.splice(0)) release();
+    await Promise.all(pending);
+    await Bun.sleep(50);
+    expect(frames.filter((f) => f.channelId === channelId)).toEqual([
+      { type: "unsubscribed", channelId, reason: "archived" },
+    ]);
+  } finally {
+    for (const release of held.splice(0)) release();
+    await Promise.allSettled(pending);
+    await closed();
+  }
+}, 30_000);
 
 test("end to end: a subscriber sees the message, the streamed deltas and the agent's reply", async () => {
   const owner = browser(t);
