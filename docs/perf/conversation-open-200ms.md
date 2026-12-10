@@ -1,6 +1,6 @@
 # 会话打开 200ms 优化方案
 
-- 状态：v11，review 004 修复；review 005、review 006 均判“有条件通过”（私聊 p95 208.2 未严格过线），review 007 判“通过、无阻断”。review 006 的应修 1–7 已全部修完（1/2/3/7 见 D.15，4/5/6 是本行与下文的订正）；review 006 剩下的建议 2/3/4/5 与 review 007 的应修 1/2、建议 1/2/3/5/6 见 D.16。v10 的 A 层不是稳定通过：18:27 的 20 样本私聊 p95 211.6、话题 p50 259.1 未过，18:38 的 20 样本五条全过；两次都压线。v11 把首帧从 10 行降到 4 行、话题面板也按首帧窗口挂载、列表不可滚动时自动揭示并补旧页，修掉 PGlite 低队列连续优先和补账把缓存写入当成已读。性能分支 `perf/conversation-open-200ms` 已合并 main `1c17edac60` 并推 origin；审查修复在 `fix/open-review-004`（`a29d6e4e2c`、`bd18b0123d`、`a8915f2111`、`9c17867def`、`95bc411f53`、`3a84597989`、`66510bfc9a`、`250fcc9567`、`bf688eb630`、`2d3b8bfcdb`、`fd33a74553`、`85ccb0a637`，本批 `69f5352e16` 与这份文档），未合并。4310/4311 的读数是 12-09 在上一台工作机上实测的（4310 = `7a2934ec8a`，12-09 19:57 启动，dist 入口 `main-CcylbYrK.js`，服务端/网页一致；4311 已停）；12-10 换到 Mac mini 后本机 4310/4311 都没有监听，旧实例未再核对
+- 状态：v11，review 004 修复；review 005、review 006 均判“有条件通过”（私聊 p95 208.2 未严格过线），review 007 判“通过、无阻断”。review 006 的应修 1–7 已全部修完（1/2/3/7 见 D.15，4/5/6 是本行与下文的订正）；review 006 剩下的建议 2/3/4/5 与 review 007 的应修 1/2、建议 1/2/3/5/6 见 D.16；独立审查的应修 1 见 D.17。v10 的 A 层不是稳定通过：18:27 的 20 样本私聊 p95 211.6、话题 p50 259.1 未过，18:38 的 20 样本五条全过；两次都压线。v11 把首帧从 10 行降到 4 行、话题面板也按首帧窗口挂载、列表不可滚动时自动揭示并补旧页，修掉 PGlite 低队列连续优先和补账把缓存写入当成已读。性能分支 `perf/conversation-open-200ms` 已合并 main `1c17edac60` 并推 origin；审查修复在 `fix/open-review-004`（`a29d6e4e2c`、`bd18b0123d`、`a8915f2111`、`9c17867def`、`95bc411f53`、`3a84597989`、`66510bfc9a`、`250fcc9567`、`bf688eb630`、`2d3b8bfcdb`、`fd33a74553`、`85ccb0a637`，本批 `69f5352e16`、`71a550ee5e`、`1688cb6f93` 与这份文档），未合并。独立审查判“有条件通过”，应修 1 已修，见 D.17。4310/4311 的读数是 12-09 在上一台工作机上实测的（4310 = `7a2934ec8a`，12-09 19:57 启动，dist 入口 `main-CcylbYrK.js`，服务端/网页一致；4311 已停）；12-10 换到 Mac mini 后本机 4310/4311 都没有监听，旧实例未再核对
 - 日期：2026-12-07（v1–v7）；2026-12-08（v8、Phase 0 复测、v9、v10、v11）；2026-12-09（review 005、006 的应修与文档）；2026-12-10（review 007 的应修与建议，D.16）
 - 代码基线：`0.1.27`，`main`（含本机自定义改动）
 - 目标环境：自部署单机（桌面端 → `127.0.0.1:<port>`），PGlite，`SERVER_ROLE=all`
@@ -1155,7 +1155,7 @@ review 006（`perf-out/handoff/review.md`，12-09 21:35）判“有条件通过�
 
 回归：全仓 typecheck、`check:boundaries`、改动 4 个文件 `biome check` 通过；`apps/web/test` 的 `channel-open`（6）、`channel`、`chat-fluidity`、`long-sessions` 与 `packages/db/test` 共 82 过、2 skip、0 失败；`packages/client/test` 2360 过、0 失败。
 
-未处理（按 review 006 的真实编号；本批之前的清单把编号错位并漏了两条，已订正）：建议 2（`trimNow` 在 `scroller.current` 为空时 `canDropOlder` 为 `null`，older 页不再被清）、建议 3（`autoFillOlder` 的复位点仍只有会话/话题切换与滚动）、建议 4（自动补页与”调整范围”同帧可能各调一次 `loadOlder`）、建议 5（`apps/web/test` 全量”失败数 6 → 73”未能复现）；应修 2 的”在途读早于订阅建立”窗口仍在。另有三件不在 review 006 建议编号里的事：静窗 20 样本私聊未复跑（现有 20 样本 p95 没有一次 ≤200）、手机端首屏未实测、真实浏览器短会话未复现。合并 main 的门槛未定：review 006 建议等静窗 20 样本，另一份 `review-006-parallel.md` 答”可以合并”。建议 2/3/4 与建议 5 的复跑见 D.16。
+未处理（按 review 006 的真实编号；本批之前的清单把编号错位并漏了两条，已订正）：建议 2（`trimNow` 在 `scroller.current` 为空时 `canDropOlder` 为 `null`，older 页不再被清）、建议 3（`autoFillOlder` 的复位点仍只有会话/话题切换与滚动）、建议 4（自动补页与”调整范围”同帧可能各调一次 `loadOlder`）、建议 5（`apps/web/test` 全量”失败数 6 → 73”未能复现）；应修 2 的”在途读早于订阅建立”窗口仍在。另有三件不在 review 006 建议编号里的事：静窗 20 样本私聊未复跑（现有 20 样本 p95 没有一次 ≤200）、手机端首屏未实测、真实浏览器短会话未复现。合并 main 的门槛未定：review 006 建议等静窗 20 样本，另一份 `review-006-parallel.md` 答”可以合并”。以下为 review 006 当时的状态；建议 2/3/4/5 的处理见 D.16。
 
 ### D.16 review 006 建议 2/3/4/5 与 review 007（2026-12-10，`fix/open-review-004`，本批）
 
@@ -1180,8 +1180,20 @@ review 007（`perf-out/handoff/review.md`，12-10 01:16 复测 `66510bfc9a..85cc
 
 “在途读早于订阅建立”窗口（006 应修 2、007 仍列为未关闭但不要求）：本批不关，两条路径各有代价。① 客户端在 subscribed 路径不再让在途读顶替、并读一个 `recent` 小窗：每次打开多一个请求，直接压在 200ms 指标上。② 服务端在 `subscribed` 帧里带频道最新消息 id 作游标，列表已含该 id 就不读：零额外 HTTP 请求、还能省掉手机端每次订阅的 recent 读，但属于协议变更、需要 ADR。现状（`fetching` 快照顶替）严格优于 `dataUpdatedAt` 版本、窗口窄，建议走 ②，不在本批实施。
 
-回归：`channel-open.test.tsx` 12 过 0 败；全仓 `typecheck`（12 个包）、`check:boundaries`、三个改动文件 `biome check` 全过。`apps/web/test` 全量 488 个文件分批跑完（每批单独进程，避免单进程卡死拖掉整轮）：5206 过、95 败，失败集中在 24 个文件（`desktop-sign-in` 15、`live-slides` 12、`desktop-owner` 12、`live-canvas-tools` 8、`live-conversation` 7、`live-page` 7、`github-orgs` 6、`dm-header` 5、`live-spreadsheet` 5，其余每个 1–2 条）。把这 24 个文件作为一组在 `85ccb0a637` 基线工作副本上重跑：两边都是 358 条里 188 过、170 败、1 error，失败集合逐条相同（两边差集都为空）。同一组文件放进同一个进程会互相干扰，所以这一次的数字比 95 高，但两边完全一致。`header-search.test.tsx`（跑完 4 条后卡住）与 `jump-window.test.tsx`（一条不出）在基线上同样卡住，不是本批引入；`jev.test.tsx` 与 `new-event.test.tsx` 在分批时被打断，单独重跑两边都是 17 过、6 skip、0 败。结论：review 006 建议 5 里的“失败数 6 → 73”没有复现，本批没有引入新的失败。
+回归：`channel-open.test.tsx` 12 过 0 败；全仓 `typecheck`（12 个包）、`check:boundaries`、三个改动文件 `biome check` 全过。`apps/web/test` 全量 488 个文件分批跑完（每批单独进程，避免单进程卡死拖掉整轮）：5206 过、95 败，失败集中在 24 个文件（`desktop-sign-in` 15、`live-slides` 12、`desktop-owner` 12、`live-canvas-tools` 8、`live-conversation` 7、`live-page` 7、`github-orgs` 6、`dm-header` 5、`live-spreadsheet` 5，其余每个 1–2 条）。把这 24 个文件作为一组在 `85ccb0a637` 基线工作副本上重跑：两边都是 358 条里 188 过、170 败、1 error，失败集合逐条相同（两边差集都为空）。同一组文件放进同一个进程会互相干扰，所以这一次的数字比 95 高，但两边完全一致。`header-search.test.tsx`（跑完 4 条后卡住）与 `jump-window.test.tsx`（一条不出）在基线上同样卡住，不是本批引入；`jev.test.tsx` 与 `new-event.test.tsx` 在分批时被打断，单独重跑两边都是 17 过、6 skip、0 败。结论：review 006 建议 5 里的“失败数 6 → 73”没有复现。严格说，基线对照覆盖的是这 24 个既有失败文件这一组，通过的文件没有在基线重跑，所以证据支持的是“既有失败集合内没有引入新失败”。
 
-回归里的一条新发现：把断言从节点改成计数。`expect(document.querySelector(...)).toBeNull()` 失败时，bun 会把整个列表节点打印出来，而列表在这个状态下一直在重绘，打印永远回不来——进程吃满 CPU、不退出、stdout 也不 flush。这正是此前“全量套件卡住”的真凶（不是 `waitFor` 空转）：带步骤标记重跑后，最后一步停在“等完 800ms”，卡在两条 `expect` 上。本批把 `channel-open.test.tsx` 里所有把节点交给 matcher 的断言改成计数（`rowsOf(id)`、`pills()`），失败只打印一个数字；改完后同一个失败在 1.2 秒内正常报出。
+回归里的一条新发现：把断言从节点改成计数。`expect(document.querySelector(...)).toBeNull()` 失败时，bun 会把整个列表节点打印出来，而列表在这个状态下一直在重绘，打印永远回不来——进程吃满 CPU、不退出、stdout 也不 flush。带步骤标记重跑后，最后一步停在“等完 800ms”，卡在两条 `expect` 上——这一次卡住的直接原因就是它；此前把原因归到 `waitFor` 空转的判断没有再复现。本批把 `channel-open.test.tsx` 里所有 `document.querySelector(...)` 的存在性断言改成计数（`rowsOf(id)`、`pills()`），失败只打印一个数字；改完后同一个失败在 1.2 秒内正常报出。两条按 name 找按钮的 `getByRole` 断言仍在（`:188`、`:198`），变异失败时仍会打印整列 DOM——独立审查实测 2.4 秒内报出，没有卡死。
 
-变异验证（确认新用例守得住修复）：M1 去掉 `olderAsking` 守卫 → “同帧两次只读一页”失败（期望 2、实得 3）；M2 去掉 `if (!auto) return;` → 手动失败从第 3 次起出现放弃药丸；M3 去掉 `jumpTo` 的 `autoFillOlder` 复位 → `m-0` 仍在、60 行（干净版 `m-0` 已丢、30 行）；M4 把复位 effect 改成 `if (true) return;` → “列表读回来”失败（期望 >3、实得 3）；M5 药丸文案改回 `channel.loadOlder` → “手动失败不出现放弃药丸”失败。
+变异验证（确认新用例守得住修复）：M1 去掉 `olderAsking` 守卫 → “同帧两次只读一页”失败（期望 2、实得 3）；M2 去掉 `if (!auto) return;` → 手动失败从第 3 次起出现放弃药丸；M3 去掉 `jumpTo` 的 `autoFillOlder` 复位 → `m-0` 仍在、60 行（干净版 `m-0` 已丢、30 行）；M4 把复位 effect 改成 `if (true) return;` → “列表读回来”失败（期望 >3、实得 3）；M5 药丸文案改回 `channel.loadOlder` → 失败的是“连续失败后放弃”与“列表读回来再给几次”两条（都按 name 找 “Tentar de novo” 按钮）；“手动失败不出现放弃药丸”不守这一条，它守的是药丸不出现。独立审查逐项复验了 M1–M4，与本段一致。
+
+### D.17 独立审查与应修（2026-12-10，`fix/open-review-004`）
+
+独立审查（只读，11:14–11:24，审 `85ccb0a637..71a550ee5e`，结论与全部命令在 `perf-out/handoff/review.md`）判“有条件通过”：没有阻断级缺陷，1 条应修 + 文档 2 处与事实不符。审查方复跑 `channel-open` 12 过 0 败，并逐项复验了 M1–M4，与 D.16 一致。
+
+应修 1（已修，`1688cb6f93`）：`adjustFirst`（「Ajustar trecho」范围定位）effect 是第二个 `auto=false` 调用点。失败时 `.catch` 把 `olderState` 置回 `idle`，`olderState` 又在 effect 的依赖里，于是它按网络往返节奏自动重问——不计数、不退避，也没有放弃药丸。基线同一 effect 也会重问（重问是既有行为），但基线的失败计入 `OLDER_RETRY_MAX` 并最终给出药丸；本批把这条路径的计数与药丸一起去掉了。修法：该调用点改为 `loadOlder(OLDER_PAGE, true)`，并在 effect 守卫里加 `if (olderFailed) return;`（依赖补 `olderFailed`），放弃后只剩药丸按钮会再问。这是代码路径判断，没有真实浏览器实测；`apps/web/test` 里没有任何用例覆盖 adjust 路径，所以这条修复没有测试守着。
+
+文档订正（审查指出，均已改）：① M5 的落点——失败的是“连续失败后放弃”与“列表读回来再给几次”，不是“手动失败不出现放弃药丸”；② “所有把节点交给 matcher 的断言改成计数”不准确，两条 `getByRole` 按钮断言仍在；③ “本批没有引入新的失败”补上证据范围（只覆盖 24 个既有失败文件组）；④ D.15 的“未处理”段标明那是 review 006 当时的状态。另按建议 6 放宽了复位 effect 的注释：唤醒它的是任何一次成功的列表读，不只是重连或重新拉取。
+
+未采纳的建议：④ 收紧 `olderPagesMayGo` 的 `!el` 分支——收紧等于把 review 006 建议 2 改回去，而放开的代价只是列表重新可见时重拉一次；⑤ 给“手动失败不出现放弃药丸”补“失败不计入 `olderRetries`”的可观测断言——需要一条能在手动失败之后再触发自动路径的用例，本批没做；⑦ `olderAsking` 在请求悬挂时永久为真——与基线 `olderState = "loading"` 悬挂等价，不是本批新增。
+
+审查方无法核实的三件事（原文已写明）：review 006/007 的原文不在本机，007 应修 2 所称“编号错位并漏两条”无法判定；全量套件、typecheck/biome、4310 读数按只读约束未复跑；手机端阈值差异的描述由协作者核对。
