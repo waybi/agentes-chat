@@ -1208,7 +1208,7 @@ D.16 把两条路径的代价写清楚并建议走 ②，本批实施：
 
 | 落点 | 改动 |
 | --- | --- |
-| `apps/server/src/realtime/ws.ts` | 新增导出 `latestMessageId(db, orgId, channelId)`：频道最新**顶层**、未删除消息（与会话列表同口径），一次索引 `limit 1` 查询（`order by created_at desc, id desc`），失败返回 `null`；三处 `subscribed` 帧都带 `latestMessageId` |
+| `apps/server/src/realtime/ws.ts` | 新增导出 `latestMessageId(db, orgId, channelId)`：频道最新**顶层**、未删除消息，一次索引 `limit 1` 查询（`order by created_at desc, id desc`），失败返回 `null`；三处 `subscribed` 帧都带 `latestMessageId`。口径与频道消息列表 `listMessages` 的顶层范围相同；侧栏与收件箱的预览还会额外排除本人 routine 消息、静默通知与 `mediaAfter`，所以“与会话列表同口径”这句话偏宽，改成这一句 |
 | `packages/client/src/realtime/connection.ts` | `ServerFrame` 拆成 `subscribed`（`latestMessageId?: string \| null`）与 `unsubscribed`；`onSubscribed(channelId, latestMessageId)`，派发处 `frame.latestMessageId ?? null` |
 | `packages/client/src/api/queries.ts` | `catchUpChannel` 新增 `upTo`：在途读落地后，频道自己的列表已含该 id 就不读，不含就读（有游标时在途读**不再**顶替）；无游标（resync、超大 `message.created`、旧服务端）行为不变 |
 | `apps/web/src/realtime/context.tsx` | `resync(upTo?)` → `catchUpLists(..., upTo)` |
@@ -1217,16 +1217,16 @@ D.16 把两条路径的代价写清楚并建议走 ②，本批实施：
 
 游标只管频道自己的列表：话题面板的列表可能恰好把频道最新顶层消息当作根消息，而它的回复是另一回事，所以话题列表照旧读（ADR 0279 决策 3，有一条用例守它）。
 
-**真实浏览器 A/B（本批最硬的证据）**：同一份脚本（`/tmp/perf-tools/session.mjs`）对 4311（main，旧代码）与 4312（分支代码 + 分支 dist）各跑一次窗口场景——打开会话的那次读在服务端**立刻**应答（快照早）、页面 2.5 秒后才收到；页面自己的 `subscribe` 帧延迟 1.5 秒（服务端确认晚）；在两者之间用 API 说一句话。这句话不会作为事件到达（新旧代码都一样），只有知道服务端确认时最新消息是什么的补账才能找到它。
+**真实浏览器 A/B（本批最硬的证据）**：同一份脚本（`/tmp/perf-tools/session.mjs`）对 4311（main，旧代码）与 4312（分支代码 + 分支 dist）各跑一次窗口场景——打开会话的那次读在服务端**立刻**应答（快照早）、页面 2.5 秒后才收到；页面自己的 `subscribe` 帧延迟 1.5 秒（服务端确认晚）；在两者之间用 API 说一句话。这句话不会作为事件到达（新旧代码都一样），只有知道服务端确认时最新消息是什么的补账才能找到它。**每侧只跑了一次（n=1）**：它证明的是“窗口在 main 上复现、在本分支上关闭”，不是概率意义上的对比。
 
 | 实例 | `subscribed` 帧 | 确认后的补账读 | 这句话出现在列表里 |
 | --- | --- | --- | --- |
 | 4311（main） | 无 `latestMessageId` | 0 次 | **否**（窗口复现） |
 | 4312（本批） | `latestMessageId` = 那句话的 id | 1 次（@2573ms） | **是** |
 
-同一次会话的其余读数（4312，合成数据、mini）：冷打开点击→行 349.5ms、首屏 31 行、稳定后 47 行；热打开 459.7ms、81 行；打开期间说的一句话作为事件落地；每次打开的 `subscribed` 帧都带游标，安静窗口里确认后**没有**额外的 messages 读（另一次读是首屏补页的 `before=` 读，不是补账）。截图 `/tmp/session-4312-*.png`，报告 `/tmp/session-4312.json`（4311 同名）。
+同一次会话的其余读数（4312，合成数据、mini；数字取自产物 `perf-out/session-2026-12-10/session-4312.json`，不是被重跑覆盖前的那一轮）：冷打开点击→行 393.9ms、首屏 31 行、稳定后 52 行；热打开 483.3ms、首屏 81 行、稳定后 107 行；打开期间说的一句话作为事件落地；每次打开的 `subscribed` 帧都带游标，安静窗口里确认后**没有**额外的 messages 读（另一次读是首屏补页的 `before=` 读，不是补账）。截图 `perf-out/session-2026-12-10/session-4312-*.png`（4311 同名）。
 
-一处既有的潜在抖动（本批未改）：`catchUpChannel` 用 `state.dataUpdatedAt > before` 判断“在途读落地”。缓存写与读落地落在同一毫秒时这个判断为假，会多发一次读。生产上一次读要几毫秒，但新写的“无游标”用例在整文件跑时正好撞上（多发一次读 → 用例挂住 30 秒）。用例里给缓存写留了 1 毫秒；生产判断保持原样，不把范围扩到本批之外。
+一处既有的潜在抖动（本批未改）：`catchUpChannel` 用 `state.dataUpdatedAt > before` 判断“在途读落地”。缓存写与读落地落在同一毫秒时这个判断为假，会多发一次读。生产上一次读要几毫秒，但新写的“无游标”用例在整文件跑时正好撞上（多发一次读 → 用例挂住 30 秒）。用例里给缓存写留了 5 毫秒（`packages/client/test/freshness.test.ts:322` 是 `setTimeout(r, 5)`；注释里写的是“a millisecond”，代码是 5）；生产判断保持原样，不把范围扩到本批之外。
 
 #### ⑤ 两个测试缺口
 
@@ -1239,7 +1239,7 @@ D.16 把两条路径的代价写清楚并建议走 ②，本批实施：
 
 #### ② 静窗 20 样本基准（合成数据、mini、4311、新 dist）
 
-产物：`perf-out/open-mini-seed-2026-12-10.json` / `.md`（每样本 `urls` 与三段拆分）。**这些是合成数据、mini、4311 副本上的读数，不能与历史 v10 真实实例的数字直接比较**；种子数据由仓库自带脚本生成（12315 条消息、59 频道），账号 `ana@example.com` 手工补了一条 credential 记录才能邮箱登录。
+产物：`perf-out/open-mini-seed-2026-12-10.json` / `.md`（每样本 `urls` 与三段拆分）。**这些是合成数据、mini、4311 副本上的读数，不能与历史 v10 真实实例的数字直接比较**；种子数据由仓库自带脚本生成（`/tmp/seed.log`：12 agents、40 channels、12315 messages written；4311 的频道接口返回 40 个频道，另有 12 个 agent 私聊），账号 `ana@example.com` 手工补了一条 credential 记录才能邮箱登录。
 
 | 场景 | p50 | p95 | max |
 | --- | --- | --- | --- |
@@ -1260,7 +1260,7 @@ dm-settled 首样本绘制前的 35 个请求：messages×3、link-preview×3、
 
 真实浏览器（headed Chrome，1440×900）短会话在 4312 上做完，读数见 ④ 的表：冷/热打开都有行、没有空屏、打开期间说的话落地、每次确认帧都带游标、安静窗口里确认后没有额外读。
 
-手机端首屏**在 mini 上做不了**：`apps/mobile/package.json` 只有 `react-native-webview`、没有 `react-native-web`，本机没有 Xcode（`xcrun simctl` 无输出）。同一页在 390×844 的网页端读数是 103 行，但那是网页端，不是手机端自己的应用，不能当作手机端首屏实测。
+手机端首屏**在 mini 上做不了**：`apps/mobile/package.json` 只有 `react-native-webview`、没有 `react-native-web`，本机没有 Xcode（`xcrun simctl` 无输出）。同一页在 390×844 的网页端读数是 4312 = 121 行、4311 = 100 行，但那是网页端，不是手机端自己的应用，不能当作手机端首屏实测。
 
 #### ① dist 与 4310
 
@@ -1269,6 +1269,44 @@ dm-settled 首样本绘制前的 35 个请求：messages×3、link-preview×3、
 #### 回归
 
 - 全仓 `typecheck`（17 个包）全过；`biome check` 8 个改动文件干净。
-- `apps/server/test/ws.test.ts` 22 过 0 败（含新用例：话题回复不成为游标、重复订阅带同一游标）；`packages/client/test` 全量 2363 过 0 败（`freshness` 11 过 0 败，含 4 条游标用例）；`apps/web/test/channel-open.test.tsx` 14 过 0 败；`apps/web/test/live.test.ts` 52 过 0 败。
+- `apps/server/test/ws.test.ts` 22 过 0 败（含新用例：话题回复不成为游标、重复订阅带同一游标）；`packages/client/test` 全量 2364 过 0 败（`freshness` 11 过 0 败，含 4 条游标用例）；`apps/web/test/channel-open.test.tsx` 14 过 0 败；`apps/web/test/live.test.ts` 52 过 0 败。
 - `apps/web/test` 里实时相关的 7 个文件（realtime-freshness、chat-live、live-conversation、thread-realtime、row-freshness、channel、live-placement）同进程跑是 136 过 7 败；把改动暂存后在干净 main 上跑同样 7 个文件，失败集合逐条相同（都是 `live-placement` 的 7 条），单跑 `live-placement` 是 19 过 0 败——同进程互相干扰，不是本批引入。
 - 未跑：全量 `apps/web/test`、全量 `apps/server/test`（本批只跑改动覆盖到的文件）。
+
+### D.19 独立审查（review 008）与三条应修（2026-12-10，`fix/subscribed-cursor`）
+
+审查范围 `c12966cd41..ba13f1ad5f`，由独立审查方只读完成（10 次变异验证全部还原，结束时工作副本干净、HEAD 未变）。结论**有条件通过**：游标本身（重点 1、2、4）正确，没有漏读场景；列 3 条应修 + 8 条建议。原文 `perf-out/handoff/review-008.md`（不入库）。三条应修已在本批修完，提交 `e47395ac0c`。
+
+#### 应修 1：游标读的空档里被 drop，不能再确认
+
+`latestMessageId(...)` 是 `await`，空档里可能发生服务端 drop（归档、周期复检、单频道撤销——只发 `unsubscribed`，不关连接）。危险交错：客户端先收 `unsubscribed` 排上重订，随后迟到的 `subscribed` 清掉重订并把 `confirmed` 置真；客户端以为已订阅而服务端已无监听，游标命中时又跳过补账读，事件静默丢失。修法：三处发帧前复核 `ws.readyState === 1 && ws.data.subscriptions.has(channelId)`，不满足就不发帧。
+
+新用例 `a channel dropped while its cursor is read is not confirmed afterwards (ADR 0279)`：`heldChannelChecks` 多接一个 `holdsCursor` 参数把游标查询也按住，订阅建立后在游标窗口内发 `channel.archived` 组织事件，断言该频道只收到 `{ type: "unsubscribed", reason: "archived" }`。把复核改成 `if (true)` 用例即红（收到 5 帧而不是 1 帧）。
+
+连带改动（**改了既有用例的期望**）：`a channel subscribed while the periodic membership check runs stays subscribed` 原来要求每对 subscribe/unsubscribe 都得到 2 帧。现在订阅在游标读期间被取消就不再确认——频道已经不存在，确认它就是谎报——循环改为等 `unsubscribed`，仍然断言“没有 `error`、没有带 reason 的 `unsubscribed`、最后一次 subscribe 被确认”。
+
+#### 应修 2：游标用例的第二个断言是空断言
+
+`next` 从已持有的帧里找且不消费帧，第二个断言立刻命中第一帧，路径 ①② 的游标实际没有覆盖。改为用例内 `nextNew(from, pred)`，只看 mark 之后到达的帧。变异验证：把“已订阅早退”那处游标改成 `"WRONG-SITE1"`，用例现在会失败（改前是 1 pass）。
+
+#### 应修 3：`Ajustar trecho` 用例不守 `adjustFirst`（只守住了两半）
+
+原用例的药丸与“不再自问”都来自首屏补页自己的三次失败，与 `adjustFirst` 无关（审查的四种变异全绿）。重写为“更早页全部失败 → 三次后出药丸 → 之后不再自问”，断言 `olderCalls === 3` 且之后不再增长。变异复验：
+
+| 变异 | 结果 |
+| --- | --- |
+| a：`adjustFirst` 改回 `loadOlder(OLDER_PAGE)`（不计入上限） | 红 |
+| b：去掉 `if (olderFailed) return;` | 红 |
+| d：整个 `adjustFirst` effect 停用 | **仍绿** |
+
+d 不红的原因已定位：调整段不渲染消息行（实测 `.ac-msg` 为 0 行），列表永远不可滚动，所以首屏补页在调整段里也会一直问，并且先到三次上限出药丸；两条路径的请求签名完全相同（`limit=50` + 同一个 `before`），测试无法在 API 层区分。用例注释里写明了这一点。**计数（a）与停止（b）这两半守住了，“effect 本身在问”这一半没有守住**；要守住需要生产侧给调整段的问一个可区分的信号，本批没做。
+
+#### 回归
+
+`apps/server/test/ws.test.ts` 23 过 0 败（116 断言，新增 1 条）；`apps/web/test/channel-open.test.tsx` 14 过 0 败（211 断言）；全仓 `typecheck` 过；3 个改动文件 `biome check` 干净。
+
+#### 建议 8 条的处置
+
+已订正 D.18 的 6 处：① 口径措辞（与 `listMessages` 顶层范围同口径，不是“与会话列表同口径”）；② 1227/1263 行读数改回产物里的值（冷 393.9ms/31/52、热 483.3ms/81/107、网页端 390×844 是 4312=121 行、4311=100 行）；③ “1 毫秒”改为 5 毫秒（`freshness.test.ts:322` 是 `setTimeout(r, 5)`）；④ client 全量 2364；⑦ A/B 每侧 n=1 已在正文标注；⑧ 种子规模改为 12315 条消息、40 个频道（另有 12 个 agent 私聊），依据 `/tmp/seed.log` 与 4311 的频道接口。
+
+未采纳的两条（留作后续）：⑤ web/mobile 两处接线（`resync(upTo)`、`useChatLive` 传 `upTo`）没有任何测试，grep 不到 `latestMessageId`/`upTo`/`onSubscribed`/`catchUpLists`；⑥ 游标命中的隐含前提“列表含最新消息 ⇒ 最新页完整”没有代码守护。
