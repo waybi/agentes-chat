@@ -96,8 +96,8 @@ const sha512 = (value: string) => ({ algorithm: "sha512" as const, value });
 
 /** The Pi CLI's one build: the npm package's registry tarball, unpacked to its `dist/bundle/cli.js`. */
 const PI_NPM_BUILD = {
-  url: "https://registry.npmjs.org/@earendil-works/pi-coding-agent/-/pi-coding-agent-1.8.0.tgz",
-  hash: sha256("32b0ba6dc151a4ca3ef46384e7a62835df5a785f74f81ba0cf11d7be2a5db6bc"),
+  url: "https://registry.npmjs.org/@earendil-works/pi-coding-agent/-/pi-coding-agent-1.9.1.tgz",
+  hash: sha256("35f8dcc9b9b33cdde3411fa2ce8068a9914217a3445a5fbb33d825e68e4f3aa4"),
   archive: "tar.gz" as const,
   strip: 1,
   executable: "dist/bundle/cli.js",
@@ -478,7 +478,7 @@ export const CLI_PINS: CliPins = {
   // `cli.js` has the shebang; the runner's Node 22 serves it). The hash is the registry tarball's own (sha256, as
   // hashed when pinned: the registry's `shasum` is sha1, which we don't check).
   pi: {
-    version: "1.8.0",
+    version: "1.9.1",
     builds: {
       "darwin-arm64": PI_NPM_BUILD,
       "darwin-x64": PI_NPM_BUILD,
