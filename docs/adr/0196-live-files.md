@@ -263,3 +263,27 @@ broke with the rest of the files: a picture, a video or a PDF opens centered in 
 - **Unchanged over the viewer.** A file opened from inside the viewer (a document in a video's comments, ADR 0208)
   stays the side panel floating over the viewer, inside its dialog.
 - **Gone:** the docked column, its own handle and the width it kept apart from the conversation's.
+
+## Addendum (2026-12-12): a live file in a topic's drawer is edited there
+
+A live file a topic's cards open used to say so in the drawer and send the person to its page to change anything:
+the round trip lost the topic it was being talked about in. The drawer now edits it in place, with the page's own
+editor.
+
+- **The same editor, no page chrome.** `LiveFilePage` takes `place="drawer"`: the room, the read-only wiring and
+  the version room are the page's own, shared, not copied; only the stage renders (the editor with its skeleton and
+  its failed and not-found states). No `.lf-page` shell, no `LiveHeader`, no versions panel, no present, no
+  following island, no save-version or shortcuts dialogs, no share or delete: the drawer's header is the title,
+  «Open the file's page» (carrying the same `v`) and close, and the file's conversation does not even subscribe in
+  a drawer. Switching files remounts by `id:version`, so one file's draft can never land in another.
+- **At a version, read-only.** `v` comes from the card that opened it and goes through `useLiveVersionRoom`
+  (a socket that never opens), so a version in the drawer cannot be written, structurally. The facts line names
+  the version, which is the explanation.
+- **Closing keeps the draft.** What is typed but not committed (a cell without Enter, a shape's label, a table's
+  cells, a document's title) is held locally by each editor; unmounting commits it synchronously into the shared
+  document (`useCommitOnUnmount`) before the room's delayed release flushes it out. An unreadable formula commits
+  to nothing and is dropped, there being nowhere in a drawer to say why. Document words and slide text go straight
+  into their fragments as typed and need nothing.
+- **Esc is layered.** The drawer's Esc listens in the bubble phase (`useEscClose` with `afterFields`): an editor
+  that has taken the Esc (leaving a cell, a selection) prevents it and keeps it, an idle Esc closes only the
+  drawer, the top of the open stack.

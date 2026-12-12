@@ -62,6 +62,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { useCommitOnUnmount } from "@/hooks/useCommitOnUnmount";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { type MenuEntry, openContextMenu } from "@/lib/context-menu";
 import { useToast } from "@/lib/toast";
@@ -472,6 +473,9 @@ export function Spreadsheet(props: LiveEditorProps) {
     setEdit(null);
     return true;
   };
+  // Unmounting (the drawer's close, a topic switch) commits what was typed but not Entered, into the shared
+  // document while the room is still held; a formula that can't be read returns false and is dropped.
+  useCommitOnUnmount(commit);
 
   /** After Enter or Tab: the next cell, inside the selection when it has several. */
   const moveAfter = (by: "row" | "col", back: boolean) => {

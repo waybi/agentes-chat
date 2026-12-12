@@ -11685,7 +11685,6 @@ export const en = {
       openInViewer: "Open in the viewer",
       openLink: "Open the link",
       openPage: "Open the file's page",
-      liveNote: "This file is edited on its own page.",
     },
     side: {
       label: "Thread",

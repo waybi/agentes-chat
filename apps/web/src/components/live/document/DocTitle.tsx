@@ -1,7 +1,8 @@
 import { useRenameLiveFile } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useCommitOnUnmount } from "@/hooks/useCommitOnUnmount";
 import { useToast } from "@/lib/toast";
 import { forgetJustCreated, wasJustCreated } from "../just-created";
 
@@ -42,14 +43,16 @@ export function DocTitle({
     const id = setTimeout(() => forgetJustCreated(fileId), 1000);
     return () => clearTimeout(id);
   }, [canRename, fileId]);
-  if (!canRename) return <h1 className="wiki-title lf-doc__title lf-doc__title--still">{value}</h1>;
-  const commit = () => {
+  const commit = useCallback(() => {
     const next = draft.replace(/\s+/g, " ").trim();
     setEditing(false);
     if (next && next !== value) {
       rename.mutate(next, { onError: (error) => toast.show(errorText(t, error, i18n.language), "error") });
     } else setDraft(value);
-  };
+  }, [draft, value, rename, toast, t, i18n.language]);
+  // Leaving the page (or the drawer's close) mid-rename keeps the new name, as leaving the field does.
+  useCommitOnUnmount(commit);
+  if (!canRename) return <h1 className="wiki-title lf-doc__title lf-doc__title--still">{value}</h1>;
   return (
     <h1 className="wiki-title lf-doc__title">
       <span className="lf-doc__title-mirror" aria-hidden="true">

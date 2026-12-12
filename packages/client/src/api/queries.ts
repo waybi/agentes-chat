@@ -9585,19 +9585,19 @@ export const recentsQuery = (api: ApiClient, orgId: string) =>
  * The live files whose conversation has a reply I haven't read (ADR 0199), with the ones that mention me. Under the
  * Drive's key, so whatever reads the Drive again reads it too; a notice about a file and my reads refresh it as well.
  */
-export function useUnreadFiles(orgId: string) {
+export function useUnreadFiles(orgId: string, enabled = true) {
   const api = useApi();
   return useQuery({
     queryKey: keys.unreadFiles(orgId),
     queryFn: () => api.reads?.unreadFiles?.(orgId) ?? Promise.resolve([]),
-    enabled: Boolean(api.reads?.unreadFiles),
+    enabled: enabled && Boolean(api.reads?.unreadFiles),
     staleTime: 30_000,
   });
 }
 
 /** One live file's unread replies and mentions of me in its conversation (its "Conversation" toggle); none: zeros. */
-export function useFileUnread(orgId: string, artifactId: string) {
-  const found = useUnreadFiles(orgId).data?.find((u) => u.artifactId === artifactId);
+export function useFileUnread(orgId: string, artifactId: string, enabled = true) {
+  const found = useUnreadFiles(orgId, enabled).data?.find((u) => u.artifactId === artifactId);
   return { unread: found?.unread ?? 0, mentions: found?.mentions ?? 0 };
 }
 

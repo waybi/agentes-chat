@@ -10924,8 +10924,7 @@
       "label": "Bestanden van de thread",
       "openInViewer": "Openen in de viewer",
       "openLink": "Link openen",
-      "openPage": "Pagina van het bestand openen",
-      "liveNote": "Dit bestand wordt op zijn eigen pagina bewerkt."
+      "openPage": "Pagina van het bestand openen"
     },
     "side": {
       "label": "Thread",

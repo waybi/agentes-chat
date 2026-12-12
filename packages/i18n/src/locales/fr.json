@@ -11282,8 +11282,7 @@
       "label": "Fichiers du fil",
       "openInViewer": "Ouvrir dans la visionneuse",
       "openLink": "Ouvrir le lien",
-      "openPage": "Ouvrir la page du fichier",
-      "liveNote": "Ce fichier se modifie sur sa propre page."
+      "openPage": "Ouvrir la page du fichier"
     },
     "side": {
       "label": "Fil",

@@ -28,6 +28,7 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { useCommitOnUnmount } from "@/hooks/useCommitOnUnmount";
 import { PeerCursors } from "../PeerCursor";
 import { type PeerLook, PeerTag } from "../peers";
 import { type CaretLook, type RichFormat, RichText, type RichTextHandle } from "../rich";
@@ -737,6 +738,8 @@ function TableCells({
   }, [room, slideId, el.id]);
 
   useEffect(() => () => commit(), [commit]);
+  // The same commit on unmount, through the shared hook (a second call finds no drafts and does nothing).
+  useCommitOnUnmount(commit);
   useLayoutEffect(() => {
     host.current?.querySelector<HTMLInputElement>("input")?.focus();
   }, []);
