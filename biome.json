@@ -16,7 +16,10 @@
       "!**/routeTree.gen.ts",
       "!**/src-tauri/target",
       "!**/src-tauri/gen",
-      "!packages/engine/eval/out"
+      "!packages/engine/eval/out",
+      "!.ua",
+      "!apps/mobile/android/build/generated",
+      "!**/src-tauri/native"
     ]
   },
   "formatter": {
