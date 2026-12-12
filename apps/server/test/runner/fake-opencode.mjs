@@ -287,7 +287,9 @@ function handle(m) {
       const model = config.model ?? "opencode/big-pickle";
       keep(id, model);
       // $FAKE_OPENCODE_NO_OPTIONS: a session that answers without options, as OpenCode 1.x does.
-      return reply(env.FAKE_OPENCODE_NO_OPTIONS ? { sessionId: id } : { sessionId: id, configOptions: configOptions(model) });
+      return reply(
+        env.FAKE_OPENCODE_NO_OPTIONS ? { sessionId: id } : { sessionId: id, configOptions: configOptions(model) },
+      );
     }
     case "session/resume":
       if (!(m.params.sessionId in sessions())) {
