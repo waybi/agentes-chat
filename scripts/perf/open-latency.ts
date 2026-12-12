@@ -23,8 +23,16 @@
  * opened from its line, cold and warm; the sidebar clicked while a thread panel is open (the first click must navigate);
  * and the same thread opened and closed `--toggle` times. The first of those toggles is a thread's first open, so it is
  * dropped and `--toggle` counts only re-opens.
+ *
+ * `--topic-open` (put it last) runs only the topic-view budget scenarios, each in a fresh context: `direct-messages`
+ * (goto the channel URL; navigation start → first `[data-message-id]` plus two frames), `direct-topics` (the same with
+ * the conversation view preset to topics in localStorage; records when `threads.list` was sent against the first row's
+ * insertion — it must be later), and `switch-topics` (rows already painted, click the channel view's Threads radio;
+ * click → first `.topic-workbench__rows .topic-row`, plus the list request's send and response).
  */
+import { execSync } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
+import { arch, cpus, hostname, loadavg, platform } from "node:os";
 import { dirname, resolve } from "node:path";
 
 type Chromium = typeof import("playwright-core").chromium;
@@ -49,12 +57,34 @@ type Sample = {
   urls: string[];
   closeMs?: number;
   failed?: string;
+  /** Page-clock (`performance.now()`) absolutes for the topic scenarios, so ordering can be checked from the JSON. */
+  t0?: number;
+  rowsAt?: number;
+  /** `performance.now()` two frames after the first row was inserted; the direct scenarios end here. */
+  paintedAt?: number;
+  /** First `/channels/<id>/messages` request: sent / headers landed (page clock, ms from t0). */
+  msgAt?: number;
+  msgEnd?: number;
+  /** Every `/api/` request the scenario sent, with page-clock sent/landed times, so the waterfall is checkable. */
+  timings?: { u: string; t: number; end: number }[];
+  listAtAbs?: number;
+  listEndAbs?: number;
+  /** `threads.list` sent / response landed, ms from the scenario's t0. */
+  listAt?: number;
+  listEnd?: number;
 };
 
 const args = new Map<string, string>();
-for (let i = 2; i < process.argv.length; i += 2) {
+const FLAGS = new Set(["headed", "topic-open"]);
+for (let i = 2; i < process.argv.length; i++) {
   const key = process.argv[i]?.replace(/^--/, "");
-  if (key) args.set(key, process.argv[i + 1] ?? "");
+  if (!key || key === process.argv[i]) continue;
+  if (FLAGS.has(key)) {
+    args.set(key, "true");
+    continue;
+  }
+  args.set(key, process.argv[i + 1] ?? "");
+  i++;
 }
 const base = (args.get("base") ?? process.env.PERF_BASE_URL ?? "http://127.0.0.1:4311").replace(/\/$/, "");
 const email = args.get("email") ?? process.env.PERF_EMAIL ?? "";
@@ -100,7 +130,31 @@ const probe = () => {
   const state = {
     reqs: [] as { u: string; t: number; end: number }[],
     long: [] as { t: number; d: number }[],
+    /** Page-clock insertion times: first message row, first topic row. `-1` until seen. */
+    rowsAt: -1,
+    topicRowAt: -1,
+    /** Two frames after the first message row was inserted; stamped in-page so no polling delay sneaks in. */
+    paintedAt: -1,
   };
+  const watch = () => {
+    if (state.rowsAt < 0 && document.querySelector("[data-message-id]")) {
+      state.rowsAt = performance.now();
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (state.paintedAt < 0) state.paintedAt = performance.now();
+        }),
+      );
+    }
+    if (state.topicRowAt < 0 && document.querySelector(".topic-workbench__rows .topic-row")) {
+      state.topicRowAt = performance.now();
+    }
+  };
+  try {
+    // At document start there is no `documentElement` yet; `document` itself is a Node and receives every mutation.
+    new MutationObserver(watch).observe(document.documentElement ?? document, { childList: true, subtree: true });
+  } catch {
+    // No observer: the rows' times stay -1 and the caller's wait times out honestly.
+  }
   Object.assign(window as unknown as { __perf: typeof state }, { __perf: state });
   const original = window.fetch;
   window.fetch = (...call: Parameters<typeof fetch>) => {
@@ -200,6 +254,129 @@ async function open(page: Page, selector: string, kind: "conversation" | "thread
     },
     { selector, kind },
   );
+}
+
+/** The topic list ask: `GET …/organizations/<org>/threads?channelId=…` (never the in-channel `/channels/<id>/threads`). */
+const isThreadList = (u: string) => u.includes("/threads?") && u.includes("channelId=") && !u.includes("/channels/");
+
+type PerfSnap = {
+  rowsAt: number;
+  topicRowAt: number;
+  paintedAt: number;
+  reqs: { u: string; t: number; end: number }[];
+  long: { t: number; d: number }[];
+};
+
+/** Direct open, already navigated: t0 is the navigation start (the `performance.now()` origin is 0); ends two frames after the first row. */
+async function directSample(page: Page): Promise<Sample> {
+  await page
+    .waitForFunction(() => (window as unknown as { __perf: PerfSnap }).__perf.paintedAt >= 0, undefined, {
+      timeout: 20_000,
+    })
+    .catch(() => {});
+  const data = await page.evaluate(async (): Promise<PerfSnap> => {
+    const perf = (window as unknown as { __perf: PerfSnap }).__perf;
+    await new Promise((r) => setTimeout(r, 1000));
+    return {
+      rowsAt: perf.rowsAt,
+      topicRowAt: perf.topicRowAt,
+      paintedAt: perf.paintedAt,
+      reqs: perf.reqs,
+      long: perf.long,
+    };
+  });
+  const landed = data.paintedAt >= 0;
+  const sent = data.reqs;
+  const firstAt = sent.length > 0 ? Math.min(...sent.map((r) => r.t)) : -1;
+  const landedEnds = sent.filter((r) => r.end >= 0 && r.end <= data.rowsAt).map((r) => r.end);
+  const lastEnd = landedEnds.length > 0 ? Math.max(...landedEnds) : -1;
+  const list = sent.find((r) => isThreadList(r.u));
+  const msg = sent.find((r) => r.u.includes("/messages?"));
+  const long = data.long.filter((l) => l.t + l.d >= 0 && l.t <= data.paintedAt);
+  return {
+    ms: landed ? data.paintedAt : -1,
+    requests: sent.filter((r) => r.t <= data.rowsAt).length,
+    afterPaint: sent.filter((r) => r.t > data.paintedAt && r.t <= data.paintedAt + 1000).length,
+    longMax: long.reduce((max, l) => Math.max(max, l.d), 0),
+    ...(firstAt >= 0 ? { s1: firstAt } : {}),
+    ...(firstAt >= 0 && lastEnd >= 0 ? { s2: lastEnd - firstAt } : {}),
+    ...(lastEnd >= 0 && landed ? { s3: data.paintedAt - lastEnd } : {}),
+    urls: sent.map((r) => r.u),
+    timings: sent.map((r) => ({ u: r.u, t: round(r.t), end: round(r.end) })),
+    ...(landed ? {} : { failed: "no rows within 20s" }),
+    t0: 0,
+    ...(landed ? { rowsAt: data.rowsAt, paintedAt: data.paintedAt } : {}),
+    ...(msg ? { msgAt: msg.t, ...(msg.end >= 0 ? { msgEnd: msg.end } : {}) } : {}),
+    ...(list
+      ? {
+          listAtAbs: list.t,
+          listEndAbs: list.end,
+          listAt: list.t,
+          ...(list.end >= 0 ? { listEnd: list.end } : {}),
+        }
+      : {}),
+  };
+}
+
+/** View switch, rows already painted: clicks the channel view's second radio (topics) in-page and times to the first topic row. */
+async function switchSample(page: Page): Promise<Sample> {
+  const at = await page.evaluate(() => {
+    const perf = (window as unknown as { __perf: PerfSnap }).__perf;
+    const radios = [...document.querySelectorAll<HTMLElement>('.channel__view [role="radio"]')];
+    const el = radios[1] ?? radios.find((r) => r.getAttribute("aria-checked") !== "true");
+    if (!el) return null;
+    const from = perf.reqs.length;
+    const t0 = performance.now();
+    el.click();
+    return { from, t0 };
+  });
+  if (!at) return { ms: -1, requests: 0, afterPaint: 0, longMax: 0, urls: [], failed: "view switch radio not found" };
+  await page
+    .waitForFunction(() => (window as unknown as { __perf: PerfSnap }).__perf.topicRowAt >= 0, undefined, {
+      timeout: 8000,
+    })
+    .catch(() => {});
+  const data = await page.evaluate(async (): Promise<PerfSnap> => {
+    const perf = (window as unknown as { __perf: PerfSnap }).__perf;
+    await new Promise((r) => setTimeout(r, 1000));
+    return {
+      rowsAt: perf.rowsAt,
+      topicRowAt: perf.topicRowAt,
+      paintedAt: perf.paintedAt,
+      reqs: perf.reqs,
+      long: perf.long,
+    };
+  });
+  const landed = data.topicRowAt >= 0;
+  const sent = data.reqs.slice(at.from).filter((r) => r.t >= at.t0);
+  const firstAt = sent.length > 0 ? Math.min(...sent.map((r) => r.t)) : -1;
+  const landedEnds = sent.filter((r) => r.end >= 0 && r.end <= data.topicRowAt).map((r) => r.end);
+  const lastEnd = landedEnds.length > 0 ? Math.max(...landedEnds) : -1;
+  const list = sent.find((r) => isThreadList(r.u));
+  const long = data.long.filter((l) => l.t + l.d >= at.t0 && l.t <= data.topicRowAt);
+  return {
+    ms: landed ? data.topicRowAt - at.t0 : -1,
+    requests: sent.filter((r) => r.t <= data.topicRowAt).length,
+    afterPaint: sent.filter((r) => r.t > data.topicRowAt).length,
+    longMax: long.reduce((max, l) => Math.max(max, l.d), 0),
+    ...(firstAt >= 0 ? { s1: firstAt - at.t0 } : {}),
+    ...(firstAt >= 0 && lastEnd >= 0 ? { s2: lastEnd - firstAt } : {}),
+    ...(lastEnd >= 0 && landed ? { s3: data.topicRowAt - lastEnd } : {}),
+    urls: sent.map((r) => r.u),
+    timings: sent.map((r) => ({ u: r.u, t: round(r.t - at.t0), end: r.end >= 0 ? round(r.end - at.t0) : -1 })),
+    ...(landed ? {} : { failed: "no topic rows within 8s" }),
+    ...(!landed || list ? {} : { failed: "no threads.list request" }),
+    t0: at.t0,
+    rowsAt: data.rowsAt,
+    ...(list
+      ? {
+          listAtAbs: list.t,
+          listEndAbs: list.end,
+          listAt: list.t - at.t0,
+          ...(list.end >= 0 ? { listEnd: list.end - at.t0 } : {}),
+        }
+      : {}),
+  };
 }
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
@@ -365,12 +542,15 @@ async function main() {
   }
 
   await browser.close();
+  await writeReport(results, { base, runs, toggles });
+}
 
+async function writeReport(results: Record<string, Sample[]>, extra: Record<string, unknown>) {
   const lines: string[] = [
     "| 场景 | n | p50 | p95 | max | 点击→请求 | 请求→响应 | 响应→行 | 请求(绘制前) | 绘制后 1s | 最长任务 |",
     "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
   ];
-  const payload: Record<string, unknown> = { base, runs, toggles, at: new Date().toISOString(), scenarios: {} };
+  const payload: Record<string, unknown> = { ...extra, at: new Date().toISOString(), scenarios: {} };
   for (const [name, samples] of Object.entries(results)) {
     if (samples.length === 0) continue;
     const ms = samples.map((s) => s.ms).filter((x) => x >= 0);
@@ -401,6 +581,29 @@ async function main() {
     );
   }
 
+  const directTopics = results["direct-topics"] ?? [];
+  if (directTopics.length > 0) {
+    const ds = directTopics
+      .filter((s) => s.listAtAbs !== undefined && s.rowsAt !== undefined)
+      .map((s) => round((s.listAtAbs ?? 0) - (s.rowsAt ?? 0)));
+    const missing = directTopics.length - ds.length;
+    lines.push(
+      `\ndirect-topics ordering: threads.list sent ${ds.length > 0 ? Math.min(...ds) : "-"}..${ds.length > 0 ? Math.max(...ds) : "-"}ms after the first row inserted (must be > 0); ${missing} sample(s) sent no list request.`,
+    );
+    payload.topicOrdering = {
+      minAfterRows: ds.length > 0 ? Math.min(...ds) : -1,
+      maxAfterRows: ds.length > 0 ? Math.max(...ds) : -1,
+      missing,
+    };
+  }
+  const switchTopics = results["switch-topics"] ?? [];
+  if (switchTopics.length > 0) {
+    const listAts = switchTopics.map((s) => s.listAt).filter((x): x is number => typeof x === "number" && x >= 0);
+    lines.push(
+      `\nswitch-topics list: threads.list sent at p50 ${listAts.length > 0 ? round(percentile(listAts, 0.5)) : "-"}ms after the click (send/response absolutes per sample in JSON).`,
+    );
+  }
+
   await mkdir(dirname(out), { recursive: true });
   await writeFile(`${out}.json`, `${JSON.stringify(payload, null, 2)}\n`);
   await writeFile(`${out}.md`, `${lines.join("\n")}\n`);
@@ -408,4 +611,95 @@ async function main() {
   console.log(`\nwritten: ${out}.json, ${out}.md`);
 }
 
-await main();
+async function topicMain() {
+  const chromium = await playwright();
+  const cookies = await signIn();
+  const browser = await chromium.launch({
+    headless: !headed,
+    executablePath: process.env.CHROME_PATH ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  });
+  const freshPage = async (presetTopicsKey?: string) => {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+    await ctx.addCookies(cookies.map((cookie) => ({ ...cookie, url: base })));
+    await ctx.addInitScript(probe);
+    if (presetTopicsKey) {
+      await ctx.addInitScript((key: string) => localStorage.setItem(key, "topics"), presetTopicsKey);
+    }
+    const page = await ctx.newPage();
+    page.on("pageerror", (error) => console.error(`[page] ${error.message}`));
+    return { ctx, page };
+  };
+
+  const discovery = await freshPage();
+  await discovery.page.goto(base, { waitUntil: "domcontentloaded" });
+  await discovery.page.waitForSelector('a[href*="/c/"]', { timeout: 30_000 });
+  const channelPath = await discovery.page.evaluate(() => {
+    const link = document.querySelector<HTMLAnchorElement>('a[href*="/c/"]');
+    return link ? new URL(link.getAttribute("href") ?? "", location.origin).pathname : null;
+  });
+  await discovery.ctx.close();
+  if (!channelPath) throw new Error("the sidebar shows no channel");
+  const channelId = channelPath.split("/").pop() ?? "";
+  const channelUrl = `${base}${channelPath}`;
+  const viewKey = `agentes.conversation.view.${channelId}`;
+
+  const results: Record<string, Sample[]> = {
+    "direct-messages": [],
+    "direct-topics": [],
+    "switch-topics": [],
+  };
+  for (let i = 0; i < runs; i++) {
+    {
+      const { ctx, page } = await freshPage();
+      await page.goto(channelUrl, { waitUntil: "domcontentloaded" });
+      results["direct-messages"]?.push(await directSample(page));
+      await ctx.close();
+    }
+    {
+      const { ctx, page } = await freshPage(viewKey);
+      await page.goto(channelUrl, { waitUntil: "domcontentloaded" });
+      const sample = await directSample(page);
+      if (!sample.failed && sample.listAtAbs === undefined) sample.failed = "no threads.list request";
+      results["direct-topics"]?.push(sample);
+      await ctx.close();
+    }
+    {
+      const { ctx, page } = await freshPage();
+      await page.goto(channelUrl, { waitUntil: "domcontentloaded" });
+      await page
+        .waitForFunction(() => (window as unknown as { __perf: PerfSnap }).__perf.rowsAt >= 0, undefined, {
+          timeout: 20_000,
+        })
+        .catch(() => {});
+      await page.waitForSelector('.channel__view [role="radio"]', { timeout: 20_000 }).catch(() => {});
+      await page.waitForTimeout(400);
+      results["switch-topics"]?.push(await switchSample(page));
+      await ctx.close();
+    }
+  }
+
+  const meta = {
+    base,
+    runs,
+    channelPath,
+    browser: browser.version(),
+    machine: {
+      hostname: hostname(),
+      platform: `${platform()}/${arch()}`,
+      cpus: cpus().length,
+      loadavg: loadavg().map((n) => Math.round(n * 10) / 10),
+    },
+    commit: (() => {
+      try {
+        return execSync("git rev-parse --short HEAD", { encoding: "utf8" }).trim();
+      } catch {
+        return "unknown";
+      }
+    })(),
+  };
+  await browser.close();
+  await writeReport(results, meta);
+}
+
+if (args.has("topic-open")) await topicMain();
+else await main();
