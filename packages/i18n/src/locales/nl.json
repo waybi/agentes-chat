@@ -10920,6 +10920,13 @@
       "emptyText": "Reageer op een bericht en het wordt een thread.",
       "hint": "Reageer op een bericht om een thread te openen."
     },
+    "drawer": {
+      "label": "Bestanden van de thread",
+      "openInViewer": "Openen in de viewer",
+      "openLink": "Link openen",
+      "openPage": "Pagina van het bestand openen",
+      "liveNote": "Dit bestand wordt op zijn eigen pagina bewerkt."
+    },
     "side": {
       "label": "Thread",
       "expand": "Volledig scherm openen",

@@ -18,26 +18,43 @@ import {
 } from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type ReactNode, useDeferredValue, useMemo, useState } from "react";
+import {
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useDeferredValue,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { useActors } from "@/components/actors";
+import { type DrawerTarget, TopicDrawerContext } from "@/components/artifacts/viewer-context";
 import { useFilterCopy } from "@/components/filters";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { MissionStatusChip, missionSummaryStatusKey } from "@/components/missions/MissionBits";
 import { MissionsTab } from "@/components/missions/MissionList";
 import { useOrg } from "@/components/org-context";
 import { UnreadCount } from "@/components/Sidebar";
+import { lazyDialog } from "@/lib/lazy-dialog";
 import { THREAD_TABS, type ThreadsTab } from "@/pages/thread-tabs";
 import { ThreadStatusChip } from "./ThreadBits";
 import "./topic-workbench.css";
+
+const LazyTopicDrawer = lazyDialog(() => import("./TopicDrawer").then((m) => m.TopicDrawer));
+
+/** The main area wide enough for the list, the topic and the drawer side by side (360 + 440 + what the topic keeps). */
+const FIVE_COLUMNS = 1360;
 
 /**
  * A conversation's own topics as a pane of their own: the "Topics" view of a channel, beside its messages (which stay
  * mounted, out of sight). One row per topic, most recent activity first, under the day of that activity; the open one
  * beside the list on a wide window (`children`: the docked thread) or floating over it on a narrow one. The Threads
  * page's filters, search and "load more" narrow it; no selection bar and no row actions here: those stay on the
- * Threads page, which is where topics are managed in bulk.
+ * Threads page, which is where topics are managed in bulk. What the docked topic's cards open (a file, a link) opens
+ * in a drawer beside it, not in the viewer over everything.
  */
 export function TopicWorkbench({
   channelId,
@@ -64,6 +81,23 @@ export function TopicWorkbench({
   const query = useDeferredValue(q.trim());
   const [needsYou, setNeedsYou] = useState(false);
   const missions = tab === "missions";
+  // The drawer: beside the topic where the main area is wide enough for five columns, over it where it is not.
+  const root = useRef<HTMLDivElement>(null);
+  const [five, setFive] = useState(false);
+  const [drawer, setDrawer] = useState<{ topic: string; target: DrawerTarget } | null>(null);
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const read = () => setFive(el.clientWidth >= FIVE_COLUMNS);
+    read();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(read);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  // It shows what belongs to the open topic: another topic (or none) opens without it.
+  const openDrawer = useCallback((target: DrawerTarget) => setDrawer({ topic: openId ?? "", target }), [openId]);
+  const closeDrawer = useCallback(() => setDrawer(null), []);
   const filters = {
     tab,
     channelId,
@@ -80,7 +114,7 @@ export function TopicWorkbench({
     setQ("");
   };
   return (
-    <div className="topic-workbench">
+    <div className="topic-workbench" ref={root}>
       <section className="topic-workbench__list" aria-label={t("threads.workbench.listLabel")}>
         <div className="topic-workbench__tools">
           <div className="topic-workbench__tabs">
@@ -174,7 +208,12 @@ export function TopicWorkbench({
           </Link>
         </div>
       </section>
-      {children}
+      <TopicDrawerContext.Provider value={openDrawer}>{children}</TopicDrawerContext.Provider>
+      <Suspense fallback={null}>
+        {drawer && drawer.topic === openId && (
+          <LazyTopicDrawer target={drawer.target} docked={five} onClose={closeDrawer} />
+        )}
+      </Suspense>
     </div>
   );
 }

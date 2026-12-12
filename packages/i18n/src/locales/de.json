@@ -10879,6 +10879,13 @@
       "emptyText": "Antworte auf eine Nachricht, dann wird sie zu einem Thread.",
       "hint": "Antworte auf eine Nachricht, um einen Thread zu eröffnen."
     },
+    "drawer": {
+      "label": "Dateien des Threads",
+      "openInViewer": "Im Viewer öffnen",
+      "openLink": "Link öffnen",
+      "openPage": "Seite der Datei öffnen",
+      "liveNote": "Diese Datei wird auf ihrer eigenen Seite bearbeitet."
+    },
     "side": {
       "label": "Thread",
       "expand": "Im Vollbild öffnen",

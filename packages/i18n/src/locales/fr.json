@@ -11278,6 +11278,13 @@
       "emptyText": "Répondez à n'importe quel message et il devient un fil.",
       "hint": "Répondez à n'importe quel message pour ouvrir un fil."
     },
+    "drawer": {
+      "label": "Fichiers du fil",
+      "openInViewer": "Ouvrir dans la visionneuse",
+      "openLink": "Ouvrir le lien",
+      "openPage": "Ouvrir la page du fichier",
+      "liveNote": "Ce fichier se modifie sur sa propre page."
+    },
     "side": {
       "label": "Fil",
       "expand": "Ouvrir en plein écran",

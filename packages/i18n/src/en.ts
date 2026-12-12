@@ -11680,6 +11680,13 @@ export const en = {
       emptyText: "Reply to any message and it becomes one.",
       hint: "Reply to any message to start a topic.",
     },
+    drawer: {
+      label: "Topic artifacts",
+      openInViewer: "Open in the viewer",
+      openLink: "Open the link",
+      openPage: "Open the file's page",
+      liveNote: "This file is edited on its own page.",
+    },
     side: {
       label: "Thread",
       expand: "Open full screen",

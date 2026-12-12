@@ -11547,6 +11547,13 @@ export const ptBR = {
       emptyText: "Responda a qualquer mensagem e ela vira uma.",
       hint: "Responda a qualquer mensagem para abrir uma thread.",
     },
+    drawer: {
+      label: "Arquivos da thread",
+      openInViewer: "Abrir no visualizador",
+      openLink: "Abrir o link",
+      openPage: "Abrir a página do arquivo",
+      liveNote: "Este arquivo é editado na própria página.",
+    },
     side: {
       label: "Thread",
       expand: "Abrir em tela cheia",

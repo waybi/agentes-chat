@@ -11225,6 +11225,13 @@
       "emptyText": "Responde a cualquier mensaje y se convierte en uno.",
       "hint": "Responde a cualquier mensaje para abrir un hilo."
     },
+    "drawer": {
+      "label": "Archivos del hilo",
+      "openInViewer": "Abrir en el visor",
+      "openLink": "Abrir el enlace",
+      "openPage": "Abrir la página del archivo",
+      "liveNote": "Este archivo se edita en su propia página."
+    },
     "side": {
       "label": "Hilo",
       "expand": "Abrir en pantalla completa",

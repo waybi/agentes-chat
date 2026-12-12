@@ -10468,6 +10468,13 @@
       "emptyText": "回复任意一条消息，它就会成为话题。",
       "hint": "回复任意一条消息即可开启话题。"
     },
+    "drawer": {
+      "label": "话题产物",
+      "openInViewer": "在查看器中打开",
+      "openLink": "打开链接",
+      "openPage": "打开文件页面",
+      "liveNote": "这个文件在自己的页面里编辑。"
+    },
     "side": {
       "label": "话题",
       "expand": "全屏打开",

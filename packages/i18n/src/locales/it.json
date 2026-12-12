@@ -11303,6 +11303,13 @@
       "emptyText": "Rispondi a un messaggio qualsiasi e diventa un thread.",
       "hint": "Rispondi a un messaggio qualsiasi per aprire un thread."
     },
+    "drawer": {
+      "label": "File del thread",
+      "openInViewer": "Apri nel visualizzatore",
+      "openLink": "Apri il link",
+      "openPage": "Apri la pagina del file",
+      "liveNote": "Questo file si modifica nella sua pagina."
+    },
     "side": {
       "label": "Thread",
       "expand": "Apri a schermo intero",

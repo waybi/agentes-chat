@@ -10481,6 +10481,13 @@
       "emptyText": "Balas pesan mana pun dan itu menjadi utas.",
       "hint": "Balas pesan mana pun untuk membuka utas."
     },
+    "drawer": {
+      "label": "File utas",
+      "openInViewer": "Buka di penampil",
+      "openLink": "Buka tautan",
+      "openPage": "Buka halaman file",
+      "liveNote": "File ini diedit di halamannya sendiri."
+    },
     "side": {
       "label": "Utas",
       "expand": "Buka layar penuh",
