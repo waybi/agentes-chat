@@ -61,10 +61,24 @@ export function createFakeThreads(
       createdAt: root.createdAt,
     };
   };
+  // The real list's cursor (packages/engine/src/threads.ts): base64url of `at|id`, keyset-truncated. Its id is a
+  // UUID there; a fake's rows carry message and mock ids instead, so only the timestamp's shape is checked here.
+  const CURSOR_AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$/;
+  const encodeCursor = (at: string, id: string) => Buffer.from(`${at}|${id}`).toString("base64url");
+  const decodeCursor = (cursor: string) => {
+    const [at, id] = Buffer.from(cursor, "base64url").toString().split("|");
+    if (!at || !id || !CURSOR_AT.test(at)) throw new ApiError(400, "invalid_cursor", "Invalid cursor");
+    return { at, id };
+  };
+  /** Most recent activity first, the id breaking a tie (the real `order by last_at desc, id desc`). */
+  const byLastActivity = (a: ThreadInfo, b: ThreadInfo) =>
+    Date.parse(b.lastActivityAt) - Date.parse(a.lastActivityAt) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
   const list = async (orgId: string, f: ThreadFilters = {}) => {
     const tab = f.tab ?? "all";
     const q = f.q?.trim().toLowerCase();
-    const threads = (await store(orgId))
+    const limit = Math.min(Math.max(f.limit ?? 30, 1), 100);
+    const cursor = f.cursor ? decodeCursor(f.cursor) : null;
+    let threads = (await store(orgId))
       .filter((t) =>
         tab === "archived"
           ? t.state === "archived"
@@ -77,8 +91,20 @@ export function createFakeThreads(
       .filter((t) => !f.channelId || t.channelId === f.channelId)
       .filter((t) => !f.needsYou || t.needsYou)
       .filter((t) => !q || `${t.title ?? ""} ${t.rootText}`.toLowerCase().includes(q))
-      .sort((a, b) => (a.lastActivityAt < b.lastActivityAt ? 1 : -1));
-    return { threads: clone(threads), nextCursor: null };
+      .sort(byLastActivity);
+    // The rows after the cursor's, in the list's own order: `(last_at, id) < (at, id)`.
+    if (cursor)
+      threads = threads.filter(
+        (t) =>
+          Date.parse(t.lastActivityAt) < Date.parse(cursor.at) ||
+          (Date.parse(t.lastActivityAt) === Date.parse(cursor.at) && t.id < cursor.id),
+      );
+    const page = threads.slice(0, limit);
+    const tail = page.at(-1);
+    return {
+      threads: clone(page),
+      nextCursor: threads.length > limit && tail ? encodeCursor(tail.lastActivityAt, tail.id) : null,
+    };
   };
   return {
     list,

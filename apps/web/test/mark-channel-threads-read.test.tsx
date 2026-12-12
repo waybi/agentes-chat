@@ -3,15 +3,26 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
-import { ApiError, keys, type ThreadInfo, type ThreadPage, useMarkChannelThreadsRead } from "@agenteschat/client";
+import {
+  ApiError,
+  keys,
+  type Message,
+  type ThreadInfo,
+  type ThreadPage,
+  useMarkChannelThreadsRead,
+} from "@agenteschat/client";
 import type { InfiniteData } from "@tanstack/react-query";
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, renderHook, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { AppProviders } from "@/app/providers";
-import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
-import { makeServices } from "./render";
+import { STORAGE_KEYS, storage } from "@/lib/storage";
+import { createFakeApi, ENG_ID, GENERAL_ID, NOW, ORG_ID, seedState } from "./fake-api";
+import { makeServices, renderApp, screen, settle } from "./render";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
 
 const THREAD_ID = "0198f000-0000-7000-8000-000000000001";
 const OTHER_ID = "0198f000-0000-7000-8000-000000000002";
@@ -87,5 +98,82 @@ describe('a conversation\'s "mark all as read"', () => {
     expect(m.qc.getQueryState(m.list)?.isInvalidated).toBe(true);
     expect(m.qc.getQueryState(m.inChannel)?.isInvalidated).toBe(true);
     expect(m.qc.getQueryState(keys.threadInfo(ORG_ID, THREAD_ID))?.isInvalidated).toBe(false);
+  });
+});
+
+describe("the workbench's mark-all button", () => {
+  test("marks only this conversation's unread topics, each once, and never the org-wide mark", async () => {
+    const state = seedState();
+    const api = createFakeApi(state);
+    const at = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString();
+    const ENG_A = "wb-eng-a";
+    const ENG_B = "wb-eng-b";
+    const GEN_A = "wb-geral-a";
+    const root = (id: string, channelId: string, body: string, min: number) =>
+      ({
+        id,
+        channelId,
+        threadId: null,
+        author: { type: "person", id: "u-joao" },
+        body,
+        mentionedAgentIds: [],
+        agentRunId: null,
+        createdAt: at(min),
+      }) as Message;
+    state.messages.push(
+      root(ENG_A, ENG_ID, "Topico eng um", 50),
+      root(ENG_B, ENG_ID, "Topico eng dois", 40),
+      root(GEN_A, GENERAL_ID, "Topico geral", 30),
+    );
+    await state.openThread?.(ORG_ID, ENG_A, at(49));
+    await state.openThread?.(ORG_ID, ENG_B, at(39));
+    await state.openThread?.(ORG_ID, GEN_A, at(29));
+    // The fake's rows carry no unread of their own (the server joins it): this table is that join, and the mark below
+    // really clears it, as the server's does — otherwise the settled re-read would paint the badges back.
+    const unread = new Map<string, number>([
+      [ENG_A, 2],
+      [ENG_B, 1],
+      [GEN_A, 1],
+    ]);
+    const list = api.threads.list.bind(api.threads);
+    api.threads.list = async (...args: Parameters<typeof list>) => {
+      const r = await list(...args);
+      return { ...r, threads: r.threads.map((t) => (unread.has(t.id) ? { ...t, unread: unread.get(t.id) } : t)) };
+    };
+    const marked: string[] = [];
+    const reads = api.reads;
+    if (reads)
+      reads.markThreadRead = async (orgId, threadId) => {
+        marked.push(threadId);
+        state.calls.push({ method: "reads.markThreadRead", args: [orgId, threadId] });
+        unread.set(threadId, 0);
+      };
+    // This browser last showed this conversation's topics: it opens on them.
+    storage.set(`${STORAGE_KEYS.conversationView}.${ENG_ID}`, "topics");
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+    await settle(8);
+
+    const topics = screen().getByRole("region", { name: "Threads desta conversa" });
+    const badgeOf = (title: string) =>
+      within(topics).getByRole("button", { name: title }).querySelector(".sidebar__unread--quiet")?.textContent ?? null;
+    expect(badgeOf("Topico eng um")).toBe("2");
+    expect(badgeOf("Topico eng dois")).toBe("1");
+
+    await act(async () => {
+      fireEvent.click(within(topics).getByRole("button", { name: "Marcar tudo como lido" }));
+    });
+    await settle(8);
+
+    expect(marked).toHaveLength(2);
+    expect(new Set(marked)).toEqual(new Set([ENG_A, ENG_B]));
+    // The org-wide mark would read every thread of the workspace: a conversation must never send it.
+    expect(state.calls.some((c) => c.method === "reads.markAllThreadsRead")).toBe(false);
+    expect(badgeOf("Topico eng um")).toBeNull();
+    expect(badgeOf("Topico eng dois")).toBeNull();
+    expect(within(topics).queryByRole("button", { name: "Marcar tudo como lido" })).toBeNull();
+    // The other conversation's unread topic was never marked and still reads as unread.
+    expect(unread.get(GEN_A)).toBe(1);
+    const general = await api.threads.list(ORG_ID, { channelId: GENERAL_ID });
+    expect(general.threads.find((t) => t.id === GEN_A)?.unread).toBe(1);
   });
 });
