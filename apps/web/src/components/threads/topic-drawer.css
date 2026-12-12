@@ -61,6 +61,21 @@
   gap: var(--space-3);
   padding: var(--space-3);
 }
+/* A live file's editor takes the height under the header whole, edge to edge as it does on its page: no card
+   padding around it, and the editor's own parts scroll inside it. */
+.topic-drawer__body--live {
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+.topic-drawer__body--live .lf-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.topic-drawer__body--live .lf-stage--empty {
+  justify-content: center;
+  padding: var(--space-3);
+}
 .topic-drawer__url {
   margin: var(--space-2) 0 0;
   overflow-wrap: anywhere;

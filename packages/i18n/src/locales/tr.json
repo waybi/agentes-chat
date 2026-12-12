@@ -10812,8 +10812,7 @@
       "label": "İleti dizisi dosyaları",
       "openInViewer": "Görüntüleyicide aç",
       "openLink": "Bağlantıyı aç",
-      "openPage": "Dosya sayfasını aç",
-      "liveNote": "Bu dosya kendi sayfasında düzenlenir."
+      "openPage": "Dosya sayfasını aç"
     },
     "side": {
       "label": "İleti dizisi",

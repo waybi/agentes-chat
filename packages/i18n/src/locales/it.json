@@ -11307,8 +11307,7 @@
       "label": "File del thread",
       "openInViewer": "Apri nel visualizzatore",
       "openLink": "Apri il link",
-      "openPage": "Apri la pagina del file",
-      "liveNote": "Questo file si modifica nella sua pagina."
+      "openPage": "Apri la pagina del file"
     },
     "side": {
       "label": "Thread",

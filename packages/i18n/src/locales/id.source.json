@@ -26404,9 +26404,6 @@
   "threads.drawer.openPage": {
     "value": "Open the file's page"
   },
-  "threads.drawer.liveNote": {
-    "value": "This file is edited on its own page."
-  },
   "threads.side.label": {
     "value": "Thread"
   },

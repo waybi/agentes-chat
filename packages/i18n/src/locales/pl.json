@@ -11674,8 +11674,7 @@
       "label": "Pliki wątku",
       "openInViewer": "Otwórz w podglądzie",
       "openLink": "Otwórz link",
-      "openPage": "Otwórz stronę pliku",
-      "liveNote": "Ten plik edytuje się na własnej stronie."
+      "openPage": "Otwórz stronę pliku"
     },
     "side": {
       "label": "Wątek",

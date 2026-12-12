@@ -10423,8 +10423,7 @@
       "label": "스레드 산출물",
       "openInViewer": "뷰어에서 열기",
       "openLink": "링크 열기",
-      "openPage": "파일 페이지 열기",
-      "liveNote": "이 파일은 자체 페이지에서 편집합니다."
+      "openPage": "파일 페이지 열기"
     },
     "side": {
       "label": "스레드",

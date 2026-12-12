@@ -10472,8 +10472,7 @@
       "label": "话题产物",
       "openInViewer": "在查看器中打开",
       "openLink": "打开链接",
-      "openPage": "打开文件页面",
-      "liveNote": "这个文件在自己的页面里编辑。"
+      "openPage": "打开文件页面"
     },
     "side": {
       "label": "话题",

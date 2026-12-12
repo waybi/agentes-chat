@@ -11229,8 +11229,7 @@
       "label": "Archivos del hilo",
       "openInViewer": "Abrir en el visor",
       "openLink": "Abrir el enlace",
-      "openPage": "Abrir la página del archivo",
-      "liveNote": "Este archivo se edita en su propia página."
+      "openPage": "Abrir la página del archivo"
     },
     "side": {
       "label": "Hilo",

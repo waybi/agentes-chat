@@ -2,6 +2,7 @@ import type { Peer } from "@agenteschat/live/awareness";
 import { type Box, type Guide, type Point, rectsIntersect, type ShapeView } from "@agenteschat/live/canvas";
 import { type CSSProperties, type KeyboardEvent, memo, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useCommitOnUnmount } from "@/hooks/useCommitOnUnmount";
 import { PeerCursors } from "../PeerCursor";
 import { type PeerLook, PeerTag, usePeerLooks } from "../peers";
 import { boxToScreen, type Camera, type Size, toScreen } from "./camera";
@@ -320,6 +321,8 @@ function InlineInput({
     ended.current = true;
     onDone(next);
   };
+  // Unmounting mid-typing (the drawer's close) keeps the words typed, as leaving the field does.
+  useCommitOnUnmount(() => end(text));
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     e.stopPropagation();
     if (e.key === "Enter") end(text);

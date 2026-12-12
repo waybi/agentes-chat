@@ -27,7 +27,12 @@ const open: object[] = [];
  * one whose target is in a panel. The focus goes back to what opened the panel, else to the conversation's composer.
  * Undefined `close`: not a panel here (a thread shown as a page).
  */
-export function useEscClose(close: (() => void) | undefined) {
+export function useEscClose(
+  close: (() => void) | undefined,
+  opts?: {
+    /** Listen in the bubble phase, so a field inside (an editor's cell) takes its Esc first and prevents it. */ afterFields?: boolean;
+  },
+) {
   // Read on the first render, before a field inside takes the focus.
   const [opener] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
   const latest = useRef(close);
@@ -44,14 +49,15 @@ export function useEscClose(close: (() => void) | undefined) {
       escaped = true;
       latest.current?.();
     };
-    window.addEventListener("keydown", onKey, true);
+    const capture = !opts?.afterFields;
+    window.addEventListener("keydown", onKey, capture);
     return () => {
-      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("keydown", onKey, capture);
       open.splice(open.indexOf(me), 1);
       if (!escaped || document.activeElement !== document.body) return;
       opener?.focus({ preventScroll: true });
       if (document.activeElement === document.body)
         document.querySelector<HTMLElement>('[id^="composer-"]')?.focus({ preventScroll: true });
     };
-  }, [active, opener]);
+  }, [active, opener, opts?.afterFields]);
 }

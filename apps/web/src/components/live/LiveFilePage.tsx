@@ -100,13 +100,21 @@ export function LiveFilePage({
   search,
   onSearch,
   panel,
+  place = "page",
 }: {
   fileId: string;
   search: LiveFileSearch;
   onSearch: (patch: Partial<LiveFileSearch>) => void;
   /** In the panel beside a conversation (`FilePanel`): its × and ↗ in the header, and the conversation inside it. */
   panel?: LivePanelControls;
+  /**
+   * Where it stands: its own page (the header, versions, the file's conversation, share and delete), or a topic's
+   * drawer (`TopicDrawer`): only the editor's stage, with the same room and read-only wiring, and none of the page's
+   * chrome or conversation subscriptions. The drawer keeps its own header (title, open the page, close).
+   */
+  place?: "page" | "drawer";
 }) {
+  const drawer = place === "drawer";
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const navigate = useNavigate();
@@ -129,7 +137,7 @@ export function LiveFilePage({
     setPageEl(el);
   }, []);
   const [selection, setSelection] = useState<LiveSelection | null>(null);
-  const [versionsOpen, setVersionsOpen] = useState(() => Boolean(search.v));
+  const [versionsOpen, setVersionsOpen] = useState(() => !drawer && Boolean(search.v));
   const [saveOpen, setSaveOpen] = useState(false);
   const [keysOpen, setKeysOpen] = useState(false);
   const [followId, setFollowId] = useState<number | null>(null);
@@ -141,7 +149,7 @@ export function LiveFilePage({
   );
   // The window's title in the desktop app (its Window menu, Mission Control) and the browser's tab: the file's name,
   // on its own page (beside a conversation, the conversation keeps the title).
-  useDocumentTitle(panel ? undefined : artifact?.title);
+  useDocumentTitle(panel || drawer ? undefined : artifact?.title);
 
   // Not a live file (an old link, a file that changed kind): the Drive's viewer shows it, a picture's, a video's or a
   // PDF's comments open at the message named (ADR 0208).
@@ -197,8 +205,9 @@ export function LiveFilePage({
     if (canChange) setSaveOpen(true);
   }, [canChange]);
 
-  // ⌘S saves a version (free in the desktop app); ? shows the shortcuts.
+  // ⌘S saves a version (free in the desktop app); ? shows the shortcuts. The drawer has neither.
   useEffect(() => {
+    if (drawer) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "s") {
@@ -214,7 +223,7 @@ export function LiveFilePage({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [openSave]);
+  }, [drawer, openSave]);
 
   // Presenting: the page takes the screen inside the click (a browser allows it only there); leaving the screen leaves
   // presenting, and leaving presenting gives the screen back.
@@ -223,7 +232,7 @@ export function LiveFilePage({
     if (el && !document.fullscreenElement) el.requestFullscreen?.().catch(() => {});
     onSearch({ present: true });
   };
-  const presenting = Boolean(search.present);
+  const presenting = !drawer && Boolean(search.present);
   useEffect(() => {
     const onChange = () => {
       if (!document.fullscreenElement && presenting) onSearch({ present: undefined });
@@ -241,25 +250,26 @@ export function LiveFilePage({
 
   // On its way to the Drive's viewer (not a live file): its socket was refused, which says nothing about the file.
   const leaving = Boolean(artifact) && !kind;
-  // Closed unless it is for the person: they came from one of its messages, or it has a mention of them.
-  const { mentions } = useFileUnread(org.id, fileId);
-  const column = useFileTalkColumn(Boolean(search.m) || mentions > 0);
-  const talkOpen = column.open && Boolean(artifact && kind) && !presenting;
+  // Closed unless it is for the person: they came from one of its messages, or it has a mention of them. In a
+  // drawer none of this subscribes: no unread read, no conversation made or followed, no agent lookup.
+  const { mentions } = useFileUnread(org.id, fileId, !drawer);
+  const column = useFileTalkColumn(!drawer && (Boolean(search.m) || mentions > 0));
+  const talkOpen = !drawer && column.open && Boolean(artifact && kind) && !presenting;
   const docked = talkOpen && wide && !panel;
   const inline = talkOpen && Boolean(panel);
   // Its own width decides the header's folding (the conversation beside it takes its part) and, docked, whether the
   // sidebar folds to its rail to give the file room.
-  const pageRoom = usePageRoom(pageEl, docked);
+  const pageRoom = usePageRoom(drawer ? null : pageEl, docked);
   const folded = compact || pageRoom.narrow;
   const at = useFileConversation(org.id, artifact ?? { id: fileId, conversation: null }, talkOpen);
-  const fileAgent = useFileAgent(artifact);
+  const fileAgent = useFileAgent(drawer ? null : artifact);
   // "Conversa N" follows the conversation with the panel closed too.
-  useFileTalkLive(fileId, artifact?.conversation?.channelId ?? at?.channelId);
+  useFileTalkLive(fileId, drawer ? null : (artifact?.conversation?.channelId ?? at?.channelId));
   // A link or a notice named one of its messages: the conversation opens there, even after it was closed.
   const showTalk = column.show;
   useEffect(() => {
-    if (search.m) showTalk();
-  }, [search.m, showTalk]);
+    if (search.m && !drawer) showTalk();
+  }, [search.m, showTalk, drawer]);
 
   // What the person selected, as the quote over the composer: until they drop it (or a message carries it), and never
   // the cell a spreadsheet simply opens on.
@@ -354,7 +364,7 @@ export function LiveFilePage({
     (!leaving && live.status === "closed" && (live.error === "not_found" || live.error === "forbidden"));
   if (notFound) {
     return (
-      <div className="lf-page lf-page--empty">
+      <div className={drawer ? "lf-stage lf-stage--empty" : "lf-page lf-page--empty"}>
         <EmptyState
           size="page"
           icon="file"
@@ -379,7 +389,7 @@ export function LiveFilePage({
   }
   if (query.isError || (!leaving && live.status === "closed" && live.error !== null && !live.loaded)) {
     return (
-      <div className="lf-page lf-page--empty">
+      <div className={drawer ? "lf-stage lf-stage--empty" : "lf-page lf-page--empty"}>
         <EmptyState
           size="page"
           icon="alert"
@@ -411,6 +421,80 @@ export function LiveFilePage({
   const room = previewing ? version.room : live.room;
   const ready = Boolean(artifact && kind && room && (previewing ? version.room : live.loaded));
   const Editor = kind ? (EDITORS[kind] ?? null) : null;
+  // The stage both places share: a saved version's banner and the following island are the page's alone, and in a
+  // drawer the editor is asked nothing and quotes nowhere (there is no conversation to carry it).
+  const stage = (
+    <>
+      {previewing && !drawer && artifact && (
+        <VersionBanner
+          fileId={fileId}
+          version={search.v ?? 0}
+          canRestore={!readOnlyNow}
+          busy={restore.isPending}
+          onRestore={() => {
+            const v = search.v;
+            if (!v) return;
+            restore.mutate(v, {
+              onSuccess: () => {
+                toast.show(t("live.shell.versions.restored", { version: v }));
+                onSearch({ v: undefined });
+              },
+              onError: (error) => toast.show(errorText(t, error, i18n.language), "error"),
+            });
+          }}
+          onBack={() => onSearch({ v: undefined })}
+        />
+      )}
+      {following && !drawer && !previewing && !presenting && (
+        <FollowingIsland peer={following} onStop={stopFollowing} />
+      )}
+      {previewing && version.failed ? (
+        <EmptyState
+          size="panel"
+          icon="alert"
+          title={t("live.shell.versions.openFailed")}
+          actions={<Button onClick={version.retry}>{t("live.shell.versions.retry")}</Button>}
+        />
+      ) : ready && kind && !Editor ? (
+        <EmptyState size="panel" icon="file" title={t("live.shell.notHere")} />
+      ) : ready && Editor && room && artifact ? (
+        <div className="lf-editor" data-kind={kind}>
+          <Editor
+            key={editorKey}
+            room={room}
+            orgId={org.id}
+            artifact={artifact}
+            readOnly={previewing || readOnlyNow}
+            locale={i18n.language}
+            search={search}
+            onSearch={onSearch}
+            following={previewing || drawer ? null : following}
+            onStopFollowing={stopFollowing}
+            onSelection={onSelection}
+            onAsk={previewing || drawer ? undefined : ask}
+            onQuote={previewing || drawer ? undefined : quote}
+            reveal={previewing || drawer ? null : reveal}
+            onVersions={drawer ? undefined : () => setVersionsOpen((o) => !o)}
+          />
+        </div>
+      ) : (
+        <EditorSkeleton kind={kind} label={previewing ? t("live.shell.versions.opening") : t("live.shell.loading")} />
+      )}
+    </>
+  );
+  if (drawer) {
+    return (
+      <FileTalkContext.Provider value={null}>
+        <FileAgentContext.Provider value={null}>
+          <LiveAskContext.Provider value={null}>
+            <div className="lf-stage" data-kind={kind ?? undefined}>
+              {stage}
+            </div>
+          </LiveAskContext.Provider>
+        </FileAgentContext.Provider>
+      </FileTalkContext.Provider>
+    );
+  }
   return (
     <FileTalkContext.Provider value={talk}>
       <FileAgentContext.Provider value={fileAgent}>
@@ -454,64 +538,7 @@ export function LiveFilePage({
               />
             )}
             <div className="lf-body">
-              <div className="lf-stage">
-                {previewing && artifact && (
-                  <VersionBanner
-                    fileId={fileId}
-                    version={search.v ?? 0}
-                    canRestore={!readOnlyNow}
-                    busy={restore.isPending}
-                    onRestore={() => {
-                      const v = search.v;
-                      if (!v) return;
-                      restore.mutate(v, {
-                        onSuccess: () => {
-                          toast.show(t("live.shell.versions.restored", { version: v }));
-                          onSearch({ v: undefined });
-                        },
-                        onError: (error) => toast.show(errorText(t, error, i18n.language), "error"),
-                      });
-                    }}
-                    onBack={() => onSearch({ v: undefined })}
-                  />
-                )}
-                {following && !previewing && !presenting && <FollowingIsland peer={following} onStop={stopFollowing} />}
-                {previewing && version.failed ? (
-                  <EmptyState
-                    size="panel"
-                    icon="alert"
-                    title={t("live.shell.versions.openFailed")}
-                    actions={<Button onClick={version.retry}>{t("live.shell.versions.retry")}</Button>}
-                  />
-                ) : ready && kind && !Editor ? (
-                  <EmptyState size="panel" icon="file" title={t("live.shell.notHere")} />
-                ) : ready && Editor && room && artifact ? (
-                  <div className="lf-editor" data-kind={kind}>
-                    <Editor
-                      key={editorKey}
-                      room={room}
-                      orgId={org.id}
-                      artifact={artifact}
-                      readOnly={previewing || readOnlyNow}
-                      locale={i18n.language}
-                      search={search}
-                      onSearch={onSearch}
-                      following={previewing ? null : following}
-                      onStopFollowing={stopFollowing}
-                      onSelection={onSelection}
-                      onAsk={previewing ? undefined : ask}
-                      onQuote={previewing ? undefined : quote}
-                      reveal={previewing ? null : reveal}
-                      onVersions={() => setVersionsOpen((o) => !o)}
-                    />
-                  </div>
-                ) : (
-                  <EditorSkeleton
-                    kind={kind}
-                    label={previewing ? t("live.shell.versions.opening") : t("live.shell.loading")}
-                  />
-                )}
-              </div>
+              <div className="lf-stage">{stage}</div>
               {versionsOpen && artifact && !presenting && (
                 <VersionsPanel
                   artifact={artifact}

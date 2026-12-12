@@ -10883,8 +10883,7 @@
       "label": "Dateien des Threads",
       "openInViewer": "Im Viewer öffnen",
       "openLink": "Link öffnen",
-      "openPage": "Seite der Datei öffnen",
-      "liveNote": "Diese Datei wird auf ihrer eigenen Seite bearbeitet."
+      "openPage": "Seite der Datei öffnen"
     },
     "side": {
       "label": "Thread",

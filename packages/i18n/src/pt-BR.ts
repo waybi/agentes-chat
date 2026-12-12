@@ -11552,7 +11552,6 @@ export const ptBR = {
       openInViewer: "Abrir no visualizador",
       openLink: "Abrir o link",
       openPage: "Abrir a página do arquivo",
-      liveNote: "Este arquivo é editado na própria página.",
     },
     side: {
       label: "Thread",

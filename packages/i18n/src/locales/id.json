@@ -10485,8 +10485,7 @@
       "label": "File utas",
       "openInViewer": "Buka di penampil",
       "openLink": "Buka tautan",
-      "openPage": "Buka halaman file",
-      "liveNote": "File ini diedit di halamannya sendiri."
+      "openPage": "Buka halaman file"
     },
     "side": {
       "label": "Utas",

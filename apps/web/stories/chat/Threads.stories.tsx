@@ -1,9 +1,11 @@
+import { renameSheet, SYSTEM, setValues, sheetIds, sheetLocale } from "@agenteschat/live";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import { PHONE_QUERY } from "@/components/NavDrawer";
 import type { FakeState } from "../../test/fake-api";
+import { fakeLiveOf } from "../../test/fake-api";
 import { ADA_ID, ENG_ID, ORG_ID, screen } from "../app";
-import { plateGone } from "../plays";
+import { plateGone, press } from "../plays";
 import { said } from "./said";
 
 const meta = {
@@ -141,3 +143,58 @@ export const ChannelThreadsPopover: StoryObj = screen(`/org/${ORG_ID}/c/${ENG_ID
     await expect(await page().findByRole("dialog", { name: "Threads in #eng" }, { timeout: 5000 })).toBeVisible();
   },
 });
+
+/**
+ * A live file attached in a topic, opened in the topic's drawer: the page's editor, editable in place. The drawer
+ * exists only beside a docked topic on a wide window (on a phone the attachment opens the file's page), so this
+ * story is pictured at desktop width only.
+ */
+export const TopicDrawerLiveFile: StoryObj = {
+  tags: ["fixed-size"],
+  ...screen(`/org/${ORG_ID}/c/${ENG_ID}?thread=m-1`, {
+    state: replied,
+    prepare: async (api) => {
+      const live = fakeLiveOf.get(api);
+      if (!live) throw new Error("no live fake");
+      const file = await live.addFile(ORG_ID, {
+        kind: "spreadsheet",
+        title: "Budget 2027",
+        init: (doc) => {
+          const sheet = sheetIds(doc)[0] as string;
+          renameSheet(doc, sheet, "Sheet 1", SYSTEM);
+          setValues(
+            doc,
+            { sheet, row: 0, col: 0 },
+            [
+              ["Item", "Q1", "Q2"],
+              ["Ads", "12000", "15000"],
+              ["Events", "4000", "0"],
+            ],
+            sheetLocale("en-US"),
+            SYSTEM,
+          );
+        },
+      });
+      await api.chat.post(ORG_ID, ENG_ID, {
+        body: "The budget, as a sheet.",
+        attachments: [file.id],
+        threadId: "m-1",
+      });
+    },
+    play: async () => {
+      // The drawer's context is the topics view's docked topic: switch the channel to it first.
+      await userEvent.click(await within(document.body).findByRole("radio", { name: /^Topics/ }, { timeout: 5000 }));
+      await within(document.body).findByRole("complementary", { name: "Thread" }, { timeout: 5000 });
+      await press(/Budget 2027/);
+      await waitFor(() => expect(document.querySelector(".topic-drawer .lf-editor")).toBeTruthy(), {
+        timeout: 10000,
+      });
+    },
+  }),
+  parameters: {
+    covers: {
+      route: "/org/$orgId/c/$channelId",
+      files: ["components/threads/TopicDrawer.tsx", "components/threads/topic-drawer.css"],
+    },
+  },
+};

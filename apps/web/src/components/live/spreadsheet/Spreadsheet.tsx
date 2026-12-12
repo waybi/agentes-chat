@@ -62,6 +62,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { useCommitOnUnmount } from "@/hooks/useCommitOnUnmount";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { type MenuEntry, openContextMenu } from "@/lib/context-menu";
 import { useToast } from "@/lib/toast";
@@ -472,6 +473,9 @@ export function Spreadsheet(props: LiveEditorProps) {
     setEdit(null);
     return true;
   };
+  // Unmounting (the drawer's close, a topic switch) commits what was typed but not Entered, into the shared
+  // document while the room is still held; a formula that can't be read returns false and is dropped.
+  useCommitOnUnmount(commit);
 
   /** After Enter or Tab: the next cell, inside the selection when it has several. */
   const moveAfter = (by: "row" | "col", back: boolean) => {
@@ -1361,7 +1365,14 @@ export function Spreadsheet(props: LiveEditorProps) {
   }
 
   const editor = (
-    <div ref={cellBox} className="sheet-grid__editor" data-editing={edit ? "true" : "false"}>
+    // Idle, the field holds only IDLE_TEXT (a zero-width sentinel, not the person's words): Esc there is the
+    // panel's, not the field's, so an idle focused grid still lets Esc close what stands over it (the drawer).
+    <div
+      ref={cellBox}
+      className="sheet-grid__editor"
+      data-editing={edit ? "true" : "false"}
+      data-esc-free={edit ? undefined : ""}
+    >
       <FormulaInput
         ref={cellInput}
         boxClassName="sheet-editor"
