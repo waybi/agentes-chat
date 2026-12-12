@@ -121,6 +121,8 @@ export interface ListRowProps extends Omit<ButtonHTMLAttributes<HTMLButtonElemen
   meta?: ReactNode;
   /** A third line under the meta: facts that are no sentence (a tag, counts, a time). */
   foot?: ReactNode;
+  /** The title and the meta stop after two lines, so a narrow list's rows keep one height. */
+  clamp?: boolean;
   trailing?: ReactNode;
 }
 
@@ -128,9 +130,23 @@ export interface ListRowProps extends Omit<ButtonHTMLAttributes<HTMLButtonElemen
  * A neutral clickable row for short side lists (Próximos, recent items):
  * lead, title and meta. No border bar, no tint: it only lifts on hover.
  */
-export function ListRow({ lead, title, meta, foot, trailing, className, type = "button", ...rest }: ListRowProps) {
+export function ListRow({
+  lead,
+  title,
+  meta,
+  foot,
+  trailing,
+  clamp,
+  className,
+  type = "button",
+  ...rest
+}: ListRowProps) {
   return (
-    <button type={type} className={cx("ac-row", lead ? "ac-iconline" : undefined, className)} {...rest}>
+    <button
+      type={type}
+      className={cx("ac-row", lead ? "ac-iconline" : undefined, clamp && "ac-row--clamp", className)}
+      {...rest}
+    >
       {lead && <span className="ac-row__lead">{lead}</span>}
       <span className="ac-row__text">
         <span className="ac-row__title">{title}</span>

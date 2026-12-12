@@ -113,7 +113,9 @@ export function ChannelHeader({
             />
           )}
           <QueueButton machineId={queueMachine} />
-          {isMember && <ChannelThreadsButton channelId={channel.id} channelName={channel.name} />}
+          {isMember && view === "messages" && (
+            <ChannelThreadsButton channelId={channel.id} channelName={channel.name} />
+          )}
           {isMember && <ChannelPinsButton channelId={channel.id} channelName={channel.name} />}
           <button
             type="button"

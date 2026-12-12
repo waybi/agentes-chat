@@ -4023,6 +4023,14 @@ html:not([data-pointer]) .ac-row:focus-visible {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+/* `clamp`: the title and the meta stop after two lines, so a narrow list's rows keep one height. */
+.ac-row--clamp > .ac-row__text > .ac-row__title,
+.ac-row--clamp > .ac-row__text > .ac-row__meta {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
 /* A third line of facts (a tag, counts, a time), in the meta's quiet type. */
 .ac-row__foot {
   display: flex;

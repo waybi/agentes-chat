@@ -10,9 +10,10 @@
   display: flex;
 }
 
-/* The list: 300 to 360px beside a docked topic, the whole column when nothing is docked (a narrow window). */
+/* The list: the column alone (a narrow window, or no topic open), 300 to 360px beside a docked topic. */
 .topic-workbench__list {
-  flex: 0 0 clamp(300px, 34%, 360px);
+  flex: 1 1 auto;
+  max-width: 720px;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -20,10 +21,9 @@
   padding: var(--space-2);
   overflow-y: auto;
 }
-@media (max-width: 1199px) {
-  .topic-workbench__list {
-    flex: 1 1 auto;
-  }
+.topic-workbench:has(.thread-panel--docked) .topic-workbench__list {
+  flex: 0 0 clamp(300px, 34%, 360px);
+  max-width: none;
 }
 
 .topic-workbench__foot {
@@ -50,7 +50,8 @@
   background: color-mix(in srgb, var(--sunken) 80%, var(--raised));
 }
 
-/* The open topic beside the list: the floating panel's own parts (`.thread-panel`), standing in the column. */
+/* The open topic beside the list: the floating panel's own parts (`.thread-panel`), standing in the column. It
+   takes the column's place at once: the slide in from past the window's edge is the floating panel's, not its. */
 .topic-workbench .thread-panel--docked {
   position: relative;
   inset: auto;
@@ -60,6 +61,7 @@
   min-width: 0;
   border-radius: 0;
   box-shadow: none;
+  animation: none;
 }
 
 /* The messages while the conversation shows its topics: still laid out (so they keep their place), out of sight. */

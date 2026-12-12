@@ -2544,6 +2544,16 @@ function ChannelView({
     setFocusTarget(messageId);
     setFocusDone(false);
   };
+  // "See it in the channel" from the topics view: the messages come back into sight first, and only then does the
+  // jump land (the layout change of the view switch would undo a jump made while they were still out of sight).
+  const jumpWhenMessagesBack = useRef<string | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the view changes
+  useEffect(() => {
+    const id = jumpWhenMessagesBack.current;
+    if (topicsView || !id) return;
+    jumpWhenMessagesBack.current = null;
+    jumpTo(id);
+  }, [topicsView]);
   // Opened with something unread that isn't at its end: a reply in a thread, one line under its root, maybe far
   // above. That root comes into view, highlighted, instead of an end with nothing new. Once, with what was unread
   // on opening (reading moves it).
@@ -3166,7 +3176,8 @@ function ChannelView({
   // Beside the conversation: a DM's details, else a channel's members, unless a file docked there takes the room.
   const dmDocked = Boolean(side && dmAgent && side.docked && !dmSidebar.sheet);
   const membersDocked = !chrome && membersColumn.column;
-  const columnDocked = !filePlace && (dmDocked || membersDocked);
+  // The column makes room for the topics, which are a pane of their own.
+  const columnDocked = !filePlace && !topicsView && (dmDocked || membersDocked);
   // The work's sheet the page stands on, where the docked column goes beside it.
   const pages = page?.parentElement?.classList.contains("shell__pages") ? page.parentElement : null;
   const sideColumn =
@@ -3830,7 +3841,7 @@ function ChannelView({
                               setPanel(null);
                               // The messages are the other view: "see it in the channel" brings them back first.
                               setView("messages");
-                              jumpTo(messageId);
+                              jumpWhenMessagesBack.current = messageId;
                               return true;
                             }}
                           />

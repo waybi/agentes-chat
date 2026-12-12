@@ -107,6 +107,7 @@ function TopicRow({ thread, open, onOpen }: { thread: ThreadInfo; open: boolean;
     ) : null;
   return (
     <ListRow
+      clamp
       className={cx("topic-row", open && "is-open")}
       lead={
         <ActorAvatar
