@@ -340,25 +340,28 @@ test.skipIf(!posix)("the levels each model takes, read from OpenCode itself in o
   expect([...again]).toEqual([...levels]);
 });
 
-test.skipIf(!posix)("an OpenCode whose sessions answer without options lists no levels, and is asked once", async () => {
-  const root = tempDir("opencode-efforts-");
-  dirs.push(root);
-  process.env.XDG_DATA_HOME = path.join(root, "data");
-  const models = [{ id: "opencode/big-pickle" }, { id: "opencode/glm-5.3-flash-free" }];
-  const env = { ...process.env, FAKE_OPENCODE_NO_OPTIONS: "1" };
-  const levels = await opencodeModelEfforts(models, fakeSpawn, { version: "test-1.x", env });
-  expect(levels.size).toBe(0);
-  // Asked once: the next look doesn't start it again.
-  expect(
-    await opencodeModelEfforts(
-      models,
-      () => {
-        throw new Error("started again");
-      },
-      { version: "test-1.x", env },
-    ),
-  ).toBe(levels);
-});
+test.skipIf(!posix)(
+  "an OpenCode whose sessions answer without options lists no levels, and is asked once",
+  async () => {
+    const root = tempDir("opencode-efforts-");
+    dirs.push(root);
+    process.env.XDG_DATA_HOME = path.join(root, "data");
+    const models = [{ id: "opencode/big-pickle" }, { id: "opencode/glm-5.3-flash-free" }];
+    const env = { ...process.env, FAKE_OPENCODE_NO_OPTIONS: "1" };
+    const levels = await opencodeModelEfforts(models, fakeSpawn, { version: "test-1.x", env });
+    expect(levels.size).toBe(0);
+    // Asked once: the next look doesn't start it again.
+    expect(
+      await opencodeModelEfforts(
+        models,
+        () => {
+          throw new Error("started again");
+        },
+        { version: "test-1.x", env },
+      ),
+    ).toBe(levels);
+  },
+);
 
 test.skipIf(!posix)(
   "detection: OpenCode's semver and its models, OpenCode 2's on a private server; another `opencode` is skipped",
