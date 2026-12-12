@@ -299,9 +299,13 @@ describe("a live file in a topic's drawer", () => {
     expect(editing()).toBe(false);
     expect(document.querySelector(".topic-drawer")).toBeTruthy();
     expect(screen().getByText("outer-open")).toBeTruthy();
-    // Idle Esc from the header closes the drawer alone.
-    const head = drawerEl().querySelector(".topic-drawer__head") as HTMLElement;
-    await act(async () => fireEvent.keyDown(head, { key: "Escape" }));
+    // Commit a value, then Esc again with the idle editor still focused (its field holds only the zero-width
+    // sentinel while idle, which must not read as typed text): this Esc closes the drawer alone.
+    await type("5");
+    await act(async () => fireEvent.keyDown(field(), { key: "Enter" }));
+    await settle(4);
+    expect(editing()).toBe(false);
+    await act(async () => fireEvent.keyDown(field(), { key: "Escape" }));
     await settle(4);
     expect(document.querySelector(".topic-drawer")).toBeNull();
     expect(screen().getByText("outer-open")).toBeTruthy();

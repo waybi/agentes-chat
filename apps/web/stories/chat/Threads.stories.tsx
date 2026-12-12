@@ -144,8 +144,13 @@ export const ChannelThreadsPopover: StoryObj = screen(`/org/${ORG_ID}/c/${ENG_ID
   },
 });
 
-/** A live file attached in a topic, opened in the topic's drawer: the page's editor, editable in place. */
+/**
+ * A live file attached in a topic, opened in the topic's drawer: the page's editor, editable in place. The drawer
+ * exists only beside a docked topic on a wide window (on a phone the attachment opens the file's page), so this
+ * story is pictured at desktop width only.
+ */
 export const TopicDrawerLiveFile: StoryObj = {
+  tags: ["fixed-size"],
   ...screen(`/org/${ORG_ID}/c/${ENG_ID}?thread=m-1`, {
     state: replied,
     prepare: async (api) => {

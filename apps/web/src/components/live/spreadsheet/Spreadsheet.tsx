@@ -1365,7 +1365,14 @@ export function Spreadsheet(props: LiveEditorProps) {
   }
 
   const editor = (
-    <div ref={cellBox} className="sheet-grid__editor" data-editing={edit ? "true" : "false"}>
+    // Idle, the field holds only IDLE_TEXT (a zero-width sentinel, not the person's words): Esc there is the
+    // panel's, not the field's, so an idle focused grid still lets Esc close what stands over it (the drawer).
+    <div
+      ref={cellBox}
+      className="sheet-grid__editor"
+      data-editing={edit ? "true" : "false"}
+      data-esc-free={edit ? undefined : ""}
+    >
       <FormulaInput
         ref={cellInput}
         boxClassName="sheet-editor"

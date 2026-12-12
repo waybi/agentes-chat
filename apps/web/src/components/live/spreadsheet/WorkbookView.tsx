@@ -320,7 +320,7 @@ export function WorkbookView({ workbook, locale: tag, notice, className }: Workb
         editing={null}
         readOnly
         editor={
-          <div className="sheet-grid__editor" data-editing="false">
+          <div className="sheet-grid__editor" data-editing="false" data-esc-free="">
             <FormulaInput
               ref={field}
               boxClassName="sheet-editor"
