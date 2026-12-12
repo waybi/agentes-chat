@@ -11068,6 +11068,7 @@
     "dm": "Mensaje directo",
     "dms": "Mensajes directos",
     "resolved": "¿Resuelto? Cerrar",
+    "resolvedTag": "¿Resuelto?",
     "resolvedHint": "El agente cree que esto está resuelto. ¿Cerrar el hilo?",
     "lastLine": "{{name}}: {{text}}",
     "messages_one": "{{count}} mensaje",
@@ -11214,6 +11215,22 @@
       "countArchived": "{{count}} · {{archived}} archivados",
       "empty": "No hay hilos en este canal.",
       "seeAll": "Ver todos en Hilos"
+    },
+    "workbench": {
+      "viewLabel": "Vista de la conversación",
+      "messages": "Mensajes",
+      "topics": "Hilos",
+      "listLabel": "Hilos de esta conversación",
+      "emptyTitle": "Aún no hay hilos",
+      "emptyText": "Responde a cualquier mensaje y se convierte en uno.",
+      "hint": "Responde a cualquier mensaje para abrir un hilo."
+    },
+    "drawer": {
+      "label": "Archivos del hilo",
+      "openInViewer": "Abrir en el visor",
+      "openLink": "Abrir el enlace",
+      "openPage": "Abrir la página del archivo",
+      "liveNote": "Este archivo se edita en su propia página."
     },
     "side": {
       "label": "Hilo",

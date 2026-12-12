@@ -11495,6 +11495,7 @@
     "dm": "Wiadomość bezpośrednia",
     "dms": "Wiadomości bezpośrednie",
     "resolved": "Rozwiązane? Zamknij",
+    "resolvedTag": "Rozwiązane?",
     "resolvedHint": "Agent uważa, że sprawa jest załatwiona. Zamknąć wątek?",
     "lastLine": "{{name}}: {{text}}",
     "messages_one": "{{count}} wiadomość",
@@ -11659,6 +11660,22 @@
       "countArchived": "{{count}} · zarchiwizowane: {{archived}}",
       "empty": "Brak wątków na tym kanale.",
       "seeAll": "Zobacz wszystkie w Wątkach"
+    },
+    "workbench": {
+      "viewLabel": "Widok rozmowy",
+      "messages": "Wiadomości",
+      "topics": "Wątki",
+      "listLabel": "Wątki tej rozmowy",
+      "emptyTitle": "Brak wątków",
+      "emptyText": "Odpowiedz na dowolną wiadomość, a stanie się wątkiem.",
+      "hint": "Odpowiedz na dowolną wiadomość, aby rozpocząć wątek."
+    },
+    "drawer": {
+      "label": "Pliki wątku",
+      "openInViewer": "Otwórz w podglądzie",
+      "openLink": "Otwórz link",
+      "openPage": "Otwórz stronę pliku",
+      "liveNote": "Ten plik edytuje się na własnej stronie."
     },
     "side": {
       "label": "Wątek",

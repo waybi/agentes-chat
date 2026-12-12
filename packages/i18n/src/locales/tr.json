@@ -10669,6 +10669,7 @@
     "dm": "Doğrudan mesaj",
     "dms": "Doğrudan mesajlar",
     "resolved": "Çözüldü mü? Kapat",
+    "resolvedTag": "Çözüldü mü?",
     "resolvedHint": "Ajan bunun çözüldüğünü düşünüyor. İleti dizisi kapatılsın mı?",
     "lastLine": "{{name}}: {{text}}",
     "messages_one": "{{count}} mesaj",
@@ -10797,6 +10798,22 @@
       "countArchived": "{{count}} · {{archived}} arşivlenmiş",
       "empty": "Bu kanalda ileti dizisi yok.",
       "seeAll": "Tümünü İleti dizileri'nde gör"
+    },
+    "workbench": {
+      "viewLabel": "Sohbet görünümü",
+      "messages": "Mesajlar",
+      "topics": "İleti dizileri",
+      "listLabel": "Bu sohbetin ileti dizileri",
+      "emptyTitle": "Henüz ileti dizisi yok",
+      "emptyText": "Herhangi bir mesajı yanıtlayın, ileti dizisi olur.",
+      "hint": "Bir ileti dizisi başlatmak için herhangi bir mesajı yanıtlayın."
+    },
+    "drawer": {
+      "label": "İleti dizisi dosyaları",
+      "openInViewer": "Görüntüleyicide aç",
+      "openLink": "Bağlantıyı aç",
+      "openPage": "Dosya sayfasını aç",
+      "liveNote": "Bu dosya kendi sayfasında düzenlenir."
     },
     "side": {
       "label": "İleti dizisi",

@@ -11146,6 +11146,7 @@
     "dm": "Messaggio diretto",
     "dms": "Messaggi diretti",
     "resolved": "Risolto? Chiudi",
+    "resolvedTag": "Risolto?",
     "resolvedHint": "L'agente pensa che sia risolto. Chiudere il thread?",
     "lastLine": "{{name}}: {{text}}",
     "messages_one": "{{count}} messaggio",
@@ -11292,6 +11293,22 @@
       "countArchived": "{{count}} · {{archived}} archiviati",
       "empty": "Nessun thread in questo canale.",
       "seeAll": "Vedi tutti in Thread"
+    },
+    "workbench": {
+      "viewLabel": "Vista della conversazione",
+      "messages": "Messaggi",
+      "topics": "Thread",
+      "listLabel": "Thread di questa conversazione",
+      "emptyTitle": "Ancora nessun thread",
+      "emptyText": "Rispondi a un messaggio qualsiasi e diventa un thread.",
+      "hint": "Rispondi a un messaggio qualsiasi per aprire un thread."
+    },
+    "drawer": {
+      "label": "File del thread",
+      "openInViewer": "Apri nel visualizzatore",
+      "openLink": "Apri il link",
+      "openPage": "Apri la pagina del file",
+      "liveNote": "Questo file si modifica nella sua pagina."
     },
     "side": {
       "label": "Thread",

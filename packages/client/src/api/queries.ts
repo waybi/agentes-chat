@@ -9469,6 +9469,46 @@ export function useMarkAllThreadsRead(orgId: string) {
   });
 }
 
+/**
+ * A conversation's "mark all as read": each of the unread threads it was given, a few at a time, then the counts read
+ * again once. (The Threads page's own button reads every thread of the org; this one reads only what it is given.)
+ */
+export function useMarkChannelThreadsRead(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (threadIds: string[]) => {
+      const reads = part(api, "reads");
+      // A client without reads (a test's fake) has nothing to mark.
+      if (!reads.markThreadRead) return 0;
+      for (let i = 0; i < threadIds.length; i += 5) {
+        await Promise.all(threadIds.slice(i, i + 5).map((id) => reads.markThreadRead(orgId, id)));
+      }
+      return threadIds.length;
+    },
+    onMutate: (threadIds) => {
+      const ids = new Set(threadIds);
+      // Reading a thread answers nothing that waits on me: only its unread count goes.
+      qc.setQueriesData<InfiniteData<ThreadPage>>({ queryKey: [...keys.threads(orgId), "list"] }, (data) =>
+        data
+          ? {
+              ...data,
+              pages: data.pages.map((p) => ({
+                ...p,
+                threads: p.threads.map((t) => (ids.has(t.id) ? { ...t, unread: 0 } : t)),
+              })),
+            }
+          : data,
+      );
+      qc.setQueriesData<ThreadPage>({ queryKey: [...keys.threads(orgId), "channel"] }, (page) =>
+        page ? { ...page, threads: page.threads.map((t) => (ids.has(t.id) ? { ...t, unread: 0 } : t)) } : page,
+      );
+      for (const id of threadIds) clearThreadUnread(qc, orgId, id);
+    },
+    onSettled: () => refreshThreadUnread(qc, orgId),
+  });
+}
+
 function clearThreadUnread(qc: QueryClient, orgId: string, threadId: string) {
   qc.setQueryData<ThreadInfo>(keys.threadInfo(orgId, threadId), (t) => (t ? { ...t, unread: 0 } : t));
 }

@@ -52,3 +52,42 @@ export const LongText: Story = {
     ),
   },
 };
+export const ThirdLine: Story = {
+  name: "Third line of facts",
+  args: {
+    children: (
+      <ListRow
+        lead={<Avatar kind="agent" name="Ada" size="sm" />}
+        title="Store growth, week 49"
+        meta="Walter: the numbers for the south region are in"
+        foot={
+          <>
+            <Chip>Working</Chip>
+            <span>12 messages · 3 hours ago</span>
+          </>
+        }
+        onClick={fn()}
+      />
+    ),
+  },
+};
+export const Clamped: Story = {
+  name: "Clamped to two lines",
+  args: {
+    children: (
+      <ListRow
+        clamp
+        lead={<Avatar kind="agent" name="Ada" size="sm" />}
+        title="A row title that is very long and has to wrap onto another line, with an address https://example.com/a/long/path/with/no/breaks/at/all/anywhere"
+        meta="A quiet second line that is also far too long to ever fit on a single line of this list, and goes on for a good while after that"
+        foot={
+          <>
+            <Chip>Working</Chip>
+            <span>12 messages · 3 hours ago</span>
+          </>
+        }
+        onClick={fn()}
+      />
+    ),
+  },
+};

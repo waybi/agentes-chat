@@ -27,10 +27,14 @@ export function MissionsTab({
   filters,
   onNew,
   onClear,
+  scoped = false,
 }: {
   filters: { q: string; agentId?: string; channelId?: string };
   onNew: () => void;
   onClear: () => void;
+  /** The conversation is the pane's own (a channel's topics), not a filter the person chose: having none of them is
+   *  an empty pane, not "no results". */
+  scoped?: boolean;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -51,7 +55,7 @@ export function MissionsTab({
   if (open.isError && !open.data) return <ErrorState error={open.error} onRetry={() => void open.refetch()} />;
   const busy = open.isPlaceholderData || closed.isPlaceholderData;
   if (active.length === 0 && ended.length === 0) {
-    if (q || filters.agentId || filters.channelId)
+    if (q || filters.agentId || (!scoped && filters.channelId))
       return (
         <Refreshing busy={busy} label={t("common.loading")}>
           <EmptyState

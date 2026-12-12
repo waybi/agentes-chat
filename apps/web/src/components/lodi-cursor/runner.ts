@@ -214,7 +214,10 @@ export function findRows(nav: ParentNode, kind: ArrivingRow["kind"], ids: string
 /** Rows the person can see now: in the open sidebar, not under a dialog, not scrolled away. */
 export function inSight(nav: Element | null, rows: ArrivingRow[]): boolean {
   if (!nav || rows.length === 0) return false;
-  if (nav.closest('[data-rail="true"]') || document.querySelector('.ac-dialog[data-state="open"], .thread-panel')) {
+  if (
+    nav.closest('[data-rail="true"]') ||
+    document.querySelector('.ac-dialog[data-state="open"], .thread-panel:not(.thread-panel--docked)')
+  ) {
     return false;
   }
   const view = (nav.querySelector(".sidebar__scroll") ?? nav).getBoundingClientRect();

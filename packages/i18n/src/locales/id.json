@@ -10360,6 +10360,7 @@
     "dm": "Pesan langsung",
     "dms": "Pesan langsung",
     "resolved": "Sudah beres? Tutup",
+    "resolvedTag": "Sudah beres?",
     "resolvedHint": "Agen menganggap ini sudah beres. Tutup utasnya?",
     "lastLine": "{{name}}: {{text}}",
     "messages_other": "{{count}} pesan",
@@ -10470,6 +10471,22 @@
       "countArchived": "{{count}} · {{archived}} diarsipkan",
       "empty": "Tidak ada utas di kanal ini.",
       "seeAll": "Lihat semua di Utas"
+    },
+    "workbench": {
+      "viewLabel": "Tampilan percakapan",
+      "messages": "Pesan",
+      "topics": "Utas",
+      "listLabel": "Utas percakapan ini",
+      "emptyTitle": "Belum ada utas",
+      "emptyText": "Balas pesan mana pun dan itu menjadi utas.",
+      "hint": "Balas pesan mana pun untuk membuka utas."
+    },
+    "drawer": {
+      "label": "File utas",
+      "openInViewer": "Buka di penampil",
+      "openLink": "Buka tautan",
+      "openPage": "Buka halaman file",
+      "liveNote": "File ini diedit di halamannya sendiri."
     },
     "side": {
       "label": "Utas",

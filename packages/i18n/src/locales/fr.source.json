@@ -26047,6 +26047,9 @@
   "threads.resolved": {
     "value": "Resolved? Close"
   },
+  "threads.resolvedTag": {
+    "value": "Resolved?"
+  },
   "threads.resolvedHint": {
     "value": "The agent thinks this is settled. Close the thread?"
   },
@@ -26367,6 +26370,42 @@
   },
   "threads.popover.seeAll": {
     "value": "See all in Threads"
+  },
+  "threads.workbench.viewLabel": {
+    "value": "Conversation view"
+  },
+  "threads.workbench.messages": {
+    "value": "Messages"
+  },
+  "threads.workbench.topics": {
+    "value": "Topics"
+  },
+  "threads.workbench.listLabel": {
+    "value": "Topics in this conversation"
+  },
+  "threads.workbench.emptyTitle": {
+    "value": "No topics yet"
+  },
+  "threads.workbench.emptyText": {
+    "value": "Reply to any message and it becomes one."
+  },
+  "threads.workbench.hint": {
+    "value": "Reply to any message to start a topic."
+  },
+  "threads.drawer.label": {
+    "value": "Topic artifacts"
+  },
+  "threads.drawer.openInViewer": {
+    "value": "Open in the viewer"
+  },
+  "threads.drawer.openLink": {
+    "value": "Open the link"
+  },
+  "threads.drawer.openPage": {
+    "value": "Open the file's page"
+  },
+  "threads.drawer.liveNote": {
+    "value": "This file is edited on its own page."
   },
   "threads.side.label": {
     "value": "Thread"

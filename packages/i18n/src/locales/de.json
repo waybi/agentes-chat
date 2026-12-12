@@ -10740,6 +10740,7 @@
     "dm": "Direktnachricht",
     "dms": "Direktnachrichten",
     "resolved": "Erledigt? Schließen",
+    "resolvedTag": "Erledigt?",
     "resolvedHint": "Der Agent hält das für erledigt. Thread schließen?",
     "lastLine": "{{name}}: {{text}}",
     "messages_one": "{{count}} Nachricht",
@@ -10868,6 +10869,22 @@
       "countArchived": "{{count}} · {{archived}} archiviert",
       "empty": "Keine Threads in diesem Kanal.",
       "seeAll": "Alle unter Threads ansehen"
+    },
+    "workbench": {
+      "viewLabel": "Ansicht der Unterhaltung",
+      "messages": "Nachrichten",
+      "topics": "Threads",
+      "listLabel": "Threads dieser Unterhaltung",
+      "emptyTitle": "Noch keine Threads",
+      "emptyText": "Antworte auf eine Nachricht, dann wird sie zu einem Thread.",
+      "hint": "Antworte auf eine Nachricht, um einen Thread zu eröffnen."
+    },
+    "drawer": {
+      "label": "Dateien des Threads",
+      "openInViewer": "Im Viewer öffnen",
+      "openLink": "Link öffnen",
+      "openPage": "Seite der Datei öffnen",
+      "liveNote": "Diese Datei wird auf ihrer eigenen Seite bearbeitet."
     },
     "side": {
       "label": "Thread",

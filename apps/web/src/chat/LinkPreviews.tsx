@@ -1,7 +1,8 @@
 import { useLinkPreview } from "@agenteschat/client";
 import { previewLinks } from "@agenteschat/client/lib/preview-links";
 import { siteName } from "@agenteschat/client/lib/sites";
-import { useMemo, useState } from "react";
+import { type MouseEvent, useContext, useMemo, useState } from "react";
+import { TopicDrawerContext } from "@/components/artifacts/viewer-context";
 import { SiteIcon } from "@/components/browser/SiteIcon";
 import { useOrgIfAny } from "@/components/org-context";
 import { ownOrigins } from "@/lib/public-origin";
@@ -28,10 +29,19 @@ export function LinkPreviews({ body, messageId }: { body: string; messageId: str
   );
 }
 
-/** One link's card: nothing until the server has read the page, and nothing when it couldn't. */
-function LinkPreviewCard({ href, messageId }: { href: string; messageId: string }) {
+/**
+ * One link's card: nothing until the server has read the page, and nothing when it couldn't. Where a docked topic's
+ * links open in the drawer beside it, a plain click opens it there; the card elsewhere is the link itself.
+ */
+export function LinkPreviewCard({ href, messageId }: { href: string; messageId: string }) {
   const orgId = useOrgIfAny()?.org.id ?? null;
   const preview = useLinkPreview(orgId, href, messageId);
+  const drawer = useContext(TopicDrawerContext);
+  const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (!drawer || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    drawer({ kind: "link", href, messageId });
+  };
   // Keyed by the picture it failed for: a card whose page changed its picture tries again.
   const [broken, setBroken] = useState<string | null>(null);
   const host = hostOf(href);
@@ -39,7 +49,7 @@ function LinkPreviewCard({ href, messageId }: { href: string; messageId: string 
   const site = preview.siteName || siteName(host);
   const image = preview.image && preview.image !== broken ? preview.image : null;
   return (
-    <a className="link-preview" href={href} target="_blank" rel="noopener noreferrer" title={href}>
+    <a className="link-preview" href={href} target="_blank" rel="noopener noreferrer" title={href} onClick={onClick}>
       <span className="link-preview__words">
         <span className="link-preview__site ac-iconline">
           <SiteIcon host={host} />

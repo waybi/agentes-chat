@@ -1,6 +1,6 @@
 import type { Agent, Channel, Member } from "@agenteschat/client";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
-import { Icon } from "@agenteschat/ui";
+import { Icon, Segmented } from "@agenteschat/ui";
 import { useTranslation } from "react-i18next";
 import { ChannelPinsButton } from "@/components/ChannelPins";
 import { QueueButton } from "@/components/ComputerQueue";
@@ -12,6 +12,7 @@ import { NavToggle } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { HeaderSearch } from "@/components/search/HeaderSearch";
 import { ChannelThreadsButton } from "@/components/threads/ThreadLines";
+import type { ConversationView } from "@/hooks/useConversationView";
 import { entityMenu } from "@/lib/entity-menu";
 import "./channel-header.css";
 
@@ -32,6 +33,9 @@ export function ChannelHeader({
   searching,
   membersOpen,
   onMembers,
+  view,
+  onView,
+  topicCount,
 }: {
   channel: Channel;
   isMember: boolean;
@@ -48,6 +52,12 @@ export function ChannelHeader({
   /** The members column (a sheet on a phone) is showing. */
   membersOpen: boolean;
   onMembers: () => void;
+  /** Which of the conversation's two views is showing: its messages or its topics. */
+  view: ConversationView;
+  /** The switch between the two; without it the conversation has only its messages (a page of its own). */
+  onView?: (view: ConversationView) => void;
+  /** How many topics the conversation has (shown on the switch). */
+  topicCount?: number;
 }) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
@@ -89,8 +99,23 @@ export function ChannelHeader({
           </div>
         )}
         <div className="channel__acts">
+          {onView && (
+            <Segmented
+              className="channel__view"
+              size="sm"
+              label={t("threads.workbench.viewLabel")}
+              value={view}
+              onValueChange={onView}
+              options={[
+                { value: "messages", label: t("threads.workbench.messages") },
+                { value: "topics", label: t("threads.workbench.topics"), count: topicCount },
+              ]}
+            />
+          )}
           <QueueButton machineId={queueMachine} />
-          {isMember && <ChannelThreadsButton channelId={channel.id} channelName={channel.name} />}
+          {isMember && view === "messages" && (
+            <ChannelThreadsButton channelId={channel.id} channelName={channel.name} />
+          )}
           {isMember && <ChannelPinsButton channelId={channel.id} channelName={channel.name} />}
           <button
             type="button"

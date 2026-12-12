@@ -3,6 +3,7 @@ import { isLiveFileKind, keys } from "@agenteschat/client";
 import type { QueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { createContext, useCallback, useContext } from "react";
+import { TopicDrawerContext } from "@/components/artifacts/topic-drawer-context";
 import { useOrg } from "@/components/org-context";
 
 type Navigate = ReturnType<typeof useNavigate>;
@@ -13,15 +14,20 @@ type Navigate = ReturnType<typeof useNavigate>;
  */
 export const FilePanelContext = createContext<((fileId: string, version?: number) => void) | null>(null);
 
-/** Opens a live file from a preview: beside the conversation when there is one, else on its own page. */
+/** Opens a live file from a preview: in the drawer of the topic it was clicked in, else beside the conversation when there is one, else on its own page. */
 export function useOpenLive() {
+  const drawer = useContext(TopicDrawerContext);
   const beside = useContext(FilePanelContext);
   const navigate = useNavigate();
   const { org } = useOrg();
   return useCallback(
     (fileId: string, version?: number) =>
-      beside ? beside(fileId, version) : openLivePage(navigate, org.id, fileId, { version }),
-    [beside, navigate, org.id],
+      drawer
+        ? drawer({ kind: "artifact", id: fileId, version })
+        : beside
+          ? beside(fileId, version)
+          : openLivePage(navigate, org.id, fileId, { version }),
+    [drawer, beside, navigate, org.id],
   );
 }
 

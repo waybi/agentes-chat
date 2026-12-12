@@ -19,6 +19,11 @@ import { FilePanelContext, knownLive, openLivePage } from "@/components/live/ope
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { lazyDialog } from "@/lib/lazy-dialog";
+import { type DrawerTarget, TopicDrawerContext, type ViewerItem } from "./topic-drawer-context";
+
+export type { DrawerTarget, ViewerItem };
+// The drawer beside a docked topic lives in its own module, so the live files' hook can read it too.
+export { TopicDrawerContext };
 
 /*
  * Opening a file in the workspace's side panel, as the shell holds it: the context, its provider and the hooks. The
@@ -32,10 +37,6 @@ export const artifactLink = (origin: string, orgId: string, id: string, version?
   `${origin}${filePath(orgId, id, version)}`;
 
 /** An artifact at a version (the latest when left out). */
-export interface ViewerItem {
-  id: string;
-  version?: number | undefined;
-}
 
 /** A picture, a video or a PDF opened with its comments beside it (ADR 0208), at one of them when `at` says so. */
 export interface ViewerCommentsAt {
@@ -127,26 +128,43 @@ export function ImageSet({ refs, children }: { refs: ArtifactRef[]; children: Re
   return <ImageSetContext.Provider value={setOf}>{children}</ImageSetContext.Provider>;
 }
 
+/**
+ * Where the files and links of the topic docked in the topics view open: in the drawer beside it, not in the viewer
+ * over everything (the viewer stays one click away, for a file's versions, comments and editing).
+ */
 export function useArtifactViewer() {
   const value = useContext(ViewerContext);
   const setOf = useContext(ImageSetContext);
   // In a conversation, a live file opens in the panel beside it rather than on its own page.
   const beside = useContext(FilePanelContext);
+  const drawer = useContext(TopicDrawerContext);
   const qc = useQueryClient();
   const { org } = useOrg();
   if (!value) throw new Error("useArtifactViewer must be used inside ArtifactViewerProvider");
-  if (!setOf && !beside) return value;
+  if (!setOf && !beside && !drawer) return value;
   return {
     ...value,
     open: (id: string, version?: number, set?: ViewerItem[], comments?: ViewerCommentsAt) => {
-      if (beside && knownLive(qc, org.id, id)) beside(id, version);
+      // In the topics view the topic's files open in the drawer beside it, whatever kind they are.
+      if (drawer) drawer({ kind: "artifact", id, version, set: setOf ? setOf(id) : set });
+      else if (beside && knownLive(qc, org.id, id)) beside(id, version);
       else value.open(id, version, setOf ? setOf(id) : set, comments);
     },
   };
 }
 
 /** The viewer where there is one; a text with no viewer around it (a page of its own) opens the Drive instead. */
-export const useMaybeArtifactViewer = () => useContext(ViewerContext);
+export const useMaybeArtifactViewer = () => {
+  const value = useContext(ViewerContext);
+  const drawer = useContext(TopicDrawerContext);
+  return useMemo(() => {
+    if (!value || !drawer) return value;
+    return {
+      ...value,
+      open: (id: string, version?: number, set?: ViewerItem[]) => drawer({ kind: "artifact", id, version, set }),
+    };
+  }, [value, drawer]);
+};
 
 export function useAuthorName() {
   const { org } = useOrg();

@@ -100,6 +100,8 @@ export const STORAGE_KEYS = {
   sideColumnWidth: "agentes.sideColumn.width",
   /** Prefix (`.<user id>.<org id>`): the right column's sections that person folded there (JSON array of ids). */
   sideColumnFolded: "agentes.sideColumn.folded",
+  /** Prefix (`.<channel id>`): a conversation's view on this browser, "messages" (default) or "topics". */
+  conversationView: "agentes.conversation.view",
   /** The server release whose notice this browser already showed (`ServerUpdateNotice`). */
   serverUpdateSeen: "agentes.serverUpdate.seen",
   /** Offline-computer notices the person closed (`machineId@offlineSince`), until that computer comes back. */

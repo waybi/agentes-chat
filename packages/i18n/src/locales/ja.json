@@ -10304,6 +10304,7 @@
     "dm": "ダイレクトメッセージ",
     "dms": "ダイレクトメッセージ",
     "resolved": "解決済み？閉じる",
+    "resolvedTag": "解決済み？",
     "resolvedHint": "エージェントはこれが解決したと考えています。スレッドを閉じますか？",
     "lastLine": "{{name}}: {{text}}",
     "messages_other": "{{count}}件のメッセージ",
@@ -10414,6 +10415,22 @@
       "countArchived": "{{count}} · アーカイブ済み{{archived}}",
       "empty": "このチャンネルにはスレッドがありません。",
       "seeAll": "「スレッド」ですべて見る"
+    },
+    "workbench": {
+      "viewLabel": "会話の表示",
+      "messages": "メッセージ",
+      "topics": "スレッド",
+      "listLabel": "この会話のスレッド",
+      "emptyTitle": "スレッドはまだありません",
+      "emptyText": "どのメッセージにも返信すると、スレッドになります。",
+      "hint": "メッセージに返信してスレッドを始めましょう。"
+    },
+    "drawer": {
+      "label": "スレッドの成果物",
+      "openInViewer": "ビューアで開く",
+      "openLink": "リンクを開く",
+      "openPage": "ファイルのページを開く",
+      "liveNote": "このファイルは自分のページで編集します。"
     },
     "side": {
       "label": "スレッド",
