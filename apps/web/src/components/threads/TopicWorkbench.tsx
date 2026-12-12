@@ -18,22 +18,14 @@ import {
 } from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import {
-  type ReactNode,
-  Suspense,
-  useCallback,
-  useDeferredValue,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, Suspense, useCallback, useDeferredValue, useLayoutEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { useActors } from "@/components/actors";
 import { type DrawerTarget, TopicDrawerContext } from "@/components/artifacts/viewer-context";
 import { useFilterCopy } from "@/components/filters";
 import { ErrorState, LoadingList } from "@/components/Loading";
+import { usePageRoom } from "@/components/live/room";
 import { MissionStatusChip, missionSummaryStatusKey } from "@/components/missions/MissionBits";
 import { MissionsTab } from "@/components/missions/MissionList";
 import { useOrg } from "@/components/org-context";
@@ -42,11 +34,9 @@ import { lazyDialog } from "@/lib/lazy-dialog";
 import { THREAD_TABS, type ThreadsTab } from "@/pages/thread-tabs";
 import { ThreadStatusChip } from "./ThreadBits";
 import "./topic-workbench.css";
+import { NARROW_COLUMNS, type WorkbenchTier, workbenchColumns } from "./workbench-layout";
 
 const LazyTopicDrawer = lazyDialog(() => import("./TopicDrawer").then((m) => m.TopicDrawer));
-
-/** The main area wide enough for the list, the topic and the drawer side by side (360 + 440 + what the topic keeps). */
-const FIVE_COLUMNS = 1360;
 
 /**
  * A conversation's own topics as a pane of their own: the "Topics" view of a channel, beside its messages (which stay
@@ -81,20 +71,25 @@ export function TopicWorkbench({
   const query = useDeferredValue(q.trim());
   const [needsYou, setNeedsYou] = useState(false);
   const missions = tab === "missions";
-  // The drawer: beside the topic where the main area is wide enough for five columns, over it where it is not.
-  const root = useRef<HTMLDivElement>(null);
-  const [five, setFive] = useState(false);
+  // The drawer, by the main area's width (workbench-layout.ts): beside the topic, narrowed, from 1200 (360 list +
+  // at least 360 topic + the narrowed drawer), wide from 1360 as before, and over the topic under 1200. Only the
+  // tier is state, so dragging the sidebar past a width does not re-render on every pixel.
+  const [rootEl, setRootEl] = useState<HTMLDivElement | null>(null);
+  const [layout, setLayout] = useState<WorkbenchTier>("over");
   const [drawer, setDrawer] = useState<{ topic: string; target: DrawerTarget } | null>(null);
   useLayoutEffect(() => {
-    const el = root.current;
-    if (!el) return;
-    const read = () => setFive(el.clientWidth >= FIVE_COLUMNS);
+    if (!rootEl) return;
+    const read = () => setLayout(workbenchColumns(rootEl.clientWidth).tier);
     read();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(read);
-    observer.observe(el);
+    observer.observe(rootEl);
     return () => observer.disconnect();
-  }, []);
+  }, [rootEl]);
+  // Under 1200 the three columns cannot stand, so the sidebar folds to its rail for the room (usePageRoom: never
+  // stored, the person's hand wins, given back on close or leaving this view).
+  const drawerShown = Boolean(drawer && drawer.topic === openId);
+  usePageRoom(rootEl, drawerShown && Boolean(children), NARROW_COLUMNS);
   // It shows what belongs to the open topic: another topic (or none) opens without it.
   const openDrawer = useCallback((target: DrawerTarget) => setDrawer({ topic: openId ?? "", target }), [openId]);
   const closeDrawer = useCallback(() => setDrawer(null), []);
@@ -114,7 +109,7 @@ export function TopicWorkbench({
     setQ("");
   };
   return (
-    <div className="topic-workbench" ref={root}>
+    <div className="topic-workbench" ref={setRootEl} data-layout={layout}>
       <section className="topic-workbench__list" aria-label={t("threads.workbench.listLabel")}>
         <div className="topic-workbench__tools">
           <div className="topic-workbench__tabs">
@@ -211,7 +206,12 @@ export function TopicWorkbench({
       <TopicDrawerContext.Provider value={openDrawer}>{children}</TopicDrawerContext.Provider>
       <Suspense fallback={null}>
         {drawer && drawer.topic === openId && (
-          <LazyTopicDrawer target={drawer.target} docked={five} onClose={closeDrawer} />
+          <LazyTopicDrawer
+            target={drawer.target}
+            docked={layout !== "over"}
+            narrow={layout === "narrow"}
+            onClose={closeDrawer}
+          />
         )}
       </Suspense>
     </div>

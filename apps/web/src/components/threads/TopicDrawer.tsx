@@ -23,16 +23,19 @@ type FileTarget = Extract<DrawerTarget, { kind: "artifact" }>;
  * What a docked topic's files and links open in: a pane beside the topic, in place of the viewer over everything.
  * A file is drawn by the viewer's own view of it, at the version its card shows (what the viewer alone has, its
  * versions and comments, stays one click away); a live file by its own editor, edited here in place, its page one
- * click away. A link by its card. Beside the topic where the main area is wide enough for five columns, over it
- * where it is not.
+ * click away. A link by its card. Beside the topic where the main area is wide enough for it (narrowed from 1200,
+ * wide from 1360), over it where it is not.
  */
 export function TopicDrawer({
   target,
   docked,
+  narrow = false,
   onClose,
 }: {
   target: DrawerTarget;
   docked: boolean;
+  /** Beside the topic but narrowed: the 1200 main width tier (see `workbench-layout.ts`). */
+  narrow?: boolean;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -40,7 +43,11 @@ export function TopicDrawer({
   useEscClose(onClose, { afterFields: true });
   return (
     <aside
-      className={cx("topic-drawer", docked ? "topic-drawer--docked" : "topic-drawer--over")}
+      className={cx(
+        "topic-drawer",
+        docked ? "topic-drawer--docked" : "topic-drawer--over",
+        narrow && "topic-drawer--narrow",
+      )}
       aria-label={t("threads.drawer.label")}
     >
       {target.kind === "link" ? (
