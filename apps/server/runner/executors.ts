@@ -1,6 +1,7 @@
-import { execFile } from "node:child_process";
-import { accessSync, constants, readFileSync, statSync } from "node:fs";
-import { homedir } from "node:os";
+import { type ChildProcess, execFile, spawn } from "node:child_process";
+import type { EventEmitter } from "node:events";
+import { accessSync, constants, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { delimiter, isAbsolute, join, win32 } from "node:path";
 import {
   CLI_ERROR_MAX,
@@ -19,12 +20,15 @@ import {
   isOpencodeFreeModel,
   OPENCODE_FREE_MODELS,
 } from "@agenteschat/providers/plans";
+import { ACP_METHOD_NOT_FOUND, ACP_PROTOCOL_VERSION, AcpConnection, AcpError } from "./acp";
 import { type CodexSignIn, codexLoginStatusOf } from "./codex-sign-in";
 import { consoleText } from "./console-text";
+import { killTree } from "./exec";
 import { grokModelEfforts, readGrokConfig } from "./grok-home";
 import { readSmallJson, writeJson } from "./json-file";
 import { localMcpServers } from "./local-mcp";
 import { usualDirs } from "./login-path";
+import type { Spawn } from "./scope-gate";
 import { SHARED_BIN_ENV } from "./shared-folder";
 
 /**
@@ -554,14 +558,193 @@ const OPENCODE_VERSION = /^(?:opencode\s+)?v?\d+\.\d+\.\d+\b/;
 export const opencodeModelsArgs = (version: string) =>
   Number(/^(?:opencode\s+)?v?(\d+)\./.exec(version)?.[1] ?? 0) >= 2 ? ["models", "--standalone"] : ["models"];
 
+/** The reasoning levels the apps name (least thinking first). OpenCode's own `minimal`, `none`, `thinking` and `default` are none. */
+export const OPENCODE_EFFORT_LEVELS: readonly string[] = ["low", "medium", "high", "xhigh", "max"];
+
+/**
+ * The reasoning levels a session's options offer, as the apps name them (least thinking first): the values of its
+ * `effort` option (`session/new`, `session/resume` and `session/set_config_option` each answer with the options).
+ * Empty: the model has no level to choose, or none the apps name.
+ */
+export function opencodeEffortLevels(configOptions: unknown): string[] {
+  if (!Array.isArray(configOptions)) return [];
+  const option = configOptions.find((o) => isRecord(o) && o.id === "effort");
+  const values = isRecord(option) && Array.isArray(option.options) ? option.options : [];
+  const offered = new Set(values.filter(isRecord).map((o) => (typeof o.value === "string" ? o.value : "")));
+  return OPENCODE_EFFORT_LEVELS.filter((level) => offered.has(level));
+}
+
+/**
+ * The `effort` a turn runs at, among what the session's option offers: the level asked for, else the nearest one
+ * under it (what the apps show for a level the model doesn't take), else the model's own `default` — a turn that
+ * asks for none, or a model with no level the apps name. `undefined`: nothing to set (the session has no such option).
+ */
+export function opencodeEffort(effort: string | undefined, configOptions: unknown): string | undefined {
+  if (!Array.isArray(configOptions)) return undefined;
+  const option = configOptions.find((o) => isRecord(o) && o.id === "effort");
+  if (!isRecord(option)) return undefined;
+  const values = Array.isArray(option.options) ? option.options.filter(isRecord).map((o) => o.value) : [];
+  const levels = opencodeEffortLevels(configOptions);
+  const under = effort
+    ? levels.filter((l) => OPENCODE_EFFORT_LEVELS.indexOf(l) <= OPENCODE_EFFORT_LEVELS.indexOf(effort))
+    : [];
+  const value = !effort ? "default" : levels.includes(effort) ? effort : (under.at(-1) ?? levels[0] ?? "default");
+  return values.includes(value) ? value : undefined;
+}
+
+/** Reading the levels leaves a session in OpenCode's own data: the same models and version are read again this later. */
+const OPENCODE_EFFORTS_TTL_MS = 6 * 60 * 60_000;
+/** How long reading them all may take: starting OpenCode, and switching through every model. */
+const OPENCODE_EFFORTS_TIMEOUT_MS = 30_000;
+let keptOpencodeEfforts: { key: string; at: number; levels: Map<string, string[]> } | undefined;
+
+/**
+ * What reasoning levels each model takes, read from OpenCode itself: one `opencode acp` session that switches through
+ * the models, each `session/set_config_option` `model` answering with the session's options, whose `effort` option
+ * lists that model's levels. OpenCode says so nowhere else: its `models.json` catalog lists options a model doesn't
+ * take, and a level it doesn't take is refused. The session is one of its own — a temporary folder, a bare config, no
+ * prompt — and uses the runner's own OpenCode data, where the sign-in lives (a data folder of its own wouldn't offer
+ * the models the account has). What can't be read is left out, and so is every level the apps don't name.
+ */
+export async function opencodeModelEfforts(
+  models: readonly CursorModelInfo[],
+  spawnProcess: Spawn = spawn,
+  options: { version?: string; bin?: string; env?: NodeJS.ProcessEnv; timeoutMs?: number; now?: number } = {},
+): Promise<Map<string, string[]>> {
+  const levels = new Map<string, string[]>();
+  const key = `${options.version ?? ""}\n${models.map((m) => m.id).join("\n")}`;
+  const now = options.now ?? Date.now();
+  const kept = keptOpencodeEfforts;
+  if (kept && kept.key === key && now - kept.at < OPENCODE_EFFORTS_TTL_MS) return kept.levels;
+  if (!models.length) return levels;
+
+  const root = mkdtempSync(join(tmpdir(), "agentes-opencode-"));
+  const cwd = join(root, "work");
+  const configDir = join(root, "config");
+  mkdirSync(cwd);
+  mkdirSync(configDir);
+  const env: NodeJS.ProcessEnv = { ...(options.env ?? process.env) };
+  // The runner's own `opencode acp` settings (a turn's config, an agent's folder) mean nothing here.
+  for (const name of ["OPENCODE_CONFIG", "OPENCODE_CONFIG_DIR", "OPENCODE_CONFIG_CONTENT", "OPENCODE_PERMISSION"]) {
+    delete env[name];
+  }
+  const platform = process.platform;
+  const run = cliSpawn([options.bin ?? OPENCODE_BIN], ["acp"], envValue(env, "PATH", platform), platform);
+  const done = () => rmSync(root, { recursive: true, force: true });
+  let child: ChildProcess;
+  try {
+    child = spawnProcess(run.file, run.args, {
+      cwd,
+      env: {
+        ...env,
+        XDG_CONFIG_HOME: configDir,
+        OPENCODE_CONFIG_DIR: configDir,
+        OPENCODE_DISABLE_PROJECT_CONFIG: "1",
+        OPENCODE_DISABLE_AUTOUPDATE: "1",
+        OPENCODE_DISABLE_LSP_DOWNLOAD: "1",
+        OPENCODE_CONFIG_CONTENT: JSON.stringify({ permission: { "*": "allow" }, share: "disabled", autoupdate: false }),
+        ...run.env,
+      },
+      stdio: ["pipe", "pipe", "pipe"],
+      // Its own process group, so what it started goes with it (as a turn's OpenCode); not on Windows.
+      detached: platform !== "win32",
+      windowsHide: true,
+      ...(run.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
+    });
+  } catch {
+    done();
+    return levels;
+  }
+  const stop = () => {
+    killTree(child, "SIGTERM");
+    // What SIGTERM didn't take goes with it a moment later; the timer never holds the runner up.
+    setTimeout(() => {
+      if (child.exitCode === null && child.signalCode === null) killTree(child, "SIGKILL");
+    }, 2000).unref();
+  };
+  const { stdin, stdout, stderr } = child;
+  if (!stdin || !stdout) {
+    stop();
+    done();
+    return levels;
+  }
+  stderr?.resume();
+  // Nothing here thinks or asks: a request of OpenCode's own (a permission) is refused.
+  const conn = new AcpConnection(stdin, stdout, {
+    onRequest: () => {
+      throw new AcpError(ACP_METHOD_NOT_FOUND, "Method not found");
+    },
+  });
+  const proc = child as unknown as EventEmitter;
+  proc.on("error", (err: Error) => conn.close(err));
+  proc.on("close", () => conn.close());
+  const timer = setTimeout(() => {
+    conn.close(new Error("OpenCode took too long to list its reasoning levels"));
+    stop();
+  }, options.timeoutMs ?? OPENCODE_EFFORTS_TIMEOUT_MS);
+  let complete = false;
+  try {
+    await conn.request("initialize", {
+      protocolVersion: ACP_PROTOCOL_VERSION,
+      clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+      clientInfo: { name: "agentes-runner", version: "1" },
+    });
+    const opened = await conn.request<Record<string, unknown> | null>("session/new", { cwd, mcpServers: [] });
+    const sessionId = isRecord(opened) && typeof opened.sessionId === "string" ? opened.sessionId : "";
+    // An OpenCode whose sessions answer without options (1.x) has no level to list: read once, not asked every look.
+    const options = isRecord(opened) && Array.isArray(opened.configOptions) ? opened.configOptions : [];
+    complete = !!sessionId;
+    for (const model of sessionId && options.some((o) => isRecord(o) && o.id === "model") ? models : []) {
+      const answered = await conn
+        .request<Record<string, unknown> | null>("session/set_config_option", {
+          sessionId,
+          configId: "model",
+          value: model.id,
+        })
+        .catch(() => null);
+      if (!answered) {
+        complete = false;
+        continue;
+      }
+      const found = opencodeEffortLevels(answered.configOptions);
+      if (found.length) levels.set(model.id, found);
+    }
+  } catch {
+    // What was read stands; the rest is left to the next look.
+  } finally {
+    clearTimeout(timer);
+    conn.close();
+    stop();
+    done();
+  }
+  if (complete) keptOpencodeEfforts = { key, at: now, levels };
+  return levels;
+}
+
+/** The models with the levels each takes; a model OpenCode couldn't say about keeps none. */
+async function withOpencodeModelEfforts(models: CursorModelInfo[], version: string): Promise<CursorModelInfo[]> {
+  const levels = await opencodeModelEfforts(models, spawn, { version }).catch(() => null);
+  if (!levels?.size) return models;
+  return models.map((m) => {
+    const efforts = levels.get(m.id);
+    return efforts?.length ? { ...m, efforts } : m;
+  });
+}
+
 /**
  * Protocol 39 (ADR 0132): OpenCode's CLI and the models it lists (`opencode models`: the free tier with no key). Its
- * version is kept without the name.
+ * version is kept without the name. The computer's own OpenCode also lists what reasoning levels each model takes
+ * (ADR 0280): the apps offer none without them.
  */
 async function detectOpencode(run: Run): Promise<Probe> {
   const probe = await detectWithModels(run, OPENCODE_BIN, OPENCODE_VERSION, parseOpencodeModels, opencodeModelsArgs);
-  if (probe.entry) probe.entry = { ...probe.entry, version: probe.entry.version.replace(/^opencode\s+/, "") };
-  return probe;
+  if (!probe.entry) return probe;
+  const entry = { ...probe.entry, version: probe.entry.version.replace(/^opencode\s+/, "") };
+  const models =
+    run === defaultRun && entry.models?.length
+      ? await withOpencodeModelEfforts(entry.models, entry.version)
+      : entry.models;
+  return { ...probe, entry: { ...entry, ...(models ? { models } : {}) } };
 }
 
 /** xAI's Grok Build CLI. Always `grok`: its installer also makes `~/.local/bin/agent`, which is Cursor's name. */

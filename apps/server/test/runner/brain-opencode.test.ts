@@ -26,7 +26,13 @@ import {
   runOpencodeTurn,
 } from "../../runner/brain-opencode";
 import { accessToStore, effectiveAccess } from "../../runner/config";
-import { detectExecutors, opencodeModelsArgs, parseOpencodeModels } from "../../runner/executors";
+import {
+  detectExecutors,
+  opencodeEffort,
+  opencodeModelEfforts,
+  opencodeModelsArgs,
+  parseOpencodeModels,
+} from "../../runner/executors";
 import { handleRequest } from "../../runner/handlers";
 import { CODEX_MCP_SERVER } from "../../runner/mcp";
 import type { Spawn } from "../../runner/scope-gate";
@@ -35,12 +41,15 @@ import { removeDirs, tempDir } from "./helpers";
 const dirs: string[] = [];
 const managers: AccountManager[] = [];
 const realHome = process.env.HOME;
+const realDataHome = process.env.XDG_DATA_HOME;
 afterEach(async () => {
   for (const m of managers.splice(0)) await m.close();
   for (const name of ["FAKE_OPENCODE_LOG", "FAKE_OPENCODE_VERSION", "OPENCODE_PERMISSION", "ANTHROPIC_API_KEY"]) {
     delete process.env[name];
   }
   process.env.HOME = realHome;
+  if (realDataHome === undefined) delete process.env.XDG_DATA_HOME;
+  else process.env.XDG_DATA_HOME = realDataHome;
   removeDirs(dirs);
 });
 
@@ -286,6 +295,71 @@ test("the CLI's models: provider/model lines, the free tier marked", () => {
   ]);
 });
 
+test("the level a turn runs at: the one asked for, the nearest under it, or the model's own", () => {
+  const session = (levels: string[]) => [
+    { id: "model", currentValue: "m" },
+    { id: "effort", currentValue: "default", options: levels.map((value) => ({ value })) },
+  ];
+  expect(opencodeEffort(undefined, session(["none", "low", "high", "max", "default"]))).toBe("default");
+  expect(opencodeEffort("high", session(["none", "low", "high", "max", "default"]))).toBe("high");
+  expect(opencodeEffort("xhigh", session(["none", "low", "high", "max", "default"]))).toBe("high");
+  expect(opencodeEffort("medium", session(["low", "high", "max", "default"]))).toBe("low");
+  // Nothing under it: the least the model takes, as the apps show it.
+  expect(opencodeEffort("low", session(["high", "max", "default"]))).toBe("high");
+  // No level the apps name: the model's own.
+  expect(opencodeEffort("high", session(["none", "thinking", "default"]))).toBe("default");
+  // No such option (or no options at all): nothing to set.
+  expect(opencodeEffort("high", [{ id: "model", currentValue: "m" }])).toBeUndefined();
+  expect(opencodeEffort("high", undefined)).toBeUndefined();
+});
+
+test.skipIf(!posix)("the levels each model takes, read from OpenCode itself in one session", async () => {
+  const root = tempDir("opencode-efforts-");
+  dirs.push(root);
+  process.env.FAKE_OPENCODE_LOG = path.join(root, "opencode.log");
+  process.env.XDG_DATA_HOME = path.join(root, "data");
+  const models = [{ id: "opencode/big-pickle" }, { id: "opencode/glm-5.3-flash-free" }, { id: "opencode/glm-5.3" }];
+  const levels = await opencodeModelEfforts(models, fakeSpawn, { version: "test" });
+  expect([...levels]).toEqual([
+    ["opencode/glm-5.3-flash-free", ["low", "high", "max"]],
+    ["opencode/glm-5.3", ["low", "medium", "high", "xhigh", "max"]],
+  ]);
+  const logged = logOf(process.env.FAKE_OPENCODE_LOG);
+  expect(logged[0]).toMatchObject({ start: true, args: ["acp"], projectConfig: "1" });
+  expect(logged.filter((l) => l.method === "session/set_config_option").map((l) => l.params)).toEqual(
+    models.map((m) => ({ sessionId: expect.any(String), configId: "model", value: m.id })),
+  );
+  // The same models and version aren't read again for a while (a look happens every ten minutes).
+  const again = await opencodeModelEfforts(
+    models,
+    () => {
+      throw new Error("started again");
+    },
+    { version: "test" },
+  );
+  expect([...again]).toEqual([...levels]);
+});
+
+test.skipIf(!posix)("an OpenCode whose sessions answer without options lists no levels, and is asked once", async () => {
+  const root = tempDir("opencode-efforts-");
+  dirs.push(root);
+  process.env.XDG_DATA_HOME = path.join(root, "data");
+  const models = [{ id: "opencode/big-pickle" }, { id: "opencode/glm-5.3-flash-free" }];
+  const env = { ...process.env, FAKE_OPENCODE_NO_OPTIONS: "1" };
+  const levels = await opencodeModelEfforts(models, fakeSpawn, { version: "test-1.x", env });
+  expect(levels.size).toBe(0);
+  // Asked once: the next look doesn't start it again.
+  expect(
+    await opencodeModelEfforts(
+      models,
+      () => {
+        throw new Error("started again");
+      },
+      { version: "test-1.x", env },
+    ),
+  ).toBe(levels);
+});
+
 test.skipIf(!posix)(
   "detection: OpenCode's semver and its models, OpenCode 2's on a private server; another `opencode` is skipped",
   async () => {
@@ -496,6 +570,48 @@ for (const version of VERSIONS) {
       await expect(
         handleRequest(ctx as never, turn({ runId: run(5), model: "--help" }), quiet as never),
       ).rejects.toMatchObject({ code: "bad_request" });
+    },
+    20_000,
+  );
+
+  test.skipIf(!posix)(
+    `OpenCode ${version}: the reasoning level is set on the session, when the session isn't on it`,
+    async () => {
+      process.env.FAKE_OPENCODE_VERSION = version;
+      const root = tempDir("brain-opencode-");
+      dirs.push(root);
+      const { ctx } = turnContext(root);
+      const log = path.join(root, "opencode.log");
+      process.env.FAKE_OPENCODE_LOG = log;
+      const set = () =>
+        logOf(log)
+          .filter((l) => l.method === "session/set_config_option")
+          .map((l) => l.params);
+      const free = "opencode/glm-5.3-flash-free";
+      // A new session starts on the model (the free tier's config names it): the level asked for.
+      await runTurn(ctx, turn({ runId: run(1), model: free, effort: "high" }));
+      expect(set()).toEqual([{ sessionId: "ses_fake0001", configId: "effort", value: "high" }]);
+      // The next turn on it: the session is on that level already.
+      await runTurn(ctx, turn({ runId: run(2), model: free, effort: "high" }));
+      expect(set()).toHaveLength(1);
+      // A level the model takes; one it doesn't takes the nearest under it; none asked for, the model's own.
+      await runTurn(ctx, turn({ runId: run(3), model: free, effort: "low" }));
+      await runTurn(ctx, turn({ runId: run(4), model: free, effort: "xhigh" }));
+      await runTurn(ctx, turn({ runId: run(5), model: free }));
+      expect(
+        set()
+          .slice(1)
+          .map((p) => p?.value),
+      ).toEqual(["low", "high", "default"]);
+      // A model with no level to set: only the model.
+      await runTurn(ctx, turn({ runId: run(6), model: "opencode/big-pickle", effort: "high" }));
+      expect(set().at(-1)).toEqual({ sessionId: "ses_fake0001", configId: "model", value: "opencode/big-pickle" });
+      // Back to the first model: the level right after it, among the ones the switched model's options list.
+      await runTurn(ctx, turn({ runId: run(7), model: free, effort: "xhigh" }));
+      expect(set().slice(-2)).toEqual([
+        { sessionId: "ses_fake0001", configId: "model", value: free },
+        { sessionId: "ses_fake0001", configId: "effort", value: "high" },
+      ]);
     },
     20_000,
   );

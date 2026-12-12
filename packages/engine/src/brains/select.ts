@@ -940,7 +940,11 @@ export async function resolveBrain(
   // provider for a model it doesn't have.
   const runs =
     kind === "claude_code" && model && !isAutoModel(model) ? claudeCodeModel(planOf(account?.provider), model) : model;
-  const effort = brainEffortFor(agent, kind);
+  // OpenCode runs a level only where its computer listed levels for that model (ADR 0280): the apps offer what the
+  // runner reported, so a model it reported none for runs at the model's own.
+  const offered =
+    kind !== "opencode" || !!status?.executors?.opencode?.models?.find((m) => m.id === runs)?.efforts?.length;
+  const effort = offered ? brainEffortFor(agent, kind) : undefined;
   const unavailable =
     (isRightHand(agent) && (agent.brainAccountId || agent.machineId)
       ? await rightHandPlanRefusal(agent, person, status)

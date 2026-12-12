@@ -4,8 +4,8 @@ import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { CommandProfile } from "@agenteschat/adapters/command-policy";
-import type { AgentScope, BrainSteerReply } from "@agenteschat/adapters/machine-protocol";
-import { isAccountId } from "@agenteschat/adapters/machine-protocol";
+import type { AgentScope, BrainEffort, BrainSteerReply } from "@agenteschat/adapters/machine-protocol";
+import { isAccountId, isBrainEffort } from "@agenteschat/adapters/machine-protocol";
 import { redactSecrets } from "@agenteschat/adapters/secret-box";
 import {
   ACCOUNT_MISSING_MESSAGE,
@@ -27,7 +27,7 @@ import {
 import { ConsoleDecoder } from "./console-text";
 import { RunnerError } from "./errors";
 import { killTree } from "./exec";
-import { cliSpawn, envValue, OPENCODE_BIN } from "./executors";
+import { cliSpawn, envValue, OPENCODE_BIN, opencodeEffort } from "./executors";
 import { CODEX_MCP_ENV, CODEX_MCP_SERVER, redactDeep } from "./mcp";
 import { resolveForAgent } from "./paths";
 import type { Spawn } from "./scope-gate";
@@ -104,6 +104,8 @@ export interface OpencodeBrainTurnRequest {
   session: { id: string; resume: boolean };
   cwd?: string;
   model?: string;
+  /** Protocol 13: how hard it thinks; absent: the model's own level. */
+  effort?: BrainEffort;
   system: string;
   prompt: string;
   mcp: { token: string; url?: string; tools?: string };
@@ -452,6 +454,8 @@ export interface OpencodeTurnInput {
   sessionId: string;
   cwd: string;
   model?: string;
+  /** The reasoning level to think at (`effort`); the model's own when it isn't given. */
+  effort?: BrainEffort;
   system: string;
   prompt: string;
   mcp: { token: string; url?: string };
@@ -804,15 +808,33 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
       s.sessionId = str(opened?.sessionId) || null;
       if (!s.sessionId) throw new Error("OpenCode didn't start a session");
     }
+    // The session's options: the model, and the reasoning level beside it (`effort`), which OpenCode keeps from one
+    // turn to the next.
+    let options = Array.isArray(opened?.configOptions) ? opened.configOptions.filter(isRecord) : [];
     if (input.model && s.sessionId && !s.stopping) {
-      const options = Array.isArray(opened?.configOptions) ? opened.configOptions.filter(isRecord) : [];
       if (str(options.find((o) => o.id === "model")?.currentValue) !== input.model) {
-        await setup(
-          conn.request("session/set_config_option", { sessionId: s.sessionId, configId: "model", value: input.model }),
+        const switched = await setup(
+          conn.request<Record<string, unknown> | null>("session/set_config_option", {
+            sessionId: s.sessionId,
+            configId: "model",
+            value: input.model,
+          }),
         ).catch((err: unknown) => {
           throw new Error(`OpenCode here doesn't offer ${input.model}: ${acpProblem(err).message}`);
         });
+        // What the model takes follows it: the levels are the ones the switch answered with (none answered: none set).
+        options = switched && Array.isArray(switched.configOptions) ? switched.configOptions.filter(isRecord) : [];
       }
+    }
+    // The level is set only when the session isn't on it. A level the model doesn't take is refused, so the turn
+    // takes the nearest under it (as the apps show it) — or the model's own, with no level asked for.
+    const level = opencodeEffort(input.effort, options);
+    if (level && s.sessionId && !s.stopping && str(options.find((o) => o.id === "effort")?.currentValue) !== level) {
+      await setup(
+        conn.request("session/set_config_option", { sessionId: s.sessionId, configId: "effort", value: level }),
+      ).catch((err: unknown) => {
+        throw new Error(`OpenCode here doesn't offer the reasoning level ${level}: ${acpProblem(err).message}`);
+      });
     }
 
     const sessionId = s.sessionId;
@@ -989,6 +1011,7 @@ export async function handleOpencodeBrainTurn(
       sessionId: req.session.id,
       cwd,
       ...(typeof req.model === "string" && req.model ? { model: req.model } : {}),
+      ...(isBrainEffort(req.effort) ? { effort: req.effort } : {}),
       system: typeof req.system === "string" ? req.system : "",
       prompt: typeof req.prompt === "string" ? req.prompt : "",
       mcp: { token: req.mcp.token, ...(typeof req.mcp.url === "string" && req.mcp.url ? { url: req.mcp.url } : {}) },

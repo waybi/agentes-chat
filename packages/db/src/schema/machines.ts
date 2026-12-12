@@ -98,8 +98,11 @@ export interface MachineExecutors {
   };
   /** Cursor's CLI (protocol 36, ADR 0114) and the models its sign-in lists; `inPlan`: the CLI said the plan includes it. */
   cursor?: { version: string; models?: { id: string; label?: string; inPlan?: boolean }[] };
-  /** OpenCode's CLI (protocol 39, ADR 0132) and the models it lists; `free`: OpenCode's free tier. */
-  opencode?: { version: string; models?: { id: string; label?: string; free?: boolean }[] };
+  /**
+   * OpenCode's CLI (protocol 39, ADR 0132) and the models it lists; `free`: OpenCode's free tier. `efforts` (ADR
+   * 0280): the reasoning levels OpenCode itself listed for that model on that computer, as the apps name them.
+   */
+  opencode?: { version: string; models?: { id: string; label?: string; free?: boolean; efforts?: string[] }[] };
   /**
    * Grok Build, xAI's CLI (protocol 43, ADR 0142), and the models it lists. `loggedIn` (ADR 0142 addendum, protocol
    * 107): its own `grok models` listed any — the computer's grok.com sign-in or a provider of its own `~/.grok`

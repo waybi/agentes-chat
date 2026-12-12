@@ -4,7 +4,8 @@
 // env that matters to $FAKE_OPENCODE_LOG (one JSON line), and so does each request it gets.
 //
 // Sessions are kept in its data folder (`XDG_DATA_HOME`), as OpenCode's are: one that isn't there fails
-// `session/resume`. What the prompt says decides the turn: by default a paragraph, a shell call of its own (none with `*`
+// `session/resume`. Each model takes its own reasoning levels (`effort`, a session option beside `model`), and a level
+// the session's model doesn't take is refused, as OpenCode refuses it. What the prompt says decides the turn: by default a paragraph, a shell call of its own (none with `*`
 // denied: OpenCode hides its tools then), a call to
 // our bridge and the answer, with tokens. "LIMIT": a provider's limit; "BADKEY": a refused key; "SILENT": no answer at
 // all; "SLEEP": a tool that runs until `session/cancel`; "OWNTOOL": a tool of its own that waits to be stopped; "ASK":
@@ -58,12 +59,18 @@ log({
   ghConfig: env.GH_CONFIG_DIR ?? null,
 });
 
-// Each session with its own model, as OpenCode keeps them.
+// Each session with its own model and level, as OpenCode keeps them.
 const store = path.join(env.XDG_DATA_HOME || env.HOME || ".", "fake-opencode-sessions.json");
 const sessions = () => (existsSync(store) ? JSON.parse(readFileSync(store, "utf8")) : {});
-const keep = (id, model) => {
+const keep = (id, model, effort = "default") => {
   mkdirSync(path.dirname(store), { recursive: true });
-  writeFileSync(store, JSON.stringify({ ...sessions(), [id]: model }));
+  writeFileSync(store, JSON.stringify({ ...sessions(), [id]: { model, effort } }));
+};
+
+// What each model's `effort` option offers; a model that isn't here has no such option (as OpenCode's big-pickle).
+const EFFORTS = {
+  "opencode/glm-5.3-flash-free": ["none", "low", "high", "max", "default"],
+  "opencode/glm-5.3": ["low", "medium", "high", "xhigh", "max", "default"],
 };
 
 const config = JSON.parse(env.OPENCODE_CONFIG_CONTENT ?? "{}");
@@ -81,9 +88,24 @@ const ask = (method, params) =>
     asked.set(id, resolve);
     send({ jsonrpc: "2.0", id, method, params });
   });
-const configOptions = (model) => [
-  { id: "model", category: "model", type: "select", currentValue: model, options: [{ value: model, name: model }] },
-];
+const configOptions = (model, effort = "default") => {
+  const levels = EFFORTS[model];
+  return [
+    { id: "model", category: "model", type: "select", currentValue: model, options: [{ value: model, name: model }] },
+    ...(levels
+      ? [
+          {
+            id: "effort",
+            name: "Effort",
+            category: "thought_level",
+            type: "select",
+            currentValue: levels.includes(effort) ? effort : "default",
+            options: levels.map((value) => ({ value, name: value })),
+          },
+        ]
+      : []),
+  ];
+};
 const text = (t) => [{ type: "content", content: { type: "text", text: t } }];
 const USAGE = { inputTokens: 900, outputTokens: 30, thoughtTokens: 10, cachedReadTokens: 100, totalTokens: 1040 };
 
@@ -264,7 +286,8 @@ function handle(m) {
       const id = `ses_fake${String(Object.keys(sessions()).length + 1).padStart(4, "0")}`;
       const model = config.model ?? "opencode/big-pickle";
       keep(id, model);
-      return reply({ sessionId: id, configOptions: configOptions(model) });
+      // $FAKE_OPENCODE_NO_OPTIONS: a session that answers without options, as OpenCode 1.x does.
+      return reply(env.FAKE_OPENCODE_NO_OPTIONS ? { sessionId: id } : { sessionId: id, configOptions: configOptions(model) });
     }
     case "session/resume":
       if (!(m.params.sessionId in sessions())) {
@@ -272,13 +295,26 @@ function handle(m) {
           ? error(-32602, `Invalid params: session not found: ${m.params.sessionId}`, { sessionId: m.params.sessionId })
           : error(-32603, "Internal error: OpenCode service failure", { service: "session" });
       }
-      return reply({ configOptions: configOptions(sessions()[m.params.sessionId]) });
-    case "session/set_config_option":
+      {
+        const { model, effort } = sessions()[m.params.sessionId];
+        return reply({ configOptions: configOptions(model, effort) });
+      }
+    case "session/set_config_option": {
+      const now = sessions()[m.params.sessionId] ?? { model: "opencode/big-pickle", effort: "default" };
+      if (m.params.configId === "effort") {
+        if (!(EFFORTS[now.model] ?? []).includes(m.params.value)) {
+          return error(-32602, `Invalid params: effort not found: ${m.params.value}`, { effort: m.params.value });
+        }
+        keep(m.params.sessionId, now.model, m.params.value);
+        return reply({ configOptions: configOptions(now.model, m.params.value) });
+      }
       if (m.params.value === "opencode/missing") {
         return error(-32602, `Invalid params: model not found: ${m.params.value}`);
       }
-      keep(m.params.sessionId, m.params.value);
-      return reply({ configOptions: configOptions(m.params.value) });
+      // The level stays where it was; the new model's option answers with its own (the model's default if it has none).
+      keep(m.params.sessionId, m.params.value, now.effort);
+      return reply({ configOptions: configOptions(m.params.value, now.effort) });
+    }
     case "session/prompt":
       return void prompt(m.id, m.params);
     case "session/cancel":
