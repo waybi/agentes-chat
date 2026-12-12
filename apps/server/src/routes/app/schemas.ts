@@ -1205,7 +1205,10 @@ export const BrainOption = z
         efforts: z
           .array(z.enum(["low", "medium", "high", "xhigh", "max"]))
           .optional()
-          .openapi({ description: "Devin: the effort levels its variants run at (absent: every level)." }),
+          .openapi({
+            description:
+              "The effort levels the model takes on the computer, as its CLI listed them: Devin's (absent: every level), Grok's, Pi's and OpenCode's (absent: none).",
+          }),
         fast: z
           .boolean()
           .optional()

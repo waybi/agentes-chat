@@ -186,7 +186,10 @@ export interface BrainModelOption {
   inPlan?: boolean;
   /** OpenCode (ADR 0132): a model of OpenCode's free tier (no key, no cost). Devin (ADR 0253): one its plan serves at no cost. */
   free?: boolean;
-  /** Devin (ADR 0253): the effort levels its variants run at (absent: every level). */
+  /**
+   * The effort levels the model takes on the agent's computer, as its CLI listed them: Devin's (ADR 0253; absent:
+   * every level), Grok's and Pi's (ADR 0142), OpenCode's (ADR 0280; absent: none).
+   */
   efforts?: BrainEffort[];
   /** Devin: it has a faster variant, which Velocidade's "Rápida" runs. */
   fast?: boolean;
@@ -226,23 +229,31 @@ export function devinModels(
  * OpenCode's models: what its CLI listed on the agent's computer (`opencode models`, `provider/model`), else OpenCode's
  * free tier; the free ones first, but a free variant (`opencode/glm-5.3-flash-free`) right after its paid model when
  * that is listed too, as OpenCode's console shows them. With none chosen its CLI's own default runs. Any other
- * `provider/model` is accepted as typed (a key's paid models, which the computer's own CLI may not list).
+ * `provider/model` is accepted as typed (a key's paid models, which the computer's own CLI may not list). The
+ * reasoning levels each takes are the ones OpenCode itself listed for that model on that computer (ADR 0280): a model
+ * it listed none for is offered none.
  */
-export const opencodeModels = (listed: readonly { id: string; label?: string; free?: boolean }[] = []) => {
-  const all = listed.length ? listed : OPENCODE_FREE_MODELS.map((m) => ({ ...m, free: true }));
+export const opencodeModels = (
+  listed: readonly { id: string; label?: string; free?: boolean; efforts?: string[] }[] = [],
+) => {
+  const all: readonly { id: string; label?: string; free?: boolean; efforts?: string[] }[] = listed.length
+    ? listed
+    : OPENCODE_FREE_MODELS.map((m) => ({ ...m, free: true }));
   const variantOf = (m: { id: string }) => all.find((f) => f.free && f.id === `${m.id}-free`);
   const paired = new Set(all.map(variantOf));
   return all
     .filter((m) => !paired.has(m))
     .sort((a, b) => Number(b.free === true) - Number(a.free === true))
     .flatMap((m) => [m, variantOf(m)].filter((x) => x !== undefined))
-    .map(
-      (m): BrainModelOption => ({
+    .map((m): BrainModelOption => {
+      const efforts = Array.isArray(m.efforts) ? m.efforts.filter(isBrainEffort) : [];
+      return {
         value: m.id,
         label: m.label || m.id.replace(/^opencode\//, ""),
         ...(m.free ? { free: true } : {}),
-      }),
-    );
+        ...(efforts.length ? { efforts } : {}),
+      };
+    });
 };
 
 /**

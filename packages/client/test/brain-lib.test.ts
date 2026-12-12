@@ -263,6 +263,30 @@ describe("Velocidade (ADR 0149)", () => {
     ];
     expect(effortLevelsFor("pi", "galaxy/zai-org/glm-5.3", pi)).toEqual(["low", "high", "max"]);
     expect(effortLevelsOf("pi", "claude-opus-5-5")).toEqual(["low", "medium", "high", "xhigh", "max"]);
+    // OpenCode takes the levels its computer listed for the model, and none where it listed none (or the model is typed).
+    const opencode = [
+      {
+        kind: "opencode" as const,
+        models: [
+          {
+            value: "opencode-go/muse-ember-1.1-free",
+            label: "Muse Ember 1.1 Free",
+            efforts: ["low" as const, "medium" as const, "high" as const, "xhigh" as const, "max" as const],
+          },
+          { value: "opencode/big-pickle", label: "Big Pickle" },
+        ],
+        defaultModel: null,
+      },
+    ];
+    expect(effortLevelsFor("opencode", "opencode-go/muse-ember-1.1-free", opencode)).toEqual([
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+    ]);
+    expect(effortLevelsFor("opencode", "opencode/big-pickle", opencode)).toEqual([]);
+    expect(effortLevelsFor("opencode", "opencode/typed", opencode)).toEqual([]);
     // An Antigravity slug that bakes its level in never offers an effort dropdown, even when `modelId` is its base.
     const agy = [
       {

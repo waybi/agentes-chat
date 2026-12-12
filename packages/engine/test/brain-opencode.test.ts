@@ -1,7 +1,13 @@
 import { expect, test } from "bun:test";
 import { OPENCODE_PROTOCOL, SHARED_ACCOUNTS_PROTOCOL, SHARED_OPENCODE_PROTOCOL } from "@agenteschat/adapters";
 import { isOpencodeFreeModel, loginPerAgent, OPENCODE_FREE_MODELS, sharedSignIn } from "@agenteschat/providers/plans";
-import { brainOptions, defaultBrainModel, isBrainKind, normalizeBrainModel } from "../src/brain-settings";
+import {
+  brainOptions,
+  defaultBrainModel,
+  isBrainKind,
+  normalizeBrainModel,
+  opencodeModels,
+} from "../src/brain-settings";
 import { type BrainTurnRequest, type ComputerBrainLink, OpencodeBrain } from "../src/brains/codex";
 import { computerBrainUnavailable, NO_AI_CODES, runBrainOf, UNAVAILABLE_CODES } from "../src/brains/select";
 import type { BrainEvent, BrainTurn } from "../src/brains/types";
@@ -226,6 +232,21 @@ test("Quem pensa lists OpenCode with the models its CLI listed, free ones first 
   expect(defaultBrainModel("opencode")).toBeNull();
   expect(normalizeBrainModel("opencode", "opencode/kimi-k3")).toBe("opencode/kimi-k3");
   expect(() => normalizeBrainModel("opencode", "big-pickle")).toThrow();
+});
+
+test("each model carries the reasoning levels OpenCode listed for it there, and none where it listed none", () => {
+  const models = opencodeModels([
+    { id: "opencode-go/muse-ember-1.1-free", efforts: ["minimal", "low", "medium", "high", "xhigh", "max", "default"] },
+    { id: "opencode-go/kimi-k3", efforts: ["max"] },
+    { id: "opencode-go/minimax-m3", efforts: ["none", "thinking"] },
+    { id: "opencode/big-pickle" },
+  ]);
+  expect(models.map((m) => [m.value, m.efforts])).toEqual([
+    ["opencode-go/muse-ember-1.1-free", ["low", "medium", "high", "xhigh", "max"]],
+    ["opencode-go/kimi-k3", ["max"]],
+    ["opencode-go/minimax-m3", undefined],
+    ["opencode/big-pickle", undefined],
+  ]);
 });
 
 test("OpenCode's free tier and accounts: free ids, named OpenCode, a key thinks for several agents", () => {

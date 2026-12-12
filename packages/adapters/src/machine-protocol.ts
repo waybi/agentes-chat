@@ -2798,7 +2798,11 @@ export interface CursorModelInfo {
    * at no cost (`cost_tier` "Free").
    */
   free?: boolean;
-  /** Devin (protocol 89): the levels its variants name (`DEVIN_LEVELS`), least thinking first. */
+  /**
+   * The reasoning levels the model takes on this computer, least thinking first. Devin (protocol 89): the levels its
+   * variants name (`DEVIN_LEVELS`). Grok, Pi, OpenCode (ADR 0142, ADR 0280): the levels the CLI listed for that model;
+   * none when it listed none.
+   */
   efforts?: string[];
   /** Devin: it has a faster variant (Fast mode, priority, Lightning) for Velocidade. */
   fast?: boolean;

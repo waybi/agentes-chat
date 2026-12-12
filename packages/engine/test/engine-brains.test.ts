@@ -2043,6 +2043,44 @@ test("the agent's account and effort apply to its own brain; signed out or an ol
   expect(old.unavailable).toMatchObject({ code: "runner_outdated" });
 });
 
+test("OpenCode's level reaches the turn only where its computer listed levels for the model", async () => {
+  f = await setup();
+  const MODEL = "opencode-go/muse-ember-1.1-free";
+  await computerAgent(f, { brain: "opencode", brainModel: MODEL, brainEffort: "high" });
+  const question = await post(f, "@dev oi");
+  const [agent] = await f.db.select().from(schema.agents).where(eq(schema.agents.id, f.agent.id));
+  const [run] = await f.db.select().from(schema.agentRuns);
+  if (!agent || !run) throw new Error("missing rows");
+  const listed = (models?: { id: string; efforts?: string[] }[]) =>
+    resolveBrain(
+      {
+        db: f.db,
+        machines: {
+          status: async (id: string) =>
+            statusOf(id, {
+              protocol: OPENCODE_ACP_PROTOCOL,
+              executors: {
+                opencode: { version: "2.5.1", ...(models ? { models } : {}) },
+                detectedAt: new Date().toISOString(),
+              },
+            }),
+        },
+      },
+      agent,
+      run,
+      question.id,
+    );
+  expect(await listed([{ id: MODEL, efforts: ["low", "medium", "high", "xhigh", "max"] }])).toMatchObject({
+    kind: "opencode",
+    model: MODEL,
+    effort: "high",
+  });
+  // None listed for it (an older runner, a model OpenCode couldn't read, another model): the model's own level runs.
+  expect((await listed()).effort).toBeUndefined();
+  expect((await listed([{ id: MODEL }])).effort).toBeUndefined();
+  expect((await listed([{ id: "opencode/other", efforts: ["low"] }])).effort).toBeUndefined();
+});
+
 test("someone else's plan never thinks for the agent: plan_not_owner makes the run wait", async () => {
   f = await setup({ reply: () => ({ chunks: ["Respondi pela API."] }) });
   const machineId = await computerAgent(f);
