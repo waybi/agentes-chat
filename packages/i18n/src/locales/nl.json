@@ -10910,6 +10910,15 @@
       "empty": "Geen threads in dit kanaal.",
       "seeAll": "Alles bekijken in Threads"
     },
+    "workbench": {
+      "viewLabel": "Weergave van het gesprek",
+      "messages": "Berichten",
+      "topics": "Threads",
+      "listLabel": "Threads van dit gesprek",
+      "emptyTitle": "Nog geen threads",
+      "emptyText": "Reageer op een bericht en het wordt een thread.",
+      "hint": "Reageer op een bericht om een thread te openen."
+    },
     "side": {
       "label": "Thread",
       "expand": "Volledig scherm openen",

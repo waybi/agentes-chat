@@ -4023,6 +4023,18 @@ html:not([data-pointer]) .ac-row:focus-visible {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+/* A third line of facts (a tag, counts, a time), in the meta's quiet type. */
+.ac-row__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin-top: var(--space-1);
+  font-size: var(--text-xs);
+  line-height: 16px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
 
 /* Empty state */
 .ac-empty {

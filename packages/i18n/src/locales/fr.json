@@ -11268,6 +11268,15 @@
       "empty": "Aucun fil dans ce canal.",
       "seeAll": "Tout voir dans Fils"
     },
+    "workbench": {
+      "viewLabel": "Vue de la conversation",
+      "messages": "Messages",
+      "topics": "Fils",
+      "listLabel": "Fils de cette conversation",
+      "emptyTitle": "Aucun fil pour l'instant",
+      "emptyText": "Répondez à n'importe quel message et il devient un fil.",
+      "hint": "Répondez à n'importe quel message pour ouvrir un fil."
+    },
     "side": {
       "label": "Fil",
       "expand": "Ouvrir en plein écran",

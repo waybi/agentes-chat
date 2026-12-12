@@ -11670,6 +11670,15 @@ export const en = {
       empty: "No threads in this channel.",
       seeAll: "See all in Threads",
     },
+    workbench: {
+      viewLabel: "Conversation view",
+      messages: "Messages",
+      topics: "Topics",
+      listLabel: "Topics in this conversation",
+      emptyTitle: "No topics yet",
+      emptyText: "Reply to any message and it becomes one.",
+      hint: "Reply to any message to start a topic.",
+    },
     side: {
       label: "Thread",
       expand: "Open full screen",

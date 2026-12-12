@@ -10798,6 +10798,15 @@
       "empty": "Bu kanalda ileti dizisi yok.",
       "seeAll": "Tümünü İleti dizileri'nde gör"
     },
+    "workbench": {
+      "viewLabel": "Sohbet görünümü",
+      "messages": "Mesajlar",
+      "topics": "İleti dizileri",
+      "listLabel": "Bu sohbetin ileti dizileri",
+      "emptyTitle": "Henüz ileti dizisi yok",
+      "emptyText": "Herhangi bir mesajı yanıtlayın, ileti dizisi olur.",
+      "hint": "Bir ileti dizisi başlatmak için herhangi bir mesajı yanıtlayın."
+    },
     "side": {
       "label": "İleti dizisi",
       "expand": "Tam ekran aç",

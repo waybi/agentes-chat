@@ -26368,6 +26368,27 @@
   "threads.popover.seeAll": {
     "value": "See all in Threads"
   },
+  "threads.workbench.viewLabel": {
+    "value": "Conversation view"
+  },
+  "threads.workbench.messages": {
+    "value": "Messages"
+  },
+  "threads.workbench.topics": {
+    "value": "Topics"
+  },
+  "threads.workbench.listLabel": {
+    "value": "Topics in this conversation"
+  },
+  "threads.workbench.emptyTitle": {
+    "value": "No topics yet"
+  },
+  "threads.workbench.emptyText": {
+    "value": "Reply to any message and it becomes one."
+  },
+  "threads.workbench.hint": {
+    "value": "Reply to any message to start a topic."
+  },
   "threads.side.label": {
     "value": "Thread"
   },

@@ -11293,6 +11293,15 @@
       "empty": "Nessun thread in questo canale.",
       "seeAll": "Vedi tutti in Thread"
     },
+    "workbench": {
+      "viewLabel": "Vista della conversazione",
+      "messages": "Messaggi",
+      "topics": "Thread",
+      "listLabel": "Thread di questa conversazione",
+      "emptyTitle": "Ancora nessun thread",
+      "emptyText": "Rispondi a un messaggio qualsiasi e diventa un thread.",
+      "hint": "Rispondi a un messaggio qualsiasi per aprire un thread."
+    },
     "side": {
       "label": "Thread",
       "expand": "Apri a schermo intero",

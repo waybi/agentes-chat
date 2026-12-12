@@ -10409,6 +10409,15 @@
       "empty": "이 채널에는 스레드가 없어요.",
       "seeAll": "스레드에서 모두 보기"
     },
+    "workbench": {
+      "viewLabel": "대화 보기",
+      "messages": "메시지",
+      "topics": "스레드",
+      "listLabel": "이 대화의 스레드",
+      "emptyTitle": "아직 스레드가 없어요",
+      "emptyText": "메시지에 답장하면 스레드가 됩니다.",
+      "hint": "메시지에 답장해 스레드를 시작하세요."
+    },
     "side": {
       "label": "스레드",
       "expand": "전체 화면으로 열기",

@@ -10471,6 +10471,15 @@
       "empty": "Tidak ada utas di kanal ini.",
       "seeAll": "Lihat semua di Utas"
     },
+    "workbench": {
+      "viewLabel": "Tampilan percakapan",
+      "messages": "Pesan",
+      "topics": "Utas",
+      "listLabel": "Utas percakapan ini",
+      "emptyTitle": "Belum ada utas",
+      "emptyText": "Balas pesan mana pun dan itu menjadi utas.",
+      "hint": "Balas pesan mana pun untuk membuka utas."
+    },
     "side": {
       "label": "Utas",
       "expand": "Buka layar penuh",

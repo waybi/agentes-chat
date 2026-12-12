@@ -1,0 +1,71 @@
+/*
+ * A conversation's topics as a pane of their own (its "Topics" view): the list on the left, the open topic docked
+ * beside it on a wide window; on a narrow window the list takes the column and the topic floats over it (`SidePanel`).
+ * The messages stay mounted out of sight, so switching back finds them where they were.
+ */
+.topic-workbench {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+
+/* The list: 300 to 360px beside a docked topic, the whole column when nothing is docked (a narrow window). */
+.topic-workbench__list {
+  flex: 0 0 clamp(300px, 34%, 360px);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  overflow-y: auto;
+}
+@media (max-width: 1199px) {
+  .topic-workbench__list {
+    flex: 1 1 auto;
+  }
+}
+
+.topic-workbench__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-top: auto;
+  padding: var(--space-3) var(--space-3) var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--faint);
+}
+.topic-workbench__foot p {
+  flex: 1 1 180px;
+  margin: 0;
+}
+.topic-workbench__foot a {
+  color: var(--ink2);
+}
+
+/* A topic is the kit's list row (`.ac-row`): who carries it, its title, the last line said in it, then what it waits
+   on and how many messages it holds. The open one stays lifted, as the row under the pointer does. */
+.topic-workbench .topic-row.is-open {
+  background: color-mix(in srgb, var(--sunken) 80%, var(--raised));
+}
+
+/* The open topic beside the list: the floating panel's own parts (`.thread-panel`), standing in the column. */
+.topic-workbench .thread-panel--docked {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* The messages while the conversation shows its topics: still laid out (so they keep their place), out of sight. */
+.channel__col[data-offscreen] {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}

@@ -1006,6 +1006,7 @@
       "taskManager.program.terminal",
       "threads.filterAgent",
       "threads.messages",
+        "threads.workbench.messages",
       "threads.tabs.missions",
       "timezone.group.Europe",
       "toolReview.ok",

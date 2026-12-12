@@ -52,3 +52,22 @@ export const LongText: Story = {
     ),
   },
 };
+export const ThirdLine: Story = {
+  name: "Third line of facts",
+  args: {
+    children: (
+      <ListRow
+        lead={<Avatar kind="agent" name="Ada" size="sm" />}
+        title="Store growth, week 49"
+        meta="Walter: the numbers for the south region are in"
+        foot={
+          <>
+            <Chip>Working</Chip>
+            <span>12 messages · 3 hours ago</span>
+          </>
+        }
+        onClick={fn()}
+      />
+    ),
+  },
+};

@@ -11537,6 +11537,15 @@ export const ptBR = {
       empty: "Nenhuma thread neste canal.",
       seeAll: "Ver todas em Threads",
     },
+    workbench: {
+      viewLabel: "Visão da conversa",
+      messages: "Mensagens",
+      topics: "Threads",
+      listLabel: "Threads desta conversa",
+      emptyTitle: "Nenhuma thread ainda",
+      emptyText: "Responda a qualquer mensagem e ela vira uma.",
+      hint: "Responda a qualquer mensagem para abrir uma thread.",
+    },
     side: {
       label: "Thread",
       expand: "Abrir em tela cheia",

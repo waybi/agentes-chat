@@ -10458,6 +10458,15 @@
       "empty": "此频道中没有话题。",
       "seeAll": "在“话题”中查看全部"
     },
+    "workbench": {
+      "viewLabel": "会话视图",
+      "messages": "消息",
+      "topics": "话题",
+      "listLabel": "此会话中的话题",
+      "emptyTitle": "还没有话题",
+      "emptyText": "回复任意一条消息，它就会成为话题。",
+      "hint": "回复任意一条消息即可开启话题。"
+    },
     "side": {
       "label": "话题",
       "expand": "全屏打开",

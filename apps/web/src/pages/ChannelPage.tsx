@@ -388,7 +388,7 @@ import {
 } from "@/components/missions/MissionCards";
 import { MissionCommandCard } from "@/components/missions/MissionCommandCard";
 import { NewMissionDialog } from "@/components/missions/MissionDialogs";
-import { NavToggle } from "@/components/NavDrawer";
+import { NavToggle, useMediaQuery } from "@/components/NavDrawer";
 import { ChannelAccessChoice, channelNameError, toChannelName, toGroupName } from "@/components/NewChannelDialog";
 import { FailedRunFix, KeyGuardDialog, NoAiBanner, NoAiCard, useNoAiAutoOpen } from "@/components/NoAi";
 import { JUMP_TO_MESSAGE, useNotificationOpener } from "@/components/NotificationOpen";
@@ -441,6 +441,7 @@ import {
   useChannelThread,
   useChannelThreadsView,
 } from "@/components/threads/ThreadLines";
+import { TopicWorkbench } from "@/components/threads/TopicWorkbench";
 import { UsageWaitCancel, UsageWaitClosed } from "@/components/UsagePauseCard";
 import { useVoiceSetup } from "@/components/VoiceSetupDialog";
 import { PushAskContext, PushAskInline, usePushAsk } from "@/components/WebPush";
@@ -448,6 +449,7 @@ import { useWikiLinkRenderer } from "@/components/WikiLinks";
 import { BarPhrase, BarStep, ConsultClock, TypingMark, WorkingStack } from "@/components/WorkingLine";
 import { useChannelSearch } from "@/hooks/useChannelSearch";
 import { type DraftStore, useComposerDraft, useDraftText } from "@/hooks/useComposerDraft";
+import { useConversationView } from "@/hooks/useConversationView";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useFileDrop } from "@/hooks/useFileDrop";
 import { useDmSidebar, useMembersColumn } from "@/hooks/useMembersColumn";
@@ -1114,6 +1116,12 @@ function ChannelView({
   }, [quote]);
   // The header search's results, in the same panel (one panel at a time; a thread a hit opened goes over them).
   const [searchOpen, setSearchOpen] = useState(Boolean(carried));
+  // The conversation's own topics, as a pane beside the messages (which stay mounted, out of sight). A topic opened
+  // there stands beside the list on a wide window and floats over it on a narrow one.
+  const [view, setView] = useConversationView(channel.id);
+  const wide = useMediaQuery("(min-width: 1200px)");
+  const topicsView = !chrome && readable && view === "topics";
+  const docked = topicsView && wide && Boolean(panel) && !searchOpen;
   // The thread a hit opened: it goes over the results, where any other thread takes their place.
   const hitThread = useRef(carried?.thread);
   const carry = headerSearch?.carry;
@@ -3211,6 +3219,9 @@ function ChannelView({
                     onDetails={() => setDetailsOpen(true)}
                     onSearch={openSearch}
                     searching={searchOpen}
+                    view={view}
+                    onView={!chrome && readable ? setView : undefined}
+                    topicCount={openThreads.data?.threads.length}
                   />
                 )}
                 {/* Under the header: the conversation. */}
@@ -3219,6 +3230,7 @@ function ChannelView({
                     ref={column}
                     className="channel__col"
                     data-wallpaper={wallpaper?.wallpaper.kind}
+                    data-offscreen={topicsView || undefined}
                     style={wallpaper?.vars}
                     {...fileDrop.props}
                   >
@@ -3788,6 +3800,44 @@ function ChannelView({
                       />
                     )}
                   </div>
+                  {/* The conversation's own topics, as a pane of their own; the open one stands beside them on a wide
+                  window, or floats over them (`SidePanel`) on a narrow one. */}
+                  {topicsView && (
+                    <TopicWorkbench
+                      channelId={channel.id}
+                      openId={panel?.id ?? null}
+                      onOpen={(id) => setPanel({ id, reply: false })}
+                      onNewMission={() => setMissionDraft("")}
+                    >
+                      {docked && panel && (
+                        <aside
+                          className="thread-panel thread-panel--docked"
+                          aria-label={t("threads.side.label")}
+                          data-in-address=""
+                        >
+                          <ThreadPage
+                            key={`${panel.id}:${panel.focus ?? ""}`}
+                            threadId={panel.id}
+                            reply={panel.reply}
+                            focusMessageId={panel.focus}
+                            onClose={() => setPanel(null)}
+                            onGone={() => {
+                              setPanel(null, { replace: true });
+                              toast.show(t("threads.view.notFoundTitle"));
+                            }}
+                            onSeeInChannel={(messageId, channelId) => {
+                              if (channelId !== channel.id) return false;
+                              setPanel(null);
+                              // The messages are the other view: "see it in the channel" brings them back first.
+                              setView("messages");
+                              jumpTo(messageId);
+                              return true;
+                            }}
+                          />
+                        </aside>
+                      )}
+                    </TopicWorkbench>
+                  )}
                   {/* A thread, the search's results or an agent's page floats over the conversation (`SidePanel`), one
                   at a time; the members column stays under it. */}
                   {profile ? (
@@ -3809,7 +3859,7 @@ function ChannelView({
                       hidden={hiddenCount(taskView.data?.hidden, tasksAgentId)}
                       onClose={() => setTasksOpen(false)}
                     />
-                  ) : panel || searchOpen ? (
+                  ) : (panel && !docked) || searchOpen ? (
                     <SidePanel
                       inAddress={Boolean(panel)}
                       label={t(panel ? "threads.side.label" : "searchPage.panel.label")}

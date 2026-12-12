@@ -11660,6 +11660,15 @@
       "empty": "Brak wątków na tym kanale.",
       "seeAll": "Zobacz wszystkie w Wątkach"
     },
+    "workbench": {
+      "viewLabel": "Widok rozmowy",
+      "messages": "Wiadomości",
+      "topics": "Wątki",
+      "listLabel": "Wątki tej rozmowy",
+      "emptyTitle": "Brak wątków",
+      "emptyText": "Odpowiedz na dowolną wiadomość, a stanie się wątkiem.",
+      "hint": "Odpowiedz na dowolną wiadomość, aby rozpocząć wątek."
+    },
     "side": {
       "label": "Wątek",
       "expand": "Otwórz na pełnym ekranie",

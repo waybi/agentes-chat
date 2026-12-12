@@ -11215,6 +11215,15 @@
       "empty": "No hay hilos en este canal.",
       "seeAll": "Ver todos en Hilos"
     },
+    "workbench": {
+      "viewLabel": "Vista de la conversación",
+      "messages": "Mensajes",
+      "topics": "Hilos",
+      "listLabel": "Hilos de esta conversación",
+      "emptyTitle": "Aún no hay hilos",
+      "emptyText": "Responde a cualquier mensaje y se convierte en uno.",
+      "hint": "Responde a cualquier mensaje para abrir un hilo."
+    },
     "side": {
       "label": "Hilo",
       "expand": "Abrir en pantalla completa",
