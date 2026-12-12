@@ -10347,6 +10347,7 @@
     "dm": "私信",
     "dms": "私信",
     "resolved": "已解决？关闭",
+    "resolvedTag": "已解决？",
     "resolvedHint": "智能体认为这件事已解决。要关闭这个话题吗？",
     "lastLine": "{{name}}：{{text}}",
     "messages_other": "{{count}} 条消息",

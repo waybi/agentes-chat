@@ -11544,6 +11544,7 @@ export const en = {
     dm: "Direct message",
     dms: "Direct messages",
     resolved: "Resolved? Close",
+    resolvedTag: "Resolved?",
     resolvedHint: "The agent thinks this is settled. Close the thread?",
     lastLine: "{{name}}: {{text}}",
     messages_one: "{{count}} message",

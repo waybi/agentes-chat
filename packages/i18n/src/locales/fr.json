@@ -11121,6 +11121,7 @@
     "dm": "Message direct",
     "dms": "Messages directs",
     "resolved": "Résolu ? Fermer",
+    "resolvedTag": "Résolu ?",
     "resolvedHint": "L'agent pense que c'est réglé. Fermer le fil ?",
     "lastLine": "{{name}} : {{text}}",
     "messages_one": "{{count}} message",

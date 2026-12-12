@@ -10304,6 +10304,7 @@
     "dm": "ダイレクトメッセージ",
     "dms": "ダイレクトメッセージ",
     "resolved": "解決済み？閉じる",
+    "resolvedTag": "解決済み？",
     "resolvedHint": "エージェントはこれが解決したと考えています。スレッドを閉じますか？",
     "lastLine": "{{name}}: {{text}}",
     "messages_other": "{{count}}件のメッセージ",

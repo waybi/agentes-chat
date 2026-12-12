@@ -3819,6 +3819,9 @@ function ChannelView({
                       openId={panel?.id ?? null}
                       onOpen={(id) => setPanel({ id, reply: false })}
                       onNewMission={() => setMissionDraft("")}
+                      // The list waits for the messages' frame, so it never competes with the conversation opening;
+                      // messages that failed to load are another matter: the topics are all this view shows.
+                      ready={rowsPainted || channelMessages.isError}
                     >
                       {docked && panel && (
                         <aside

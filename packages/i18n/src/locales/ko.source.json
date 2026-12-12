@@ -26047,6 +26047,9 @@
   "threads.resolved": {
     "value": "Resolved? Close"
   },
+  "threads.resolvedTag": {
+    "value": "Resolved?"
+  },
   "threads.resolvedHint": {
     "value": "The agent thinks this is settled. Close the thread?"
   },

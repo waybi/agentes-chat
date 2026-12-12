@@ -10781,6 +10781,7 @@
     "dm": "Direct bericht",
     "dms": "Directe berichten",
     "resolved": "Opgelost? Sluiten",
+    "resolvedTag": "Opgelost?",
     "resolvedHint": "De agent denkt dat dit is afgerond. De thread sluiten?",
     "lastLine": "{{name}}: {{text}}",
     "messages_one": "{{count}} bericht",

@@ -11412,6 +11412,7 @@ export const ptBR = {
     dm: "Mensagem direta",
     dms: "Mensagens diretas",
     resolved: "Resolvida? Fechar",
+    resolvedTag: "Resolvida?",
     resolvedHint: "O agente acha que isso se resolveu. Fechar a thread?",
     lastLine: "{{name}}: {{text}}",
     messages_one: "{{count}} mensagem",

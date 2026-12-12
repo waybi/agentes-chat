@@ -10360,6 +10360,7 @@
     "dm": "Pesan langsung",
     "dms": "Pesan langsung",
     "resolved": "Sudah beres? Tutup",
+    "resolvedTag": "Sudah beres?",
     "resolvedHint": "Agen menganggap ini sudah beres. Tutup utasnya?",
     "lastLine": "{{name}}: {{text}}",
     "messages_other": "{{count}} pesan",

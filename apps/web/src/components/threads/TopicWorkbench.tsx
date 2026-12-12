@@ -1,32 +1,50 @@
 import type { ThreadActor, ThreadInfo } from "@agenteschat/client";
-import { useChannelThreads } from "@agenteschat/client";
+import { useMarkChannelThreadsRead, useThreadList } from "@agenteschat/client";
 import { relativeTime } from "@agenteschat/client/lib/format";
 import { previewBody } from "@agenteschat/client/lib/message-body";
 import { threadMessageCount, threadStatus, threadTitle } from "@agenteschat/client/lib/threads";
-import { Button, cx, EmptyState, ListRow } from "@agenteschat/ui";
+import {
+  AvatarStack,
+  Button,
+  cx,
+  EmptyState,
+  FilterToggle,
+  GroupHeading,
+  Icon,
+  ListRow,
+  Refreshing,
+  SearchField,
+  Segmented,
+} from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import type { TFunction } from "i18next";
+import { type ReactNode, useDeferredValue, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { useActors } from "@/components/actors";
-import { LoadingList } from "@/components/Loading";
+import { useFilterCopy } from "@/components/filters";
+import { ErrorState, LoadingList } from "@/components/Loading";
 import { MissionStatusChip, missionSummaryStatusKey } from "@/components/missions/MissionBits";
+import { MissionsTab } from "@/components/missions/MissionList";
 import { useOrg } from "@/components/org-context";
 import { UnreadCount } from "@/components/Sidebar";
+import { THREAD_TABS, type ThreadsTab } from "@/pages/thread-tabs";
 import { ThreadStatusChip } from "./ThreadBits";
 import "./topic-workbench.css";
 
 /**
  * A conversation's own topics as a pane of their own: the "Topics" view of a channel, beside its messages (which stay
- * mounted, out of sight). One row per topic, most recent activity first, with the open one beside the list on a wide
- * window (`children`: the docked thread) or floating over it on a narrow one. No selection bar and no row actions
- * here: those stay on the Threads page, which is where topics are managed in bulk.
+ * mounted, out of sight). One row per topic, most recent activity first, under the day of that activity; the open one
+ * beside the list on a wide window (`children`: the docked thread) or floating over it on a narrow one. The Threads
+ * page's filters, search and "load more" narrow it; no selection bar and no row actions here: those stay on the
+ * Threads page, which is where topics are managed in bulk.
  */
 export function TopicWorkbench({
   channelId,
   openId,
   onOpen,
   onNewMission,
+  ready = true,
   children,
 }: {
   channelId: string;
@@ -34,36 +52,126 @@ export function TopicWorkbench({
   openId: string | null;
   onOpen: (threadId: string) => void;
   onNewMission: () => void;
+  /** The conversation's messages are painted: only then is the list asked for (never while they open). */
+  ready?: boolean;
   children?: ReactNode;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { org } = useOrg();
-  const list = useChannelThreads(org.id, channelId, "all");
-  const threads = list.data?.threads ?? [];
+  const copy = useFilterCopy();
+  const [tab, setTab] = useState<ThreadsTab>("all");
+  const [q, setQ] = useState("");
+  const query = useDeferredValue(q.trim());
+  const [needsYou, setNeedsYou] = useState(false);
+  const missions = tab === "missions";
+  const filters = {
+    tab,
+    channelId,
+    ...(needsYou ? { needsYou: true } : {}),
+    ...(query ? { q: query } : {}),
+  };
+  const list = useThreadList(org.id, filters, ready && !missions);
+  const threads = useMemo(() => list.data?.pages.flatMap((p) => p.threads) ?? [], [list.data]);
+  const markAllRead = useMarkChannelThreadsRead(org.id);
+  const unreadIds = threads.filter((x) => (x.unread ?? 0) > 0).map((x) => x.id);
+  const filtered = needsYou || Boolean(query);
+  const clearFilters = () => {
+    setNeedsYou(false);
+    setQ("");
+  };
   return (
     <div className="topic-workbench">
       <section className="topic-workbench__list" aria-label={t("threads.workbench.listLabel")}>
-        {list.isPending ? (
-          <LoadingList count={6} />
-        ) : threads.length === 0 ? (
-          <EmptyState size="panel" icon="thread" title={t("threads.workbench.emptyTitle")}>
-            {t("threads.workbench.emptyText")}
-          </EmptyState>
-        ) : (
-          threads.map((thread) => (
-            <TopicRow key={thread.id} thread={thread} open={thread.id === openId} onOpen={() => onOpen(thread.id)} />
-          ))
-        )}
+        <div className="topic-workbench__tools">
+          <div className="topic-workbench__tabs">
+            <Segmented
+              size="sm"
+              label={t("threads.tabsLabel")}
+              value={tab}
+              onValueChange={setTab}
+              options={THREAD_TABS.map((v) => ({ value: v, label: t(`threads.tabs.${v}`) }))}
+            />
+          </div>
+          <div className="topic-workbench__find">
+            <span className="topic-workbench__search">
+              <SearchField
+                size="sm"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                onClear={() => setQ("")}
+                clearLabel={copy.clearSearch}
+                placeholder={tab === "archived" ? t("threads.searchArchived") : t("threads.search")}
+                aria-label={t("threads.search")}
+              />
+            </span>
+            {!missions && (
+              <FilterToggle icon="waiting" pressed={needsYou} onPressedChange={setNeedsYou}>
+                {t("threads.needsYou")}
+              </FilterToggle>
+            )}
+            {!missions && unreadIds.length > 0 && (
+              <Button
+                size="sm"
+                variant="ghost"
+                iconOnly
+                icon="checks"
+                loading={markAllRead.isPending}
+                aria-label={t("unreads.markAll")}
+                title={t("unreads.markAll")}
+                onClick={() => markAllRead.mutate(unreadIds)}
+              />
+            )}
+          </div>
+        </div>
+        <div className="topic-workbench__rows">
+          {missions ? (
+            <MissionsTab scoped filters={{ q: query, channelId }} onNew={onNewMission} onClear={clearFilters} />
+          ) : (
+            <Refreshing busy={list.isPlaceholderData} label={t("common.loading")}>
+              {list.isPending && <LoadingList count={6} />}
+              {list.isError && !list.data && <ErrorState error={list.error} onRetry={() => void list.refetch()} />}
+              {list.isSuccess && threads.length === 0 && (
+                <TopicsEmpty tab={tab} filtered={filtered} onClear={clearFilters} onAll={() => setTab("all")} />
+              )}
+              {threads.length > 0 &&
+                byDay(threads, i18n.language, t).map((group) => (
+                  <section key={group.key} aria-label={group.label}>
+                    <GroupHeading
+                      className="topic-workbench__day"
+                      title={group.label}
+                      count={group.threads.length}
+                      level={3}
+                    />
+                    {group.threads.map((thread) => (
+                      <TopicRow
+                        key={thread.id}
+                        thread={thread}
+                        open={thread.id === openId}
+                        onOpen={() => onOpen(thread.id)}
+                      />
+                    ))}
+                  </section>
+                ))}
+              {list.hasNextPage && (
+                <Button
+                  className="topic-workbench__more"
+                  loading={list.isFetchingNextPage}
+                  onClick={() => void list.fetchNextPage()}
+                >
+                  {t("threads.loadMore")}
+                </Button>
+              )}
+            </Refreshing>
+          )}
+        </div>
         <div className="topic-workbench__foot">
           <p>{t("threads.workbench.hint")}</p>
           <Button size="sm" icon="flag" onClick={onNewMission}>
             {t("missions.new.open")}
           </Button>
-          {list.data?.nextCursor && (
-            <Link to="/org/$orgId/threads" params={{ orgId: org.id }} search={{ channel: channelId }}>
-              {t("threads.popover.seeAll")}
-            </Link>
-          )}
+          <Link to="/org/$orgId/threads" params={{ orgId: org.id }} search={{ channel: channelId }}>
+            {t("threads.popover.seeAll")}
+          </Link>
         </div>
       </section>
       {children}
@@ -71,40 +179,135 @@ export function TopicWorkbench({
   );
 }
 
+function TopicsEmpty({
+  tab,
+  filtered,
+  onClear,
+  onAll,
+}: {
+  tab: ThreadsTab;
+  filtered: boolean;
+  onClear: () => void;
+  onAll: () => void;
+}) {
+  const { t } = useTranslation();
+  if (filtered) {
+    return (
+      <EmptyState
+        size="panel"
+        title={t("threads.empty.noResults")}
+        actions={<Button onClick={onClear}>{t("threads.empty.clear")}</Button>}
+      >
+        {t("threads.empty.noResultsText")}
+      </EmptyState>
+    );
+  }
+  if (tab === "all") {
+    return (
+      <EmptyState size="panel" icon="thread" title={t("threads.workbench.emptyTitle")}>
+        {t("threads.workbench.emptyText")}
+      </EmptyState>
+    );
+  }
+  return (
+    <EmptyState
+      size="panel"
+      title={t(`threads.empty.${tab}Title`)}
+      actions={<Button onClick={onAll}>{t("threads.empty.seeAll")}</Button>}
+    />
+  );
+}
+
+/** The list's days: today, yesterday, then the date. The list's own order (most recent first) holds. */
+function byDay(threads: ThreadInfo[], language: string, t: TFunction) {
+  const now = new Date();
+  const keyOf = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  const today = keyOf(now);
+  const yesterday = keyOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+  const groups: { key: string; label: string; threads: ThreadInfo[] }[] = [];
+  for (const thread of threads) {
+    const at = new Date(thread.lastActivityAt);
+    const key = keyOf(at);
+    let group = groups.at(-1);
+    if (group?.key !== key) {
+      const label =
+        key === today
+          ? t("common.today")
+          : key === yesterday
+            ? t("common.yesterday")
+            : new Intl.DateTimeFormat(language, {
+                day: "numeric",
+                month: "long",
+                ...(at.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
+              }).format(at);
+      group = { key, label, threads: [] };
+      groups.push(group);
+    }
+    group.threads.push(thread);
+  }
+  return groups;
+}
+
+const actorsOf = (thread: ThreadInfo): { type: "person" | "agent"; id: string }[] =>
+  thread.participants.flatMap((p) => (p.id && p.type !== "app" ? [{ type: p.type, id: p.id }] : []));
+
 /** An app (ADR 0251) has no face here. */
 const actorOf = (a: ThreadActor) => ({
   type: a.type === "app" ? ("person" as const) : a.type,
   id: a.type === "app" ? "" : (a.id ?? ""),
 });
 
-/** Who carries the topic: the agent who spoke last, else the last agent in it, else whoever started it. */
+/** Who carries the topic: the mission's agent, else the agent who spoke last, else the last agent in it, else whoever started it. */
 function leadOf(thread: ThreadInfo): { type: "person" | "agent"; id: string } {
+  if (thread.mission) return { type: "agent", id: thread.mission.agentId };
   const lastAuthor = thread.lastMessage?.author;
   if (lastAuthor?.type === "agent" && lastAuthor.id) return { type: "agent", id: lastAuthor.id };
-  const agent = thread.participants
-    .flatMap((p) => (p.id && p.type === "agent" ? [{ type: "agent" as const, id: p.id }] : []))
+  const agent = actorsOf(thread)
+    .filter((p) => p.type === "agent")
     .at(-1);
   return agent ?? actorOf(thread.rootAuthor);
 }
 
 /**
- * A topic in the kit's list row: who carries it, its title, the last line said in it, then what it waits on and how
- * many messages it holds. The whole row is one button that opens the topic.
+ * A topic in the kit's list row: who carries it, its title, the last line said in it, then what it waits on, who is
+ * in it and how many messages it holds. The whole row is one button that opens the topic.
  */
 function TopicRow({ thread, open, onOpen }: { thread: ThreadInfo; open: boolean; onOpen: () => void }) {
   const { t, i18n } = useTranslation();
   const actors = useActors();
-  const title = threadTitle(thread);
   const lead = leadOf(thread);
   const last = thread.lastMessage;
+  // A topic with nothing but its first message says it once: its last line would repeat the title. One whose first
+  // message has no words at all (a join notice, a card) is named by its last line.
+  const lastText = last ? previewBody(t, last.excerpt, last.meta ?? null, last.mediaKind) : "";
+  const title = threadTitle(thread) || lastText;
   const unread = thread.unread ?? 0;
+  const people = actorsOf(thread);
+  const missionAgent = thread.mission ? actors.name({ type: "agent", id: thread.mission.agentId }) : "";
+  const worker = thread.working ? (thread.worker ?? thread.mission?.agentId ?? null) : null;
   // Only what asks for something is tagged; a quiet open topic is plain.
   const tag =
     thread.mission && thread.state === "open" ? (
       <MissionStatusChip status={missionSummaryStatusKey(thread.mission, thread.working)} />
     ) : threadStatus(thread) !== "open" || thread.wait ? (
       <ThreadStatusChip thread={thread} />
+    ) : thread.suggestedResolved && thread.canManage ? (
+      // On the Threads page this is the one-click close ("Resolved? Close"); here the row is one button, so it only
+      // says that the agent thinks it is settled (the open topic's ⋯ menu closes it).
+      <span className="topic-row__resolved">
+        <Icon name="check" size={14} />
+        {t("threads.resolvedTag")}
+      </span>
     ) : null;
+  const meta = thread.mission ? (
+    <>
+      <b>{t("missions.pinned.lab")}</b> ·{" "}
+      {t("missions.items", { done: thread.mission.planDone, count: thread.mission.planTotal })}
+      {missionAgent ? ` · ${missionAgent}` : ""}
+    </>
+  ) : last && lastText !== title ? (
+    t("threads.lastLine", { name: actors.name(actorOf(last.author)), text: lastText })
+  ) : undefined;
   return (
     <ListRow
       clamp
@@ -114,21 +317,22 @@ function TopicRow({ thread, open, onOpen }: { thread: ThreadInfo; open: boolean;
           actor={lead}
           name={actors.name(lead)}
           size="xs"
-          running={lead.type === "agent" && thread.working && thread.worker === lead.id}
+          running={lead.type === "agent" && lead.id === worker}
         />
       }
       title={title}
-      meta={
-        last
-          ? t("threads.lastLine", {
-              name: actors.name(actorOf(last.author)),
-              text: previewBody(t, last.excerpt, last.meta ?? null, last.mediaKind),
-            })
-          : undefined
-      }
+      meta={meta}
       foot={
         <>
           {tag}
+          {people.length > 1 && (
+            <AvatarStack aria-label={people.map((p) => actors.name(p)).join(", ")}>
+              {people.slice(0, 3).map((p) => (
+                <ActorAvatar key={`${p.type}:${p.id}`} actor={p} name={actors.name(p)} size="xs" />
+              ))}
+            </AvatarStack>
+          )}
+          {people.length > 3 && <span>+{people.length - 3}</span>}
           <span>
             {t("threads.messages", { count: threadMessageCount(thread) })} ·{" "}
             {relativeTime(t, i18n.language, thread.lastActivityAt)}

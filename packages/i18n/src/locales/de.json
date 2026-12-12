@@ -10740,6 +10740,7 @@
     "dm": "Direktnachricht",
     "dms": "Direktnachrichten",
     "resolved": "Erledigt? Schließen",
+    "resolvedTag": "Erledigt?",
     "resolvedHint": "Der Agent hält das für erledigt. Thread schließen?",
     "lastLine": "{{name}}: {{text}}",
     "messages_one": "{{count}} Nachricht",

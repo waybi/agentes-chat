@@ -10669,6 +10669,7 @@
     "dm": "Doğrudan mesaj",
     "dms": "Doğrudan mesajlar",
     "resolved": "Çözüldü mü? Kapat",
+    "resolvedTag": "Çözüldü mü?",
     "resolvedHint": "Ajan bunun çözüldüğünü düşünüyor. İleti dizisi kapatılsın mı?",
     "lastLine": "{{name}}: {{text}}",
     "messages_one": "{{count}} mesaj",

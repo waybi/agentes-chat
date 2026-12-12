@@ -11068,6 +11068,7 @@
     "dm": "Mensaje directo",
     "dms": "Mensajes directos",
     "resolved": "¿Resuelto? Cerrar",
+    "resolvedTag": "¿Resuelto?",
     "resolvedHint": "El agente cree que esto está resuelto. ¿Cerrar el hilo?",
     "lastLine": "{{name}}: {{text}}",
     "messages_one": "{{count}} mensaje",
