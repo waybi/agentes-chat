@@ -112,10 +112,12 @@ describe("a live file in a topic's drawer", () => {
     await type("777");
     expect(editing()).toBe(true);
     await act(async () => fireEvent.keyDown(field(), { key: "Enter" }));
-    await settle(4);
-    await act(async () => live.server.settle());
-    const served = live.server.file(file.id).doc;
-    expect(getCell(served, sheetIds(served)[0] as string, 0, 0)?.v).toBe(777);
+    // The change goes out after the connection's send delay (LIVE_TIMING.sendDelayMs, 20ms): wait for the server.
+    await waitFor(async () => {
+      await live.server.settle();
+      const served = live.server.file(file.id).doc;
+      expect(getCell(served, sheetIds(served)[0] as string, 0, 0)?.v).toBe(777);
+    });
     expect(closed).toEqual([]);
   });
 
@@ -124,10 +126,12 @@ describe("a live file in a topic's drawer", () => {
     const { page } = await openDrawer(api, file.id);
     await type("42");
     await act(async () => fireEvent.keyDown(field(), { key: "Enter" }));
-    await settle(4);
-    await act(async () => live.server.settle());
-    const served = live.server.file(file.id).doc;
-    expect(getCell(served, sheetIds(served)[0] as string, 0, 0)?.v).toBe(42);
+    // The change goes out after the connection's send delay (LIVE_TIMING.sendDelayMs, 20ms): wait for the server.
+    await waitFor(async () => {
+      await live.server.settle();
+      const served = live.server.file(file.id).doc;
+      expect(getCell(served, sheetIds(served)[0] as string, 0, 0)?.v).toBe(42);
+    });
     // The header action opens the file's page, at the live head (no v).
     const head = drawerEl().querySelector(".topic-drawer__head") as HTMLElement;
     await act(async () => fireEvent.click([...head.querySelectorAll("button")][0] as HTMLElement));
