@@ -140,6 +140,26 @@ describe("the switch in a DM's header", () => {
     expect(tab(header, /^Mensagens$/).getAttribute("aria-selected")).toBe("true");
     expect(tab(header, /^Threads/)).toBeTruthy();
   });
+
+  test("it stands beside the name, before the glyphs, so the tools coming and going never move it", async () => {
+    const { api } = await dmWithTopic();
+    const header = await openDm(api);
+    const line = header.querySelector(".channel__line") as HTMLElement;
+    const who = line.querySelector(".dm-who") as HTMLElement;
+    const views = line.querySelector(".channel__views") as HTMLElement;
+    const acts = line.querySelector(".channel__acts") as HTMLElement;
+    // Who, then the switch, then the glyphs: as the prototype's header (`cheadHTML`).
+    expect(views.previousElementSibling).toBe(who);
+    expect(views.nextElementSibling).toBe(acts);
+    expect(within(views).getByRole("tablist", { name: "Visão da conversa" })).toBeTruthy();
+    expect(within(acts).queryByRole("tablist")).toBeNull();
+
+    // The topics view drops the conversation's own buttons; the switch keeps its place in the line.
+    await pickTab(tab(header, /^Threads/));
+    expect(views.previousElementSibling).toBe(who);
+    expect(views.nextElementSibling).toBe(acts);
+    expect(within(views).getByRole("tab", { name: /^Mensagens$/ })).toBeTruthy();
+  });
 });
 
 describe("the topics view", () => {
@@ -187,6 +207,7 @@ describe("the topics view", () => {
     const { api } = await dmWithTopic();
     const header = await openDm(api);
     const acts = header.querySelector(".channel__acts") as HTMLElement;
+    const views = header.querySelector(".channel__views") as HTMLElement;
     expect(within(acts).getByRole("button", { name: "Detalhes" })).toBeTruthy();
     expect(acts.querySelector(".channel__brain")).toBeTruthy();
 
@@ -195,10 +216,10 @@ describe("the topics view", () => {
     expect(acts.querySelector(".channel__brain")).toBeNull();
     expect(acts.querySelector(".dm-side-toggle")).toBeNull();
     expect(document.querySelector(".dm-side")).toBeNull();
-    // The prototype's DM tools, and the switch, alone.
+    // The prototype's DM tools, and the switch beside the name, alone.
     expect(within(acts).getByRole("button", { name: "Buscar" })).toBeTruthy();
     expect(within(acts).getByRole("button", { name: "Mais opções" })).toBeTruthy();
-    expect(within(acts).getByRole("tab", { name: "Mensagens" })).toBeTruthy();
+    expect(within(views).getByRole("tab", { name: /^Mensagens$/ })).toBeTruthy();
     expect(within(acts).queryByRole("button", { name: "Detalhes" })).toBeNull();
 
     await pickTab(tab(header, /^Mensagens$/));

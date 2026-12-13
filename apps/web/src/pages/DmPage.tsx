@@ -165,8 +165,14 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
               {person && <span className="channel__topic">{person.email}</span>}
             </div>
           </DmWho>
+          {/* Beside the name, as the prototype's header has it (who, the switch, a spring, the tools): the tools come
+              and go with the view, so a switch among them would move at every pick. */}
+          {onView && (
+            <div className="channel__views">
+              <ConversationViewSwitch view={view} onView={onView} topicCount={topicCount} />
+            </div>
+          )}
           <div className="channel__acts">
-            {onView && <ConversationViewSwitch view={view} onView={onView} topicCount={topicCount} />}
             {/* Its tasks (ADR 0128), while it has any: they open in the side panel. */}
             {!topics && agent && <AgentTasksPill />}
             {/* The sidebar has the computer: only a line of turns waiting for it still shows here. A viewer of its public
