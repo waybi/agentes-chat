@@ -9,7 +9,7 @@ import {
   threadStatus,
   threadTitle,
 } from "@agenteschat/client/lib/threads";
-import { Button, Chip, Dialog, DialogFooter, type IconName } from "@agenteschat/ui";
+import { Button, Chip, cx, Dialog, DialogFooter, type IconName } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { useState } from "react";
@@ -61,9 +61,22 @@ export function ThreadStatusChip({
   // One state with the chip under its root (`threadWorkState`): a run in line counts as at work but reads "Na fila".
   const wait = status === "open" || status === "working" ? threadWorkState(thread) : null;
   const icon = wait ? WAIT_ICON[wait] : undefined;
+  // The state as a class of its own, so a list can give the chips its own palette (the topics workbench's dots and
+  // bars, a conversation's own colors): what it says stays the same everywhere.
+  const state =
+    wait && icon
+      ? "wait"
+      : status === "needsYou"
+        ? "you"
+        : status === "working"
+          ? "work"
+          : status === "open"
+            ? "go"
+            : "closed";
+  const stateClass = `thread-chip--${state}`;
   if (wait && icon) {
     return (
-      <Chip icon={icon} tone="neutral" className={className}>
+      <Chip icon={icon} tone="neutral" className={cx("thread-chip", stateClass, className)}>
         {threadWorkWord(t, wait, { at: thread.laterAt, locale: i18n.language })}
       </Chip>
     );
@@ -73,7 +86,7 @@ export function ThreadStatusChip({
       icon={status === "working" ? undefined : STATUS_ICON[status]}
       lead={status === "working" && face ? <WorkingFace agentId={thread.worker} /> : undefined}
       tone={status === "needsYou" ? "waiting" : "neutral"}
-      className={className}
+      className={cx("thread-chip", stateClass, className)}
     >
       {t(`threads.status.${status}`)}
     </Chip>

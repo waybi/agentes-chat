@@ -2,16 +2,16 @@ import type { ThreadActor, ThreadInfo } from "@agenteschat/client";
 import { useMarkChannelThreadsRead, useThreadList } from "@agenteschat/client";
 import { relativeTime } from "@agenteschat/client/lib/format";
 import { previewBody } from "@agenteschat/client/lib/message-body";
-import { threadMessageCount, threadStatus, threadTitle } from "@agenteschat/client/lib/threads";
+import { threadMessageCount, threadTitle } from "@agenteschat/client/lib/threads";
 import {
   AvatarStack,
   Button,
+  Chip,
+  ChipButton,
   cx,
   EmptyState,
   FilterToggle,
   GroupHeading,
-  Icon,
-  ListRow,
   Refreshing,
   SearchField,
   Segmented,
@@ -26,13 +26,12 @@ import { type DrawerTarget, TopicDrawerContext } from "@/components/artifacts/vi
 import { useFilterCopy } from "@/components/filters";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { usePageRoom } from "@/components/live/room";
-import { MissionStatusChip, missionSummaryStatusKey } from "@/components/missions/MissionBits";
 import { MissionsTab } from "@/components/missions/MissionList";
 import { useOrg } from "@/components/org-context";
 import { UnreadCount } from "@/components/Sidebar";
 import { lazyDialog } from "@/lib/lazy-dialog";
 import { THREAD_TABS, type ThreadsTab } from "@/pages/thread-tabs";
-import { ThreadStatusChip } from "./ThreadBits";
+import { ThreadStatusChip, useThreadControls } from "./ThreadBits";
 import "./topic-workbench.css";
 import { NARROW_COLUMNS, type WorkbenchTier, workbenchColumns } from "./workbench-layout";
 
@@ -48,6 +47,7 @@ const LazyTopicDrawer = lazyDialog(() => import("./TopicDrawer").then((m) => m.T
  */
 export function TopicWorkbench({
   channelId,
+  channelName,
   openId,
   onOpen,
   onNewMission,
@@ -55,6 +55,8 @@ export function TopicWorkbench({
   children,
 }: {
   channelId: string;
+  /** The conversation's name for the bar's title ("Topics · eng"); none where the list stands alone. */
+  channelName?: string;
   /** The topic open beside the list, if any. */
   openId: string | null;
   onOpen: (threadId: string) => void;
@@ -104,6 +106,9 @@ export function TopicWorkbench({
   const markAllRead = useMarkChannelThreadsRead(org.id);
   const unreadIds = threads.filter((x) => (x.unread ?? 0) > 0).map((x) => x.id);
   const filtered = needsYou || Boolean(query);
+  // Closing a suggested topic is the thread screens' own close: the same question while an agent still works there,
+  // the same toast with "Desfazer".
+  const controls = useThreadControls();
   const clearFilters = () => {
     setNeedsYou(false);
     setQ("");
@@ -111,6 +116,25 @@ export function TopicWorkbench({
   return (
     <div className="topic-workbench" ref={setRootEl} data-layout={layout}>
       <section className="topic-workbench__list" aria-label={t("threads.workbench.listLabel")}>
+        <div className="topic-workbench__head">
+          <span className="topic-workbench__ttl">
+            <span className="topic-workbench__ttl-t">{t("threads.workbench.topics")}</span>
+            {channelName ? <span className="topic-workbench__ttl-s">· {channelName}</span> : null}
+          </span>
+          <span className="topic-workbench__sp" />
+          {/* Always here, as the prototype's own bar has it: with nothing unread it stays, disabled. */}
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={unreadIds.length === 0}
+            loading={markAllRead.isPending}
+            aria-label={t("unreads.markAll")}
+            title={t("unreads.markAll")}
+            onClick={() => markAllRead.mutate(unreadIds)}
+          >
+            {t("unreads.markAll")}
+          </Button>
+        </div>
         <div className="topic-workbench__tools">
           <div className="topic-workbench__tabs">
             <Segmented
@@ -137,18 +161,6 @@ export function TopicWorkbench({
               <FilterToggle icon="waiting" pressed={needsYou} onPressedChange={setNeedsYou}>
                 {t("threads.needsYou")}
               </FilterToggle>
-            )}
-            {!missions && unreadIds.length > 0 && (
-              <Button
-                size="sm"
-                variant="ghost"
-                iconOnly
-                icon="checks"
-                loading={markAllRead.isPending}
-                aria-label={t("unreads.markAll")}
-                title={t("unreads.markAll")}
-                onClick={() => markAllRead.mutate(unreadIds)}
-              />
             )}
           </div>
         </div>
@@ -177,6 +189,7 @@ export function TopicWorkbench({
                         thread={thread}
                         open={thread.id === openId}
                         onOpen={() => onOpen(thread.id)}
+                        onClose={() => controls.request([thread], "close")}
                       />
                     ))}
                   </section>
@@ -194,15 +207,22 @@ export function TopicWorkbench({
           )}
         </div>
         <div className="topic-workbench__foot">
-          <p>{t("threads.workbench.hint")}</p>
-          <Button size="sm" icon="flag" onClick={onNewMission}>
+          <Button className="topic-workbench__new" block icon="plus" onClick={onNewMission}>
             {t("missions.new.open")}
           </Button>
-          <Link to="/org/$orgId/threads" params={{ orgId: org.id }} search={{ channel: channelId }}>
+          <p className="topic-workbench__hint">{t("threads.workbench.hint")}</p>
+          {/* The page's own way to every topic, kept (quietly) beside the new-mission button. */}
+          <Link
+            className="topic-workbench__all"
+            to="/org/$orgId/threads"
+            params={{ orgId: org.id }}
+            search={{ channel: channelId }}
+          >
             {t("threads.popover.seeAll")}
           </Link>
         </div>
       </section>
+      {controls.dialog}
       <TopicDrawerContext.Provider value={openDrawer}>{children}</TopicDrawerContext.Provider>
       <Suspense fallback={null}>
         {drawer && drawer.topic === openId && (
@@ -296,92 +316,116 @@ const actorOf = (a: ThreadActor) => ({
   id: a.type === "app" ? "" : (a.id ?? ""),
 });
 
-/** Who carries the topic: the mission's agent, else the agent who spoke last, else the last agent in it, else whoever started it. */
-function leadOf(thread: ThreadInfo): { type: "person" | "agent"; id: string } {
-  if (thread.mission) return { type: "agent", id: thread.mission.agentId };
-  const lastAuthor = thread.lastMessage?.author;
-  if (lastAuthor?.type === "agent" && lastAuthor.id) return { type: "agent", id: lastAuthor.id };
-  const agent = actorsOf(thread)
-    .filter((p) => p.type === "agent")
-    .at(-1);
-  return agent ?? actorOf(thread.rootAuthor);
-}
-
 /**
- * A topic in the kit's list row: who carries it, its title, the last line said in it, then what it waits on, who is
- * in it and how many messages it holds. The whole row is one button that opens the topic.
+ * A topic as the prototype's row (`.trow`): a dot for its unread, its title (two lines) with the time at its end, the
+ * last line said in it with its author, then what it waits on, a mission's progress, how many messages it holds and
+ * who is in it. The title is the keyboard's way in; the whole row is the pointer's. A "Resolved?" topic closes right
+ * here, its chip's own button keeping the row from opening under it.
  */
-function TopicRow({ thread, open, onOpen }: { thread: ThreadInfo; open: boolean; onOpen: () => void }) {
+function TopicRow({
+  thread,
+  open,
+  onOpen,
+  onClose,
+}: {
+  thread: ThreadInfo;
+  open: boolean;
+  onOpen: () => void;
+  onClose: () => void;
+}) {
   const { t, i18n } = useTranslation();
   const actors = useActors();
-  const lead = leadOf(thread);
   const last = thread.lastMessage;
-  // A topic with nothing but its first message says it once: its last line would repeat the title. One whose first
-  // message has no words at all (a join notice, a card) is named by its last line.
+  // One whose first message has no words at all (a join notice, a card) is named by its last line.
   const lastText = last ? previewBody(t, last.excerpt, last.meta ?? null, last.mediaKind) : "";
-  const title = threadTitle(thread) || lastText;
+  const titled = threadTitle(thread);
+  const title = titled || lastText;
   const unread = thread.unread ?? 0;
   const people = actorsOf(thread);
-  const missionAgent = thread.mission ? actors.name({ type: "agent", id: thread.mission.agentId }) : "";
-  const worker = thread.working ? (thread.worker ?? thread.mission?.agentId ?? null) : null;
-  // Only what asks for something is tagged; a quiet open topic is plain.
-  const tag =
-    thread.mission && thread.state === "open" ? (
-      <MissionStatusChip status={missionSummaryStatusKey(thread.mission, thread.working)} />
-    ) : threadStatus(thread) !== "open" || thread.wait ? (
-      <ThreadStatusChip thread={thread} />
-    ) : thread.suggestedResolved && thread.canManage ? (
-      // On the Threads page this is the one-click close ("Resolved? Close"); here the row is one button, so it only
-      // says that the agent thinks it is settled (the open topic's ⋯ menu closes it).
-      <span className="topic-row__resolved">
-        <Icon name="check" size={14} />
-        {t("threads.resolvedTag")}
-      </span>
-    ) : null;
-  const meta = thread.mission ? (
-    <>
-      <b>{t("missions.pinned.lab")}</b> ·{" "}
-      {t("missions.items", { done: thread.mission.planDone, count: thread.mission.planTotal })}
-      {missionAgent ? ` · ${missionAgent}` : ""}
-    </>
-  ) : last && lastText !== title ? (
-    t("threads.lastLine", { name: actors.name(actorOf(last.author)), text: lastText })
-  ) : undefined;
+  const mission = thread.mission;
+  const worker = thread.working ? (thread.worker ?? mission?.agentId ?? null) : null;
+  // The agent offers the close on an open topic it judged settled; closing asks first when someone still works there.
+  const resolved = thread.state === "open" && thread.suggestedResolved && thread.canManage;
+  const done = mission ? Math.round((mission.planDone / Math.max(1, mission.planTotal)) * 100) : 0;
+  const missionNames = mission ? actors.name({ type: "agent", id: mission.agentId }) : "";
   return (
-    <ListRow
-      clamp
-      className={cx("topic-row", open && "is-open")}
-      lead={
-        <ActorAvatar
-          actor={lead}
-          name={actors.name(lead)}
-          size="xs"
-          running={lead.type === "agent" && lead.id === worker}
-        />
-      }
-      title={title}
-      meta={meta}
-      foot={
-        <>
-          {tag}
-          {people.length > 1 && (
+    // biome-ignore lint/a11y: a mouse shortcut to the topic; the title button is the keyboard way
+    <article
+      className={cx("topic-row", open && "is-open", !titled && "topic-row--untitled")}
+      aria-label={title}
+      data-unread={unread > 0 || undefined}
+      onClick={(e) => {
+        if ((e.target as HTMLElement).closest("button, a")) return;
+        onOpen();
+      }}
+    >
+      <i className="topic-row__dot" aria-hidden="true" data-on={unread > 0 || undefined} />
+      <div className="topic-row__body">
+        <div className="topic-row__head">
+          <Button variant="link" className="topic-row__name" onClick={onOpen}>
+            {title}
+          </Button>
+          <span className="topic-row__time">{relativeTime(t, i18n.language, thread.lastActivityAt)}</span>
+        </div>
+        {last && lastText ? (
+          <p className="topic-row__prev">
+            <b>{actors.name(actorOf(last.author))}:</b> {lastText}
+          </p>
+        ) : null}
+        <div className="topic-row__meta">
+          {resolved ? (
+            <Chip className="topic-chip topic-chip--resolve">
+              {t("threads.resolvedTag")}
+              <ChipButton
+                className="topic-chip__x"
+                aria-label={t("threads.actions.close")}
+                title={t("threads.actions.close")}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onClose();
+                }}
+              >
+                {t("threads.actions.close")}
+              </ChipButton>
+            </Chip>
+          ) : (
+            <ThreadStatusChip thread={thread} className="topic-chip" />
+          )}
+          {mission && (
+            <span
+              className="topic-row__prog"
+              role="img"
+              aria-label={`${t("missions.items", { done: mission.planDone, count: mission.planTotal })}${
+                missionNames ? ` · ${missionNames}` : ""
+              }`}
+            >
+              <span className="topic-row__prog-track" aria-hidden="true">
+                <span className="topic-row__prog-fill" style={{ width: `${done}%` }} />
+              </span>
+              <span>
+                {mission.planDone}/{mission.planTotal}
+              </span>
+            </span>
+          )}
+          <span>{t("threads.messages", { count: threadMessageCount(thread) })}</span>
+          {people.length > 0 && (
             <AvatarStack aria-label={people.map((p) => actors.name(p)).join(", ")}>
               {people.slice(0, 3).map((p) => (
-                <ActorAvatar key={`${p.type}:${p.id}`} actor={p} name={actors.name(p)} size="xs" />
+                <ActorAvatar
+                  key={`${p.type}:${p.id}`}
+                  actor={p}
+                  name={actors.name(p)}
+                  size="xs"
+                  running={p.type === "agent" && p.id === worker}
+                />
               ))}
             </AvatarStack>
           )}
           {people.length > 3 && <span>+{people.length - 3}</span>}
-          <span>
-            {t("threads.messages", { count: threadMessageCount(thread) })} ·{" "}
-            {relativeTime(t, i18n.language, thread.lastActivityAt)}
-          </span>
-        </>
-      }
-      trailing={unread > 0 ? <UnreadCount count={unread} quiet /> : undefined}
-      aria-label={title}
-      aria-current={open ? "true" : undefined}
-      onClick={onOpen}
-    />
+          {unread > 0 && <UnreadCount count={unread} quiet />}
+        </div>
+      </div>
+    </article>
   );
 }

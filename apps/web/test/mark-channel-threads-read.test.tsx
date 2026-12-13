@@ -148,14 +148,27 @@ describe("the workbench's mark-all button", () => {
         state.calls.push({ method: "reads.markThreadRead", args: [orgId, threadId] });
         unread.set(threadId, 0);
       };
-    // This browser last showed this conversation's topics: it opens on them.
+    // This browser last showed this conversation's topics: it opens on them. A narrow window, so the topics view's
+    // own auto-open (the workbench opens its most recent topic on a wide one) leaves this test the mark alone.
     storage.set(`${STORAGE_KEYS.conversationView}.${ENG_ID}`, "topics");
+    const realMatchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof realMatchMedia;
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
     await settle(8);
 
     const topics = screen().getByRole("region", { name: "Threads desta conversa" });
-    const badgeOf = (title: string) =>
-      within(topics).getByRole("button", { name: title }).querySelector(".sidebar__unread--quiet")?.textContent ?? null;
+    // The row is the article the prototype's trow draws: its title is the button inside it, its count its end.
+    const rowOf = (title: string) => topics.querySelector(`.topic-row[aria-label="${title}"]`);
+    const badgeOf = (title: string) => rowOf(title)?.querySelector(".sidebar__unread--quiet")?.textContent ?? null;
     expect(badgeOf("Topico eng um")).toBe("2");
     expect(badgeOf("Topico eng dois")).toBe("1");
 
@@ -170,10 +183,13 @@ describe("the workbench's mark-all button", () => {
     expect(state.calls.some((c) => c.method === "reads.markAllThreadsRead")).toBe(false);
     expect(badgeOf("Topico eng um")).toBeNull();
     expect(badgeOf("Topico eng dois")).toBeNull();
-    expect(within(topics).queryByRole("button", { name: "Marcar tudo como lido" })).toBeNull();
+    // The bar's button is always there (prototype v2): with nothing unread it stays, disabled.
+    const markAll = within(topics).getByRole("button", { name: "Marcar tudo como lido" }) as HTMLButtonElement;
+    expect(markAll.disabled).toBe(true);
     // The other conversation's unread topic was never marked and still reads as unread.
     expect(unread.get(GEN_A)).toBe(1);
     const general = await api.threads.list(ORG_ID, { channelId: GENERAL_ID });
     expect(general.threads.find((t) => t.id === GEN_A)?.unread).toBe(1);
+    window.matchMedia = realMatchMedia;
   });
 });
