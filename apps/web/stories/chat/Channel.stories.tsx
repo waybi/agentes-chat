@@ -1,6 +1,6 @@
 import type { ThreadInfo } from "@agenteschat/client";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import { ADA_ID, ENG_ID, NOW, ORG_ID, screen } from "../app";
 
 const meta = {
@@ -58,6 +58,15 @@ function dressed(row: ThreadInfo): ThreadInfo {
   return base;
 }
 
+/** The workbench's own list, where its rows are: the docked topic repeats a row's title in its head, so a query by
+ *  words alone would find both. */
+const topicList = () =>
+  waitFor(() => {
+    const list = document.querySelector(".topic-workbench__list");
+    if (!list) throw new Error("the topics workbench's list did not open");
+    return list as HTMLElement;
+  });
+
 /** #eng's topics: the bar, every state on a row, a mission's progress and the foot; the wide window opens its first. */
 const topicStory = (unread: boolean): StoryObj => ({
   ...screen(`/org/${ORG_ID}/c/${ENG_ID}`, {
@@ -97,9 +106,8 @@ const topicStory = (unread: boolean): StoryObj => ({
     },
     play: async () => {
       await userEvent.click(await within(document.body).findByRole("radio", { name: /^Topics/ }, { timeout: 5000 }));
-      await expect(
-        await within(document.body).findByText("The login still answers 401", {}, { timeout: 5000 }),
-      ).toBeVisible();
+      const list = await topicList();
+      await expect(await within(list).findByText("The login still answers 401", {}, { timeout: 5000 })).toBeVisible();
     },
   }),
   parameters: {
@@ -119,9 +127,12 @@ export const TopicResolvedClosed: StoryObj = {
   ...topicStory(true),
   play: async () => {
     await userEvent.click(await within(document.body).findByRole("radio", { name: /^Topics/ }, { timeout: 5000 }));
-    const title = await within(document.body).findByText("Refunds take six days", {}, { timeout: 5000 });
+    const list = await topicList();
+    const title = await within(list).findByText("Refunds take six days", {}, { timeout: 5000 });
     const row = title.closest(".topic-row") as HTMLElement;
     await userEvent.click(within(row).getByRole("button", { name: "Close" }));
-    await expect(await within(document.body).findByText(/^Thread closed/)).toBeVisible();
+    // The toast rises in: its words are there at once, its box drawn a frame later.
+    const closed = await within(document.body).findByText(/^Thread closed/, {}, { timeout: 5000 });
+    await waitFor(() => expect(closed).toBeVisible());
   },
 };
