@@ -11246,6 +11246,7 @@
       "rename": "Renombrar",
       "titleLabel": "Título del hilo",
       "seeInChannel": "Ver en #{{channel}}",
+      "seeInDm": "Ver en el DM",
       "composer": "Responder en el hilo",
       "origin_one": "{{name}} creó el hilo a partir de {{count}} mensaje en #{{channel}} · {{time}}",
       "origin_many": "{{name}} creó el hilo a partir de {{count}} mensajes en #{{channel}} · {{time}}",

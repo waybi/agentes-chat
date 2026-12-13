@@ -28,7 +28,8 @@ export function Tabs<V extends string>({
   variant?: "line" | "segmented";
   /** At the end of the list, after the tabs: a menu of the tabs that don't fit ("More"). */
   after?: ReactNode;
-  children: ReactNode;
+  /** The panels; a switch between views a page draws itself has none. */
+  children?: ReactNode;
 }) {
   const seg = variant === "segmented";
   const refs = useRef<(HTMLButtonElement | null)[]>([]);

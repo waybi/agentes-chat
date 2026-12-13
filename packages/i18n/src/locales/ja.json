@@ -10446,6 +10446,7 @@
       "rename": "名前を変更",
       "titleLabel": "スレッドのタイトル",
       "seeInChannel": "#{{channel}}で見る",
+      "seeInDm": "DMで見る",
       "composer": "スレッドで返信",
       "origin_other": "{{name}}が#{{channel}}の{{count}}件のメッセージからスレッドを作成しました · {{time}}",
       "archivedTitle": "アーカイブ済み · 閲覧のみ。",

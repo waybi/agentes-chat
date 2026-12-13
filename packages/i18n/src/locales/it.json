@@ -11324,6 +11324,7 @@
       "rename": "Rinomina",
       "titleLabel": "Titolo del thread",
       "seeInChannel": "Vedi in #{{channel}}",
+      "seeInDm": "Vedi nella DM",
       "composer": "Rispondi nel thread",
       "origin_one": "{{name}} ha creato il thread da {{count}} messaggio in #{{channel}} · {{time}}",
       "origin_many": "{{name}} ha creato il thread da {{count}} messaggi in #{{channel}} · {{time}}",
