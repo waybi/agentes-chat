@@ -11,7 +11,8 @@
   display: flex;
 }
 
-/* The list: the column alone (a narrow window, or no topic open), 300 to 360px beside a docked topic. */
+/* The list: the column alone (a narrow window, or no topic open), 300 to 360px beside a docked topic. The
+   1200/1360 main-width tiers and every column width here are mirrored in workbench-layout.ts (the test's copy). */
 .topic-workbench__list {
   flex: 1 1 auto;
   max-width: 720px;

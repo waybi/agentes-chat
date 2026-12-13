@@ -16,6 +16,12 @@
   box-shadow: inset 1px 0 0 var(--line);
 }
 
+/* Beside the topic on a narrower main area (1200 to 1359, see workbench-layout.ts): the list (360px) and the
+   topic (at least 360px) keep their columns, so the drawer gives: 1200 -> 480px, 1327 -> 520px (its cap). */
+.topic-drawer--docked.topic-drawer--narrow {
+  flex: 0 0 clamp(360px, 40%, 520px);
+}
+
 /* Over the topic, which keeps its place underneath (no scrim: the topic stays readable beside it). */
 .topic-drawer--over {
   position: absolute;
