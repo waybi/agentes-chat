@@ -65,9 +65,11 @@ export const STRETCH = {
  */
 export const PERSON_ASKED_MS = 4 * 3600_000;
 
-/** Nobody asked for the stretch's work: an agent wrote its first message, or it is a routine's brief. */
+/** Nobody asked for the stretch's work: an agent wrote its first message (not a person-requested mission wake), or it is a routine's brief. */
 const unattendedSql = (orgId: string, stretchId: string) => sql`exists (select 1 from ${messages} m
-  where m.org_id = ${orgId}::uuid and m.id = ${stretchId}::uuid and (m.author_type = 'agent' or m.meta ? 'routineBrief'))`;
+  where m.org_id = ${orgId}::uuid and m.id = ${stretchId}::uuid
+    and (m.meta ? 'routineBrief'
+      or (m.author_type = 'agent' and coalesce(m.meta->'missionInbox'->>'requestedBy', '') = '')))`;
 
 /**
  * Whether a stretch is work a person asked for (their message, decision or Continuar opened it) within
