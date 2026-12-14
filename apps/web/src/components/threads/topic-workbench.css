@@ -19,6 +19,9 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
+  /* No child paints past the column while it holds no width (a stubbed width can leave it at zero): a phone's
+     detail takes the column whole, a docked one has its own room. */
+  overflow: hidden;
 }
 .topic-workbench__nav {
   flex: none;
@@ -278,7 +281,8 @@ html:not([data-pointer]) .topic-row__name:focus-visible {
   height: 20px;
   padding: 0 var(--space-2);
   border-radius: var(--radius-sm);
-  gap: var(--space-1);
+  /* One of the kit's icon gaps (8/6/10), as every chip's glyph keeps: 4 reads as a clipped icon. */
+  gap: var(--space-1h);
   font-size: var(--text-xs);
 }
 .topic-workbench .thread-chip--work {
@@ -299,7 +303,8 @@ html:not([data-pointer]) .topic-row__name:focus-visible {
 }
 /* "Resolved?": an outline in the wait's orange, with the close at its end (prototype `.chip--resolve`). */
 .topic-workbench .topic-chip--resolve {
-  padding-right: var(--space-1);
+  /* The same room at both ends: the close keeps its own 4 inside, so the chip's frame stays symmetric. */
+  padding-right: var(--space-2);
   background: transparent;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 60%, transparent);
   color: color-mix(in srgb, var(--warn) 72%, var(--ink));

@@ -120,6 +120,8 @@
   "fieldwidth@1280 input.ac-input in div.ac-field at div.vlt-fields",
   "fieldwidth@320 input.ac-input in div.ac-field at div.vlt-fields",
   "fieldwidth@390 input.ac-input in div.ac-field at div.vlt-fields",
+  "floating@1280 aside.thread-panel.thread-panel--docked in aside.thread-panel.thread-panel--docked",
+  "floating@1280 aside.thread-panel.thread-panel--docked in div.topic-workbench__detail",
   "groupedge@1280 div.ac-grouphead in ul.nac-pick__list",
   "groupedge@320 div.ac-grouphead in ul.ap-agents",
   "groupedge@320 div.ac-grouphead in ul.nac-pick__list",

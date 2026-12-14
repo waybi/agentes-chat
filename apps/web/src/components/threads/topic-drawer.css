@@ -35,6 +35,20 @@
   box-shadow: var(--e3);
 }
 
+/* A phone has no column beside the topic, whatever a component test's stubbed width says: a drawer drawn as the
+   docked column covers the workbench as the phone's own step does, instead of squeezing the list to nothing. */
+@media (max-width: 760px) {
+  .topic-drawer--docked,
+  .topic-drawer--narrow {
+    position: absolute;
+    inset: 0;
+    z-index: var(--z-dialog);
+    width: auto;
+    flex: none;
+    box-shadow: var(--e3);
+  }
+}
+
 /* Full screen: the drawer covers the workbench (the list and the topic under it), whichever width tier it came from.
    Above the covering drawer, so the full one is the one on top. */
 .topic-drawer--full {
@@ -49,7 +63,8 @@
 .topic-drawer__head {
   flex: none;
   display: flex;
-  align-items: center;
+  /* Top, not middle: the kind's mark leads the first line's capitals (`.ac-captop`), whatever the title wraps to. */
+  align-items: flex-start;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
   box-shadow: inset 0 -1px 0 var(--line);
@@ -71,7 +86,23 @@
   flex: none;
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+  /* Two plated icons stand 8 apart (rule 8); 4 reads as one control split in two. */
+  gap: var(--space-2);
+}
+
+/* The phone's width: the words take the whole line and the actions the one under it, so a long address keeps one
+   line instead of three beside five buttons. */
+@media (max-width: 760px) {
+  .topic-drawer__head {
+    flex-wrap: wrap;
+    row-gap: var(--space-1);
+  }
+  .topic-drawer__words {
+    min-width: 10rem;
+  }
+  .topic-drawer__acts {
+    margin-inline-start: auto;
+  }
 }
 
 .topic-drawer__body {

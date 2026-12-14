@@ -140,7 +140,7 @@ function DrawerHead({
         />
       )}
       {icon}
-      <span className="topic-drawer__words">
+      <span className="topic-drawer__words ac-captop">
         <span className="topic-drawer__title">{title}</span>
         {subtitle && <span className="topic-drawer__facts small muted">{subtitle}</span>}
       </span>
