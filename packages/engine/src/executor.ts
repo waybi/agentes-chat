@@ -2372,11 +2372,14 @@ async function executeRunInner(
           const kept = keptToolGroups(previous, granted);
           // A picture's, a video's or a PDF's conversation sees the file with the Drive's tools too (ADR 0208).
           const media = live && (await isMediaConversation(db, run.orgId, run.channelId).catch(() => false));
-          const keep = [
-            ...kept.used,
-            ...kept.listed,
+          // What this message needs comes first: the cap keeps the head of this list, so the tools that open the
+          // message's files can never be the ones it drops.
+          const message = [
             ...(live ? [LIVE_FILES_GROUP, ...(media ? [toolGroupKey({ scope: "drive:read" })] : [])] : []),
+            // The message's words may not mention its file (it may have none), and the agent has to open it.
+            ...(Array.isArray(trigger?.meta.artifacts) ? [toolGroupKey({ scope: "drive:read" })] : []),
           ];
+          const keep = [...message, ...kept.used, ...kept.listed];
           const choice = await chooseToolGroups(judge, {
             orgId: run.orgId,
             agentId: agent.id,
@@ -2385,8 +2388,7 @@ async function executeRunInner(
             message: trigger?.body ?? "",
             recent,
             tools: granted,
-            // The message's words may not mention its file (it may have none), and the agent has to open it.
-            keep: Array.isArray(trigger?.meta.artifacts) ? [...keep, toolGroupKey({ scope: "drive:read" })] : keep,
+            keep,
             previous: previous?.toolGroups,
             group: startGroup,
             lean: Boolean(channelRow && isAgentOnlyDm(channelRow)),

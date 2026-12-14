@@ -7,7 +7,15 @@ import { JevOffError } from "./jev-key";
 import type { Judge, JudgeGroup } from "./judge";
 import { inChannelRun } from "./run-scope";
 import { replyThreadOf } from "./runs";
-import { deferrableGroups, isCore, type ToolGroup, toolGroupKey } from "./tools/directory";
+import {
+  DIRECTORY_MAX_CHARS,
+  DIRECTORY_MAX_TOOLS,
+  deferrableGroups,
+  isCore,
+  sizeOf,
+  type ToolGroup,
+  toolGroupKey,
+} from "./tools/directory";
 import type { ToolDefinition } from "./tools/types";
 
 /**
@@ -130,6 +138,41 @@ export function roleDefaultGroups(
 }
 
 /**
+ * The connections `presentTools` folds into their two directory tools (`*_find_tools` / `*_use_tool`), by the same
+ * size rule it uses.
+ */
+function foldedConnections(tools: readonly ToolDefinition[]): Set<string> {
+  const byConnection = new Map<string, ToolDefinition[]>();
+  for (const t of tools) {
+    if (!t.connectionId) continue;
+    const group = byConnection.get(t.connectionId) ?? [];
+    group.push(t);
+    byConnection.set(t.connectionId, group);
+  }
+  const folded = new Set<string>();
+  for (const [id, group] of byConnection) {
+    const chars = group.reduce((n, t) => n + sizeOf(t), 0);
+    if (group.length > DIRECTORY_MAX_TOOLS || chars > DIRECTORY_MAX_CHARS) folded.add(id);
+  }
+  return folded;
+}
+
+/** What a group costs in the prompt: a folded connection's whole set counts as the two tools that stand for it. */
+function presentedCount(group: ToolGroup, folded: ReadonlySet<string>): number {
+  let count = 0;
+  const counted = new Set<string>();
+  for (const t of group.tools) {
+    if (t.connectionId && folded.has(t.connectionId)) {
+      if (!counted.has(t.connectionId)) {
+        counted.add(t.connectionId);
+        count += 2;
+      }
+    } else count += 1;
+  }
+  return count;
+}
+
+/**
  * Enforces the hard cap on non-core groups (`maxLoadedGroups`, default 4) and the soft cap on total loaded tools
  * (`softMaxLoadedTools`, default 45; at least one priority group is allowed even if oversized).
  */
@@ -142,6 +185,7 @@ export function capLoadedGroups(
   const maxGroups = maxLoadedGroups();
   const softMax = softMaxLoadedTools();
   const byKey = new Map(all.map((g) => [g.key, g]));
+  const folded = foldedConnections(tools);
   const coreCount = tools.filter((t) => isCore(t)).length;
   const selected: string[] = [];
   const seen = new Set<string>();
@@ -153,10 +197,11 @@ export function capLoadedGroups(
     if (!group) continue;
     seen.add(key);
     const directoryPair = selected.length + 1 < all.length ? 2 : 0;
-    const nextTotal = toolCount + group.tools.length + directoryPair;
+    const cost = presentedCount(group, folded);
+    const nextTotal = toolCount + cost + directoryPair;
     if (selected.length > 0 && nextTotal > softMax) continue;
     selected.push(key);
-    toolCount += group.tools.length;
+    toolCount += cost;
   }
   const keptSet = new Set(keptKeys);
   const keptSelected = selected.filter((k) => keptSet.has(k));
@@ -226,7 +271,10 @@ export async function chooseToolGroups(
   },
 ): Promise<ToolGroupChoice> {
   const all = deferrableGroups(input.tools);
-  const rawKept = all.filter((g) => input.keep?.includes(g.key)).map((g) => g.key);
+  // `keep` comes in priority order (what this message needs first, then what the previous run used, then what it
+  // listed): a cap that drops the tail must drop the least needed group, so the order is kept, not the directory's.
+  const granted = new Set(all.map((g) => g.key));
+  const rawKept = [...new Set((input.keep ?? []).filter((k) => granted.has(k)))];
   const kept = capLoadedGroups(rawKept, [], all, input.tools);
   const groups = all.filter((g) => !kept.includes(g.key));
   const none = (source: ToolGroupChoice["source"]): ToolGroupChoice => ({ groups: kept, scores: {}, source, kept });
@@ -383,8 +431,9 @@ export async function recentForJudge(
 /**
  * The groups a run keeps without asking the judge (ADR 0043, token-trim B1): by default, only the groups of the tools
  * the agent's previous run in this conversation actually called (`used`). Previously listed groups (`listed`) are
- * inherited within `KEEP_LOADED_MS` only when that run's choice came directly from `judge` and stayed within
- * `maxLoadedGroups()` (4), preventing a single timeout/error fallback from locking all 12 groups in for an hour.
+ * inherited within `KEEP_LOADED_MS` only when that run's choice came from `judge`, or from `none` (it kept what it
+ * had and never asked, which is a capped set too), and stayed within `maxLoadedGroups()` (4). That prevents a single
+ * timeout/error fallback from locking all 12 groups in for an hour, without dropping a warm set every other run.
  * Setting `TOOL_PRUNE_KEEP_LISTED=1` restores unconditional `listed` inheritance.
  */
 export function keptToolGroups(
@@ -396,10 +445,9 @@ export function keptToolGroups(
   const names = new Set(previous.calledTools);
   const warm = now - previous.updatedAt.getTime() < KEEP_LOADED_MS;
   const prevGroups = previous.toolGroups ?? [];
+  const trusted = previous.toolGroupSource === "judge" || previous.toolGroupSource === "none";
   const inheritListed =
-    warm &&
-    (keepListedLegacy() ||
-      (previous.toolGroupSource === "judge" && !prevGroups.includes("*") && prevGroups.length <= maxLoadedGroups()));
+    warm && (keepListedLegacy() || (trusted && !prevGroups.includes("*") && prevGroups.length <= maxLoadedGroups()));
   const listed = new Set(inheritListed ? prevGroups : []);
   const used = new Set(tools.filter((t) => names.has(t.name)).map(toolGroupKey));
   return {

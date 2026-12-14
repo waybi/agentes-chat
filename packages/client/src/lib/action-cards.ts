@@ -63,8 +63,8 @@ const STEPS: ReadonlySet<string> = new Set<ConnectAiStep>(["claude", "chatgpt", 
 export interface StretchCard {
   kind: "stretch_paused";
   state: "paused" | "continued";
-  /** `runs`: the steps agents may take on their own ran out (`limit`, never shown); `spend`: `limit`% of an agent's monthly budget. */
-  reason: "runs" | "spend";
+  /** `runs`: the steps agents may take on their own ran out (`limit`, never shown); `spend`: `limit`% of an agent's monthly budget; `tokens`: the input tokens of the stretch passed `limit` (never shown as a share). */
+  reason: "runs" | "spend" | "tokens";
   limit: number;
   /** The person behind the work (else the routine's creator): with the agents' owners and admins, who may go on. */
   forUserId: string | null;
@@ -80,7 +80,7 @@ export function stretchCardOf(meta: Record<string, unknown> | null | undefined):
   return {
     kind: "stretch_paused",
     state: raw.state === "continued" ? "continued" : "paused",
-    reason: raw.reason === "spend" ? "spend" : "runs",
+    reason: raw.reason === "spend" ? "spend" : raw.reason === "tokens" ? "tokens" : "runs",
     limit: raw.limit,
     forUserId: typeof raw.forUserId === "string" ? raw.forUserId : null,
     agentIds: raw.agentIds.filter((id): id is string => typeof id === "string"),
@@ -92,14 +92,15 @@ export function stretchCardOf(meta: Record<string, unknown> | null | undefined):
 /**
  * "Ada e Theo pararam para checar com você antes de continuar", in the reader's language. A budget pause says the
  * share it used, and `cost` that share in money for people who may see it ("US$ 10,00"). No step count: it means
- * nothing to the person (an old card's `limit` on a run pause is never shown).
+ * nothing to the person (an old card's `limit` on a run pause is never shown), and a `tokens` pause's `limit` is a
+ * token count, not a share, so it reads like a run pause.
  */
 export function stretchCardText(t: TFunction, card: StretchCard, names: string[], cost?: string | null) {
   // Plurals by `count` and the `_cost` context are past what the typed keys can check here.
   const say = t as unknown as (key: string, options: Record<string, unknown>) => string;
   const agents = joinNames(names, t);
   const count = names.length;
-  if (card.reason === "runs") return say("chat.body.stretch_paused_runs", { agents, count });
+  if (card.reason !== "spend") return say("chat.body.stretch_paused_runs", { agents, count });
   return say("chat.body.stretch_paused_spend", {
     agents,
     count,

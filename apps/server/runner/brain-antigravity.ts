@@ -246,15 +246,7 @@ const tokens = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v
 function usageOf(u: Record<string, unknown>) {
   const input = tokens(u.input_tokens);
   const cacheRead = tokens(u.cache_read_tokens);
-  const output = tokens(u.output_tokens);
-  const total = tokens(u.total_tokens);
-  const wholeInput =
-    total > 0 && input + cacheRead + output <= total
-      ? input + cacheRead
-      : input >= cacheRead
-        ? input
-        : input + cacheRead;
-  return { input: wholeInput, output, cacheRead };
+  return { input: input >= cacheRead ? input : input + cacheRead, output: tokens(u.output_tokens), cacheRead };
 }
 
 export interface AntigravityTurnInput {

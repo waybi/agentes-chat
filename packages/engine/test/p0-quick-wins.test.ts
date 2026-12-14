@@ -2,10 +2,12 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { asc, schema } from "@agenteschat/db";
 import {
   answerNow,
+  capLoadedGroups,
   chooseToolGroups,
   createFakeJudge,
   DEFAULT_MAX_LOADED_GROUPS,
   DEFAULT_SOFT_MAX_TOOLS,
+  deferrableGroups,
   drainOutbox,
   insertMessage,
   type Judge,
@@ -194,6 +196,51 @@ describe("P0-3a: tool-group pruning breaks 12-group ratchet lock and bounds load
     expect(choice.groups.length).toBeLessThanOrEqual(4);
     const shown = presentTools(manyTools, undefined, choice.groups);
     expect(shown.length).toBeLessThanOrEqual(45);
+  });
+
+  test("the cap keeps the head of `keep`: the tools a message needs survive a longer kept list", async () => {
+    const allTools = [...twelveGroupTools(), makeTool("open_file", "files:read")];
+    const choice = await chooseToolGroups(
+      createFakeJudge(() => 0),
+      {
+        orgId: "org-1",
+        agent: { name: "Ada", role: "Developer", instructions: "" },
+        message: "what is in this?",
+        recent: [],
+        tools: allTools,
+        // The order the executor passes: what this message needs, then what the previous run used, then what it listed.
+        keep: ["files", "drive", "issues", "browser", "github", "calendar"],
+      },
+    );
+    // Four are kept, the judge is not asked, and the files and the Drive are in: the agent can open what was sent.
+    expect(choice.source).toBe("none");
+    expect(choice.kept).toEqual(["files", "drive", "issues", "browser"]);
+    expect(choice.groups).toEqual(["files", "drive", "issues", "browser"]);
+  });
+
+  test("a run that kept its groups without asking (`none`) passes them on, a timeout still does not", () => {
+    const allTools = twelveGroupTools();
+    const now = Date.now();
+    const afterNone: PreviousRun = {
+      id: "run-3",
+      updatedAt: new Date(now - 60_000),
+      toolGroups: ["issues", "sentry"],
+      toolGroupSource: "none",
+      autoModel: null,
+      calledTools: ["issues_tool_1"],
+    };
+    expect(keptToolGroups(afterNone, allTools, now)).toEqual({ used: ["issues"], listed: ["sentry"] });
+  });
+
+  test("a big connector costs its two directory tools, not its whole set, against the soft cap", () => {
+    const manyTools = [
+      ...Array.from({ length: 20 }, (_, i) => makeTool(`core_${i}`, "")),
+      ...Array.from({ length: 50 }, (_, i) =>
+        makeTool(`big_${i}`, "big:read", { connectionId: "conn-1", connectorLabel: "Big" }),
+      ),
+      ...Array.from({ length: 8 }, (_, i) => makeTool(`issues_${i}`, "issues:read")),
+    ];
+    expect(capLoadedGroups(["big", "issues"], [], deferrableGroups(manyTools), manyTools)).toEqual(["big", "issues"]);
   });
 });
 

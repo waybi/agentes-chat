@@ -65,7 +65,8 @@ export interface BlockedTool {
  */
 export type BlockedTools = () => Promise<{ tools: BlockedTool[]; ask: string | null; connectors?: MissingConnector[] }>;
 
-const sizeOf = (t: ToolDefinition) => t.name.length + t.description.length + JSON.stringify(t.inputSchema).length;
+export const sizeOf = (t: ToolDefinition) =>
+  t.name.length + t.description.length + JSON.stringify(t.inputSchema).length;
 
 /** The first word all the tools' names share (`tiktok_ad_create`, `tiktok_report_get` → `tiktok`), or "". */
 function sharedFirstWord(tools: ToolDefinition[]) {
