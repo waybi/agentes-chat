@@ -10466,13 +10466,25 @@
       "listLabel": "此会话中的话题",
       "emptyTitle": "还没有话题",
       "emptyText": "回复任意一条消息，它就会成为话题。",
-      "hint": "回复任意一条消息即可开启话题。"
+      "hint": "回复任意一条消息即可开启话题。",
+      "backToList": "返回话题列表",
+      "backToMessages": "返回消息"
     },
     "drawer": {
       "label": "话题产物",
       "openInViewer": "在查看器中打开",
       "openLink": "打开链接",
-      "openPage": "打开文件页面"
+      "openPage": "打开文件页面",
+      "fullscreen": "全屏",
+      "exitFullscreen": "退出全屏",
+      "star": "添加到收藏",
+      "unstar": "取消收藏",
+      "starred": "已收藏",
+      "unstarred": "已取消收藏",
+      "copyLink": "复制链接",
+      "downloadStarted": "已开始下载",
+      "noFile": "此链接没有可下载的文件",
+      "back": "返回话题"
     },
     "side": {
       "label": "话题",

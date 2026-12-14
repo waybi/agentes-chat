@@ -11301,13 +11301,25 @@
       "listLabel": "Thread di questa conversazione",
       "emptyTitle": "Ancora nessun thread",
       "emptyText": "Rispondi a un messaggio qualsiasi e diventa un thread.",
-      "hint": "Rispondi a un messaggio qualsiasi per aprire un thread."
+      "hint": "Rispondi a un messaggio qualsiasi per aprire un thread.",
+      "backToList": "Torna agli argomenti",
+      "backToMessages": "Torna ai messaggi"
     },
     "drawer": {
       "label": "File del thread",
       "openInViewer": "Apri nel visualizzatore",
       "openLink": "Apri il link",
-      "openPage": "Apri la pagina del file"
+      "openPage": "Apri la pagina del file",
+      "fullscreen": "Schermo intero",
+      "exitFullscreen": "Esci da schermo intero",
+      "star": "Aggiungi ai preferiti",
+      "unstar": "Rimuovi dai preferiti",
+      "starred": "Aggiunto ai preferiti",
+      "unstarred": "Rimosso dai preferiti",
+      "copyLink": "Copia link",
+      "downloadStarted": "Download avviato",
+      "noFile": "Questo link non ha file da scaricare",
+      "back": "Torna all'argomento"
     },
     "side": {
       "label": "Thread",

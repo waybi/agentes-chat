@@ -88,11 +88,17 @@ describe("a live file in a topic's drawer", () => {
     expect(document.querySelector(".topic-drawer .lf-page")).toBeNull();
     expect(document.querySelector(".topic-drawer .lf-head")).toBeNull();
     expect(field().readOnly).toBe(false);
-    // The header is the title and facts, open-the-page and close: nothing else presses there.
+    // The header is the title and facts, open-the-page, the drawer's five actions and close: nothing else presses there.
     const head = drawerEl().querySelector(".topic-drawer__head") as HTMLElement;
     const headButtons = [...head.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"));
-    expect(headButtons).toHaveLength(2);
+    expect(headButtons).toHaveLength(6);
     expect(headButtons[0]).toContain("página");
+    // Full screen, favorites, copy the link, download, close.
+    expect(headButtons[1]).toBe("Tela cheia");
+    expect(headButtons[2]).toBe("Adicionar aos favoritos");
+    expect(headButtons[3]).toBe("Copiar link");
+    expect(headButtons[4]).toBe("Baixar");
+    expect(headButtons[5]).toBe("Fechar");
     expect(head.textContent).toContain("Orçamento");
     // Nowhere in the drawer: share, present, versions, the file's conversation, delete.
     for (const name of [/Compartilhar/, /Apresentar/, /Versões/, /^Conversa/, /Excluir/]) {

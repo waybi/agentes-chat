@@ -10417,13 +10417,25 @@
       "listLabel": "이 대화의 스레드",
       "emptyTitle": "아직 스레드가 없어요",
       "emptyText": "메시지에 답장하면 스레드가 됩니다.",
-      "hint": "메시지에 답장해 스레드를 시작하세요."
+      "hint": "메시지에 답장해 스레드를 시작하세요.",
+      "backToList": "토픽 목록으로 돌아가기",
+      "backToMessages": "메시지로 돌아가기"
     },
     "drawer": {
       "label": "스레드 산출물",
       "openInViewer": "뷰어에서 열기",
       "openLink": "링크 열기",
-      "openPage": "파일 페이지 열기"
+      "openPage": "파일 페이지 열기",
+      "fullscreen": "전체 화면",
+      "exitFullscreen": "전체 화면 종료",
+      "star": "즐겨찾기에 추가",
+      "unstar": "즐겨찾기에서 제거",
+      "starred": "즐겨찾기에 추가됨",
+      "unstarred": "즐겨찾기에서 제거됨",
+      "copyLink": "링크 복사",
+      "downloadStarted": "다운로드를 시작했습니다",
+      "noFile": "이 링크에는 내려받을 파일이 없습니다",
+      "back": "토픽으로 돌아가기"
     },
     "side": {
       "label": "스레드",

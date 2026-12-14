@@ -11223,13 +11223,25 @@
       "listLabel": "Hilos de esta conversación",
       "emptyTitle": "Aún no hay hilos",
       "emptyText": "Responde a cualquier mensaje y se convierte en uno.",
-      "hint": "Responde a cualquier mensaje para abrir un hilo."
+      "hint": "Responde a cualquier mensaje para abrir un hilo.",
+      "backToList": "Volver a los temas",
+      "backToMessages": "Volver a los mensajes"
     },
     "drawer": {
       "label": "Archivos del hilo",
       "openInViewer": "Abrir en el visor",
       "openLink": "Abrir el enlace",
-      "openPage": "Abrir la página del archivo"
+      "openPage": "Abrir la página del archivo",
+      "fullscreen": "Pantalla completa",
+      "exitFullscreen": "Salir de pantalla completa",
+      "star": "Añadir a favoritos",
+      "unstar": "Quitar de favoritos",
+      "starred": "Añadido a favoritos",
+      "unstarred": "Quitado de favoritos",
+      "copyLink": "Copiar enlace",
+      "downloadStarted": "Descarga iniciada",
+      "noFile": "Este enlace no tiene ningún archivo para descargar",
+      "back": "Volver al tema"
     },
     "side": {
       "label": "Hilo",

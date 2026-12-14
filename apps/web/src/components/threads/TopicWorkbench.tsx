@@ -28,6 +28,7 @@ import { ErrorState, LoadingList } from "@/components/Loading";
 import { usePageRoom } from "@/components/live/room";
 import { MissionStatusChip, missionSummaryStatusKey } from "@/components/missions/MissionBits";
 import { MissionsTab } from "@/components/missions/MissionList";
+import { useMediaQuery } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { UnreadCount } from "@/components/Sidebar";
 import { lazyDialog } from "@/lib/lazy-dialog";
@@ -52,6 +53,9 @@ export function TopicWorkbench({
   onOpen,
   onNewMission,
   ready = true,
+  detailOpen = false,
+  onBackFromDetail,
+  onBackToMessages,
   children,
 }: {
   channelId: string;
@@ -61,6 +65,12 @@ export function TopicWorkbench({
   onNewMission: () => void;
   /** The conversation's messages are painted: only then is the list asked for (never while they open). */
   ready?: boolean;
+  /** `children` is the open topic's detail: on the phone and the tablet it replaces the list instead of standing beside it. */
+  detailOpen?: boolean;
+  /** The detail's way back to the list, where it replaces it (the view switcher holds that step on a wide window). */
+  onBackFromDetail?: (() => void) | undefined;
+  /** The phone's list: back to the conversation's messages. */
+  onBackToMessages?: (() => void) | undefined;
   children?: ReactNode;
 }) {
   const { t, i18n } = useTranslation();
@@ -77,6 +87,13 @@ export function TopicWorkbench({
   const [rootEl, setRootEl] = useState<HTMLDivElement | null>(null);
   const [layout, setLayout] = useState<WorkbenchTier>("over");
   const [drawer, setDrawer] = useState<{ topic: string; target: DrawerTarget } | null>(null);
+  // The prototype's viewport tiers (L745): the five columns from 1280, the list-or-detail tablet (761–1279), and the
+  // phone's one column under 761. The drawer's own docked/covering is the main area's width (`workbenchColumns`); these
+  // two say only which of the topic's steps stand side by side. JS, not CSS: `responsive.css` keeps its own
+  // breakpoints (the UI counter's list), and its tablet ends at 1199 where the prototype's runs to 1279.
+  const desktop = useMediaQuery("(min-width: 1280px)");
+  const phone = useMediaQuery("(max-width: 760px)");
+  const detailOnly = detailOpen && !desktop;
   useLayoutEffect(() => {
     if (!rootEl) return;
     const read = () => setLayout(workbenchColumns(rootEl.clientWidth).tier);
@@ -109,8 +126,21 @@ export function TopicWorkbench({
     setQ("");
   };
   return (
-    <div className="topic-workbench" ref={setRootEl} data-layout={layout}>
+    <div className="topic-workbench" ref={setRootEl} data-layout={layout} data-list={detailOnly ? "hidden" : "shown"}>
       <section className="topic-workbench__list" aria-label={t("threads.workbench.listLabel")}>
+        {phone && !detailOnly && onBackToMessages && (
+          <div className="topic-workbench__nav">
+            <Button
+              size="sm"
+              variant="ghost"
+              iconOnly
+              icon="chevronLeft"
+              aria-label={t("threads.workbench.backToMessages")}
+              title={t("threads.workbench.backToMessages")}
+              onClick={onBackToMessages}
+            />
+          </div>
+        )}
         <div className="topic-workbench__tools">
           <div className="topic-workbench__tabs">
             <Segmented
@@ -203,13 +233,35 @@ export function TopicWorkbench({
           </Link>
         </div>
       </section>
-      <TopicDrawerContext.Provider value={openDrawer}>{children}</TopicDrawerContext.Provider>
+      <TopicDrawerContext.Provider value={openDrawer}>
+        {/* `false` is a child React paints nothing for, so it must not hold the detail's column (the tablet's and
+            the phone's list fills the width alone: the prototype has no empty column beside it). */}
+        {Boolean(children) && (
+          <div className="topic-workbench__detail">
+            {detailOnly && onBackFromDetail && (
+              <div className="topic-workbench__nav">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  iconOnly
+                  icon="chevronLeft"
+                  aria-label={t("threads.workbench.backToList")}
+                  title={t("threads.workbench.backToList")}
+                  onClick={onBackFromDetail}
+                />
+              </div>
+            )}
+            {children}
+          </div>
+        )}
+      </TopicDrawerContext.Provider>
       <Suspense fallback={null}>
         {drawer && drawer.topic === openId && (
           <LazyTopicDrawer
             target={drawer.target}
-            docked={layout !== "over"}
-            narrow={layout === "narrow"}
+            docked={desktop && layout !== "over"}
+            narrow={desktop && layout === "narrow"}
+            phone={phone}
             onClose={closeDrawer}
           />
         )}

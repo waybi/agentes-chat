@@ -11,6 +11,27 @@
   display: flex;
 }
 
+/* The detail the open topic stands in: its own column beside the list, or the column whole while the list gives way
+   (the tablet and the phone, see TopicWorkbench's viewport tiers). */
+.topic-workbench__detail {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.topic-workbench__nav {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) 0;
+}
+/* The tablet and the phone show the open topic in place of the list, never half over it. */
+.topic-workbench[data-list="hidden"] .topic-workbench__list {
+  display: none;
+}
+
 /* The list: the column alone (a narrow window, or no topic open), 300 to 360px beside a docked topic. The
    1200/1360 main-width tiers and every column width here are mirrored in workbench-layout.ts (the test's copy). */
 .topic-workbench__list {

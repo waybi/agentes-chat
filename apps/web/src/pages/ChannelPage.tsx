@@ -1116,12 +1116,29 @@ function ChannelView({
   }, [quote]);
   // The header search's results, in the same panel (one panel at a time; a thread a hit opened goes over them).
   const [searchOpen, setSearchOpen] = useState(Boolean(carried));
-  // The conversation's own topics, as a pane beside the messages (which stay mounted, out of sight). A topic opened
-  // there stands beside the list on a wide window and floats over it on a narrow one.
+  // The conversation's own topics, as a pane beside the messages (which stay mounted, out of sight). The open topic
+  // stands beside the list on the widest windows (1280 and up, the prototype's desktop); on the tablet (761–1279) it
+  // takes the list's place, and on the phone (760 and under) the list, the topic and its drawer are one column, each a
+  // step after the last.
   const [view, setView] = useConversationView(channel.id);
-  const wide = useMediaQuery("(min-width: 1200px)");
+  const phone = useMediaQuery("(max-width: 760px)");
   const topicsView = !chrome && readable && view === "topics";
-  const docked = topicsView && wide && Boolean(panel) && !searchOpen;
+  // In the topics view the open topic is always the workbench's own (docked beside the list or in its place), never the
+  // floating panel: that one is the messages view's thread and the search's results.
+  const docked = topicsView && Boolean(panel) && !searchOpen;
+  // The phone's topics are a step after the messages: Esc on the list (as its back button) returns to them, unless
+  // something nearer takes the key (a dialog, a menu, a field holding words).
+  useEffect(() => {
+    if (!phone || !topicsView || panel || searchOpen || !readable) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (document.querySelector(OPEN_LAYER) || typingInField(e.target)) return;
+      e.preventDefault();
+      setView("messages");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [phone, topicsView, panel, searchOpen, readable, setView]);
   // The thread a hit opened: it goes over the results, where any other thread takes their place.
   const hitThread = useRef(carried?.thread);
   const carry = headerSearch?.carry;
@@ -3811,14 +3828,17 @@ function ChannelView({
                       />
                     )}
                   </div>
-                  {/* The conversation's own topics, as a pane of their own; the open one stands beside them on a wide
-                  window, or floats over them (`SidePanel`) on a narrow one. */}
+                  {/* The conversation's own topics, as a pane of their own; the open one stands beside them on the
+                  widest windows, takes their place on the tablet, and is the phone's next step (with the drawer's). */}
                   {topicsView && (
                     <TopicWorkbench
                       channelId={channel.id}
                       openId={panel?.id ?? null}
                       onOpen={(id) => setPanel({ id, reply: false })}
                       onNewMission={() => setMissionDraft("")}
+                      detailOpen={docked && Boolean(panel)}
+                      onBackFromDetail={() => setPanel(null)}
+                      onBackToMessages={() => setView("messages")}
                       // The list waits for the messages' frame, so it never competes with the conversation opening;
                       // messages that failed to load are another matter: the topics are all this view shows.
                       ready={rowsPainted || channelMessages.isError}
