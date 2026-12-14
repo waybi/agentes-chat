@@ -148,8 +148,8 @@ describe("the workbench's mark-all button", () => {
         state.calls.push({ method: "reads.markThreadRead", args: [orgId, threadId] });
         unread.set(threadId, 0);
       };
-    // This browser last showed this conversation's topics: it opens on them. A narrow window, so the topics view's
-    // own auto-open (the workbench opens its most recent topic on a wide one) leaves this test the mark alone.
+    // This browser last showed this conversation's topics: it opens on them, with no topic open by itself, so the
+    // list's rows are all this test has to mark.
     storage.set(`${STORAGE_KEYS.conversationView}.${ENG_ID}`, "topics");
     const realMatchMedia = window.matchMedia;
     window.matchMedia = ((query: string) => ({

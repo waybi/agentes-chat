@@ -1131,7 +1131,6 @@ function ChannelView({
   // takes the list's place, and on the phone (760 and under) the list, the topic and its drawer are one column, each a
   // step after the last.
   const [view, setView] = useConversationView(channel.id);
-  const wide = useMediaQuery("(min-width: 1200px)");
   const phone = useMediaQuery("(max-width: 760px)");
   // A conversation with the two views (its messages and its topics): a channel's page or a DM's, never a page of its
   // own (a thread), a thread in the panel, a task's or file's conversation, or a code session.
@@ -1153,38 +1152,6 @@ function ChannelView({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [phone, topicsView, panel, searchOpen, readable, setView]);
-  // The topics view opens on its most recent topic on a wide window (prototype v2's `selectConv`), once per visit:
-  // never over the search's own panel, never on a narrow window whose panel would cover the list, and never again in
-  // this conversation after the person closed the panel here. Another conversation starts the rule again.
-  const autoTopic = useRef<{ channel: string; opened: boolean; closed: boolean }>({
-    channel: channel.id,
-    opened: false,
-    closed: false,
-  });
-  useEffect(() => {
-    if (autoTopic.current.channel !== channel.id) {
-      autoTopic.current = { channel: channel.id, opened: false, closed: false };
-    }
-    const taken = autoTopic.current;
-    if (taken.opened || taken.closed) return;
-    if (!topicsView || !wide || panel || searchOpen) return;
-    // The list's own answer: the panel waits for it, and a reload's empty frame never opens a topic.
-    if (!openThreads.isSuccess || openThreads.isPlaceholderData) return;
-    const first = openThreads.data?.threads[0];
-    if (!first) return;
-    taken.opened = true;
-    setPanel({ id: first.id, reply: false });
-  }, [
-    channel.id,
-    topicsView,
-    wide,
-    panel,
-    searchOpen,
-    openThreads.isSuccess,
-    openThreads.isPlaceholderData,
-    openThreads.data,
-    setPanel,
-  ]);
   // The thread a hit opened: it goes over the results, where any other thread takes their place.
   const hitThread = useRef(carried?.thread);
   const carry = headerSearch?.carry;
@@ -3909,11 +3876,7 @@ function ChannelView({
                             threadId={panel.id}
                             reply={panel.reply}
                             focusMessageId={panel.focus}
-                            onClose={() => {
-                              // The person's own close: no topic opens itself again here until another conversation.
-                              autoTopic.current.closed = true;
-                              setPanel(null);
-                            }}
+                            onClose={() => setPanel(null)}
                             onGone={() => {
                               setPanel(null, { replace: true });
                               toast.show(t("threads.view.notFoundTitle"));

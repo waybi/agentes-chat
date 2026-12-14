@@ -14,8 +14,8 @@ import { renderApp, renderPage, screen, settle } from "./render";
 /*
  * The topics workbench against prototype v2, the one authority for its bar, its rows, its chips and its foot: the
  * "Topics · conversation" bar with "Mark all as read" always there, a state chip on every row (the eleven the product
- * has), the one-click close on "Resolved?", the row's own shape, and a conversation's topics opening on their most
- * recent one on a wide window.
+ * has), the one-click close on "Resolved?", the row's own shape; a conversation's topics open only when the person
+ * picks one (no topic opens itself).
  */
 
 const AT = new Date(NOW.getTime() - 5 * 60_000).toISOString();
@@ -275,7 +275,7 @@ describe("the row and the foot (G7 + G8)", () => {
   });
 });
 
-describe("the topics view opens on its most recent topic (G7)", () => {
+describe("the topics view opens on no topic by itself", () => {
   const desktop = (on: boolean) => {
     const real = window.matchMedia;
     window.matchMedia = ((query: string) => ({
@@ -312,16 +312,17 @@ describe("the topics view opens on its most recent topic (G7)", () => {
     return { api, first };
   };
 
-  test("a wide window: the panel opens on the list's first topic, and the switcher stays", async () => {
+  test("a wide window: no topic opens by itself, and the switcher stays", async () => {
     const restore = desktop(true);
     try {
-      const { api, first } = await conversation();
+      const { api } = await conversation();
       storage.set(`${STORAGE_KEYS.conversationView}.${ENG_ID}`, "topics");
       const { router } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
-      await waitFor(() => expect(document.querySelector(".thread-panel--docked")).not.toBeNull(), {
-        timeout: 5000,
-      });
-      expect(router.state.location.search).toMatchObject({ thread: first.id });
+      await waitFor(() => expect(document.querySelector(".topic-workbench")).not.toBeNull(), { timeout: 5000 });
+      await settle(8);
+      // The person's own pick opens a topic; switching views never does (the 5.4 decision: no auto-open).
+      expect((router.state.location.search as { thread?: string }).thread).toBeUndefined();
+      expect(document.querySelector(".thread-panel--docked")).toBeNull();
       // The conversation's own header keeps both ways: no topic's bar hides the switch back to the messages.
       expect(screen().getByRole("tab", { name: /^Threads/ })).toBeTruthy();
       expect(screen().getByRole("tab", { name: /^Mensagens/ })).toBeTruthy();
