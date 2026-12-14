@@ -47,6 +47,48 @@
   max-width: none;
 }
 
+/* The bar on top (prototype v2 `.thead`): "Topics · conversation" on the left and "Mark all as read" on the right,
+   always there. The conversation's own header above it keeps the "Messages | Topics" switch: this bar never hides it. */
+.topic-workbench__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-h-lg);
+  padding: var(--space-2) var(--space-2) var(--space-1);
+}
+.topic-workbench__ttl {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  height: 30px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.topic-workbench__ttl-t {
+  flex: none;
+  white-space: nowrap;
+}
+/* No `text-overflow`: the name takes a line of its own and the clip draws the ellipsis. */
+.topic-workbench__ttl-s {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+  color: var(--muted);
+}
+.topic-workbench__sp {
+  flex: 1 1 auto;
+}
+
 /* Its own tools, which stay put while the rows scroll: the filters, then the search with what narrows it. */
 .topic-workbench__tools {
   flex: none;
@@ -95,42 +137,253 @@
   margin: var(--space-2) 0;
 }
 
+/* The foot (prototype v2 `.tfoot`): the new mission as the one wide card button, the hint under it, and the way to
+   every topic kept as quiet words. */
 .topic-workbench__foot {
   flex: none;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-  padding: var(--space-3) var(--space-3) var(--space-2);
-  font-size: var(--text-sm);
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-3);
+}
+/* 36 high, the prototype's `.newthing`, where the kit's own controls stand at 40. */
+.topic-workbench__new {
+  justify-content: center;
+  height: 36px;
+  border-color: var(--line);
+  background: var(--raised);
+  box-shadow: var(--e1);
+}
+.topic-workbench__new:hover {
+  background: var(--sunken);
+}
+.topic-workbench__hint {
+  margin: 0;
+  text-align: center;
+  font-size: var(--text-xs);
   color: var(--faint);
 }
-.topic-workbench__foot p {
-  flex: 1 1 180px;
-  margin: 0;
+.topic-workbench__all {
+  align-self: center;
+  font-size: var(--text-xs);
+  color: var(--muted);
 }
-.topic-workbench__foot a {
-  color: var(--ink2);
+.topic-workbench__all:hover {
+  color: var(--ink);
 }
 
-/* A topic is the kit's list row (`.ac-row`): who carries it, its title, the last line said in it, then what it waits
-   on and how many messages it holds. The open one stays lifted, as the row under the pointer does. */
-.topic-workbench .topic-row.is-open {
-  background: color-mix(in srgb, var(--sunken) 80%, var(--raised));
+/* A topic is the prototype's own row (`.trow`): a dot for its unread, its title and time, the last line said in it,
+   then its state, a mission's progress, its messages and its faces. The open one is the accent's, white words, as the
+   prototype has it; the product's accent is the agent blue. */
+.topic-row {
+  display: flex;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-2);
+  border-radius: var(--radius-item);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  line-height: 18px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) ease;
 }
-/* "Resolved?" as a tag (the Threads page's one-click close, said in words): the row is one button, so it only says. */
-.topic-row__resolved {
+.topic-row:hover {
+  background: var(--plate-soft);
+}
+.topic-row__dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: var(--space-1) 0 0;
+  border-radius: var(--radius-full);
+}
+.topic-row__dot[data-on] {
+  background: var(--agent);
+}
+.topic-row__body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.topic-row__head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.topic-row__name {
+  display: -webkit-box;
+  flex: 1 1 auto;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  text-align: left;
+  text-decoration: none;
+}
+.topic-row--untitled .topic-row__name {
+  font-weight: 500;
+}
+html:not([data-pointer]) .topic-row__name:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.topic-row__time {
+  flex: none;
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--faint);
+}
+.topic-row__prev {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  margin: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+.topic-row__prev b {
+  font-weight: 600;
+  color: var(--ink2);
+}
+.topic-row__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin-top: var(--space-1);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+/* The unread count sits at the row's end, as the prototype's `.badge` does. */
+.topic-row__meta > .sidebar__unread {
+  margin-left: auto;
+}
+
+/* The state chips here take the prototype's ruler and palette (`.chip`): 20 high, 6 of radius, the state's own tone. */
+.topic-workbench .topic-chip {
+  flex: none;
+  height: 20px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+}
+.topic-workbench .thread-chip--work {
+  background: color-mix(in srgb, var(--info) 16%, transparent);
+  color: color-mix(in srgb, var(--info) 78%, var(--ink));
+}
+.topic-workbench .thread-chip--wait {
+  background: color-mix(in srgb, var(--warn) 18%, transparent);
+  color: color-mix(in srgb, var(--warn) 72%, var(--ink));
+}
+.topic-workbench .thread-chip--go {
+  background: color-mix(in srgb, var(--ok) 18%, transparent);
+  color: color-mix(in srgb, var(--ok) 62%, var(--ink));
+}
+.topic-workbench .thread-chip--closed {
+  background: var(--sunken);
+  color: var(--faint);
+}
+/* "Resolved?": an outline in the wait's orange, with the close at its end (prototype `.chip--resolve`). */
+.topic-workbench .topic-chip--resolve {
+  padding-right: var(--space-1);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 60%, transparent);
+  color: color-mix(in srgb, var(--warn) 72%, var(--ink));
+}
+.topic-workbench .topic-chip__x {
+  height: 16px;
+  margin-left: var(--space-1);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-xs);
+  background: var(--raised);
+  color: var(--ink);
+  font-size: var(--text-xs);
+}
+.topic-workbench .topic-chip__x:hover {
+  background: var(--agent);
+  color: var(--on-agent);
+}
+
+/* The open row: the accent's background, white words, a white dot, the chips washed into it and the close in accent. */
+.topic-workbench .topic-row.is-open,
+.topic-workbench .topic-row.is-open:hover {
+  background: var(--agent);
+  color: var(--on-agent);
+}
+.topic-workbench .topic-row.is-open .topic-row__dot {
+  background: var(--on-agent);
+}
+.topic-workbench .topic-row.is-open .topic-row__name,
+.topic-workbench .topic-row.is-open .topic-row__prev b {
+  color: var(--on-agent);
+}
+.topic-workbench .topic-row.is-open .topic-row__time,
+.topic-workbench .topic-row.is-open .topic-row__prev,
+.topic-workbench .topic-row.is-open .topic-row__meta {
+  color: color-mix(in srgb, var(--on-agent) 88%, transparent);
+}
+.topic-workbench .topic-row.is-open .topic-chip {
+  /* The wash takes the theme's ink, not the accent's words' own colour: it deepens the accent under white words
+     (7.8:1) and lightens it under dark ones in the dark theme (8:1), where a wash of the words' colour would have
+     left them at 3.8:1. */
+  background: color-mix(in srgb, var(--ink) 24%, transparent);
+  box-shadow: none;
+  color: var(--on-agent);
+}
+.topic-workbench .topic-row.is-open .topic-chip--resolve {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--on-agent) 60%, transparent);
+}
+.topic-workbench .topic-row.is-open .topic-chip__x {
+  background: var(--on-agent);
+  color: var(--agent);
+}
+/* The unread count in the open row: the accent's own white, its number in the accent (5.7:1; 6.6:1 dark), where the
+   quiet pill's ink on an ink wash over the accent read at 2.7:1. */
+.topic-workbench .topic-row.is-open .sidebar__unread {
+  background: var(--on-agent);
+  color: var(--agent);
+}
+
+/* A mission's progress (prototype `.prog`): a 44px track with the plan's share filled and its n/m beside. */
+.topic-row__prog {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  height: var(--control-h-sm);
-  padding: 0 var(--control-px-sm);
-  border-radius: var(--control-r-sm);
-  box-shadow: inset 0 0 0 1px var(--line2);
-  font-size: var(--text-xs);
-  font-weight: 600;
-  white-space: nowrap;
-  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.topic-row__prog-track {
+  display: block;
+  width: 44px;
+  height: 4px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+  overflow: hidden;
+}
+.topic-row__prog-fill {
+  display: block;
+  height: 100%;
+  background: var(--agent);
+}
+.topic-workbench .topic-row.is-open .topic-row__prog-track {
+  background: color-mix(in srgb, var(--on-agent) 35%, transparent);
+}
+.topic-workbench .topic-row.is-open .topic-row__prog-fill {
+  background: var(--on-agent);
 }
 
 /* The open topic beside the list: the floating panel's own parts (`.thread-panel`), standing in the column. It
