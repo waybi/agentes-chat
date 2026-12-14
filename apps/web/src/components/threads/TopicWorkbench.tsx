@@ -234,7 +234,9 @@ export function TopicWorkbench({
         </div>
       </section>
       <TopicDrawerContext.Provider value={openDrawer}>
-        {children != null && (
+        {/* `false` is a child React paints nothing for, so it must not hold the detail's column (the tablet's and
+            the phone's list fills the width alone: the prototype has no empty column beside it). */}
+        {Boolean(children) && (
           <div className="topic-workbench__detail">
             {detailOnly && onBackFromDetail && (
               <div className="topic-workbench__nav">

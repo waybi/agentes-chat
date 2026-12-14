@@ -300,6 +300,27 @@ describe("the tablet and the phone", () => {
     expect(screen().getByRole("searchbox", { name: "Buscar threads" })).toBeTruthy();
   });
 
+  test("no open topic: the list alone holds the width on the tablet and the phone, with no empty detail column", async () => {
+    for (const [tier, w] of [
+      ["tablet", 1000],
+      ["phone", 400],
+    ] as const) {
+      viewport = tier;
+      width = w;
+      const page = await renderPage(
+        <TopicWorkbench channelId="c-1" openId={null} onOpen={() => {}} onNewMission={() => {}}>
+          {false}
+        </TopicWorkbench>,
+        { api: createFakeApi(), org: true },
+      );
+      expect(document.querySelector(".topic-workbench")?.getAttribute("data-list")).toBe("shown");
+      // The page hands `false` with no open topic: React paints nothing for it, so no column may stand beside the list.
+      expect(document.querySelector(".topic-workbench__detail")).toBeNull();
+      await act(async () => page.unmount());
+      cleanup();
+    }
+  });
+
   test("phone: the open topic is the column whole, with its own way back to the list", async () => {
     viewport = "phone";
     width = 400;

@@ -80,11 +80,14 @@ describe("the phone's topics", () => {
   test("the list is the messages' next step, the topic takes its place, and each back button steps back", async () => {
     await openTopics();
     expect(layout()).toBe("shown");
+    // The list alone holds the column: no open topic leaves no empty detail beside it (the page passes `false`).
+    expect(document.querySelector(".topic-workbench__detail")).toBeNull();
     // The way back to the conversation's messages, beside the list.
     expect(screen().getByRole("button", { name: "Voltar às mensagens" })).toBeTruthy();
 
     await openTopic();
     // The topic stands in the list's place, with its own way back to it.
+    expect(document.querySelector(".topic-workbench__detail")).not.toBeNull();
     expect(screen().queryByRole("button", { name: "Voltar às mensagens" })).toBeNull();
     await act(async () => fireEvent.click(screen().getByRole("button", { name: "Voltar às threads" })));
     await waitFor(() => expect(layout()).toBe("shown"), { timeout: 5000 });
