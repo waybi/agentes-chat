@@ -193,7 +193,9 @@ export function ThreadHeader({
               void navigate({ to: "/org/$orgId/c/$channelId", params: channelParams, search: { m: thread.id } });
             }}
           >
-            {t("threads.view.seeInChannel", { channel: thread.channelName })}
+            {thread.channelKind === "dm"
+              ? t("threads.view.seeInDm")
+              : t("threads.view.seeInChannel", { channel: thread.channelName })}
           </MenuItem>
           <MenuItem
             icon="link"

@@ -10841,6 +10841,7 @@
       "rename": "Yeniden adlandır",
       "titleLabel": "İleti dizisi başlığı",
       "seeInChannel": "#{{channel}} kanalında gör",
+      "seeInDm": "DM'de gör",
       "composer": "İleti dizisinde yanıtla",
       "origin_one": "{{name}}, #{{channel}} kanalındaki {{count}} mesajdan ileti dizisi oluşturdu · {{time}}",
       "origin_other": "{{name}}, #{{channel}} kanalındaki {{count}} mesajdan ileti dizisi oluşturdu · {{time}}",

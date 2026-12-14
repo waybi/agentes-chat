@@ -10912,6 +10912,7 @@
       "rename": "Umbenennen",
       "titleLabel": "Thread-Titel",
       "seeInChannel": "In #{{channel}} ansehen",
+      "seeInDm": "In der DM ansehen",
       "composer": "Im Thread antworten",
       "origin_one": "{{name}} hat den Thread aus {{count}} Nachricht in #{{channel}} erstellt · {{time}}",
       "origin_other": "{{name}} hat den Thread aus {{count}} Nachrichten in #{{channel}} erstellt · {{time}}",

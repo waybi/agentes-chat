@@ -26473,6 +26473,9 @@
   "threads.view.seeInChannel": {
     "value": "See in #{{channel}}"
   },
+  "threads.view.seeInDm": {
+    "value": "See in DM"
+  },
   "threads.view.composer": {
     "value": "Reply in the thread"
   },

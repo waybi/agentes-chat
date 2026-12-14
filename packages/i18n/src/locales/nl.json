@@ -10953,6 +10953,7 @@
       "rename": "Hernoemen",
       "titleLabel": "Titel van de thread",
       "seeInChannel": "Bekijken in #{{channel}}",
+      "seeInDm": "Bekijken in DM",
       "composer": "Antwoorden in de thread",
       "origin_one": "{{name}} maakte de thread van {{count}} bericht in #{{channel}} · {{time}}",
       "origin_other": "{{name}} maakte de thread van {{count}} berichten in #{{channel}} · {{time}}",

@@ -449,7 +449,7 @@ import { useWikiLinkRenderer } from "@/components/WikiLinks";
 import { BarPhrase, BarStep, ConsultClock, TypingMark, WorkingStack } from "@/components/WorkingLine";
 import { useChannelSearch } from "@/hooks/useChannelSearch";
 import { type DraftStore, useComposerDraft, useDraftText } from "@/hooks/useComposerDraft";
-import { useConversationView } from "@/hooks/useConversationView";
+import { type ConversationView, useConversationView } from "@/hooks/useConversationView";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useFileDrop } from "@/hooks/useFileDrop";
 import { useDmSidebar, useMembersColumn } from "@/hooks/useMembersColumn";
@@ -555,8 +555,18 @@ export interface DmSideControl {
 
 /** Header and empty state of a channel, or of a DM (same layout). */
 export interface ChannelChrome {
-  /** A page's own header; a function gets the header search's way into its results and the sidebar (a DM's). */
-  header?: ReactNode | ((h: { onSearch: () => void; side: DmSideControl | null; searching: boolean }) => ReactNode);
+  /** A page's own header; a function gets the header search's way into its results, the sidebar (a DM's) and the
+   * conversation's two views (a DM's, as a channel's own header has them). */
+  header?:
+    | ReactNode
+    | ((h: {
+        onSearch: () => void;
+        side: DmSideControl | null;
+        searching: boolean;
+        view: ConversationView;
+        onView?: (view: ConversationView) => void;
+        topicCount?: number;
+      }) => ReactNode);
   emptyText?: string;
   /** Composer label/placeholder target, e.g. "Ada" instead of "#eng". */
   composerTarget?: string;
@@ -1121,8 +1131,12 @@ function ChannelView({
   // takes the list's place, and on the phone (760 and under) the list, the topic and its drawer are one column, each a
   // step after the last.
   const [view, setView] = useConversationView(channel.id);
+  const wide = useMediaQuery("(min-width: 1200px)");
   const phone = useMediaQuery("(max-width: 760px)");
-  const topicsView = !chrome && readable && view === "topics";
+  // A conversation with the two views (its messages and its topics): a channel's page or a DM's, never a page of its
+  // own (a thread), a thread in the panel, a task's or file's conversation, or a code session.
+  const twoViews = readable && !thread && !chrome?.panel && !chrome?.task;
+  const topicsView = twoViews && view === "topics";
   // In the topics view the open topic is always the workbench's own (docked beside the list or in its place), never the
   // floating panel: that one is the messages view's thread and the search's results.
   const docked = topicsView && Boolean(panel) && !searchOpen;
@@ -3231,7 +3245,14 @@ function ChannelView({
                   <AgentTasksContext.Provider value={tasksControl}>
                     <AgentPanelShownContext.Provider value={profile?.agentId ?? null}>
                       {typeof chrome.header === "function"
-                        ? chrome.header({ onSearch: openSearch, side, searching: searchOpen })
+                        ? chrome.header({
+                            onSearch: openSearch,
+                            side: topicsView ? null : side,
+                            searching: searchOpen,
+                            view,
+                            ...(twoViews ? { onView: setView } : {}),
+                            topicCount: openThreads.data?.threads.length,
+                          })
                         : chrome.header}
                     </AgentPanelShownContext.Provider>
                   </AgentTasksContext.Provider>
@@ -3248,7 +3269,7 @@ function ChannelView({
                     onSearch={openSearch}
                     searching={searchOpen}
                     view={view}
-                    onView={!chrome && readable ? setView : undefined}
+                    onView={twoViews ? setView : undefined}
                     topicCount={openThreads.data?.threads.length}
                   />
                 )}
@@ -3823,7 +3844,8 @@ function ChannelView({
                         open
                         onOpenChange={(o) => !o && setMissionDraft(null)}
                         initialGoal={missionDraft}
-                        initialChannelId={chrome?.dmAgentId ? undefined : channel.id}
+                        initialChannelId={channel.id}
+                        initialChannelName={chrome?.dmAgentId || chrome?.dmPersonId ? channel.name : undefined}
                         initialAgentId={suggestedAgent?.id}
                       />
                     )}
@@ -3945,6 +3967,7 @@ function ChannelView({
                     </SidePanel>
                   ) : (
                     side &&
+                    !topicsView &&
                     dmAgent &&
                     dmSidebar.sheet && (
                       <AgentSidebar agent={dmAgent} channelId={channel.id} floating onClose={dmSidebar.closeSheet} />

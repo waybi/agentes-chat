@@ -11672,6 +11672,7 @@
       "rename": "Переименовать",
       "titleLabel": "Название ветки",
       "seeInChannel": "Показать в #{{channel}}",
+      "seeInDm": "Показать в ЛС",
       "composer": "Ответить в ветке",
       "origin_one": "{{name}} создал(а) ветку из {{count}} сообщения в #{{channel}} · {{time}}",
       "origin_few": "{{name}} создал(а) ветку из {{count}} сообщений в #{{channel}} · {{time}}",

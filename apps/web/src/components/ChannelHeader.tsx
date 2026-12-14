@@ -1,6 +1,6 @@
 import type { Agent, Channel, Member } from "@agenteschat/client";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
-import { Icon, Segmented } from "@agenteschat/ui";
+import { Icon } from "@agenteschat/ui";
 import { useTranslation } from "react-i18next";
 import { ChannelPinsButton } from "@/components/ChannelPins";
 import { QueueButton } from "@/components/ComputerQueue";
@@ -11,6 +11,7 @@ import { GroupFace } from "@/components/GroupFace";
 import { NavToggle } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { HeaderSearch } from "@/components/search/HeaderSearch";
+import { ConversationViewSwitch } from "@/components/threads/ConversationViewSwitch";
 import { ChannelThreadsButton } from "@/components/threads/ThreadLines";
 import type { ConversationView } from "@/hooks/useConversationView";
 import { entityMenu } from "@/lib/entity-menu";
@@ -99,19 +100,7 @@ export function ChannelHeader({
           </div>
         )}
         <div className="channel__acts">
-          {onView && (
-            <Segmented
-              className="channel__view"
-              size="sm"
-              label={t("threads.workbench.viewLabel")}
-              value={view}
-              onValueChange={onView}
-              options={[
-                { value: "messages", label: t("threads.workbench.messages") },
-                { value: "topics", label: t("threads.workbench.topics"), count: topicCount },
-              ]}
-            />
-          )}
+          {onView && <ConversationViewSwitch view={view} onView={onView} topicCount={topicCount} />}
           <QueueButton machineId={queueMachine} />
           {isMember && view === "messages" && (
             <ChannelThreadsButton channelId={channel.id} channelName={channel.name} />
