@@ -30,16 +30,24 @@ import { addMember, type Fixture, setup } from "./fixtures";
 
 /**
  * Agents keep going until the work is done (ADR 0089): no cap on hand-offs between them, a judge that reads intent
- * in any language, and limits in code that read no words: 50 runs agents start on their own per stretch (10 when
- * nobody asked), 20% of an agent's monthly budget per stretch, a fresh stretch at every person's input, and one
- * card with Continuar when a limit holds them. Fake judges key on call order and the fake model on whose prompt it
- * is, never on what anyone wrote.
+ * in any language, and limits in code that read no words: 12 runs agents start on their own per stretch (4 when
+ * nobody asked), 3M cumulative input tokens per stretch, 20% of an agent's monthly budget per stretch, a fresh
+ * stretch at every person's input, and one card with Continuar when a limit holds them. Fake judges key on call
+ * order and the fake model on whose prompt it is, never on what anyone wrote.
  */
 
 setDefaultTimeout(60_000);
 
+const STRETCH_ENV_KEYS = [
+  "STRETCH_RUNS",
+  "STRETCH_UNATTENDED_RUNS",
+  "STRETCH_MAX_INPUT_TOKENS",
+  "STRETCH_BUDGET_SHARE",
+] as const;
+
 let f: Fixture;
 afterEach(async () => {
+  for (const key of STRETCH_ENV_KEYS) delete process.env[key];
   await f?.close();
 });
 
@@ -175,8 +183,8 @@ describe("Ada's question back wakes Theo, and a thanks wakes nobody", () => {
   }
 });
 
-describe("the fuse: 50 runs agents start on their own, then one card with Continuar", () => {
-  test("a judge that always hands off: exactly 50, one card; Continuar starts the held hand-off once", async () => {
+describe("the fuse: STRETCH.runs agents start on their own, then one card with Continuar", () => {
+  test("a judge that always hands off: exactly the limit, one card; Continuar starts the held hand-off once", async () => {
     f = await setup({ judge: (kind) => (kind === "mention_needs_nothing" ? 0.1 : undefined), reply: pingPong });
     const { theo, ada } = await team(f);
     const asked = await ask(f, "@theo começa a revisão do PR #12");
@@ -285,36 +293,44 @@ describe("the fuse: 50 runs agents start on their own, then one card with Contin
 });
 
 test("an agent past 20% of its monthly budget in the stretch stops; the other one still wakes", async () => {
-  f = await setup({
-    judge: (kind) => (kind === "mention_needs_nothing" ? 0.1 : undefined),
-    // Ada's one answer costs US$ 12 at the model's price, past 20% of the US$ 50 default budget.
-    reply: (req) =>
-      req.outputSchema
-        ? { chunks: ['{"needs_agent":0,"scores":[],"reason":"none"}'] }
-        : isFor(req, "Ada", "ada")
-          ? {
-              chunks: ["@theo o churn é 3,2%. Confere com o painel?"],
-              usage: { inputTokens: 6_000_000, outputTokens: 10 },
-            }
-          : { chunks: ["@ada puxa o churn de setembro?"] },
-  });
-  const { theo, ada } = await team(f);
-  await ask(f, "@theo levanta o churn de setembro");
-  await drain(f);
-  const runs = await runsOf(f);
-  // Theo woke again after Ada spent; Ada's next wake-up is the one held.
-  expect(runs.map((r) => [r.agentId === theo.id ? "theo" : "ada", r.hop])).toEqual([
-    ["theo", 1],
-    ["ada", 2],
-    ["theo", 3],
-  ]);
-  const [card, ...more] = await cardsOf(f);
-  expect(more).toEqual([]);
-  expect(card?.meta).toMatchObject({
-    bodyCode: "stretch_paused_spend",
-    actionCard: { reason: "spend", limit: 20, agentIds: [ada.id] },
-  });
-  await expectStretched(f);
+  // Isolate the per-agent 20% org-billed budget-share rule from the 3M stretch-wide token brake.
+  const prevMaxTokens = process.env.STRETCH_MAX_INPUT_TOKENS;
+  process.env.STRETCH_MAX_INPUT_TOKENS = "0";
+  try {
+    f = await setup({
+      judge: (kind) => (kind === "mention_needs_nothing" ? 0.1 : undefined),
+      // Ada's one answer costs US$ 12 at the model's price, past 20% of the US$ 50 default budget.
+      reply: (req) =>
+        req.outputSchema
+          ? { chunks: ['{"needs_agent":0,"scores":[],"reason":"none"}'] }
+          : isFor(req, "Ada", "ada")
+            ? {
+                chunks: ["@theo o churn é 3,2%. Confere com o painel?"],
+                usage: { inputTokens: 6_000_000, outputTokens: 10 },
+              }
+            : { chunks: ["@ada puxa o churn de setembro?"] },
+    });
+    const { theo, ada } = await team(f);
+    await ask(f, "@theo levanta o churn de setembro");
+    await drain(f);
+    const runs = await runsOf(f);
+    // Theo woke again after Ada spent; Ada's next wake-up is the one held.
+    expect(runs.map((r) => [r.agentId === theo.id ? "theo" : "ada", r.hop])).toEqual([
+      ["theo", 1],
+      ["ada", 2],
+      ["theo", 3],
+    ]);
+    const [card, ...more] = await cardsOf(f);
+    expect(more).toEqual([]);
+    expect(card?.meta).toMatchObject({
+      bodyCode: "stretch_paused_spend",
+      actionCard: { reason: "spend", limit: 20, agentIds: [ada.id] },
+    });
+    await expectStretched(f);
+  } finally {
+    if (prevMaxTokens === undefined) delete process.env.STRETCH_MAX_INPUT_TOKENS;
+    else process.env.STRETCH_MAX_INPUT_TOKENS = prevMaxTokens;
+  }
 });
 
 test("a person's message read mid-run sets hop 1 and a new stretch: the count starts over", async () => {
@@ -358,34 +374,42 @@ test("a person's message read mid-run sets hop 1 and a new stretch: the count st
 });
 
 test("follow-up wakes in a row all run, and the last one still acts for Ana 30 links down", async () => {
-  f = await setup({
-    followUps: true,
-    reply: (req) =>
-      JSON.stringify(req.messages.at(-1)?.content).includes("tool_result")
-        ? { chunks: ["Ainda rodando, volto já."] }
-        : {
-            chunks: [],
-            toolUses: [{ name: FOLLOW_UP_TOOL, input: { minutes: 1, note: "Check CI run 42.", about: "ver o CI" } }],
-          },
-  });
-  await ask(f, "@dev acompanha o CI até terminar");
-  await drain(f);
-  for (let i = 0; i < 30; i++) {
-    await f.db
-      .update(schema.outbox)
-      .set({ nextAttemptAt: new Date() })
-      .where(and(eq(schema.outbox.kind, FOLLOW_UP_JOB), eq(schema.outbox.status, "pending")));
+  // Raise the autonomous run cap for this test alone so the 30-hop follow-up authority chain can run end-to-end.
+  const prevRuns = process.env.STRETCH_RUNS;
+  process.env.STRETCH_RUNS = "50";
+  try {
+    f = await setup({
+      followUps: true,
+      reply: (req) =>
+        JSON.stringify(req.messages.at(-1)?.content).includes("tool_result")
+          ? { chunks: ["Ainda rodando, volto já."] }
+          : {
+              chunks: [],
+              toolUses: [{ name: FOLLOW_UP_TOOL, input: { minutes: 1, note: "Check CI run 42.", about: "ver o CI" } }],
+            },
+    });
+    await ask(f, "@dev acompanha o CI até terminar");
     await drain(f);
+    for (let i = 0; i < 30; i++) {
+      await f.db
+        .update(schema.outbox)
+        .set({ nextAttemptAt: new Date() })
+        .where(and(eq(schema.outbox.kind, FOLLOW_UP_JOB), eq(schema.outbox.status, "pending")));
+      await drain(f);
+    }
+    const runs = await runsOf(f);
+    expect(runs.length).toBe(31);
+    expect(runs.every((r) => r.status === "done")).toBe(true);
+    const last = runs.at(-1);
+    if (!last) throw new Error("no run");
+    expect(last.hop).toBe(31);
+    expect(await runAuthority(f.db, last)).toEqual({ kind: "person", personId: f.owner.id });
+    expect(await cardsOf(f)).toEqual([]);
+    await expectStretched(f);
+  } finally {
+    if (prevRuns === undefined) delete process.env.STRETCH_RUNS;
+    else process.env.STRETCH_RUNS = prevRuns;
   }
-  const runs = await runsOf(f);
-  expect(runs.length).toBe(31);
-  expect(runs.every((r) => r.status === "done")).toBe(true);
-  const last = runs.at(-1);
-  if (!last) throw new Error("no run");
-  expect(last.hop).toBe(31);
-  expect(await runAuthority(f.db, last)).toEqual({ kind: "person", personId: f.owner.id });
-  expect(await cardsOf(f)).toEqual([]);
-  await expectStretched(f);
 });
 
 test("a tool refused at the limit: the agent says what is left, and the run Continuar starts reads that it may go on", async () => {

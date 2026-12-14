@@ -7,7 +7,7 @@ import { JevOffError } from "./jev-key";
 import type { Judge, JudgeGroup } from "./judge";
 import { inChannelRun } from "./run-scope";
 import { replyThreadOf } from "./runs";
-import { deferrableGroups, type ToolGroup, toolGroupKey } from "./tools/directory";
+import { deferrableGroups, isCore, type ToolGroup, toolGroupKey } from "./tools/directory";
 import type { ToolDefinition } from "./tools/types";
 
 /**
@@ -18,15 +18,152 @@ import type { ToolDefinition } from "./tools/types";
  * wrong guess costs a search, never a capability. The choice is made once per
  * run and kept on the transcript (`toolGroups`), so the tool list, and with
  * it the prompt cache, stays the same for the whole run. Some groups go
- * without asking (`keptToolGroups`): those the previous run here used, or listed within the hour.
+ * without asking (`keptToolGroups`): those the previous run here actually used,
+ * plus small judge-selected sets within the hour.
  */
 
 /** A group is loaded up front at this probability or more (a miss costs a search; a load costs every call). */
 export const TOOL_GROUP_THRESHOLD = 0.3;
-/** The judge answers within this, or the run starts with the previous run's groups (`chooseToolGroups`). */
-export const TOOL_GROUPS_TIMEOUT_MS = 1000;
+/** The judge answers within this, or the run falls back to `keep` plus role defaults (`chooseToolGroups`). */
+export const TOOL_GROUPS_TIMEOUT_MS = 2500;
+/** Default hard cap on non-core tool groups loaded up front (`MAX_LOADED_GROUPS` overrides). */
+export const DEFAULT_MAX_LOADED_GROUPS = 4;
+/** Default soft cap on total tools loaded up front (`MAX_LOADED_TOOLS` overrides; lifted when `MAX_LOADED_GROUPS` > 4). */
+export const DEFAULT_SOFT_MAX_TOOLS = 45;
+/** Maximum role-default non-core groups added on judge timeout or error. */
+export const ROLE_FALLBACK_MAX_GROUPS = 2;
 /** Tool names per group shown to the judge. */
 const NAMES_PER_GROUP = 20;
+
+const keepListedLegacy = () => process.env.TOOL_PRUNE_KEEP_LISTED === "1";
+
+/** Hard cap on non-core groups loaded up front (`MAX_LOADED_GROUPS=99` restores unbounded loading). */
+export function maxLoadedGroups(): number {
+  const raw = process.env.MAX_LOADED_GROUPS;
+  if (raw === undefined || raw.trim() === "") return DEFAULT_MAX_LOADED_GROUPS;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 1 ? Math.floor(n) : DEFAULT_MAX_LOADED_GROUPS;
+}
+
+/** Soft cap on total loaded tools (core + selected non-core + on-demand directory pair). */
+export function softMaxLoadedTools(): number {
+  const raw = process.env.MAX_LOADED_TOOLS;
+  if (raw !== undefined && raw.trim() !== "") {
+    const n = Number(raw);
+    if (Number.isFinite(n) && n >= 1) return Math.floor(n);
+  }
+  return maxLoadedGroups() > DEFAULT_MAX_LOADED_GROUPS ? Number.POSITIVE_INFINITY : DEFAULT_SOFT_MAX_TOOLS;
+}
+
+const legacyFallbackAll = () => keepListedLegacy() && maxLoadedGroups() >= 99;
+
+const ROLE_GROUP_HINTS: readonly [RegExp, readonly string[]][] = [
+  [
+    /\b(dev|developer|eng|engineer|software|code|coding|backend|frontend|fullstack|infra|devops|sre|tech)\b|研发|开发|程序员|工程|技术|架构|运维/i,
+    ["sandbox", "github", "issues", "sentry", "linear"],
+  ],
+  [
+    /\b(ops|operations|duty|dispatch|control|store|shop|support|oncall|lead|manager)\b|门店|值班|总控|运营|调度|客服|店长|老k/i,
+    ["issues", "dashboards", "schedule", "files", "drive"],
+  ],
+  [
+    /\b(assistant|secretary|chief of staff|ea|pa|admin|coordinator|executive)\b|助理|秘书|老板|行政|协调/i,
+    ["calendar", "schedule", "issues", "drive", "files"],
+  ],
+  [
+    /\b(data|analytics|analyst|bi|finance|accounting|metrics|report)\b|数据|分析|财务|报表|看板/i,
+    ["dashboards", "files", "drive", "sandbox"],
+  ],
+  [
+    /\b(qa|test|tester|research|researcher|browser|web|scrape|marketing|growth)\b|测试|调研|浏览器|市场|增长/i,
+    ["browser", "issues", "files", "drive"],
+  ],
+  [/\b(doc|docs|wiki|writer|knowledge|editor|content)\b|文档|知识库|编辑|内容/i, ["wiki", "drive", "files"]],
+];
+
+/**
+ * Picks up to `max` (default 2) non-core groups matching the agent's role and instructions when the judge times out or
+ * fails, so a fallback never dumps all 12 groups into the prompt.
+ */
+export function roleDefaultGroups(
+  agent: { name: string; role: string; instructions: string },
+  candidates: readonly ToolGroup[],
+  max = ROLE_FALLBACK_MAX_GROUPS,
+): string[] {
+  if (candidates.length === 0 || max <= 0) return [];
+  const profile = `${agent.role} ${agent.name} ${cutText(agent.instructions, 1000)}`;
+  const roleHeader = `${agent.role} ${agent.name}`;
+  if (!profile.trim()) return [];
+  const hintWeights = new Map<string, number>();
+  for (const [pattern, keys] of ROLE_GROUP_HINTS) {
+    const inRole = pattern.test(roleHeader);
+    const inProfile = inRole || pattern.test(profile);
+    if (!inProfile) continue;
+    const base = inRole ? 10 : 4;
+    keys.forEach((k, idx) => {
+      const score = base - idx;
+      if (score > (hintWeights.get(k) ?? 0)) hintWeights.set(k, score);
+    });
+  }
+  const lower = profile.toLowerCase();
+  const scored = candidates.map((g, index) => {
+    let score = hintWeights.get(g.key) ?? 0;
+    const bareKey = g.key.replace(/^custom:/, "").toLowerCase();
+    if (bareKey.length >= 3 && lower.includes(bareKey)) score += 6;
+    const labelWords = g.label
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 4);
+    for (const w of labelWords) {
+      if (lower.includes(w)) {
+        score += 3;
+        break;
+      }
+    }
+    return { key: g.key, score, index };
+  });
+  return scored
+    .filter((s) => s.score > 0)
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .slice(0, max)
+    .map((s) => s.key);
+}
+
+/**
+ * Enforces the hard cap on non-core groups (`maxLoadedGroups`, default 4) and the soft cap on total loaded tools
+ * (`softMaxLoadedTools`, default 45; at least one priority group is allowed even if oversized).
+ */
+export function capLoadedGroups(
+  keptKeys: readonly string[],
+  pickedKeys: readonly string[],
+  all: readonly ToolGroup[],
+  tools: readonly ToolDefinition[],
+): string[] {
+  const maxGroups = maxLoadedGroups();
+  const softMax = softMaxLoadedTools();
+  const byKey = new Map(all.map((g) => [g.key, g]));
+  const coreCount = tools.filter((t) => isCore(t)).length;
+  const selected: string[] = [];
+  const seen = new Set<string>();
+  let toolCount = coreCount;
+  for (const key of [...keptKeys, ...pickedKeys]) {
+    if (selected.length >= maxGroups) break;
+    if (seen.has(key)) continue;
+    const group = byKey.get(key);
+    if (!group) continue;
+    seen.add(key);
+    const directoryPair = selected.length + 1 < all.length ? 2 : 0;
+    const nextTotal = toolCount + group.tools.length + directoryPair;
+    if (selected.length > 0 && nextTotal > softMax) continue;
+    selected.push(key);
+    toolCount += group.tools.length;
+  }
+  const keptSet = new Set(keptKeys);
+  const keptSelected = selected.filter((k) => keptSet.has(k));
+  const pickedSet = new Set(selected.filter((k) => !keptSet.has(k)));
+  const orderedPicked = all.filter((g) => pickedSet.has(g.key)).map((g) => g.key);
+  return [...keptSelected, ...orderedPicked];
+}
 
 /** Why a run loaded what it did, for its `context` step. */
 export interface ToolGroupChoice {
@@ -34,9 +171,8 @@ export interface ToolGroupChoice {
   /** Each group's probability; empty when the judge didn't answer. */
   scores: Record<string, number>;
   /**
-   * "judge", or why it fell back: to `keep` and the previous run's groups, else every group ("timeout"); to the core
-   * tools and `keep` ("none", and "error" on a server with no Jev key); to every group ("error" otherwise: the judge
-   * refused or failed).
+   * "judge", or why it fell back: to `keep` plus role defaults ("timeout"); to the core tools and `keep` ("none", and
+   * "error" on a server with no Jev key); to `keep` plus role defaults ("error" otherwise: the judge refused or failed).
    */
   source: "judge" | "timeout" | "error" | "none";
   /** Groups loaded without asking (`keptToolGroups`). */
@@ -54,14 +190,10 @@ const describeGroup = (g: ToolGroup) =>
 /**
  * The tool groups a run loads up front: `keep`, and one calibrated yes/no per
  * other group the agent may use ("will it need these for this message?"), all
- * in one judge request. Without an answer in time, `keep` and the groups the
- * previous run here listed (`previous`), or every group when it listed none: a
- * slow judge must not leave the agent saying it can't do what it can. Only
- * `keep` (with the core tools and `find_tools`) on a server with no Jev key (`JevOffError`)
- * and in a confidential thread, where no run is ever judged. When the judge refuses or fails, every group: a
- * judge that is down (or refused for the month) would otherwise leave each run
- * with only what the previous one used, its other tools a search it may not
- * think of. A run another agent started (`lean`) keeps to `keep` then, as on a timeout.
+ * in one judge request, bounded by `maxLoadedGroups()` (4) and `softMaxLoadedTools()` (45).
+ * Without an answer in time or when the judge fails, `keep` plus up to 2 role-default groups
+ * (every other tool stays reachable via `find_tools` / `use_tool`), unless legacy rollback
+ * env vars (`TOOL_PRUNE_KEEP_LISTED=1` and `MAX_LOADED_GROUPS=99`) are set.
  */
 export async function chooseToolGroups(
   judge: Judge,
@@ -79,7 +211,7 @@ export async function chooseToolGroups(
     tools: ToolDefinition[];
     /** Groups loaded without asking the judge (`keptToolGroups`). */
     keep?: string[];
-    /** The groups the previous run in this conversation listed (`previousRunHere`): what a timeout loads. */
+    /** The groups the previous run in this conversation listed (`previousRunHere`): legacy timeout fallback. */
     previous?: string[] | null;
     timeoutMs?: number;
     /** Asked with the run's other start judgments (`JudgeGroup`). */
@@ -94,10 +226,11 @@ export async function chooseToolGroups(
   },
 ): Promise<ToolGroupChoice> {
   const all = deferrableGroups(input.tools);
-  const kept = all.filter((g) => input.keep?.includes(g.key)).map((g) => g.key);
+  const rawKept = all.filter((g) => input.keep?.includes(g.key)).map((g) => g.key);
+  const kept = capLoadedGroups(rawKept, [], all, input.tools);
   const groups = all.filter((g) => !kept.includes(g.key));
   const none = (source: ToolGroupChoice["source"]): ToolGroupChoice => ({ groups: kept, scores: {}, source, kept });
-  if (groups.length === 0) {
+  if (groups.length === 0 || kept.length >= maxLoadedGroups()) {
     input.group?.skip("tool_groups");
     return none("none");
   }
@@ -114,8 +247,10 @@ export async function chooseToolGroups(
     )) as ToolGroupChoice;
     if (!asked) input.group?.skip("tool_groups");
     if (judged.source !== "judge") return judged;
-    const picked = judged.groups.filter((g) => !judged.kept.includes(g));
-    return { ...judged, groups: [...kept, ...picked], kept };
+    const picked = judged.groups
+      .filter((g) => !judged.kept.includes(g))
+      .sort((a, b) => (judged.scores[b] ?? 0) - (judged.scores[a] ?? 0));
+    return { ...judged, groups: capLoadedGroups(kept, picked, all, input.tools), kept };
   }
   return askToolGroups(judge, input, groups, kept);
 }
@@ -168,17 +303,29 @@ async function askToolGroups(
       timeout,
     ]);
     if (answers === "timeout") {
-      const had = all.some((g) => input.previous?.includes(g.key));
-      const more = groups.filter((g) => !had || input.previous?.includes(g.key)).map((g) => g.key);
-      return { groups: [...kept, ...more], scores: {}, source: "timeout", kept };
+      if (legacyFallbackAll()) {
+        const had = all.some((g) => input.previous?.includes(g.key));
+        const more = groups.filter((g) => !had || input.previous?.includes(g.key)).map((g) => g.key);
+        return { groups: [...kept, ...more], scores: {}, source: "timeout", kept };
+      }
+      const defaults = input.lean ? [] : roleDefaultGroups(input.agent, groups, ROLE_FALLBACK_MAX_GROUPS);
+      return { groups: capLoadedGroups(kept, defaults, all, input.tools), scores: {}, source: "timeout", kept };
     }
     const scores: Record<string, number> = {};
-    const chosen = [...kept];
+    const passed: { key: string; score: number; index: number }[] = [];
     groups.forEach((g, i) => {
       const p = answers[`g${i}`]?.noul ?? 0;
-      scores[g.key] = Math.round(p * 1000) / 1000;
-      if (p >= TOOL_GROUP_THRESHOLD) chosen.push(g.key);
+      const rounded = Math.round(p * 1000) / 1000;
+      scores[g.key] = rounded;
+      if (p >= TOOL_GROUP_THRESHOLD) passed.push({ key: g.key, score: rounded, index: i });
     });
+    passed.sort((a, b) => b.score - a.score || a.index - b.index);
+    const chosen = capLoadedGroups(
+      kept,
+      passed.map((p) => p.key),
+      all,
+      input.tools,
+    );
     return { groups: chosen, scores, source: "judge", kept };
   } catch (error) {
     // A confidential thread's run is never judged (ADR 0190): its refusal is no outage.
@@ -186,7 +333,11 @@ async function askToolGroups(
     const reason = cutText(error instanceof Error ? error.message : String(error), 200);
     // Another agent's words name the task, and every group would be most of a wake's prompt (each note pays it).
     if (input.lean) return { ...none("error"), reason };
-    return { groups: [...kept, ...groups.map((g) => g.key)], scores: {}, source: "error", kept, reason };
+    if (legacyFallbackAll()) {
+      return { groups: [...kept, ...groups.map((g) => g.key)], scores: {}, source: "error", kept, reason };
+    }
+    const defaults = roleDefaultGroups(input.agent, groups, ROLE_FALLBACK_MAX_GROUPS);
+    return { groups: capLoadedGroups(kept, defaults, all, input.tools), scores: {}, source: "error", kept, reason };
   } finally {
     clearTimeout(timer);
   }
@@ -230,12 +381,11 @@ export async function recentForJudge(
 }
 
 /**
- * The groups a run keeps without asking the judge (ADR 0043, token-trim B1): those of the tools the agent's previous
- * run in this conversation called (`previousRunHere`), and, while that run is within `KEEP_LOADED_MS`, every group it
- * listed. The tools come before the system prompt and the history in the provider's prompt cache, so a group that
- * drops between two runs makes the next one write all of it again; one kept is read from the cache for a tenth of
- * that. Past the hour the cache is cold anyway: only what was used stays, and a greeting after computer work no longer
- * carries the computer's tools. A miss costs one `find_tools` search.
+ * The groups a run keeps without asking the judge (ADR 0043, token-trim B1): by default, only the groups of the tools
+ * the agent's previous run in this conversation actually called (`used`). Previously listed groups (`listed`) are
+ * inherited within `KEEP_LOADED_MS` only when that run's choice came directly from `judge` and stayed within
+ * `maxLoadedGroups()` (4), preventing a single timeout/error fallback from locking all 12 groups in for an hour.
+ * Setting `TOOL_PRUNE_KEEP_LISTED=1` restores unconditional `listed` inheritance.
  */
 export function keptToolGroups(
   previous: PreviousRun | null,
@@ -245,7 +395,12 @@ export function keptToolGroups(
   if (!previous) return { used: [], listed: [] };
   const names = new Set(previous.calledTools);
   const warm = now - previous.updatedAt.getTime() < KEEP_LOADED_MS;
-  const listed = new Set(warm ? (previous.toolGroups ?? []) : []);
+  const prevGroups = previous.toolGroups ?? [];
+  const inheritListed =
+    warm &&
+    (keepListedLegacy() ||
+      (previous.toolGroupSource === "judge" && !prevGroups.includes("*") && prevGroups.length <= maxLoadedGroups()));
+  const listed = new Set(inheritListed ? prevGroups : []);
   const used = new Set(tools.filter((t) => names.has(t.name)).map(toolGroupKey));
   return {
     used: [...used],
@@ -260,11 +415,16 @@ export interface PreviousRun {
   updatedAt: Date;
   /** The groups it listed (`Transcript.toolGroups`). */
   toolGroups: string[] | null;
+  /** How `toolGroups` was chosen on that run (`context` step's `toolGroups.source`). */
+  toolGroupSource?: ToolGroupChoice["source"] | null;
   /** Its "Automático" choice (`Transcript.autoModel`). */
   autoModel: { tier?: unknown; effort?: unknown } | null;
   /** The tools it called (at most 200 names). */
   calledTools: string[];
 }
+
+const isToolGroupSource = (v: unknown): v is ToolGroupChoice["source"] =>
+  v === "judge" || v === "timeout" || v === "error" || v === "none";
 
 /** The agent's previous run in this conversation: the thread; in a channel's or DM's main timeline, its last run there. */
 export async function previousRunHere(
@@ -289,6 +449,9 @@ export async function previousRunHere(
       // `agent_runs.id` spelled out: a column in a select renders unqualified, and would resolve to the steps' own `id`.
       calledTools: sql<string[]>`array(select distinct ${st.data}->>'name' from ${st}
         where ${st.runId} = agent_runs.id and ${st.kind} = 'tool_call' limit 200)`,
+      toolGroupSource: sql<string | null>`(select ${st.data}->'toolGroups'->>'source' from ${st}
+        where ${st.runId} = agent_runs.id and ${st.kind} = 'context' and ${st.data} ? 'toolGroups'
+        order by ${st.seq} asc limit 1)`,
     })
     .from(r)
     .where(
@@ -306,8 +469,16 @@ export async function previousRunHere(
   const { toolGroups, autoModel } = row.transcript ?? {};
   const groups = Array.isArray(toolGroups) ? toolGroups.filter((g): g is string => typeof g === "string") : null;
   const auto = autoModel && typeof autoModel === "object" ? (autoModel as PreviousRun["autoModel"]) : null;
-  return { id: row.id, updatedAt: row.updatedAt, toolGroups: groups, autoModel: auto, calledTools: row.calledTools };
+  const toolGroupSource = isToolGroupSource(row.toolGroupSource) ? row.toolGroupSource : null;
+  return {
+    id: row.id,
+    updatedAt: row.updatedAt,
+    toolGroups: groups,
+    toolGroupSource,
+    autoModel: auto,
+    calledTools: row.calledTools,
+  };
 }
 
-/** How long a run keeps every group the previous run listed: the prompt cache's longest life (`cacheTtl` 1h). */
+/** How long a run keeps judge-picked groups from the previous run: the prompt cache's longest life (`cacheTtl` 1h). */
 export const KEEP_LOADED_MS = 60 * 60_000;

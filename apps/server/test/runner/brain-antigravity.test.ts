@@ -478,6 +478,9 @@ test.skipIf(!posix)(
       input: 1000,
       output: 40,
       cacheRead: 400,
+      calls: 1,
+      maxContext: 1000,
+      lastContext: 1000,
     });
     const [first] = logOf(log);
     expect(first?.args[1]).toBe("You are Dev, the team's developer.\n\nrun the tests");

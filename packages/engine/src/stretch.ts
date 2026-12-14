@@ -27,11 +27,37 @@ const { agentConsultations, agentRuns, agents, channels, messages, usageRecords 
  * their stretch next to their hop, so every way agents wake each other is counted.
  *
  * No limit reads words. Agents start at most `runs` runs on their own in one stretch (`unattendedRuns` when nobody
- * asked for the work), and each agent spends at most `budgetShare` of its monthly budget there. Past either, the
- * wake-up is held and one card in the conversation says why, with Continuar. Waiting costs nothing: only runs and
- * API spend count. A crowded computer never lowers these: its line orders and parks turns (ADR 0032 "Calm wakes").
+ * asked for the work), consume at most `maxTotalInputTokens` cumulative input tokens across the stretch (regardless of
+ * `billed_to`, covering subscription plans such as Antigravity), and each agent spends at most `budgetShare` of its
+ * monthly budget there. Past any of these, the wake-up is held and one card in the conversation says why, with Continuar.
  */
-export const STRETCH = { runs: 50, unattendedRuns: 10, budgetShare: 0.2 } as const;
+const stretchEnvInt = (name: string, fallback: number, min = 0) => {
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === "") return fallback;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= min ? Math.floor(n) : fallback;
+};
+const stretchEnvRatio = (name: string, fallback: number) => {
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === "") return fallback;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 && n <= 1 ? n : fallback;
+};
+
+export const STRETCH = {
+  get runs() {
+    return stretchEnvInt("STRETCH_RUNS", 12, 1);
+  },
+  get unattendedRuns() {
+    return stretchEnvInt("STRETCH_UNATTENDED_RUNS", 4, 1);
+  },
+  get maxTotalInputTokens() {
+    return stretchEnvInt("STRETCH_MAX_INPUT_TOKENS", 3_000_000, 0);
+  },
+  get budgetShare() {
+    return stretchEnvRatio("STRETCH_BUDGET_SHARE", 0.2);
+  },
+};
 
 /**
  * How long work a person asked for (a stretch they opened) goes before agents' own in a computer's line
@@ -74,15 +100,15 @@ export const stretchOf = (m: Pick<Message, "id" | "stretchId">) => m.stretchId ?
 /** A run's stretch: the one it carries, else (an older row) its trigger. */
 export const runStretchOf = (r: Pick<AgentRun, "stretchId" | "triggerMessageId">) => r.stretchId ?? r.triggerMessageId;
 
-/** Why a stretch holds a wake-up: its runs reached `limit`, or the agent spent `limit`% of its monthly budget. */
-export type StretchStop = { reason: "runs" | "spend"; limit: number };
+/** Why a stretch holds a wake-up: its runs or total input tokens reached `limit`, or the agent spent `limit`% of its monthly budget. */
+export type StretchStop = { reason: "runs" | "spend" | "tokens"; limit: number };
 
 /**
  * Whether one more run of `agentId` that agents started would pass its stretch's limits: the stretch's runs at hop
  * 2 or more (the ones agents or their events started; a person's message starts hop 1) against `STRETCH.runs`, or
- * `STRETCH.unattendedRuns` when nobody asked for the work (an agent wrote the stretch's first message, or it is a
- * routine's brief: what a routine's run starts counts like its report's); and this agent's spend on its own such
- * runs, billed to the workspace (a plan costs it nothing), against `STRETCH.budgetShare` of its monthly budget.
+ * `STRETCH.unattendedRuns` when nobody asked for the work; cumulative input tokens (`input + cache_read + cache_write`,
+ * regardless of `billed_to`) across the stretch against `STRETCH.maxTotalInputTokens`; and this agent's org-billed
+ * spend on its own hop>=2 runs against `STRETCH.budgetShare` of its monthly budget.
  * A wake-up on `triggerId` that already has its run (a redelivered event) is never held.
  */
 export async function stretchStop(
@@ -96,16 +122,24 @@ export async function stretchStop(
     started: boolean;
     runs: number;
     unattended: boolean;
+    tokens: string | number | null;
     spent: string | number | null;
   }>(
-    await db.execute(sql`with runs as (
-        select r.id, r.agent_id, r.created_at from ${agentRuns} r
-        where r.org_id = ${orgId}::uuid and r.stretch_id = ${stretchId}::uuid and r.hop >= 2
-      ), mine as (select id, created_at from runs where agent_id = ${agentId}::uuid)
+    await db.execute(sql`with all_runs as (
+        select r.id, r.agent_id, r.hop, r.created_at from ${agentRuns} r
+        where r.org_id = ${orgId}::uuid and r.stretch_id = ${stretchId}::uuid
+      ),
+      runs as (select id, agent_id, created_at from all_runs where hop >= 2),
+      mine as (select id, created_at from runs where agent_id = ${agentId}::uuid)
       select exists (select 1 from ${agentRuns} s where ${triggerId}::uuid is not null
           and s.trigger_message_id = ${triggerId}::uuid and s.agent_id = ${agentId}::uuid) as started,
         (select count(*) from runs)::int as runs,
         ${unattendedSql(orgId, stretchId)} as unattended,
+        (select coalesce(sum(u.input_tokens::bigint + coalesce(u.cache_read_tokens, 0)::bigint + coalesce(u.cache_write_tokens, 0)::bigint), 0)
+          from ${usageRecords} u
+          where u.org_id = ${orgId}::uuid
+            and u.created_at >= (select min(created_at) from all_runs)
+            and u.run_id in (select id from all_runs)) as tokens,
         (select sum(u.cost_nano_usd) from ${usageRecords} u
           where u.org_id = ${orgId}::uuid and u.agent_id = ${agentId}::uuid and u.billed_to = 'org'
             and u.created_at >= (select min(created_at) from mine) and u.run_id in (select id from mine)) as spent`),
@@ -114,6 +148,8 @@ export async function stretchStop(
   const yes = (v: unknown) => v === true || v === "t";
   const limit = yes(row.unattended) ? STRETCH.unattendedRuns : STRETCH.runs;
   if (Number(row.runs) >= limit) return { reason: "runs", limit };
+  const maxTokens = STRETCH.maxTotalInputTokens;
+  if (maxTokens > 0 && Number(row.tokens ?? 0) >= maxTokens) return { reason: "tokens", limit: maxTokens };
   const spent = Number(row.spent ?? 0);
   if (spent <= 0) return null;
   const agent = await getAgentCached(db, orgId, agentId);
@@ -289,9 +325,9 @@ export interface StretchCard {
   kind: "stretch_paused";
   stretchId: string;
   state: "paused" | "continued";
-  /** `runs` once any wake-up stopped at the run limit; `spend` while only agents' budget shares held them. */
-  reason: "runs" | "spend";
-  /** The run limit reached (50, or 10 when nobody asked); with `spend`, the budget share in percent. */
+  /** `runs` or `tokens` once any wake-up stopped at a stretch-wide limit; `spend` while only agents' budget shares held them. */
+  reason: "runs" | "spend" | "tokens";
+  /** The run or token limit reached; with `spend`, the budget share in percent. */
   limit: number;
   /**
    * Who hears of it and may go on (with the agents' owners and admins): the person behind the work, else the
@@ -329,13 +365,13 @@ const lockCard = (tx: Executor, stretchId: string) =>
 function cardText(card: StretchCard, names: string[]) {
   const who = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "The agents");
   const body =
-    card.reason === "runs"
-      ? `${who} paused to check with you before going on.`
-      : `${who} paused to check with you. ${names.length > 1 ? "Each" : "It"} used ${card.limit}% of the month's budget.`;
+    card.reason === "spend"
+      ? `${who} paused to check with you. ${names.length > 1 ? "Each" : "It"} used ${card.limit}% of the month's budget.`
+      : `${who} paused to check with you before going on.`;
   return {
     body,
     meta: {
-      bodyCode: `stretch_paused_${card.reason}`,
+      bodyCode: card.reason === "spend" ? "stretch_paused_spend" : "stretch_paused_runs",
       // `count`: how many agents (its plural); the apps name them in the reader's language.
       bodyParams: {
         agents: names.join(", "),
@@ -413,7 +449,9 @@ export async function postStretchCard(deps: { db: Database; pubsub?: PubSub }, o
     const next: StretchCard = was
       ? {
           ...was,
-          ...(was.reason === "spend" && hold.stop.reason === "runs" ? { reason: "runs", limit: hold.stop.limit } : {}),
+          ...(was.reason === "spend" && hold.stop.reason !== "spend"
+            ? { reason: hold.stop.reason, limit: hold.stop.limit }
+            : {}),
           agentIds: was.agentIds.includes(stopped) ? was.agentIds : [...was.agentIds, stopped],
           held: was.held.some(
             (h) =>

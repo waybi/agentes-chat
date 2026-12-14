@@ -246,7 +246,15 @@ const tokens = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v
 function usageOf(u: Record<string, unknown>) {
   const input = tokens(u.input_tokens);
   const cacheRead = tokens(u.cache_read_tokens);
-  return { input: input >= cacheRead ? input : input + cacheRead, output: tokens(u.output_tokens), cacheRead };
+  const output = tokens(u.output_tokens);
+  const total = tokens(u.total_tokens);
+  const wholeInput =
+    total > 0 && input + cacheRead + output <= total
+      ? input + cacheRead
+      : input >= cacheRead
+        ? input
+        : input + cacheRead;
+  return { input: wholeInput, output, cacheRead };
 }
 
 export interface AntigravityTurnInput {
@@ -364,7 +372,7 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
     let breach: string | null = null;
     let result: Record<string, unknown> | undefined;
     let model = input.model;
-    const used = { input: 0, output: 0, cacheRead: 0, steps: 0 };
+    const used = { input: 0, output: 0, cacheRead: 0, steps: 0, calls: 0, maxContext: 0, lastContext: 0 };
     const lines = createInterface({ input: child.stdout as NonNullable<ChildProcess["stdout"]> });
     (lines as unknown as EventEmitter).on("line", (line: string) => {
       if (breach || lost || result) return;
@@ -409,6 +417,11 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
           used.output += u.output;
           used.cacheRead += u.cacheRead;
           used.steps++;
+          used.calls++;
+          if (u.input > 0) {
+            used.lastContext = u.input;
+            used.maxContext = Math.max(used.maxContext, u.input);
+          }
         }
         return;
       }
@@ -471,7 +484,17 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
     }
     flush("", true);
     const r = result ?? {};
-    const u = used.steps === 0 && !chat && isRecord(r.usage) ? usageOf(r.usage) : used;
+    const fallback = used.steps === 0 && !chat && isRecord(r.usage) ? usageOf(r.usage) : null;
+    const fallbackCalls = fallback ? tokens(r.num_turns) || (fallback.input > 0 ? 1 : 0) : 0;
+    const u = fallback
+      ? {
+          ...fallback,
+          calls: fallbackCalls,
+          maxContext: fallbackCalls === 1 ? fallback.input : 0,
+          lastContext: fallbackCalls === 1 ? fallback.input : 0,
+        }
+      : used;
+    const reportContext = process.env.AGY_USAGE_CONTEXT !== "0";
     if (u.input || u.output) {
       opts.emit({
         type: "usage",
@@ -480,6 +503,9 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
         source: "plan",
         ...(model ? { model } : {}),
         ...(u.cacheRead ? { cacheRead: u.cacheRead } : {}),
+        ...(reportContext && u.calls > 0 ? { calls: u.calls } : {}),
+        ...(reportContext && u.maxContext > 0 ? { maxContext: u.maxContext } : {}),
+        ...(reportContext && u.lastContext > 0 ? { lastContext: u.lastContext } : {}),
       });
     }
     const response = typeof r.response === "string" ? r.response : "";
