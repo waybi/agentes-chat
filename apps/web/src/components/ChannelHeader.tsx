@@ -99,8 +99,14 @@ export function ChannelHeader({
             )}
           </div>
         )}
+        {/* Beside the name, as a DM's header has it (who, the switch, a spring, then the tools): the switch keeps its
+            place and its whole width when the view's own buttons come and go or the column narrows beside a panel. */}
+        {onView && (
+          <div className="channel__views">
+            <ConversationViewSwitch view={view} onView={onView} topicCount={topicCount} />
+          </div>
+        )}
         <div className="channel__acts">
-          {onView && <ConversationViewSwitch view={view} onView={onView} topicCount={topicCount} />}
           <QueueButton machineId={queueMachine} />
           {isMember && view === "messages" && (
             <ChannelThreadsButton channelId={channel.id} channelName={channel.name} />
