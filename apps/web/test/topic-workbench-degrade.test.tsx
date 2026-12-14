@@ -65,9 +65,16 @@ const realRect = Element.prototype.getBoundingClientRect;
 const realClientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
 const realResizeObserver = globalThis.ResizeObserver;
 const realMatchMedia = domWindow().matchMedia;
-/** A desktop window: only the at-least-1200 query matches (the sidebar's tablet query does not). */
+/** The prototype's viewport tiers (L745): the five columns from 1280, the list-or-detail tablet, the phone's column. */
+let viewport: "desktop" | "tablet" | "phone" = "desktop";
+/** A desktop window: the at-least-1200 queries match too (the sidebar's), never the phone's. */
 const matchMediaStub = ((query: string) => ({
-  matches: query === "(min-width: 1200px)",
+  matches:
+    query === "(min-width: 1280px)"
+      ? viewport === "desktop"
+      : query === "(max-width: 760px)"
+        ? viewport === "phone"
+        : query === "(min-width: 1200px)",
   media: query,
   onchange: null,
   addEventListener() {},
@@ -106,6 +113,7 @@ afterAll(() => {
 
 beforeEach(() => {
   width = 1280;
+  viewport = "desktop";
   observers = [];
   globalThis.ResizeObserver = StubResizeObserver as unknown as typeof ResizeObserver;
   window.localStorage.removeItem(STORAGE_KEYS.sidebarCollapsed);
@@ -143,11 +151,28 @@ function DrawerOpener() {
   );
 }
 
-const renderWorkbench = async () => {
+const renderWorkbench = async (
+  opts: { detail?: boolean; onBackFromDetail?: () => void; onBackToMessages?: () => void } = {},
+) => {
   const side = render(<SidebarFixture />);
   const page = await renderPage(
-    <TopicWorkbench channelId="c-1" openId="t-1" onOpen={() => {}} onNewMission={() => {}}>
-      <DrawerOpener />
+    <TopicWorkbench
+      channelId="c-1"
+      openId="t-1"
+      onOpen={() => {}}
+      onNewMission={() => {}}
+      detailOpen={Boolean(opts.detail)}
+      onBackFromDetail={opts.onBackFromDetail}
+      onBackToMessages={opts.onBackToMessages}
+    >
+      {opts.detail ? (
+        <>
+          <p>the open topic</p>
+          <DrawerOpener />
+        </>
+      ) : (
+        <DrawerOpener />
+      )}
     </TopicWorkbench>,
     { api: createFakeApi(), org: true },
   );
@@ -163,9 +188,9 @@ const openDrawer = async () => {
 
 describe("the three widths", () => {
   for (const [w, drawerW, detail] of [
-    [1200, 480, 360],
-    [1280, 512, 408],
-    [1327, 520, 447],
+    [1200, 360, 480],
+    [1280, 360, 560],
+    [1327, 360, 607],
   ] as const) {
     test(`${w}: list 360, detail ${detail}, a narrowed drawer beside the topic, no overflow`, () => {
       const c = workbenchColumns(w);
@@ -184,8 +209,8 @@ describe("the three widths", () => {
     expect(workbenchColumns(1359).tier).toBe("narrow");
     const five = workbenchColumns(1360);
     expect(five.tier).toBe("five");
-    expect(five.drawer).toBeCloseTo(625.6);
-    expect(five.detail).toBeCloseTo(374.4);
+    expect(five.drawer).toBe(360);
+    expect(five.detail).toBe(640);
     expect(workbenchColumns(0)).toEqual({ tier: "over", list: 360, drawer: 0, detail: 0 });
     for (const w of [1200, 1250, 1300, 1359, 1360, 1500, 2000]) {
       const c = workbenchColumns(w);
@@ -238,6 +263,61 @@ describe("the drawer at a stubbed main width", () => {
     await fireResize();
     await waitFor(() => expect(document.querySelector(".topic-workbench")?.getAttribute("data-layout")).toBe("over"));
     expect(document.querySelector(".topic-drawer")?.classList.contains("topic-drawer--over")).toBe(true);
+  });
+});
+
+describe("the tablet and the phone", () => {
+  test("tablet: the open topic takes the list's place, with the way back to it", async () => {
+    viewport = "tablet";
+    width = 1000;
+    const back: number[] = [];
+    await renderWorkbench({ detail: true, onBackFromDetail: () => back.push(1) });
+    expect(document.querySelector(".topic-workbench")?.getAttribute("data-list")).toBe("hidden");
+    expect(screen().getByText("the open topic")).toBeTruthy();
+    fireEvent.click(screen().getByRole("button", { name: "Voltar às threads" }));
+    expect(back).toEqual([1]);
+  });
+
+  test("tablet: the drawer covers, never standing narrowed beside the topic", async () => {
+    viewport = "tablet";
+    width = 1200;
+    await renderWorkbench();
+    const drawerEl = await openDrawer();
+    expect(drawerEl.classList.contains("topic-drawer--over")).toBe(true);
+    expect(drawerEl.classList.contains("topic-drawer--docked")).toBe(false);
+    expect(drawerEl.classList.contains("topic-drawer--phone")).toBe(false);
+  });
+
+  test("phone: the list is the step after the messages, with the way back and its switcher reachable", async () => {
+    viewport = "phone";
+    width = 400;
+    const back: number[] = [];
+    await renderWorkbench({ onBackToMessages: () => back.push(1) });
+    expect(document.querySelector(".topic-workbench")?.getAttribute("data-list")).toBe("shown");
+    fireEvent.click(screen().getByRole("button", { name: "Voltar às mensagens" }));
+    expect(back).toEqual([1]);
+    // The topics' own filters and search stay in the list's head: the column is not a dead end.
+    expect(screen().getByRole("searchbox", { name: "Buscar threads" })).toBeTruthy();
+  });
+
+  test("phone: the open topic is the column whole, with its own way back to the list", async () => {
+    viewport = "phone";
+    width = 400;
+    const back: number[] = [];
+    await renderWorkbench({ detail: true, onBackFromDetail: () => back.push(1) });
+    expect(document.querySelector(".topic-workbench")?.getAttribute("data-list")).toBe("hidden");
+    fireEvent.click(screen().getByRole("button", { name: "Voltar às threads" }));
+    expect(back).toEqual([1]);
+  });
+
+  test("phone: the drawer is the next step and takes the column", async () => {
+    viewport = "phone";
+    width = 400;
+    await renderWorkbench({ detail: true });
+    const drawerEl = await openDrawer();
+    expect(drawerEl.classList.contains("topic-drawer--phone")).toBe(true);
+    expect(drawerEl.classList.contains("topic-drawer--over")).toBe(false);
+    expect(drawerEl.classList.contains("topic-drawer--docked")).toBe(false);
   });
 });
 

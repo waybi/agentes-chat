@@ -26392,6 +26392,12 @@
   "threads.workbench.hint": {
     "value": "Reply to any message to start a topic."
   },
+  "threads.workbench.backToList": {
+    "value": "Back to topics"
+  },
+  "threads.workbench.backToMessages": {
+    "value": "Back to messages"
+  },
   "threads.drawer.label": {
     "value": "Topic artifacts"
   },
@@ -26403,6 +26409,33 @@
   },
   "threads.drawer.openPage": {
     "value": "Open the file's page"
+  },
+  "threads.drawer.fullscreen": {
+    "value": "Full screen"
+  },
+  "threads.drawer.exitFullscreen": {
+    "value": "Leave full screen"
+  },
+  "threads.drawer.star": {
+    "value": "Add to favorites"
+  },
+  "threads.drawer.unstar": {
+    "value": "Remove from favorites"
+  },
+  "threads.drawer.starred": {
+    "value": "Added to favorites"
+  },
+  "threads.drawer.unstarred": {
+    "value": "Removed from favorites"
+  },
+  "threads.drawer.copyLink": {
+    "value": "Copy link"
+  },
+  "threads.drawer.downloadStarted": {
+    "value": "Download started"
+  },
+  "threads.drawer.noFile": {
+    "value": "This link has no file to download"
   },
   "threads.side.label": {
     "value": "Thread"
@@ -61547,5 +61580,8 @@
   },
   "live.sheet.fn.YEARFRAC": {
     "value": "The share of a year between two dates"
+  },
+  "threads.drawer.back": {
+    "value": "Back to the topic"
   }
 }
