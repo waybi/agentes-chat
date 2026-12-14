@@ -11301,13 +11301,25 @@
       "listLabel": "Thread di questa conversazione",
       "emptyTitle": "Ancora nessun thread",
       "emptyText": "Rispondi a un messaggio qualsiasi e diventa un thread.",
-      "hint": "Rispondi a un messaggio qualsiasi per aprire un thread."
+      "hint": "Rispondi a un messaggio qualsiasi per aprire un thread.",
+      "backToList": "Torna agli argomenti",
+      "backToMessages": "Torna ai messaggi"
     },
     "drawer": {
       "label": "File del thread",
       "openInViewer": "Apri nel visualizzatore",
       "openLink": "Apri il link",
-      "openPage": "Apri la pagina del file"
+      "openPage": "Apri la pagina del file",
+      "fullscreen": "Schermo intero",
+      "exitFullscreen": "Esci da schermo intero",
+      "star": "Aggiungi ai preferiti",
+      "unstar": "Rimuovi dai preferiti",
+      "starred": "Aggiunto ai preferiti",
+      "unstarred": "Rimosso dai preferiti",
+      "copyLink": "Copia link",
+      "downloadStarted": "Download avviato",
+      "noFile": "Questo link non ha file da scaricare",
+      "back": "Torna all'argomento"
     },
     "side": {
       "label": "Thread",
@@ -11324,6 +11336,7 @@
       "rename": "Rinomina",
       "titleLabel": "Titolo del thread",
       "seeInChannel": "Vedi in #{{channel}}",
+      "seeInDm": "Vedi nei messaggi",
       "composer": "Rispondi nel thread",
       "origin_one": "{{name}} ha creato il thread da {{count}} messaggio in #{{channel}} · {{time}}",
       "origin_many": "{{name}} ha creato il thread da {{count}} messaggi in #{{channel}} · {{time}}",

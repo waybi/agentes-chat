@@ -81,6 +81,42 @@
   align-items: center;
   gap: var(--space-2);
 }
+/* A DM's switch between its two views, beside its name: the prototype's header reads who, the switch, a spring, then
+   the tools. The spring is the switch's own end margin, so the tools keep the line's end. */
+.channel__views {
+  flex: none;
+  display: flex;
+  margin-inline-end: auto;
+}
+/* With the switch beside it the name keeps its own width (a long one shrinking, never growing into the spring): it
+   must not take the room the switch's spring needs, or the switch lands at the tools' edge and moves with every view.
+   Its width is its widest line's, the line under the name included: the face, the name and that line stand in two
+   columns, so an agent's role and person or a person's address widens the box (up to the room the header leaves)
+   instead of being cut at the name's width. */
+.channel__line:has(> .channel__views) > .dm-who {
+  flex: 0 1 auto;
+  margin-inline-end: 0;
+}
+.channel__line:has(> .channel__views) > .dm-who > .dm-who__text {
+  display: grid;
+  grid-template-columns: auto minmax(0, max-content);
+  grid-template-rows: auto auto;
+  align-items: start;
+  column-gap: var(--space-3);
+}
+.channel__line:has(> .channel__views) > .dm-who > .dm-who__text > :first-child {
+  grid-row: 1 / span 2;
+  float: none;
+  margin: 0;
+}
+.channel__line:has(> .channel__views) > .dm-who > .dm-who__text > .channel__title,
+.channel__line:has(> .channel__views) > .dm-who > .dm-who__text > .channel__topic {
+  grid-column: 2;
+  min-width: 0;
+}
+.channel__line:has(> .channel__views) > .dm-who > .dm-who__text > .channel__topic {
+  contain: none;
+}
 /* Hover, pressed or open: the plate every icon button takes, and the icon brightens. Its target grows to 44 past the
    box, 4 to each side, so two boxes 8 apart never share one (`::after`). */
 .channel__icon.ac-btn {

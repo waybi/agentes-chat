@@ -10877,13 +10877,25 @@
       "listLabel": "Threads dieser Unterhaltung",
       "emptyTitle": "Noch keine Threads",
       "emptyText": "Antworte auf eine Nachricht, dann wird sie zu einem Thread.",
-      "hint": "Antworte auf eine Nachricht, um einen Thread zu eröffnen."
+      "hint": "Antworte auf eine Nachricht, um einen Thread zu eröffnen.",
+      "backToList": "Zurück zu den Threads",
+      "backToMessages": "Zurück zu den Nachrichten"
     },
     "drawer": {
       "label": "Dateien des Threads",
       "openInViewer": "Im Viewer öffnen",
       "openLink": "Link öffnen",
-      "openPage": "Seite der Datei öffnen"
+      "openPage": "Seite der Datei öffnen",
+      "fullscreen": "Vollbild",
+      "exitFullscreen": "Vollbild verlassen",
+      "star": "Zu Favoriten hinzufügen",
+      "unstar": "Aus Favoriten entfernen",
+      "starred": "Zu Favoriten hinzugefügt",
+      "unstarred": "Aus Favoriten entfernt",
+      "copyLink": "Link kopieren",
+      "downloadStarted": "Download gestartet",
+      "noFile": "Dieser Link hat keine Datei zum Herunterladen",
+      "back": "Zurück zum Thread"
     },
     "side": {
       "label": "Thread",
@@ -10900,6 +10912,7 @@
       "rename": "Umbenennen",
       "titleLabel": "Thread-Titel",
       "seeInChannel": "In #{{channel}} ansehen",
+      "seeInDm": "In Nachrichten ansehen",
       "composer": "Im Thread antworten",
       "origin_one": "{{name}} hat den Thread aus {{count}} Nachricht in #{{channel}} erstellt · {{time}}",
       "origin_other": "{{name}} hat den Thread aus {{count}} Nachrichten in #{{channel}} erstellt · {{time}}",

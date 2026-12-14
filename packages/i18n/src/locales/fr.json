@@ -11276,13 +11276,25 @@
       "listLabel": "Fils de cette conversation",
       "emptyTitle": "Aucun fil pour l'instant",
       "emptyText": "Répondez à n'importe quel message et il devient un fil.",
-      "hint": "Répondez à n'importe quel message pour ouvrir un fil."
+      "hint": "Répondez à n'importe quel message pour ouvrir un fil.",
+      "backToList": "Retour aux sujets",
+      "backToMessages": "Retour aux messages"
     },
     "drawer": {
       "label": "Fichiers du fil",
       "openInViewer": "Ouvrir dans la visionneuse",
       "openLink": "Ouvrir le lien",
-      "openPage": "Ouvrir la page du fichier"
+      "openPage": "Ouvrir la page du fichier",
+      "fullscreen": "Plein écran",
+      "exitFullscreen": "Quitter le plein écran",
+      "star": "Ajouter aux favoris",
+      "unstar": "Retirer des favoris",
+      "starred": "Ajouté aux favoris",
+      "unstarred": "Retiré des favoris",
+      "copyLink": "Copier le lien",
+      "downloadStarted": "Téléchargement lancé",
+      "noFile": "Ce lien n'a pas de fichier à télécharger",
+      "back": "Retour au sujet"
     },
     "side": {
       "label": "Fil",
@@ -11299,6 +11311,7 @@
       "rename": "Renommer",
       "titleLabel": "Titre du fil",
       "seeInChannel": "Voir dans #{{channel}}",
+      "seeInDm": "Voir dans les messages",
       "composer": "Répondre dans le fil",
       "origin_one": "{{name}} a créé le fil à partir de {{count}} message dans #{{channel}} · {{time}}",
       "origin_many": "{{name}} a créé le fil à partir de {{count}} messages dans #{{channel}} · {{time}}",

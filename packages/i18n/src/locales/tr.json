@@ -10806,13 +10806,25 @@
       "listLabel": "Bu sohbetin ileti dizileri",
       "emptyTitle": "Henüz ileti dizisi yok",
       "emptyText": "Herhangi bir mesajı yanıtlayın, ileti dizisi olur.",
-      "hint": "Bir ileti dizisi başlatmak için herhangi bir mesajı yanıtlayın."
+      "hint": "Bir ileti dizisi başlatmak için herhangi bir mesajı yanıtlayın.",
+      "backToList": "Konulara dön",
+      "backToMessages": "Mesajlara dön"
     },
     "drawer": {
       "label": "İleti dizisi dosyaları",
       "openInViewer": "Görüntüleyicide aç",
       "openLink": "Bağlantıyı aç",
-      "openPage": "Dosya sayfasını aç"
+      "openPage": "Dosya sayfasını aç",
+      "fullscreen": "Tam ekran",
+      "exitFullscreen": "Tam ekrandan çık",
+      "star": "Favorilere ekle",
+      "unstar": "Favorilerden çıkar",
+      "starred": "Favorilere eklendi",
+      "unstarred": "Favorilerden çıkarıldı",
+      "copyLink": "Bağlantıyı kopyala",
+      "downloadStarted": "İndirme başladı",
+      "noFile": "Bu bağlantının indirilecek dosyası yok",
+      "back": "Konuya dön"
     },
     "side": {
       "label": "İleti dizisi",
@@ -10829,6 +10841,7 @@
       "rename": "Yeniden adlandır",
       "titleLabel": "İleti dizisi başlığı",
       "seeInChannel": "#{{channel}} kanalında gör",
+      "seeInDm": "Mesajlarda gör",
       "composer": "İleti dizisinde yanıtla",
       "origin_one": "{{name}}, #{{channel}} kanalındaki {{count}} mesajdan ileti dizisi oluşturdu · {{time}}",
       "origin_other": "{{name}}, #{{channel}} kanalındaki {{count}} mesajdan ileti dizisi oluşturdu · {{time}}",

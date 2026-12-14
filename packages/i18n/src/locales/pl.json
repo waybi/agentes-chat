@@ -11668,13 +11668,25 @@
       "listLabel": "Wątki tej rozmowy",
       "emptyTitle": "Brak wątków",
       "emptyText": "Odpowiedz na dowolną wiadomość, a stanie się wątkiem.",
-      "hint": "Odpowiedz na dowolną wiadomość, aby rozpocząć wątek."
+      "hint": "Odpowiedz na dowolną wiadomość, aby rozpocząć wątek.",
+      "backToList": "Wróć do tematów",
+      "backToMessages": "Wróć do wiadomości"
     },
     "drawer": {
       "label": "Pliki wątku",
       "openInViewer": "Otwórz w podglądzie",
       "openLink": "Otwórz link",
-      "openPage": "Otwórz stronę pliku"
+      "openPage": "Otwórz stronę pliku",
+      "fullscreen": "Pełny ekran",
+      "exitFullscreen": "Wyjdź z pełnego ekranu",
+      "star": "Dodaj do ulubionych",
+      "unstar": "Usuń z ulubionych",
+      "starred": "Dodano do ulubionych",
+      "unstarred": "Usunięto z ulubionych",
+      "copyLink": "Kopiuj link",
+      "downloadStarted": "Rozpoczęto pobieranie",
+      "noFile": "Ten link nie ma pliku do pobrania",
+      "back": "Wróć do tematu"
     },
     "side": {
       "label": "Wątek",
@@ -11691,6 +11703,7 @@
       "rename": "Zmień nazwę",
       "titleLabel": "Tytuł wątku",
       "seeInChannel": "Zobacz na #{{channel}}",
+      "seeInDm": "Zobacz w wiadomościach",
       "composer": "Odpowiedz w wątku",
       "origin_one": "{{name}} tworzy wątek z {{count}} wiadomości na #{{channel}} · {{time}}",
       "origin_few": "{{name}} tworzy wątek z {{count}} wiadomości na #{{channel}} · {{time}}",

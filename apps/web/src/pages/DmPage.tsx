@@ -33,6 +33,8 @@ import { LetMeTalkButton, NoDmNote, WorksForNote } from "@/components/ReachLines
 import { RightHandIntro } from "@/components/RightHandIntro";
 import { HeaderSearch } from "@/components/search/HeaderSearch";
 import { AgentTasksPill } from "@/components/tasks/AgentTasksPanel";
+import { ConversationViewSwitch } from "@/components/threads/ConversationViewSwitch";
+import type { ConversationView } from "@/hooks/useConversationView";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useAgentPresence } from "@/hooks/usePresence";
 import { ChannelPage, ChannelSkeleton, type DmSideControl } from "./ChannelPage";
@@ -126,62 +128,80 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
     onSearch,
     side,
     searching,
+    view,
+    onView,
+    topicCount,
   }: {
     onSearch: () => void;
     side: DmSideControl | null;
     searching: boolean;
-  }) => (
-    <header className="channel__header">
-      <NavToggle />
-      {/* Who it is with and the header's glyphs: the glyphs go under a name that can't keep its line beside them. */}
-      <div className="ac-actline channel__line">
-        <DmWho agentId={agent?.id} userId={person?.userId} label={t("profile.of", { name })} tip={agentLine}>
-          <div className="dm-who__text">
-            {agent ? (
-              <AgentAvatar agentId={agent.id} name={agent.name} running={working} />
-            ) : (
-              <Avatar name={name} imageUrl={person?.image} />
-            )}
-            <h1 className={agent || person ? "channel__title ac-captop" : "channel__title"}>
-              <span className="channel__name">{name}</span>
-            </h1>
-            {agent && (
-              <span className="channel__topic channel__topic--line" data-right-hand={rightHand || undefined}>
-                {agentLine}
-              </span>
-            )}
-            {person && <span className="channel__topic">{person.email}</span>}
-          </div>
-        </DmWho>
-        <div className="channel__acts">
-          {/* Its tasks (ADR 0128), while it has any: they open in the side panel. */}
-          {agent && <AgentTasksPill />}
-          {/* The sidebar has the computer: only a line of turns waiting for it still shows here. A viewer of its public
-              card gets the sidebar's head alone, so the way in stays for one who may still watch the computer. The
-              right hand's AI is each person's own ("Sua IA" in the sidebar), so its header has no model button. */}
-          {agent && !rightHand && <ModelPickerButton agent={agent} className="channel__brain" />}
-          {agent && <ComputerButton agent={agent} queueOnly={side?.docked && seesDetails(agent)} />}
-          {/* The same field as a channel's, held to this DM. */}
-          <HeaderSearch channelId={dm.data.channelId} onOpen={onSearch} searching={searching} dm />
-          {/* Its own list, as its right click elsewhere, with this conversation's background. */}
-          <DmMoreMenu channelId={dm.data.channelId} name={name} agent={agent} person={person} />
-          {side && (
-            <Button
-              size="sm"
-              variant="ghost"
-              iconOnly
-              icon="sidebar"
-              className="channel__icon dm-side-toggle"
-              aria-label={t("agentSide.label")}
-              aria-pressed={side.open}
-              title={t(side.open ? "agentSide.hide" : "agentSide.show")}
-              onClick={side.toggle}
-            />
+    view: ConversationView;
+    onView?: (view: ConversationView) => void;
+    topicCount?: number;
+  }) => {
+    // In the topics view the conversation's own buttons (tasks, model, computer) and its details have nothing to act
+    // on: they go, and the search and ⋯ stay, as the prototype's DM tools do. Switching back brings them back whole.
+    const topics = Boolean(onView) && view === "topics";
+    return (
+      <header className="channel__header">
+        <NavToggle />
+        {/* Who it is with and the header's glyphs: the glyphs go under a name that can't keep its line beside them. */}
+        <div className="ac-actline channel__line">
+          <DmWho agentId={agent?.id} userId={person?.userId} label={t("profile.of", { name })} tip={agentLine}>
+            <div className="dm-who__text">
+              {agent ? (
+                <AgentAvatar agentId={agent.id} name={agent.name} running={working} />
+              ) : (
+                <Avatar name={name} imageUrl={person?.image} />
+              )}
+              <h1 className={agent || person ? "channel__title ac-captop" : "channel__title"}>
+                <span className="channel__name">{name}</span>
+              </h1>
+              {agent && (
+                <span className="channel__topic channel__topic--line" data-right-hand={rightHand || undefined}>
+                  {agentLine}
+                </span>
+              )}
+              {person && <span className="channel__topic">{person.email}</span>}
+            </div>
+          </DmWho>
+          {/* Beside the name, as the prototype's header has it (who, the switch, a spring, the tools): the tools come
+              and go with the view, so a switch among them would move at every pick. */}
+          {onView && (
+            <div className="channel__views">
+              <ConversationViewSwitch view={view} onView={onView} topicCount={topicCount} />
+            </div>
           )}
+          <div className="channel__acts">
+            {/* Its tasks (ADR 0128), while it has any: they open in the side panel. */}
+            {!topics && agent && <AgentTasksPill />}
+            {/* The sidebar has the computer: only a line of turns waiting for it still shows here. A viewer of its public
+                card gets the sidebar's head alone, so the way in stays for one who may still watch the computer. The
+                right hand's AI is each person's own ("Sua IA" in the sidebar), so its header has no model button. */}
+            {!topics && agent && !rightHand && <ModelPickerButton agent={agent} className="channel__brain" />}
+            {!topics && agent && <ComputerButton agent={agent} queueOnly={side?.docked && seesDetails(agent)} />}
+            {/* The same field as a channel's, held to this DM. */}
+            <HeaderSearch channelId={dm.data.channelId} onOpen={onSearch} searching={searching} dm />
+            {/* Its own list, as its right click elsewhere, with this conversation's background. */}
+            <DmMoreMenu channelId={dm.data.channelId} name={name} agent={agent} person={person} />
+            {!topics && side && (
+              <Button
+                size="sm"
+                variant="ghost"
+                iconOnly
+                icon="sidebar"
+                className="channel__icon dm-side-toggle"
+                aria-label={t("agentSide.label")}
+                aria-pressed={side.open}
+                title={t(side.open ? "agentSide.hide" : "agentSide.show")}
+                onClick={side.toggle}
+              />
+            )}
+          </div>
         </div>
-      </div>
-    </header>
-  );
+      </header>
+    );
+  };
   return (
     <ChannelPage
       channelId={dm.data.channelId}

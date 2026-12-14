@@ -74,12 +74,15 @@ export function NewMissionDialog({
   initialGoal = "",
   initialAgentId,
   initialChannelId,
+  initialChannelName,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initialGoal?: string;
   initialAgentId?: string;
   initialChannelId?: string;
+  /** The preselected channel's name when it isn't one of the member channels (a DM's). */
+  initialChannelName?: string;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -120,6 +123,14 @@ export function NewMissionDialog({
   const goalLimit = useTextLimit(2000);
   const [agentId, setAgentId] = useState(initialAgentId ?? "");
   const memberChannels = (channels.data ?? []).filter((c) => c.isMember);
+  // A DM's own channel is not in the channel list: the conversation the dialog was opened from stays chosen, named as
+  // the DM is (the server takes any conversation of mine, a DM included: `createMission` in the engine).
+  const channelOptions = memberChannels.some((c) => c.id === initialChannelId)
+    ? memberChannels.map((c) => ({ value: c.id, label: `#${c.name}` }))
+    : [
+        ...(initialChannelId ? [{ value: initialChannelId, label: initialChannelName ?? initialChannelId }] : []),
+        ...memberChannels.map((c) => ({ value: c.id, label: `#${c.name}` })),
+      ];
   const [home, setHome] = useState<"channel" | "dm">(initialChannelId || memberChannels.length ? "channel" : "dm");
   const [channelId, setChannelId] = useState(initialChannelId ?? memberChannels[0]?.id ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -346,7 +357,7 @@ export function NewMissionDialog({
                     value={channelId || undefined}
                     onValueChange={setChannelId}
                     placeholder={t("missions.new.pickChannel")}
-                    options={memberChannels.map((c) => ({ value: c.id, label: `#${c.name}` }))}
+                    options={channelOptions}
                   />
                 </div>
               ) : (

@@ -10423,13 +10423,25 @@
       "listLabel": "この会話のスレッド",
       "emptyTitle": "スレッドはまだありません",
       "emptyText": "どのメッセージにも返信すると、スレッドになります。",
-      "hint": "メッセージに返信してスレッドを始めましょう。"
+      "hint": "メッセージに返信してスレッドを始めましょう。",
+      "backToList": "トピック一覧に戻る",
+      "backToMessages": "メッセージに戻る"
     },
     "drawer": {
       "label": "スレッドの成果物",
       "openInViewer": "ビューアで開く",
       "openLink": "リンクを開く",
-      "openPage": "ファイルのページを開く"
+      "openPage": "ファイルのページを開く",
+      "fullscreen": "全画面",
+      "exitFullscreen": "全画面を終了",
+      "star": "お気に入りに追加",
+      "unstar": "お気に入りから削除",
+      "starred": "お気に入りに追加しました",
+      "unstarred": "お気に入りから削除しました",
+      "copyLink": "リンクをコピー",
+      "downloadStarted": "ダウンロードを開始しました",
+      "noFile": "このリンクにはダウンロードできるファイルがありません",
+      "back": "トピックに戻る"
     },
     "side": {
       "label": "スレッド",
@@ -10446,6 +10458,7 @@
       "rename": "名前を変更",
       "titleLabel": "スレッドのタイトル",
       "seeInChannel": "#{{channel}}で見る",
+      "seeInDm": "メッセージで見る",
       "composer": "スレッドで返信",
       "origin_other": "{{name}}が#{{channel}}の{{count}}件のメッセージからスレッドを作成しました · {{time}}",
       "archivedTitle": "アーカイブ済み · 閲覧のみ。",

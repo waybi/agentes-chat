@@ -10479,13 +10479,25 @@
       "listLabel": "Utas percakapan ini",
       "emptyTitle": "Belum ada utas",
       "emptyText": "Balas pesan mana pun dan itu menjadi utas.",
-      "hint": "Balas pesan mana pun untuk membuka utas."
+      "hint": "Balas pesan mana pun untuk membuka utas.",
+      "backToList": "Kembali ke topik",
+      "backToMessages": "Kembali ke pesan"
     },
     "drawer": {
       "label": "File utas",
       "openInViewer": "Buka di penampil",
       "openLink": "Buka tautan",
-      "openPage": "Buka halaman file"
+      "openPage": "Buka halaman file",
+      "fullscreen": "Layar penuh",
+      "exitFullscreen": "Keluar dari layar penuh",
+      "star": "Tambahkan ke favorit",
+      "unstar": "Hapus dari favorit",
+      "starred": "Ditambahkan ke favorit",
+      "unstarred": "Dihapus dari favorit",
+      "copyLink": "Salin tautan",
+      "downloadStarted": "Unduhan dimulai",
+      "noFile": "Tautan ini tidak punya berkas untuk diunduh",
+      "back": "Kembali ke topik"
     },
     "side": {
       "label": "Utas",
@@ -10502,6 +10514,7 @@
       "rename": "Ganti nama",
       "titleLabel": "Judul utas",
       "seeInChannel": "Lihat di #{{channel}}",
+      "seeInDm": "Lihat di pesan",
       "composer": "Balas di utas",
       "origin_other": "{{name}} membuat utas dari {{count}} pesan di #{{channel}} · {{time}}",
       "archivedTitle": "Diarsipkan · hanya baca.",

@@ -1,6 +1,7 @@
 /*
  * The drawer beside a docked topic (the conversation's "Topics" view): the file or link one of the topic's cards
- * opened. Beside the topic where the main area is wide enough for five columns, over it where it is not.
+ * opened. Beside the topic where the main area is wide enough for it, over it where it is not, and over the whole
+ * workbench while it is full screen.
  */
 .topic-drawer {
   display: flex;
@@ -10,16 +11,10 @@
   background: var(--pane);
 }
 
-/* Beside the topic: about half the main area, as the topic list and the topic keep their own columns. */
+/* Beside the topic: its fixed 360px column, as the topic list and the topic keep their own (see workbench-layout.ts). */
 .topic-drawer--docked {
-  flex: 0 0 clamp(440px, 46%, 820px);
+  flex: 0 0 360px;
   box-shadow: inset 1px 0 0 var(--line);
-}
-
-/* Beside the topic on a narrower main area (1200 to 1359, see workbench-layout.ts): the list (360px) and the
-   topic (at least 360px) keep their columns, so the drawer gives: 1200 -> 480px, 1327 -> 520px (its cap). */
-.topic-drawer--docked.topic-drawer--narrow {
-  flex: 0 0 clamp(360px, 40%, 520px);
 }
 
 /* Over the topic, which keeps its place underneath (no scrim: the topic stays readable beside it). */
@@ -27,14 +22,49 @@
   position: absolute;
   inset: 0 0 0 auto;
   z-index: var(--z-dialog);
-  width: min(560px, 100%);
+  width: min(420px, 100%);
+  box-shadow: var(--e3);
+}
+
+/* The phone's single column: the drawer is the step after the topic, so it takes the column whole. */
+.topic-drawer--phone {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-dialog);
+  width: 100%;
+  box-shadow: var(--e3);
+}
+
+/* A phone has no column beside the topic, whatever a component test's stubbed width says: a drawer drawn as the
+   docked column covers the workbench as the phone's own step does, instead of squeezing the list to nothing. */
+@media (max-width: 760px) {
+  .topic-drawer--docked,
+  .topic-drawer--narrow {
+    position: absolute;
+    inset: 0;
+    z-index: var(--z-dialog);
+    width: auto;
+    flex: none;
+    box-shadow: var(--e3);
+  }
+}
+
+/* Full screen: the drawer covers the workbench (the list and the topic under it), whichever width tier it came from.
+   Above the covering drawer, so the full one is the one on top. */
+.topic-drawer--full {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-dialog);
+  width: auto;
+  flex: none;
   box-shadow: var(--e3);
 }
 
 .topic-drawer__head {
   flex: none;
   display: flex;
-  align-items: center;
+  /* Top, not middle: the kind's mark leads the first line's capitals (`.ac-captop`), whatever the title wraps to. */
+  align-items: flex-start;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
   box-shadow: inset 0 -1px 0 var(--line);
@@ -49,11 +79,30 @@
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+.topic-drawer__facts {
+  overflow-wrap: anywhere;
+}
 .topic-drawer__acts {
   flex: none;
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+  /* Two plated icons stand 8 apart (rule 8); 4 reads as one control split in two. */
+  gap: var(--space-2);
+}
+
+/* The phone's width: the words take the whole line and the actions the one under it, so a long address keeps one
+   line instead of three beside five buttons. */
+@media (max-width: 760px) {
+  .topic-drawer__head {
+    flex-wrap: wrap;
+    row-gap: var(--space-1);
+  }
+  .topic-drawer__words {
+    min-width: 10rem;
+  }
+  .topic-drawer__acts {
+    margin-inline-start: auto;
+  }
 }
 
 .topic-drawer__body {

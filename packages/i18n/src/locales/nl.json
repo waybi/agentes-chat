@@ -10918,13 +10918,25 @@
       "listLabel": "Threads van dit gesprek",
       "emptyTitle": "Nog geen threads",
       "emptyText": "Reageer op een bericht en het wordt een thread.",
-      "hint": "Reageer op een bericht om een thread te openen."
+      "hint": "Reageer op een bericht om een thread te openen.",
+      "backToList": "Terug naar onderwerpen",
+      "backToMessages": "Terug naar berichten"
     },
     "drawer": {
       "label": "Bestanden van de thread",
       "openInViewer": "Openen in de viewer",
       "openLink": "Link openen",
-      "openPage": "Pagina van het bestand openen"
+      "openPage": "Pagina van het bestand openen",
+      "fullscreen": "Volledig scherm",
+      "exitFullscreen": "Volledig scherm verlaten",
+      "star": "Aan favorieten toevoegen",
+      "unstar": "Uit favorieten verwijderen",
+      "starred": "Aan favorieten toegevoegd",
+      "unstarred": "Uit favorieten verwijderd",
+      "copyLink": "Link kopiëren",
+      "downloadStarted": "Download gestart",
+      "noFile": "Deze link heeft geen bestand om te downloaden",
+      "back": "Terug naar onderwerp"
     },
     "side": {
       "label": "Thread",
@@ -10941,6 +10953,7 @@
       "rename": "Hernoemen",
       "titleLabel": "Titel van de thread",
       "seeInChannel": "Bekijken in #{{channel}}",
+      "seeInDm": "Bekijken in berichten",
       "composer": "Antwoorden in de thread",
       "origin_one": "{{name}} maakte de thread van {{count}} bericht in #{{channel}} · {{time}}",
       "origin_other": "{{name}} maakte de thread van {{count}} berichten in #{{channel}} · {{time}}",
