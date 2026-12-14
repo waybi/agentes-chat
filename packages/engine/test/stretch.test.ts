@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { and, asc, eq, inArray, schema, sql } from "@agenteschat/db";
 import { type ModelRequest, systemText } from "@agenteschat/providers";
 import {
@@ -44,6 +44,17 @@ const STRETCH_ENV_KEYS = [
   "STRETCH_MAX_INPUT_TOKENS",
   "STRETCH_BUDGET_SHARE",
 ] as const;
+/** What the shell had when this file loaded: this file's own values never leak into the next one. */
+const STRETCH_ENV_AT_LOAD = new Map(STRETCH_ENV_KEYS.map((k) => [k, process.env[k]] as const));
+beforeAll(() => {
+  for (const key of STRETCH_ENV_KEYS) delete process.env[key];
+});
+afterAll(() => {
+  for (const [key, was] of STRETCH_ENV_AT_LOAD) {
+    if (was === undefined) delete process.env[key];
+    else process.env[key] = was;
+  }
+});
 
 let f: Fixture;
 afterEach(async () => {

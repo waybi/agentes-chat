@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { asc, schema } from "@agenteschat/db";
 import {
   answerNow,
@@ -35,6 +35,18 @@ const ENV_KEYS = [
   "STRETCH_MAX_INPUT_TOKENS",
   "STRETCH_BUDGET_SHARE",
 ] as const;
+
+/** What the shell had when this file loaded: this file's own values never leak into the next one. */
+const ENV_AT_LOAD = new Map(ENV_KEYS.map((k) => [k, process.env[k]] as const));
+beforeAll(() => {
+  for (const k of ENV_KEYS) delete process.env[k];
+});
+afterAll(() => {
+  for (const [k, was] of ENV_AT_LOAD) {
+    if (was === undefined) delete process.env[k];
+    else process.env[k] = was;
+  }
+});
 
 afterEach(async () => {
   for (const k of ENV_KEYS) delete process.env[k];

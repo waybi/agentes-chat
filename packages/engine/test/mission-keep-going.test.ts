@@ -26,7 +26,11 @@ import { type Fixture, setup } from "./fixtures";
 import { missionRunner, pairedMachine } from "./mission-helpers";
 
 let f: Fixture;
+/** What the shell had when this file loaded: a test's own value never leaks into the next one. */
+const UNATTENDED_AT_LOAD = process.env.STRETCH_UNATTENDED_RUNS;
 afterEach(async () => {
+  if (UNATTENDED_AT_LOAD === undefined) delete process.env.STRETCH_UNATTENDED_RUNS;
+  else process.env.STRETCH_UNATTENDED_RUNS = UNATTENDED_AT_LOAD;
   await f?.machineHub?.stop();
   const current = f;
   f = undefined as unknown as Fixture;
@@ -117,6 +121,9 @@ describe("a mission keeps going between people's messages", () => {
   });
 
   test("it doesn't go on when nothing is open, a person is asked, or the agent is at work; idle wake-ups pause it as stuck", async () => {
+    // The mission's own guard takes five idle wake-ups, while a stretch stops agents at four runs of their own when
+    // nobody asked for the work (STRETCH.unattendedRuns): this test leaves the stretch room for the guard it is about.
+    process.env.STRETCH_UNATTENDED_RUNS = "10";
     await agentMission({ reply: () => ({ chunks: ["ok"] }) });
     const view = await createMission(md(), f.owner.id, f.org.id, {
       agentId: f.agent.id,
