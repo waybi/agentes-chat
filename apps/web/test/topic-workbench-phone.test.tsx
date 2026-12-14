@@ -110,9 +110,11 @@ describe("the phone's topics", () => {
   test("the switcher stays on the phone's list: the messages are one press away", async () => {
     await openTopics();
     // The header's conversation view switcher is not hidden at this width.
-    const topics = screen().getByRole("radio", { name: /^Threads/ });
-    expect(topics.getAttribute("aria-checked")).toBe("true");
-    await act(async () => fireEvent.click(screen().getByRole("radio", { name: "Mensagens" })));
+    const topics = screen().getByRole("tab", { name: /^Threads/ });
+    expect(topics.getAttribute("aria-selected")).toBe("true");
+    await act(async () =>
+      fireEvent.mouseDown(screen().getByRole("tab", { name: "Mensagens" }), { button: 0 }),
+    );
     await waitFor(() => expect(workbench()).toBeNull(), { timeout: 5000 });
   });
 });

@@ -323,8 +323,8 @@ describe("the topics view opens on its most recent topic (G7)", () => {
       });
       expect(router.state.location.search).toMatchObject({ thread: first.id });
       // The conversation's own header keeps both ways: no topic's bar hides the switch back to the messages.
-      expect(screen().getByRole("radio", { name: /^Threads/ })).toBeTruthy();
-      expect(screen().getByRole("radio", { name: /^Mensagens/ })).toBeTruthy();
+      expect(screen().getByRole("tab", { name: /^Threads/ })).toBeTruthy();
+      expect(screen().getByRole("tab", { name: /^Mensagens/ })).toBeTruthy();
     } finally {
       restore();
     }

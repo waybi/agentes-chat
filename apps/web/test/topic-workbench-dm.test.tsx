@@ -192,15 +192,16 @@ describe("the topics view", () => {
     expect(box.value).toBe("rascunho da DM");
   });
 
-  test("under 1200 the topic floats over the list, with no docked panel", async () => {
+  test("under 1200 the topic takes the list's place, docked as on the channel's tablet", async () => {
     wide = false;
     const { api } = await dmWithTopic();
     const header = await openDm(api);
     await pickTab(tab(header, /^Threads/));
     await click(await firstTopic("preciso de ajuda"));
     const panel = screen().getByRole("complementary", { name: "Thread" }) as HTMLElement;
-    expect(panel.classList.contains("thread-panel--docked")).toBe(false);
-    expect(document.querySelector(".thread-panel--docked")).toBeNull();
+    // The tablet (761–1279) hands the topic the list's place, the workbench's own step; never a list with a panel over it.
+    expect(panel.classList.contains("thread-panel--docked")).toBe(true);
+    expect(document.querySelector(".topic-workbench")?.getAttribute("data-list")).toBe("hidden");
   });
 
   test("the conversation's own buttons and details go; the search and ⋯ stay; back on Messages they return", async () => {
