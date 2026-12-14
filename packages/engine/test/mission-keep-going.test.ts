@@ -266,7 +266,7 @@ describe("a mission keeps going between people's messages", () => {
     await startMission(md(), f.owner.id, f.org.id, view.id);
     await drainOutbox(f.db, f.handlers);
     let woke = 0;
-    for (let i = 0; i < STRETCH.unattendedRuns + 2; i++) {
+    for (let i = 0; i < STRETCH.runs + 2; i++) {
       // A plan that changes on every wake resets the stuck guard: only the stretch holds it.
       await updatePlan(md(), await missionRow(), {
         items: [...PLAN, { id: `again-${i}`, title: `Verificar de novo ${i}`, status: "todo" }],
@@ -276,7 +276,7 @@ describe("a mission keeps going between people's messages", () => {
       woke++;
       await drainOutbox(f.db, f.handlers);
     }
-    expect(woke).toBe(STRETCH.unattendedRuns);
+    expect(woke).toBe(STRETCH.runs);
     expect((await missionRow()).status).toBe("active");
     await drainOutbox(f.db, f.handlers);
     const cards = (await f.db.select().from(schema.messages).where(eq(schema.messages.threadId, view.threadId))).filter(

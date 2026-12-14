@@ -478,6 +478,9 @@ test.skipIf(!posix)(
       input: 1000,
       output: 40,
       cacheRead: 400,
+      calls: 1,
+      maxContext: 1000,
+      lastContext: 1000,
     });
     const [first] = logOf(log);
     expect(first?.args[1]).toBe("You are Dev, the team's developer.\n\nrun the tests");
@@ -505,6 +508,83 @@ test.skipIf(!posix)(
     expect(logOf(log).at(-1)?.args[1]).toBe("You are Dev, the team's developer.\n\nstill there?");
   },
   20_000,
+);
+
+test.skipIf(!posix)(
+  "a turn's usage: several model calls, a total that counts the cache apart, a result-only turn, and the switch off",
+  async () => {
+    const root = tempDir("brain-agy-usage-");
+    dirs.push(root);
+    const { ctx, accountDir } = turnContext(root);
+    signIn(accountDir);
+    process.env.FAKE_AGY_LOG = path.join(root, "agy.log");
+    try {
+      // Two model calls: the last one's context is what a resume has to fit, the biggest is what it must not exceed.
+      process.env.FAKE_AGY_EXTRA_USAGE = JSON.stringify({
+        input_tokens: 600,
+        output_tokens: 20,
+        cache_read_tokens: 200,
+        total_tokens: 620,
+      });
+      // A CLI whose total counts the cache and the thinking apart from an input that already holds the cache: the
+      // cache is never added to that input again.
+      process.env.FAKE_AGY_USAGE = JSON.stringify({
+        input_tokens: 5000,
+        output_tokens: 60,
+        thinking_tokens: 900,
+        cache_read_tokens: 4000,
+        total_tokens: 9960,
+      });
+      const several = await run(ctx, turn());
+      expect(several.find((e) => e.type === "usage")).toEqual({
+        type: "usage",
+        source: "plan",
+        input: 5600,
+        output: 80,
+        cacheRead: 4200,
+        calls: 2,
+        maxContext: 5000,
+        lastContext: 5000,
+      });
+
+      // No usage on the steps: the result's own, one turn.
+      delete process.env.FAKE_AGY_EXTRA_USAGE;
+      process.env.FAKE_AGY_USAGE = "none";
+      const resultOnly = await run(
+        ctx,
+        turn({ runId: RUN.replace(/1$/, "7"), session: { id: "0193cccc-0000-7000-8000-0000000000c7", resume: false } }),
+      );
+      expect(resultOnly.find((e) => e.type === "usage")).toEqual({
+        type: "usage",
+        source: "plan",
+        input: 9000,
+        output: 400,
+        calls: 1,
+        maxContext: 9000,
+        lastContext: 9000,
+      });
+
+      // The switch off: the totals alone, as before the context was reported.
+      delete process.env.FAKE_AGY_USAGE;
+      process.env.AGY_USAGE_CONTEXT = "0";
+      const off = await run(
+        ctx,
+        turn({ runId: RUN.replace(/1$/, "8"), session: { id: "0193cccc-0000-7000-8000-0000000000c8", resume: false } }),
+      );
+      expect(off.find((e) => e.type === "usage")).toEqual({
+        type: "usage",
+        source: "plan",
+        input: 1000,
+        output: 40,
+        cacheRead: 400,
+      });
+    } finally {
+      delete process.env.FAKE_AGY_EXTRA_USAGE;
+      delete process.env.FAKE_AGY_USAGE;
+      delete process.env.AGY_USAGE_CONTEXT;
+    }
+  },
+  30_000,
 );
 
 test.skipIf(!posix)(

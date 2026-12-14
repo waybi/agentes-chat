@@ -226,7 +226,8 @@ describe("who is behind a run", () => {
   test("a wake an hour after the last walks only its newest link, not the chain", async () => {
     f = await setup();
     let run = await runFor((await byPerson("@dev acompanha o CI até terminar")).id);
-    for (let i = 0; i < 20; i++) run = await runFor((await byAgent("Ainda rodando, volto já.", run.id)).id);
+    // Ten follow-ups of its own: a long chain, and inside what a stretch allows (STRETCH.runs stops agents at twelve).
+    for (let i = 0; i < 10; i++) run = await runFor((await byAgent("Ainda rodando, volto já.", run.id)).id);
     enableCaches();
     expect(await runAuthority(f.db, run)).toEqual({ kind: "person", personId: f.owner.id });
     // The next follow-up comes an hour later.

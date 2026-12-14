@@ -18,6 +18,7 @@ import {
   PLATFORM_CAP,
   postPersonMessage,
   presentTools,
+  ROLE_FALLBACK_MAX_GROUPS,
   type ToolContext,
   type ToolDefinition,
 } from "../src";
@@ -221,7 +222,7 @@ test("chooseToolGroups for a routine: the judge's pick for the same prompt and g
   expect(judge.calls).toHaveLength(3);
 });
 
-test("chooseToolGroups: one calibrated question per group, the threshold, and the core tools when the judge fails", async () => {
+test("chooseToolGroups: one calibrated question per group, the threshold, and bounded role defaults when the judge fails", async () => {
   const judge = createFakeJudge((kind, _id, _state, q) =>
     kind === "tool_groups" && JSON.stringify(q.instructions).includes("Sentry") ? 0.8 : 0.1,
   );
@@ -238,26 +239,42 @@ test("chooseToolGroups: one calibrated question per group, the threshold, and th
   expect(judge.calls[0]).toMatchObject({ kind: "tool_groups", calibrated: true });
 
   const slow: Judge = { name: "slow", ask: () => new Promise(() => {}) };
-  // No answer in time: never the core tools alone, or the agent says it can't do what it can. The groups the
-  // previous run here listed, else every group.
+  // No answer in time: never every group (which would lock all groups in), only `keep` plus up to
+  // `ROLE_FALLBACK_MAX_GROUPS` (2) role-default groups, leaving the rest behind `find_tools` / `use_tool`.
   const late = await chooseToolGroups(slow, { ...input, timeoutMs: 5 });
   expect(late).toMatchObject({ scores: {}, source: "timeout", kept: [] });
-  expect([...late.groups].sort()).toEqual(["browser", "issues", "sentry", "wiki"]);
-  expect(await chooseToolGroups(slow, { ...input, previous: ["issues", "gone"], timeoutMs: 5 })).toMatchObject({
-    groups: ["issues"],
+  expect(late.groups).toEqual(["issues", "sentry"]);
+  expect(late.groups.length).toBeLessThanOrEqual(ROLE_FALLBACK_MAX_GROUPS);
+  expect(late.groups).not.toContain("browser");
+  expect(late.groups).not.toContain("wiki");
+  // Under the default policy, `previous` listed groups are not carried over on timeout.
+  expect(await chooseToolGroups(slow, { ...input, previous: ["wiki", "browser", "gone"], timeoutMs: 5 })).toMatchObject(
+    {
+      groups: ["issues", "sentry"],
+      source: "timeout",
+      kept: [],
+    },
+  );
+  expect((await chooseToolGroups(slow, { ...input, previous: ["*"], timeoutMs: 5 })).groups).toEqual([
+    "issues",
+    "sentry",
+  ]);
+  // With `TOOL_GROUPS_TIMEOUT_MS` raised from 1000ms to 2500ms, a 1.1s judge call answers normally.
+  const later: Judge = { name: "later", ask: () => Bun.sleep(1100).then(() => ({})) };
+  expect(await chooseToolGroups(later, input)).toMatchObject({ source: "judge", groups: [] });
+  // Kept groups stay up front on timeout, joined by at most 2 role-default groups (never every group).
+  const withKept = await chooseToolGroups(slow, {
+    ...input,
+    keep: ["browser", "gone"],
+    previous: ["wiki"],
+    timeoutMs: 5,
+  });
+  expect(withKept).toMatchObject({
+    groups: ["browser", "issues", "sentry"],
+    kept: ["browser"],
     source: "timeout",
   });
-  expect((await chooseToolGroups(slow, { ...input, previous: ["*"], timeoutMs: 5 })).groups).toHaveLength(4);
-  // Past 1 s the run doesn't wait for it.
-  const later: Judge = { name: "later", ask: () => Bun.sleep(1100).then(() => ({})) };
-  expect(await chooseToolGroups(later, input)).toMatchObject({ source: "timeout" });
-  // In a thread the list only grows: the previous run's groups stay without asking, even when the judge fails.
-  expect(
-    await chooseToolGroups(slow, { ...input, keep: ["browser", "gone"], previous: ["browser"], timeoutMs: 5 }),
-  ).toMatchObject({
-    groups: ["browser"],
-    kept: ["browser"],
-  });
+  expect(withKept.groups).not.toContain("wiki");
   const kept = await chooseToolGroups(judge, { ...input, keep: ["browser"] });
   expect(kept.groups).toEqual(["browser", "sentry"]);
   expect(Object.keys(kept.scores)).not.toContain("browser");
@@ -267,11 +284,12 @@ test("chooseToolGroups: one calibrated question per group, the threshold, and th
       throw new Error("down");
     },
   };
-  // Refused or down (a workspace past its platform AI for the month): every group the agent is granted, and why.
-  const all = await chooseToolGroups(broken, { ...input, keep: ["wiki"] });
-  expect(all).toMatchObject({ source: "error", kept: ["wiki"], reason: "down", scores: {} });
-  expect(all.groups[0]).toBe("wiki");
-  expect([...all.groups].sort()).toEqual(["browser", "issues", "sentry", "wiki"]);
+  // Refused or down (a workspace past its platform AI for the month): `keep` plus up to 2 role defaults, never every group.
+  const fallbackOnError = await chooseToolGroups(broken, { ...input, keep: ["wiki"] });
+  expect(fallbackOnError).toMatchObject({ source: "error", kept: ["wiki"], reason: "down", scores: {} });
+  expect(fallbackOnError.groups).toEqual(["wiki", "issues", "sentry"]);
+  expect(fallbackOnError.groups).not.toContain("browser");
+  expect(fallbackOnError.groups.length).toBeLessThan(4);
   // A run another agent started keeps to the kept groups: every group would be most of each note's prompt.
   expect(await chooseToolGroups(broken, { ...input, keep: ["wiki"], lean: true })).toEqual({
     groups: ["wiki"],
@@ -281,7 +299,14 @@ test("chooseToolGroups: one calibrated question per group, the threshold, and th
     reason: "down",
   });
   const capped: Judge = { name: "jev", ask: () => Promise.reject(new Error(PLATFORM_CAP)) };
-  expect(await chooseToolGroups(capped, input)).toMatchObject({ source: "error", reason: PLATFORM_CAP });
+  const cappedChoice = await chooseToolGroups(capped, input);
+  expect(cappedChoice).toMatchObject({
+    source: "error",
+    reason: PLATFORM_CAP,
+    groups: ["issues", "sentry"],
+    kept: [],
+  });
+  expect(cappedChoice.groups.length).toBeLessThanOrEqual(ROLE_FALLBACK_MAX_GROUPS);
   // A server with no Jev key never judges a run: the kept groups and find_tools, as without an answer.
   const jevOff: Judge = { name: "jev", ask: () => Promise.reject(new JevOffError()) };
   expect(await chooseToolGroups(jevOff, { ...input, keep: ["wiki"] })).toEqual({

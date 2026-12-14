@@ -16,7 +16,9 @@
 // `--conversation`'s, or a new one when it doesn't know that one; its tools: our server's alone with `--agent`, else
 // the CLI's own and ours, or $FAKE_AGY_TOOLS), a text delta, a shell step (none with "BRIDGE_ONLY"), a call to our
 // server (a tool of the CLI's own with "OWN_TOOL"), the last delta with usage and the result. "LIMIT": an AGY_ERROR
-// quota line on stderr and exit 3. "ENV": the shell step's output is the env.
+// quota line on stderr and exit 3. "ENV": the shell step's output is the env. $FAKE_AGY_USAGE: that last step's usage
+// (JSON), or "none" for a step without one; $FAKE_AGY_EXTRA_USAGE: one more agent_response step before it (a turn of
+// several model calls).
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -219,12 +221,24 @@ if (args[0] === "-p") {
       tool_info: { name: call, parameters: {}, output: "ok" },
     });
   }
+  // $FAKE_AGY_USAGE: the last step's usage (JSON), or "none" for a step without one (the result's own usage only);
+  // $FAKE_AGY_EXTRA_USAGE: one more agent_response step before it, with that usage (a turn of several calls).
+  const stepUsage =
+    env.FAKE_AGY_USAGE === "none"
+      ? undefined
+      : env.FAKE_AGY_USAGE
+        ? JSON.parse(env.FAKE_AGY_USAGE)
+        : { input_tokens: 1000, output_tokens: 40, thinking_tokens: 30, cache_read_tokens: 400, total_tokens: 1040 };
+  const extraUsage = env.FAKE_AGY_EXTRA_USAGE ? JSON.parse(env.FAKE_AGY_EXTRA_USAGE) : undefined;
+  if (extraUsage) {
+    step({ step_index: 4, state: "DONE", step_type: "agent_response", text_delta: "", usage: extraUsage });
+  }
   step({
-    step_index: 4,
+    step_index: extraUsage ? 5 : 4,
     state: "DONE",
     step_type: "agent_response",
     text_delta: "All good.\n",
-    usage: { input_tokens: 1000, output_tokens: 40, thinking_tokens: 30, cache_read_tokens: 400, total_tokens: 1040 },
+    ...(stepUsage ? { usage: stepUsage } : {}),
   });
   out({
     event: "result",
