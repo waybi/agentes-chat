@@ -11713,7 +11713,7 @@ export const en = {
       rename: "Rename",
       titleLabel: "Thread title",
       seeInChannel: "See in #{{channel}}",
-      seeInDm: "See in DM",
+      seeInDm: "See in messages",
       composer: "Reply in the thread",
       origin_one: "{{name}} created the thread from {{count}} message in #{{channel}} · {{time}}",
       origin_other: "{{name}} created the thread from {{count}} messages in #{{channel}} · {{time}}",

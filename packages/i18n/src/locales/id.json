@@ -10514,7 +10514,7 @@
       "rename": "Ganti nama",
       "titleLabel": "Judul utas",
       "seeInChannel": "Lihat di #{{channel}}",
-      "seeInDm": "Lihat di DM",
+      "seeInDm": "Lihat di pesan",
       "composer": "Balas di utas",
       "origin_other": "{{name}} membuat utas dari {{count}} pesan di #{{channel}} · {{time}}",
       "archivedTitle": "Diarsipkan · hanya baca.",

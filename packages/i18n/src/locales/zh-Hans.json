@@ -10501,7 +10501,7 @@
       "rename": "重命名",
       "titleLabel": "话题标题",
       "seeInChannel": "在 #{{channel}} 中查看",
-      "seeInDm": "在私信中查看",
+      "seeInDm": "在消息中查看",
       "composer": "在话题中回复",
       "origin_other": "{{name}} 用 #{{channel}} 中的 {{count}} 条消息创建了话题 · {{time}}",
       "archivedTitle": "已归档 · 只读。",

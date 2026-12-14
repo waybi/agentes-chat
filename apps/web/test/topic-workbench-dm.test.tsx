@@ -250,7 +250,7 @@ describe("the view is the conversation's own", () => {
 });
 
 describe("seeing the topic's message in the DM", () => {
-  test("the open topic says Ver na DM, and it brings the message back in the messages view", async () => {
+  test("the open topic says Ver nas mensagens, and it brings the message back in the messages view", async () => {
     const { api, rootId } = await dmWithTopic();
     const header = await openDm(api);
     await pickTab(tab(header, /^Threads/));
@@ -259,7 +259,7 @@ describe("seeing the topic's message in the DM", () => {
 
     const menu = await openMenu(within(panel).getByRole("button", { name: "Mais ações da thread" }));
     expect(within(menu).queryByRole("menuitem", { name: /Ver em #/ })).toBeNull();
-    await click(within(menu).getByRole("menuitem", { name: "Ver na DM" }), 10);
+    await click(within(menu).getByRole("menuitem", { name: "Ver nas mensagens" }), 10);
 
     expect(topicsShown()).toBe(false);
     expect(tab(header, /^Mensagens$/).getAttribute("aria-selected")).toBe("true");

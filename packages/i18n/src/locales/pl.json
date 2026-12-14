@@ -11703,7 +11703,7 @@
       "rename": "Zmień nazwę",
       "titleLabel": "Tytuł wątku",
       "seeInChannel": "Zobacz na #{{channel}}",
-      "seeInDm": "Zobacz w DM",
+      "seeInDm": "Zobacz w wiadomościach",
       "composer": "Odpowiedz w wątku",
       "origin_one": "{{name}} tworzy wątek z {{count}} wiadomości na #{{channel}} · {{time}}",
       "origin_few": "{{name}} tworzy wątek z {{count}} wiadomości na #{{channel}} · {{time}}",

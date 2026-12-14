@@ -10452,7 +10452,7 @@
       "rename": "이름 변경",
       "titleLabel": "스레드 제목",
       "seeInChannel": "#{{channel}}에서 보기",
-      "seeInDm": "DM에서 보기",
+      "seeInDm": "메시지에서 보기",
       "composer": "스레드에 답장",
       "origin_other": "{{name}}이(가) #{{channel}}의 메시지 {{count}}개로 스레드를 만들었어요 · {{time}}",
       "archivedTitle": "보관됨 · 읽기 전용이에요.",

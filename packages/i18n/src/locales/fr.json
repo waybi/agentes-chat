@@ -11311,7 +11311,7 @@
       "rename": "Renommer",
       "titleLabel": "Titre du fil",
       "seeInChannel": "Voir dans #{{channel}}",
-      "seeInDm": "Voir en DM",
+      "seeInDm": "Voir dans les messages",
       "composer": "Répondre dans le fil",
       "origin_one": "{{name}} a créé le fil à partir de {{count}} message dans #{{channel}} · {{time}}",
       "origin_many": "{{name}} a créé le fil à partir de {{count}} messages dans #{{channel}} · {{time}}",

@@ -11580,7 +11580,7 @@ export const ptBR = {
       rename: "Renomear",
       titleLabel: "Título da thread",
       seeInChannel: "Ver em #{{channel}}",
-      seeInDm: "Ver na DM",
+      seeInDm: "Ver nas mensagens",
       composer: "Responder na thread",
       origin_one: "{{name}} criou a thread a partir de {{count}} mensagem de #{{channel}} · {{time}}",
       origin_other: "{{name}} criou a thread a partir de {{count}} mensagens de #{{channel}} · {{time}}",
