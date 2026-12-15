@@ -34,6 +34,23 @@ const { agentRuns, agents, messages, channels, users } = schema;
  * `continuedRunId` in that meta (`meta.canceled`, `stepLimit` or `workEnd`) and the
  * app hears `run.continued`. Audited.
  */
+/**
+ * Decides whether a continued run reuses the stopped run's `brainSessionId` or opens a clean session
+ * (`freshSession`). Turns stopped by `turn_timeout` / `turn_silence` set `freshSession: true` on `meta.stepLimit`
+ * and `forceFreshSession: true` on the transcript so a potentially stuck CLI session is never reused.
+ */
+export function resolveContinuedBrainSession(
+  stoppedBrainSessionId: string | null,
+  ended: { freshSession?: unknown } | undefined,
+  carried: Pick<Transcript, "forceFreshSession">,
+  newId: () => string = () => Bun.randomUUIDv7(),
+): { brainSessionId: string | null; freshSession?: string } {
+  const forceFresh = Boolean(ended?.freshSession) || Boolean(carried.forceFreshSession);
+  if (!forceFresh) return { brainSessionId: stoppedBrainSessionId };
+  const fresh = newId();
+  return { brainSessionId: fresh, freshSession: fresh };
+}
+
 export async function continueRun(
   deps: { db: Database; pubsub?: PubSub },
   userId: string,
@@ -87,7 +104,9 @@ export async function continueRun(
   // Its reply says how it ended: stopped by a person (`meta.canceled`), at its step limit (`meta.stepLimit`), its
   // work's end after a provider error (`meta.workEnd`), or skipped as handled (`meta.usageWait.closed`).
   const ending = skipped ? "usageWait" : byPerson ? "canceled" : providerCut ? "workEnd" : "stepLimit";
-  const ended = reply.meta[ending] as { continuedRunId?: unknown; closed?: ClosedNote } | undefined;
+  const ended = reply.meta[ending] as
+    | { continuedRunId?: unknown; closed?: ClosedNote; freshSession?: unknown }
+    | undefined;
   if (reply.deletedAt || !ended || ended.continuedRunId) throw notContinuable();
   if (skipped && !(Date.now() - Date.parse(ended.closed?.at ?? "") < ANSWER_ANYWAY_MS)) throw notContinuable();
 
@@ -140,6 +159,8 @@ export async function continueRun(
   const unreadAsks = ids.filter((id) => allowed.has(id));
   // Asked for by name: it answers, never passes.
   if (skipped) transcript.answerOwed = true;
+  const nextSession = resolveContinuedBrainSession(stopped.brainSessionId, ended, carried);
+  if (nextSession.freshSession) transcript.freshSession = nextSession.freshSession;
   const newRunId = Bun.randomUUIDv7();
   const created = await db.transaction(async (tx) => {
     // One continuation per stopped reply: it is the new run's trigger, unique per agent.
@@ -159,8 +180,8 @@ export async function continueRun(
         stretchId: newRunId,
         transcript: transcript as unknown as Record<string, unknown>,
         issueId: stopped.issueId,
-        // A computer brain resumes the session it was stopped in.
-        brainSessionId: stopped.brainSessionId,
+        // A computer brain resumes the session it was stopped in, unless forced fresh (e.g. turn_timeout/turn_silence).
+        brainSessionId: nextSession.brainSessionId,
         workId: stopped.workId,
         pendingMessageIds: unreadAsks,
       })

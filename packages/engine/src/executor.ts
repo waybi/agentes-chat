@@ -947,6 +947,11 @@ export interface Transcript {
    */
   freshSession?: string;
   /**
+   * When true, continuing this run (`continueRun`) starts a fresh computer-brain session instead of resuming
+   * `brainSessionId` (set after `turn_timeout` / `turn_silence` so a wedged CLI session is never reused).
+   */
+  forceFreshSession?: boolean;
+  /**
    * It went on with another account than its agent's own (`moveToNextAccount`): the first account it left and the last
    * one it moved to, as its run's details and Atividade show it. Never a line in the chat: the reply goes on.
    */
@@ -5001,6 +5006,66 @@ async function executeRunInner(
   };
 
   /**
+   * A computer brain turn hit its silence or wall-clock cap (`turn_silence` / `turn_timeout`): preserve any
+   * streamed output and executed tool steps, record `reason: code` on `agent_run_steps`, post a continuable reply
+   * (`meta.stepLimit` with `freshSession: true`), and mark `transcript.forceFreshSession = true` so Continuar
+   * opens a clean session rather than reusing a potentially stuck `brainSessionId`.
+   */
+  const timedOutContinuable = async (
+    from: BrainKind,
+    failure: { code: "turn_timeout" | "turn_silence"; message: string },
+    executed: string[],
+    partial: string,
+  ) => {
+    await deferred;
+    const t = transcript as Transcript;
+    const name = isComputerBrain(from) ? BRAIN_NAMES[from] : "Antigravity CLI";
+    const lines = await linesSaid(db, run).catch(() => []);
+    const said = [t.held || t.heldWording, withoutSaidNow(stripSentinel(partial), lines)].filter(Boolean).join("\n\n");
+    const why = cliErrorWords(failure.message);
+    const doneNote = executed.length > 0 ? ` Already done, not repeated: ${executed.join(", ")}.` : "";
+    const note = `_${name} stopped before finishing (${why}).${doneNote}_`;
+    await addRunStep(db, run, "error", {
+      reason: failure.code,
+      code: failure.code,
+      message: why,
+      ...(executed.length > 0 ? { executed } : {}),
+    });
+    if (said && t.messages.at(-1)?.role !== "assistant") {
+      t.messages.push({ role: "assistant", content: [{ type: "text", text: said }] });
+    }
+    t.forceFreshSession = true;
+    if (run.background) {
+      t.postedUpTo = t.messages.length;
+      await saveTranscript(db, t);
+      return fail(`${failure.code}: ${why}`, { code: failure.code, detail: why });
+    }
+    const reply = await db.transaction(async (tx) => {
+      const m = await post(tx, workThread(), said ? `${said}\n\n${note}` : note, {
+        ...(takeMemoryUpdates(t) ?? {}),
+        stepLimit: { reason: failure.code, freshSession: true },
+        brainInterrupted: { brain: from, code: failure.code, message: why, text: said, tools: executed },
+        ...workEnd("run.brain_interrupted"),
+      });
+      t.postedUpTo = t.messages.length;
+      t.postedCount++;
+      await addRunStep(tx, run, "message", { messageId: m.id, stepLimit: true, reason: failure.code });
+      const done = await transitionRun(tx, run.id, "running", "done", {
+        replyMessageId: m.id,
+        error: null,
+        transcript: storedTranscript(t),
+      });
+      if (!done) throw new PermanentJobError("run changed state while executing");
+      return m;
+    });
+    const [view] = await withWikiLinks(db, run.orgId, [messageView(reply)]);
+    if (view) await publishMessageCreated(deps.pubsub, view);
+    await publishChannelEvent(deps.pubsub, event("done"));
+    await finished("done");
+    await redispatchPending("done");
+  };
+
+  /**
    * The computer dropped in the middle of the turn (its runner restarted, the network went): the run
    * waits for that computer, saying nothing for a short while, and the turn is sent again when it is
    * back (`resumeRunsWaitingForMachine`, or right away when it already is). Still away after the grace:
@@ -6443,6 +6508,17 @@ async function executeRunInner(
               cause: "plan_limit",
             };
             return waitForUsage({ code: "plan_limit", message: error.message, ...(await refusalOf(machineId, error)) });
+          }
+          // Silence or single-turn wall-clock timeout: preserve partial text & executed steps and route to the
+          // continuable branch (`meta.stepLimit`) with a forced fresh session on Continue.
+          if (error instanceof BrainFailure && isContinuableTurnTimeoutCode(error.code)) {
+            const names = [...new Set(executed.map((c) => c.name))];
+            return timedOutContinuable(
+              turnPlan.kind,
+              { code: error.code, message: error.message },
+              names,
+              deltas.lastText(),
+            );
           }
           // The right hand's CLI killed at a tool of its own (ADR 0137 §4): nothing of that turn is posted, only its
           // DM's line (`brainUnavailable`), whatever it did through the bridge before.
@@ -8536,6 +8612,13 @@ const withFallback = (t: Transcript, meta: Record<string, unknown> | undefined) 
  * before the stop is in them), calls it never ran closed as not run, and `line` from the person.
  * Everything in it was already shown, so nothing of it is posted again.
  */
+/** Computer-brain error codes that end a turn in a continuable state requiring a fresh session on resume. */
+export const CONTINUABLE_TURN_TIMEOUT_CODES: ReadonlySet<string> = new Set(["turn_timeout", "turn_silence"]);
+
+export function isContinuableTurnTimeoutCode(code: string): code is "turn_timeout" | "turn_silence" {
+  return CONTINUABLE_TURN_TIMEOUT_CODES.has(code);
+}
+
 export function continuedTranscript(stopped: Transcript, line: string): Transcript {
   const t: Transcript = {
     system: stopped.system,

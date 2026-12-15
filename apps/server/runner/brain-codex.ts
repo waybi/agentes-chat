@@ -143,7 +143,16 @@ export type CodexBrainEvent =
   | { type: "answer"; text: string }
   | { type: "speed_fallback"; message: string }
   /** A file a tool of Codex's own made (an image), kept in the agent's folder: the server shows it with the reply. */
-  | { type: "file"; path: string };
+  | { type: "file"; path: string }
+  /** The CLI produced no output for too long or hit a turn wall-clock cap and the runner stopped it. */
+  | {
+      type: "stalled";
+      phase: "model" | "compacting" | "tool";
+      tool?: string;
+      label?: string;
+      silentMs: number;
+      resumed: boolean;
+    };
 
 /** `brain.turn` with `kind: "codex"` (contract: "Runner"). */
 export interface CodexBrainTurnRequest {
