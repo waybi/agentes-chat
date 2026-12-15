@@ -103,6 +103,7 @@ import {
 } from "./agent-users";
 import { AppControl } from "./apps";
 import { BrainManager, readyRoom } from "./brain";
+import { activeAntigravityChatIds, antigravityChatsFile } from "./brain-antigravity";
 import { CodexAppServers } from "./brain-codex-app";
 import { BrowserManager } from "./browser";
 import { ensureBrowserBindPolicy, prepareAgents } from "./browser-bind-policy";
@@ -186,6 +187,12 @@ import { agentId8, agentWorkspace } from "./paths";
 import { iphonesWifiFileOf, PhoneManager, type PhoneManagerOptions } from "./phones";
 import { agentSecrets, dropStoredSiteSecrets, secretValue } from "./secrets";
 import { AGENTS_CGROUP, systemdBooted } from "./service";
+import {
+  ANTIGRAVITY_SESSION_GC_FIRST_MS,
+  ANTIGRAVITY_SESSION_GC_INTERVAL_MS,
+  antigravitySessionGcDays,
+  gcAntigravitySessions,
+} from "./session-gc";
 import {
   ensureSingleShared,
   ensureSystemShared,
@@ -1170,7 +1177,40 @@ export class RunnerDaemon implements RequestObserver {
     relayed.unref?.();
     this.timers.push(relayed);
     this.timers.push(closeIdleUnderPressure(() => this.reclaimIdleBrains()));
+    this.startAntigravitySessionGc();
     this.expireRequests();
+  }
+
+  /** Low-frequency local cleanup of expired Antigravity conversation caches (`RUNNER_SESSION_GC_DAYS`). */
+  private startAntigravitySessionGc() {
+    const days = antigravitySessionGcDays();
+    if (days <= 0) return;
+    const sweep = () => {
+      const chatsFile = antigravityChatsFile(this.opts.home);
+      for (const home of this.accounts.accountDirs("antigravity")) {
+        try {
+          const result = gcAntigravitySessions({
+            home,
+            chatsFile,
+            activeChatIds: activeAntigravityChatIds(),
+            maxAgeDays: days,
+          });
+          if (result.movedEntries + result.purgedTrashEntries + result.cleanedMappings > 0) {
+            this.opts.log(
+              `Antigravity session gc: ${result.movedEntries} moved to trash, ${result.purgedTrashEntries} trash entries removed, ${result.cleanedMappings} mappings cleared`,
+            );
+          }
+        } catch (err) {
+          this.opts.log(`Antigravity session gc failed: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
+    };
+    const first = setTimeout(sweep, ANTIGRAVITY_SESSION_GC_FIRST_MS);
+    first.unref?.();
+    this.timers.push(first);
+    const daily = setInterval(sweep, ANTIGRAVITY_SESSION_GC_INTERVAL_MS);
+    daily.unref?.();
+    this.timers.push(daily);
   }
 
   /** One idle Claude Code closes, the least recently used on this computer (any agent's in system mode). */

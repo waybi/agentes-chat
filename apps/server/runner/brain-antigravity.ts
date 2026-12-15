@@ -118,6 +118,22 @@ export const antigravityChatsFile = (runnerHome: string) => path.join(runnerHome
 /** Cross-process lock directory protecting `antigravity-chats.json` reads and updates. */
 export const antigravityChatsLockDir = (chatsFile: string) => `${chatsFile}.lock`;
 
+/** Antigravity conversations with a turn running in this process, so local session GC leaves them alone. */
+const activeAgyChats = new Map<string, number>();
+const acquireActiveChat = (id: string) => {
+  if (!id) return;
+  activeAgyChats.set(id, (activeAgyChats.get(id) ?? 0) + 1);
+};
+const releaseActiveChat = (id: string) => {
+  const count = (activeAgyChats.get(id) ?? 0) - 1;
+  if (count > 0) activeAgyChats.set(id, count);
+  else activeAgyChats.delete(id);
+};
+/** Snapshot of the conversation ids in use by Antigravity turns in this process. */
+export function activeAntigravityChatIds(): ReadonlySet<string> {
+  return new Set(activeAgyChats.keys());
+}
+
 /**
  * Cross-process safe session → Antigravity conversation store backed by `antigravity-chats.json`.
  * Reloads from disk under `${file}.lock` before every read or mutation so concurrent processes
@@ -424,6 +440,14 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
     return fail("busy", "This Gemini account is busy running other turns on this computer.", true);
   }
 
+  let activeChat: string | null = null;
+  const markActiveChat = (id: string | null | undefined) => {
+    if (!id || activeChat === id) return;
+    if (activeChat) releaseActiveChat(activeChat);
+    acquireActiveChat(id);
+    activeChat = id;
+  };
+
   try {
     // Windows too, one Gemini account a computer there (ADR 0143 §3).
     const platform = opts.platform ?? process.platform;
@@ -468,6 +492,7 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
     // One retry, as a new chat, when the CLI doesn't have the conversation it was to resume.
     for (let attempt = 0; ; attempt++) {
       const chat = getChat();
+      markActiveChat(chat);
       const args = antigravityTurnArgs({
         prompt: cursorPrompt(input.system, input.prompt, !chat, promptMaxOn(platform)),
         ...(chat ? { chat } : {}),
@@ -552,7 +577,10 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
             killTree(child, "SIGKILL");
             return;
           }
-          if (id) setChat(id);
+          if (id) {
+            setChat(id);
+            markActiveChat(id);
+          }
           return;
         }
         if (ev.event === "result") {
@@ -744,6 +772,7 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
       return;
     }
   } finally {
+    if (activeChat) releaseActiveChat(activeChat);
     slotLease.release();
   }
 }

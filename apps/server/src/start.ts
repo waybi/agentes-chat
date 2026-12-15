@@ -674,6 +674,7 @@ async function boot(
       ? { opsReport: { to: config.OPS_REPORT_EMAIL, publicUrl: config.PUBLIC_URL } }
       : {}),
     outbox,
+    sessionGc: { days: config.SESSION_GC_DAYS, dryRun: config.SESSION_GC_DRY_RUN },
     builtInDatabase: !database.client,
     role: config.SERVER_ROLE,
     bootTasks,
