@@ -94,3 +94,24 @@ condition = "AND"
 commits = ["ff66cc3e573edde698f4b2f7d865dd2912462a99"]
 paths = ['''^scripts/catalog/emails\.ts$''']
 regexes = ['''^Xk2dQ9xWm4Lp7Rt1Vb8Nc3Zs6Yf0Ja5Ue$''']
+
+# Two test files hold made-up private keys written with escaped newlines; the private-key rule reads from
+# that placeholder to a later private-key header in the same file, in two commits already on main. History
+# stays as it is, so only those exact placeholder values in those two files in those two commits are allowed;
+# a real key in any other commit or file still fails the scan.
+[[allowlists]]
+description = "Made-up private keys read as one in tests, in two past commits"
+targetRules = ["private-key"]
+condition = "AND"
+commits = [
+  "a1153c9dca3b8840a358fd4d25ab5660086cff64",
+  "5022fd1fec3c989d0b8594b65913973866ad129b",
+]
+paths = [
+  '''^packages/config/src/index\.test\.ts$''',
+  '''^packages/engine/test/run-policy\.test\.ts$''',
+]
+regexes = [
+  '''(?s)^-----BEGIN RSA PRIVATE KEY-----\\nMIIEabc\\ndef==\\n-----END RSA PRIVATE KEY-----";\n.*-----BEGIN PRIVATE KEY-----$''',
+  '''(?s)^-----BEGIN OPENSSH PRIVATE KEY-----\\nb3BlbnNzaC1rZXktdjEAAAAA\\n-----END OPENSSH PRIVATE KEY-----";\n.*-----BEGIN RSA PRIVATE KEY-----$''',
+]
