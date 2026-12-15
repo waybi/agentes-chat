@@ -52,6 +52,9 @@ import {
   mySidebarView,
   NotFoundError,
   orgOverview,
+  PERF_SUMMARY_BRAINS,
+  PERF_SUMMARY_MAX_HOURS,
+  perfSummary,
   pickerEndpoint,
   pickerModels,
   publishWorkspaceMode,
@@ -2136,6 +2139,333 @@ export function managementRoutes(deps: AppDeps) {
         },
         200,
       );
+    },
+  );
+
+  const DistStatsSchema = z.object({
+    count: z.number(),
+    avg: z.number().nullable(),
+    p50: z.number().nullable(),
+    p90: z.number().nullable(),
+    p99: z.number().nullable(),
+    max: z.number().nullable(),
+  });
+
+  const SessionSummaryMetricsSchema = z.object({
+    totalRuns: z.number(),
+    conversationRuns: z.number(),
+    backgroundRuns: z.number(),
+    runsWithSession: z.number(),
+    distinctSessions: z.number(),
+    avgRunsPerSession: z.number().nullable(),
+    reusedRuns: z.number(),
+    coldStartRuns: z.number(),
+    reuseRate: z.number().nullable(),
+    conversationReusedRuns: z.number(),
+    conversationColdStartRuns: z.number(),
+    conversationReuseRate: z.number().nullable(),
+    notPickedUpRuns: z.number(),
+    notPickedUpReasons: z.record(z.string(), z.number()),
+    modelCallSteps: z.number(),
+    stepsWithLastContext: z.number(),
+    lastContextCoverage: z.number().nullable(),
+    lastContextOverLimitCount: z.number(),
+    lastContextTokens: DistStatsSchema,
+    maxContextTokens: DistStatsSchema,
+    callsPerTurn: DistStatsSchema,
+  });
+
+  const ToolLoadingSourceCountsSchema = z.object({
+    judge: z.number(),
+    timeout: z.number(),
+    error: z.number(),
+    none: z.number(),
+    everyTool: z.number(),
+    absent: z.number(),
+  });
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/usage/perf-summary",
+      tags: ["Usage"],
+      security,
+      summary: "Read-only performance telemetry summary (session reuse, tool loading, stretch brake, latency, tokens)",
+      request: {
+        params: OrgParams,
+        query: z.object({
+          hours: z.coerce.number().int().min(1).max(PERF_SUMMARY_MAX_HOURS).optional(),
+          since: z.iso.datetime({ offset: true }).optional(),
+          until: z.iso.datetime({ offset: true }).optional(),
+          agentId: z.uuid().optional(),
+          brain: z.enum(PERF_SUMMARY_BRAINS).optional(),
+          includeBackground: z.stringbool().optional(),
+        }),
+      },
+      responses: {
+        200: json(
+          z.object({
+            schemaVersion: z.literal("1.0"),
+            generatedAt: z.string(),
+            orgId: z.uuid(),
+            window: z.object({
+              since: z.string(),
+              until: z.string(),
+              hours: z.number(),
+              filters: z.object({
+                agentId: z.uuid().nullable(),
+                brain: z.enum(PERF_SUMMARY_BRAINS).nullable(),
+                includeBackground: z.boolean(),
+              }),
+            }),
+            overview: z.object({
+              totalRuns: z.number(),
+              doneRuns: z.number(),
+              failedRuns: z.number(),
+              canceledRuns: z.number(),
+              activeRuns: z.number(),
+              conversationRuns: z.number(),
+              backgroundRuns: z.number(),
+              hopGe2Runs: z.number(),
+              hopGe2Share: z.number().nullable(),
+              terminalFailureRate: z.number().nullable(),
+              overallFailureRate: z.number().nullable(),
+              turnsPerRun: DistStatsSchema,
+              runDurationMs: DistStatsSchema,
+              activeDurationMs: DistStatsSchema,
+              topFailureReasons: z.array(z.object({ error: z.string(), count: z.number() })),
+            }),
+            sessions: z.object({
+              sessionMaxInputTokens: z.number(),
+              totals: SessionSummaryMetricsSchema,
+              byBrain: z.array(SessionSummaryMetricsSchema.extend({ brain: z.string() })),
+              byAgent: z.array(
+                z.object({
+                  agentId: z.uuid(),
+                  handle: z.string().nullable(),
+                  name: z.string().nullable(),
+                  brain: z.string(),
+                  runsWithSession: z.number(),
+                  distinctSessions: z.number(),
+                  avgRunsPerSession: z.number().nullable(),
+                  conversationReusedRuns: z.number(),
+                  conversationColdStartRuns: z.number(),
+                  conversationReuseRate: z.number().nullable(),
+                  notPickedUpReasons: z.record(z.string(), z.number()),
+                }),
+              ),
+            }),
+            toolLoading: z.object({
+              thresholds: z.object({
+                groupCap: z.number(),
+                softToolCap: z.number(),
+                judgeThreshold: z.number(),
+              }),
+              contextStepsWithTools: z.number(),
+              sourceCounts: ToolLoadingSourceCountsSchema,
+              groupsCount: DistStatsSchema,
+              toolsCount: DistStatsSchema,
+              capHits: z.object({
+                groupCapReached: z.number(),
+                groupCapExceeded: z.number(),
+                softToolCapReached: z.number(),
+                softToolCapExceeded: z.number(),
+                judgeEvaluated: z.number(),
+                judgeTruncatedExact: z.number(),
+                judgeTruncatedRate: z.number().nullable(),
+                fallbackApplied: z.number(),
+                fallbackRate: z.number().nullable(),
+              }),
+              byBrain: z.array(
+                z.object({
+                  brain: z.string(),
+                  contextSteps: z.number(),
+                  sourceCounts: ToolLoadingSourceCountsSchema,
+                  avgTools: z.number().nullable(),
+                  p90Tools: z.number().nullable(),
+                  avgGroups: z.number().nullable(),
+                  groupCapReached: z.number(),
+                  judgeTruncatedExact: z.number(),
+                }),
+              ),
+              topJudgeErrors: z.array(z.object({ reason: z.string(), count: z.number() })),
+            }),
+            stretchBrake: z.object({
+              activeConfig: z.object({
+                runs: z.number(),
+                unattendedRuns: z.number(),
+                maxTotalInputTokens: z.number(),
+                budgetShare: z.number(),
+              }),
+              cards: z.object({
+                total: z.number(),
+                paused: z.number(),
+                continued: z.number(),
+                byReason: z.object({
+                  runs: z.number(),
+                  tokens: z.number(),
+                  spend: z.number(),
+                  other: z.number(),
+                }),
+                heldWakeupsTotal: z.number(),
+                distinctStretches: z.number(),
+              }),
+              toolRefusals: z.object({
+                total: z.number(),
+                byTool: z.array(z.object({ name: z.string(), count: z.number() })),
+              }),
+              hopDistribution: z.array(z.object({ hop: z.number(), runs: z.number() })),
+              maxHop: z.number(),
+              topStretches: z.array(
+                z.object({
+                  stretchId: z.string(),
+                  runs: z.number(),
+                  hopGe2Runs: z.number(),
+                  maxHop: z.number(),
+                  totalInputTokens: z.number(),
+                  hasPauseCard: z.boolean(),
+                  pauseReason: z.string().nullable(),
+                }),
+              ),
+            }),
+            contextAndLatency: z.object({
+              context: z.object({
+                contextSteps: z.number(),
+                systemChars: DistStatsSchema,
+                historyMessages: DistStatsSchema,
+                truncatedRuns: z.number(),
+                wikiPages: DistStatsSchema.extend({
+                  runsWithWiki: z.number(),
+                  wikiRunShare: z.number().nullable(),
+                }),
+                memoryItems: DistStatsSchema,
+              }),
+              turns: z.object({
+                profiledRuns: z.number(),
+                profiledClaims: z.number(),
+                turnCount: z.number(),
+                turnErrorCount: z.number(),
+                turnMs: DistStatsSchema,
+                firstEventMs: DistStatsSchema,
+                firstTextMs: DistStatsSchema,
+                stageMs: z.array(
+                  z.object({
+                    stage: z.string(),
+                    count: z.number(),
+                    p50: z.number().nullable(),
+                    p90: z.number().nullable(),
+                    max: z.number().nullable(),
+                  }),
+                ),
+                runnerStarts: z.object({
+                  total: z.number(),
+                  warm: z.number(),
+                  cold: z.number(),
+                  warmRate: z.number().nullable(),
+                  coldInitMs: DistStatsSchema,
+                  warmFirstEventMs: DistStatsSchema,
+                  coldFirstEventMs: DistStatsSchema,
+                }),
+              }),
+              queueWait: z.object({
+                busyStepWaits: z.object({
+                  count: z.number(),
+                  runsWaited: z.number(),
+                  ms: DistStatsSchema,
+                }),
+                profileRoomWait: z.object({
+                  count: z.number(),
+                  ms: DistStatsSchema,
+                }),
+                liveWaitingSnapshot: z.object({
+                  count: z.number(),
+                  oldestWaitMs: z.number().nullable(),
+                }),
+              }),
+            }),
+            tokens: z.object({
+              totals: z.object({
+                calls: z.number(),
+                partialCalls: z.number(),
+                totalInputTokens: z.number(),
+                uncachedInputTokens: z.number(),
+                cacheReadTokens: z.number(),
+                cacheWriteTokens: z.number(),
+                outputTokens: z.number(),
+                cacheHitRate: z.number().nullable(),
+                costNanoUsd: z.number(),
+              }),
+              perRunInputTokens: DistStatsSchema,
+              hopGe2: z.object({
+                runs: z.number(),
+                inputTokens: z.number(),
+                inputTokenShare: z.number().nullable(),
+              }),
+              byBilledTo: z.array(
+                z.object({
+                  billedTo: z.string(),
+                  calls: z.number(),
+                  totalInputTokens: z.number(),
+                  cacheReadTokens: z.number(),
+                  outputTokens: z.number(),
+                  costNanoUsd: z.number(),
+                }),
+              ),
+              byProvider: z.array(
+                z.object({
+                  provider: z.string(),
+                  calls: z.number(),
+                  totalInputTokens: z.number(),
+                  cacheReadTokens: z.number(),
+                  outputTokens: z.number(),
+                  costNanoUsd: z.number(),
+                }),
+              ),
+              byAgent: z.array(
+                z.object({
+                  agentId: z.uuid(),
+                  handle: z.string().nullable(),
+                  name: z.string().nullable(),
+                  runs: z.number(),
+                  failedRuns: z.number(),
+                  calls: z.number(),
+                  totalInputTokens: z.number(),
+                  cacheReadTokens: z.number(),
+                  outputTokens: z.number(),
+                  costNanoUsd: z.number(),
+                }),
+              ),
+            }),
+            toolErrors: z.object({
+              totalResults: z.number(),
+              errorCount: z.number(),
+              errorRate: z.number().nullable(),
+              topErrorTools: z.array(
+                z.object({
+                  name: z.string(),
+                  errors: z.number(),
+                  total: z.number(),
+                  errorRate: z.number(),
+                }),
+              ),
+            }),
+            limitations: z.array(z.string()),
+          }),
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const q = c.req.valid("query");
+      const summary = await perfSummary(db, c.get("user").id, c.req.valid("param").orgId, {
+        hours: q.hours,
+        since: q.since ? new Date(q.since) : undefined,
+        until: q.until ? new Date(q.until) : undefined,
+        agentId: q.agentId,
+        brain: q.brain,
+        includeBackground: q.includeBackground,
+      });
+      return c.json(summary, 200);
     },
   );
 

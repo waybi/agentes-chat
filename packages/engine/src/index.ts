@@ -313,6 +313,7 @@ export * from "./parked-asks";
 export * from "./partner-waitlist";
 export * from "./password-link";
 export * from "./pdf";
+export * from "./perf-summary";
 export * from "./permissions";
 export * from "./person-usage";
 export * from "./person-usage-report";
