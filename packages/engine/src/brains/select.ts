@@ -33,6 +33,7 @@ import { replyRefusal } from "../ai-accounts/reply";
 import { accountServes } from "../ai-accounts/serves";
 import { fetchesCli } from "../cli-fetch";
 import type { CodeSessionContext } from "../code-sessions";
+import { sha256 } from "../crypto";
 import type { ModelGateway } from "../gateway";
 import type { MachineStatus } from "../machine-hub";
 import { lentOfflineText, lentOnlyOffline, maintenanceWords, pausedMessage } from "../machines";
@@ -723,6 +724,20 @@ export function brainSpeedFor(
   return speedFits({ kind: plan.kind, provider: plan.account?.provider, model: plan.model }) ? "fast" : undefined;
 }
 
+/**
+ * Soft prompt keys whose changes do NOT invalidate a hot computer session: the session is reused and only the
+ * changed soft blocks are injected as a turn delta (`softRefresh`) in `# This turn`.
+ */
+export const SOFT_PROMPT_KEYS: ReadonlySet<string> = new Set(["skills", "team", "org"]);
+
+/** Computes a deterministic hash of only the hard (non-soft) prompt parts. */
+export function hardPromptKeyOf(promptParts: Record<string, string>): string {
+  const entries = Object.entries(promptParts)
+    .filter(([k]) => !SOFT_PROMPT_KEYS.has(k))
+    .sort(([a], [b]) => a.localeCompare(b));
+  return sha256(JSON.stringify(entries));
+}
+
 /** A conversation's session is picked up again only this soon after its last turn (its prompt cache is gone after). */
 export const SESSION_IDLE_MS = 60 * 60_000;
 /**
@@ -765,13 +780,22 @@ async function sessionFor(
   conversation: string,
   machineId: string,
   accountId: string | null,
-  options: { fresh?: boolean; promptKey?: string; promptParts?: Record<string, string>; peek?: boolean },
+  options: {
+    fresh?: boolean;
+    promptKey?: string;
+    hardPromptKey?: string;
+    promptParts?: Record<string, string>;
+    peek?: boolean;
+  },
   now: Date,
 ): Promise<{
   id: string;
   resume: boolean;
   partsRead?: string | null;
   refreshRead?: string[];
+  foundRead?: string[];
+  wikiVersionsRead?: Record<string, number>;
+  softRefresh?: string[];
   notPickedUp?: string[];
 }> {
   if (run.brainSessionId) {
@@ -780,6 +804,9 @@ async function sessionFor(
   let id: string | null = null;
   let partsRead: string | null = null;
   let refreshRead: string[] = [];
+  let foundRead: string[] | undefined;
+  let wikiVersionsRead: Record<string, number> | undefined;
+  let softRefresh: string[] | undefined;
   let notPickedUp: string[] | undefined;
   if (!options.fresh && !run.background) {
     const { agentRuns, agentRunSteps, usageRecords, messages } = schema;
@@ -804,8 +831,11 @@ async function sessionFor(
             from ${usageRecords} u where u.run_id = "agent_runs"."id" and u.provider = ${kind}), 0)`.mapWith(Number),
         promptKey: sql<string | null>`${runState}->>'promptKey'`,
         // Not in `state`: read on this one row only.
+        hardPromptKey: sql<string | null>`${agentRuns.transcript}->>'hardPromptKey'`,
         partsRead: sql<string | null>`${agentRuns.transcript}->>'sessionParts'`,
         promptParts: sql<Record<string, string> | null>`${agentRuns.transcript}->'promptParts'`,
+        foundRead: sql<string[] | null>`${agentRuns.transcript}->'foundHashes'`,
+        wikiVersionsRead: sql<Record<string, number> | null>`${agentRuns.transcript}->'wikiPageVersions'`,
         refreshRead: sql<
           string[]
         >`jsonb_path_query_array(${agentRuns.transcript}->'system', '$[*] ? (@.refresh == true).text')::text`.mapWith(
@@ -849,19 +879,34 @@ async function sessionFor(
       .orderBy(desc(agentRuns.createdAt))
       .limit(1);
     const recent = last?.sessionId && now.getTime() - last.at.getTime() < SESSION_IDLE_MS;
-    // A live session keeps the system prompt it started with: after an edit to the instructions (or anything
-    // else `promptKey` covers) a new one starts, with the conversation so far in its first prompt.
-    const samePrompt = options.promptKey === undefined || last?.promptKey === options.promptKey;
-    if (recent && last.input < SESSION_MAX_INPUT_TOKENS && samePrompt) {
+    // Hard/Soft key split (Wave 1-2): compare only hardPromptKey (falling back to promptKey for legacy rows).
+    // Soft keys (`skills`, `team`, `org`) do not invalidate a hot session; changed soft keys are refreshed in `# This turn`.
+    const lastHardKey =
+      last?.hardPromptKey ?? (last?.promptParts ? hardPromptKeyOf(last.promptParts) : (last?.promptKey ?? null));
+    const currentHardKey =
+      options.hardPromptKey ?? (options.promptParts ? hardPromptKeyOf(options.promptParts) : options.promptKey);
+    const sameHardPrompt = currentHardKey === undefined || lastHardKey === currentHardKey;
+    if (recent && last.input < SESSION_MAX_INPUT_TOKENS && sameHardPrompt) {
       id = last.sessionId;
       partsRead = last.partsRead;
       refreshRead = last.refreshRead;
+      if (Array.isArray(last.foundRead)) foundRead = last.foundRead;
+      if (last.wikiVersionsRead && typeof last.wikiVersionsRead === "object") wikiVersionsRead = last.wikiVersionsRead;
+      if (last.promptParts && options.promptParts) {
+        const was = last.promptParts;
+        const changedSoft = Object.entries(options.promptParts).flatMap(([k, v]) =>
+          SOFT_PROMPT_KEYS.has(k) && was[k] !== v ? [k] : [],
+        );
+        if (changedSoft.length > 0) softRefresh = changedSoft;
+      }
     } else if (recent) {
       const was = last.promptParts ?? {};
-      const parts = Object.entries(options.promptParts ?? {}).flatMap(([k, v]) => (was[k] === v ? [] : [k]));
+      const parts = Object.entries(options.promptParts ?? {}).flatMap(([k, v]) =>
+        !SOFT_PROMPT_KEYS.has(k) && was[k] !== v ? [k] : [],
+      );
       notPickedUp = [
         ...(last.input >= SESSION_MAX_INPUT_TOKENS ? ["size"] : []),
-        ...(samePrompt ? [] : parts.length > 0 && last.promptParts ? parts : ["prompt"]),
+        ...(sameHardPrompt ? [] : parts.length > 0 && last.promptParts ? parts : ["prompt"]),
       ];
     }
   }
@@ -869,7 +914,15 @@ async function sessionFor(
   if (!options.peek)
     await db.update(schema.agentRuns).set({ brainSessionId: sessionId }).where(eq(schema.agentRuns.id, run.id));
   return id
-    ? { id: sessionId, resume: await sessionUsed(db, run, kind, sessionId), partsRead, refreshRead }
+    ? {
+        id: sessionId,
+        resume: await sessionUsed(db, run, kind, sessionId),
+        partsRead,
+        refreshRead,
+        ...(foundRead ? { foundRead } : {}),
+        ...(wikiVersionsRead ? { wikiVersionsRead } : {}),
+        ...(softRefresh ? { softRefresh } : {}),
+      }
     : { id: sessionId, resume: false, ...(notPickedUp ? { notPickedUp } : {}) };
 }
 
@@ -900,6 +953,8 @@ export async function resolveBrain(
     fresh?: boolean;
     now?: Date;
     promptKey?: string;
+    /** Hash of hard (session-invalidating) prompt parts (`Transcript.hardPromptKey`). */
+    hardPromptKey?: string;
     /** `promptKey` by its parts (`Transcript.promptParts`): a session it can't pick up says which changed. */
     promptParts?: Record<string, string>;
     thinker?: Agent;

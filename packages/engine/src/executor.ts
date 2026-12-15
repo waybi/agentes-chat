@@ -90,6 +90,7 @@ import {
   brainSpeedFor,
   forgetModelLimit,
   forgetPlanLimit,
+  hardPromptKeyOf,
   type ModelScope,
   NO_AI_CODES,
   noteAnswered,
@@ -199,11 +200,13 @@ import {
   type ContextBlock,
   changedForSession,
   conversationText,
+  foundBlockFingerprint,
   getChannelCached,
   isComputerTurnBlock,
   lastRoutineRun,
   restatesReaction,
   sessionPartsKey,
+  softRefreshForSession,
   stableFirst,
   teammatesNowAgain,
   thisTurnParts,
@@ -690,8 +693,14 @@ export interface Transcript {
   notesAt?: number;
   /** Hash of what its computer session's system prompt depends on (`RunContext.sessionPrompt`, granted scopes). */
   promptKey?: string;
+  /** Hash of only the hard (session-invalidating) prompt parts (`hardPromptKeyOf(promptParts)`). */
+  hardPromptKey?: string;
   /** `promptKey`'s parts, each a short hash by name: a later run whose key differs says which (`notPickedUp`). */
   promptParts?: Record<string, string>;
+  /** Fingerprints of `found` dynamic blocks already sent in this session (dedup across resumed runs). */
+  foundHashes?: string[];
+  /** Wiki pages (`pageId -> version`) already injected in this session (dedup across resumed runs). */
+  wikiPageVersions?: Record<string, number>;
   /** Its session is new though the conversation had a recent one: why (`BrainSession.notPickedUp`). */
   notPickedUp?: string[];
   /** What its conversation said of the tools and lines here (`sessionPartsKey`): the next run in its session compares. */
@@ -987,6 +996,8 @@ export interface Transcript {
    * on in a fresh session in the agent's own folder, whose first turn is told so (`sessionLostNote`).
    */
   sessionLost?: string;
+  /** Backfilled recent conversation history window for a fresh session started after `sessionLost`. */
+  sessionLostHistory?: { role: "user" | "assistant"; content: string }[];
   /**
    * This run continues one a person stopped ("Continuar"): the line a computer brain reads first
    * (the model brain reads it at the end of `messages`). Taken by the first turn.
@@ -3001,8 +3012,18 @@ async function executeRunInner(
                 channelId: run.channelId,
               }),
             },
-          ).catch(() => ({ text: "", pageIds: [] as string[], held: false }))
-        : Promise.resolve({ text: "", pageIds: [] as string[], held: false }),
+          ).catch(() => ({
+            text: "",
+            pageIds: [] as string[],
+            pageVersions: {} as Record<string, number>,
+            held: false,
+          }))
+        : Promise.resolve({
+            text: "",
+            pageIds: [] as string[],
+            pageVersions: {} as Record<string, number>,
+            held: false,
+          }),
       rulesForRun(db, run, agent).catch(() => ({ text: "", itemIds: [] as string[] })),
     ]);
     prof.part("build");
@@ -3084,6 +3105,7 @@ async function executeRunInner(
       system.push({
         turn: true,
         found: true,
+        wiki: true,
         text: context.personal
           ? `# The workspace's wiki (trusted source)\nPages written and reviewed here: what the person (and their family) settled and keep for reference; they outweigh memory. Cite the page with [[Title]] when you use what it says.\n${wikiPages.text}`
           : `# Organization wiki (trusted source)\nPages written and reviewed by the team: they are the organization's official knowledge and outweigh memory. Cite the page with [[Title]] when you use what it says.\n${wikiPages.text}`,
@@ -3146,6 +3168,12 @@ async function executeRunInner(
       // (ADR 0099 addendum). Absent otherwise, so no other session's key changes.
       ["personal", personal, true],
     ];
+    const promptParts = Object.fromEntries(
+      keyParts.map(([name, value]) => [name, sha256(JSON.stringify(value)).slice(0, 8)] as const),
+    );
+    const foundHashes = [
+      ...new Set(system.filter((b) => b.found && b.text.trim()).map((b) => foundBlockFingerprint(b.text))),
+    ];
     transcript = {
       // What doesn't change during the run first (prompt cache), the per-turn blocks last.
       system: stableFirst(system),
@@ -3156,9 +3184,10 @@ async function executeRunInner(
       ...(serverNotes ? { readServerNotes: true as const } : {}),
       sessionParts: sessionPartsKey(system),
       promptKey: sha256(JSON.stringify(keyParts.flatMap(([, value, spread]) => (spread ? value : [value])))),
-      promptParts: Object.fromEntries(
-        keyParts.map(([name, value]) => [name, sha256(JSON.stringify(value)).slice(0, 8)] as const),
-      ),
+      hardPromptKey: hardPromptKeyOf(promptParts),
+      promptParts,
+      ...(foundHashes.length > 0 ? { foundHashes } : {}),
+      ...(Object.keys(wikiPages.pageVersions).length > 0 ? { wikiPageVersions: wikiPages.pageVersions } : {}),
       postedUpTo: context.messages.length,
       postedCount: 0,
     };
@@ -3670,11 +3699,21 @@ async function executeRunInner(
     // A routine's or any background run's work never continues a conversation's session, nor the other way.
     fresh: Boolean(viaRoutine) || run.background,
     promptKey: transcript.promptKey,
+    ...(transcript.hardPromptKey ? { hardPromptKey: transcript.hardPromptKey } : {}),
     ...(transcript.promptParts ? { promptParts: transcript.promptParts } : {}),
     codeSession: ctx.codeSession ?? null,
   });
   if (brainPlan.kind !== "model" && brainPlan.session?.notPickedUp)
     transcript.notPickedUp = brainPlan.session.notPickedUp;
+  const ownFoundHashes = transcript.foundHashes ? [...transcript.foundHashes] : undefined;
+  const ownWikiPageVersions = transcript.wikiPageVersions ? { ...transcript.wikiPageVersions } : undefined;
+  if (brainPlan.kind !== "model" && brainPlan.session?.resume) {
+    // Accumulate all `found` fingerprints and wiki page versions seen across runs in this resumed session.
+    const mergedFound = [...new Set([...(brainPlan.session.foundRead ?? []), ...(transcript.foundHashes ?? [])])];
+    if (mergedFound.length > 0) transcript.foundHashes = mergedFound;
+    const mergedWiki = { ...(brainPlan.session.wikiVersionsRead ?? {}), ...(transcript.wikiPageVersions ?? {}) };
+    if (Object.keys(mergedWiki).length > 0) transcript.wikiPageVersions = mergedWiki;
+  }
   if (brainPlan.standIn) {
     standInUsed = brainPlan.standIn;
     const fallback = {
@@ -6333,8 +6372,38 @@ async function executeRunInner(
           ) {
             const fresh = Bun.randomUUIDv7();
             await db.update(agentRuns).set({ brainSessionId: fresh }).where(eq(agentRuns.id, run.id));
-            plan = { ...plan, session: { ...plan.session, id: fresh, resume: false } };
+            plan = {
+              ...plan,
+              session: {
+                id: fresh,
+                resume: false,
+                machineId: plan.session.machineId,
+                cwd: plan.session.cwd,
+              },
+            };
             transcript.sessionLost = gone;
+            // Fresh fallback session has NOT seen blocks/wiki from the lost session: reset to this run's own set.
+            if (ownFoundHashes) transcript.foundHashes = ownFoundHashes;
+            else delete transcript.foundHashes;
+            if (ownWikiPageVersions) transcript.wikiPageVersions = ownWikiPageVersions;
+            else delete transcript.wikiPageVersions;
+            // Backfill recent conversation history window so the fresh session does not answer blindly.
+            const prior = cutOldToolSteps(transcript.messages, turnTools)
+              .slice(0, -1)
+              .map((m) => ({ role: m.role, content: flattenContent(m.content) }));
+            if (prior.length > 0) {
+              transcript.sessionLostHistory = prior;
+            } else {
+              const reloaded = await buildRunContext(db, run, thinker, {
+                maxMessages: 20,
+                ...(trigger ? { trigger } : {}),
+              }).catch(() => null);
+              if (reloaded && reloaded.messages.length > 1) {
+                transcript.sessionLostHistory = reloaded.messages
+                  .slice(0, -1)
+                  .map((m) => ({ role: m.role, content: flattenContent(m.content) }));
+              }
+            }
             await saveTranscript(db, transcript);
             later(() => addRunStep(db, run, "context", { sessionLost: gone }));
             continue;
@@ -7577,7 +7646,17 @@ export const COMPUTER_MEDIA_NOTE =
   "# GIFs and stickers\nWhen you call an agentes tool that sends a GIF or a sticker, it is posted at once as a message of its own: unless you have something to add, end your turn right after it with an empty final reply (no confirmation that you sent it).";
 
 /** The session as the computer gets it: what the last run read stays here, the turn already says what changed. */
-function sessionSent({ partsRead: _read, refreshRead: _blocks, ...session }: BrainSession, lost: unknown) {
+function sessionSent(
+  {
+    partsRead: _read,
+    refreshRead: _blocks,
+    foundRead: _found,
+    wikiVersionsRead: _wiki,
+    softRefresh: _soft,
+    ...session
+  }: BrainSession,
+  lost: unknown,
+) {
   return lost ? { ...session, ownFolder: true } : session;
 }
 
@@ -7619,7 +7698,25 @@ function brainTurnOf(
     const changed: ContextBlock[] = again
       ? [{ turn: true, found: true, text: isRightHand(agent) ? again : withComputerLimit(again) }]
       : [];
-    return thisTurnParts([...t.system, ...lost, ...changed], new Date(), options);
+    // Soft prompt keys (`skills`, `team`, `org`) changed while hard keys stayed the same: inject as delta.
+    const softText =
+      plan.session?.resume && plan.session.softRefresh?.length
+        ? softRefreshForSession(t.system, plan.session.softRefresh)
+        : "";
+    const softBlocks: ContextBlock[] = softText ? [{ turn: true, found: true, text: softText }] : [];
+    // Skip wiki block if every page in it was already injected at the exact same version in this resumed session.
+    const wikiRead = plan.session?.resume ? plan.session.wikiVersionsRead : undefined;
+    const allWikiSeen =
+      Boolean(wikiRead && t.wikiPageVersions) &&
+      Object.keys(t.wikiPageVersions ?? {}).length > 0 &&
+      Object.entries(t.wikiPageVersions ?? {}).every(([id, v]) => wikiRead?.[id] === v);
+    const baseSystem = allWikiSeen ? t.system.filter((b) => !(b as ContextBlock).wiki) : t.system;
+    const seenFoundHashes =
+      plan.session?.resume && plan.session.foundRead?.length ? new Set(plan.session.foundRead) : undefined;
+    return thisTurnParts([...baseSystem, ...lost, ...changed, ...softBlocks], new Date(), {
+      ...options,
+      ...(seenFoundHashes ? { seenFoundHashes } : {}),
+    });
   };
   return {
     runId: run.id,
@@ -7661,6 +7758,9 @@ function brainTurnOf(
     get messages() {
       return cutOldToolSteps(t.messages, tools).map((m) => ({ role: m.role, content: flattenContent(m.content) }));
     },
+    ...(t.sessionLost && !plan.session?.resume && t.sessionLostHistory?.length
+      ? { sessionLostHistory: t.sessionLostHistory }
+      : {}),
     tools: tools.map((d) => (isStableTool(d) ? { ...brainToolOf(d), stable: true } : brainToolOf(d))),
     ...(model ? { model } : {}),
     ...(plan.session ? { session: sessionSent(plan.session, t.sessionLost) } : {}),
