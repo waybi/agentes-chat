@@ -552,6 +552,18 @@ export const envVars = {
       "Depth backstop: the most agent replies in a row along one chain without a person. The per-stretch limit (50 runs agents start on their own since a person last acted) stops them long before; reaching this means some path lost its stretch.",
     section: "Agents",
   },
+  SESSION_GC_DAYS: {
+    schema: z.coerce.number().int().min(0).default(7),
+    description:
+      "How many idle days a computer brain session's `brain_session_id` is kept on its ended runs. The daily server sweep clears the id on expired sessions (never on active runs, unfinished background work or pending approvals/questions), so the next turn starts a fresh session instead of resuming a missing one. `0` turns the sweep off.",
+    section: "Agents",
+  },
+  SESSION_GC_DRY_RUN: {
+    schema: z.stringbool().default(false),
+    description:
+      "When true (`1`), the daily brain session sweep only logs what would expire and writes nothing. Off (default): expired session ids are cleared normally.",
+    section: "Agents",
+  },
   PLATFORM_ANTHROPIC_API_KEY: {
     schema: z.string().optional(),
     description:

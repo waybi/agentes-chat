@@ -377,6 +377,7 @@ export * from "./search";
 export * from "./secrets";
 export * from "./send-file-tools";
 export * from "./server-tasks";
+export * from "./session-gc";
 export * from "./session-screening";
 export * from "./settings-proposals";
 export * from "./setup-checklist";

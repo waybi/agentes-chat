@@ -3130,6 +3130,26 @@ export class AccountManager {
     return this.cache ? this.withUsage(this.cache.value) : undefined;
   }
 
+  /** Existing account folders of `kind` under this manager's root (machine-wide local maintenance). */
+  accountDirs(kind: AccountKind): string[] {
+    let names: string[];
+    try {
+      names = readdirSync(this.kindRoot(kind));
+    } catch {
+      return [];
+    }
+    return names
+      .filter(isAccountId)
+      .map((id) => this.dirOf(kind, id))
+      .filter((dir) => {
+        try {
+          return lstatSync(dir).isDirectory();
+        } catch {
+          return false;
+        }
+      });
+  }
+
   /**
    * The next `list` asks the CLIs again (an account turned out signed out in a turn). A look still running may have read
    * before the change, so its answer is never kept (nor announced) for the list's whole TTL.

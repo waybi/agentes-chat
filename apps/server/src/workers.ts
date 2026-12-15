@@ -27,6 +27,7 @@ import {
   expireBrowserHandoffs,
   expireConsultations,
   expireFolderRequests,
+  expireOldBrainSessions,
   expireQuestions,
   expireSecretRequests,
   type FeedbackFileDeps,
@@ -74,6 +75,8 @@ import {
   refreshPlanModels,
   releaseJobs,
   runTranscriptPruneDays,
+  sessionGcDays,
+  sessionGcDryRun,
   sweepEndedInboxes,
   sweepExpiredVoice,
   sweepFeedbackFiles,
@@ -159,6 +162,8 @@ export interface WorkerDeps {
   desktops?: Pick<DesktopControl, "keepAlive">;
   /** The daily stall-and-noise report (`OPS_REPORT_EMAIL`); absent: none. */
   opsReport?: { to: string[]; publicUrl: string };
+  /** Brain session expiration sweep (`SESSION_GC_DAYS`, `SESSION_GC_DRY_RUN`); absent: read from the environment. */
+  sessionGc?: { days: number; dryRun: boolean };
   /**
    * Job slots (`OUTBOX_MAX_IN_FLIGHT`, `OUTBOX_QUICK_SLOTS`), how far they grow (`laneLimits`) and the kinds left to
    * the app (a worker process: `APP_JOB_KINDS`), and the ramp after a restart; absent: the pump's own.
@@ -628,6 +633,28 @@ export function startWorkers(deps: WorkerDeps) {
     if (runTranscriptPruneDays() <= 0) return;
     const pruned = await pruneOldRunTranscripts(db);
     if (pruned.runs + pruned.steps > 0) log.info("old run transcripts pruned", { ...pruned });
+  });
+
+  // Computer-brain sessions idle past their days lose their stored session id (never an active run or waiting work).
+  daily("sessionGc", async () => {
+    const days = deps.sessionGc?.days ?? sessionGcDays();
+    if (days <= 0) return;
+    const dryRun = deps.sessionGc?.dryRun ?? sessionGcDryRun();
+    const result = await expireOldBrainSessions(db, { maxAgeDays: days, dryRun });
+    if (dryRun) {
+      if (result.expiredSessions > 0)
+        log.info("brain session gc dry run", {
+          sessions: result.expiredSessions,
+          runs: result.expiredRuns,
+          maxAgeDays: result.maxAgeDays,
+        });
+    } else if (result.sessionsCleared + result.runsCleared > 0) {
+      log.info("expired brain sessions cleared", {
+        sessions: result.sessionsCleared,
+        runs: result.runsCleared,
+        maxAgeDays: result.maxAgeDays,
+      });
+    }
   });
 
   every("notifications", WORKER_INTERVALS_MS.notifications, async () => {
