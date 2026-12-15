@@ -370,9 +370,11 @@ import type {
   StartChoice,
   StartPage,
   StatusInput,
+  StopStretchResult,
   StorageConfig,
   StorageMigration,
   StorageTestResult,
+  StretchLive,
   SuggestedAi,
   SurfaceLink,
   SurfaceLinkCode,
@@ -1077,6 +1079,10 @@ export interface ApiClient {
     consultations(orgId: string, channelId: string): Promise<RunConsultation[]>;
     /** One of those questions opened: what the two agents said for it (read only); `null` once it's gone. */
     consultation(orgId: string, channelId: string, consultationId: string): Promise<ConsultationConversation | null>;
+    /** Live token usage and hop depth for the active stretch in a conversation; `null` while unsupported. */
+    stretchLive?(orgId: string, channelId: string): Promise<StretchLive | null>;
+    /** Stop all active agent runs in the current stretch for a conversation. */
+    stopStretch?(orgId: string, channelId: string): Promise<StopStretchResult>;
     /** This month's usage per agent; `null` without the `view_usage` permission. */
     usage(orgId: string): Promise<AgentUsage[] | null>;
   };

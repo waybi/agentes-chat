@@ -2160,6 +2160,23 @@ export interface ConsultationConversation {
   messages: Message[];
 }
 
+export interface StretchLive {
+  active: boolean;
+  stretchId: string | null;
+  totalInputTokens: number;
+  maxTotalInputTokens: number;
+  runCount: number;
+  activeRuns: number;
+  maxHop: number;
+  stoppableRunIds: string[];
+}
+
+export interface StopStretchResult {
+  stoppedCount: number;
+  stoppedRunIds: string[];
+  stretchId: string | null;
+}
+
 export interface ActiveRun {
   runId: string;
   agentId: string;

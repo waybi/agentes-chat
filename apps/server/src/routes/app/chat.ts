@@ -7,6 +7,7 @@ import {
   consultationConversation,
   consultationsIn,
   createChannel,
+  getConversationStretchLive,
   handedConversation,
   idRef,
   joinChannel,
@@ -26,6 +27,7 @@ import {
   QUOTE_TEXT_CHARS,
   requireChannelAccess,
   STICKER_MOODS,
+  stopConversationStretch,
   ValidationError,
   withPersonFacts,
 } from "@agenteschat/engine";
@@ -611,6 +613,66 @@ export function chatRoutes(deps: AppDeps) {
         },
         200,
       );
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/channels/{channelId}/stretch-live",
+      tags,
+      security,
+      summary: "Live token usage and delegation hop depth for the current stretch in this conversation",
+      request: { params: ChannelParams },
+      responses: {
+        200: json(
+          z.object({
+            active: z.boolean(),
+            stretchId: z.uuid().nullable(),
+            totalInputTokens: z.number().int(),
+            maxTotalInputTokens: z.number().int(),
+            runCount: z.number().int(),
+            activeRuns: z.number().int(),
+            maxHop: z.number().int(),
+            stoppableRunIds: z.array(z.uuid()),
+          }),
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId, channelId } = c.req.valid("param");
+      await requireChannelAccess(db, c.get("user").id, orgId, channelId);
+      const live = await getConversationStretchLive(db, orgId, channelId);
+      return c.json(live, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/channels/{channelId}/stretch-stop",
+      tags,
+      security,
+      summary: "Stop all active agent runs in the current stretch for this conversation (circuit breaker)",
+      request: { params: ChannelParams },
+      responses: {
+        200: json(
+          z.object({
+            stoppedCount: z.number().int(),
+            stoppedRunIds: z.array(z.uuid()),
+            stretchId: z.uuid().nullable(),
+          }),
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId, channelId } = c.req.valid("param");
+      const userId = c.get("user").id;
+      await requireChannelAccess(db, userId, orgId, channelId);
+      const result = await stopConversationStretch({ db, pubsub: adapters.pubsub }, userId, orgId, channelId);
+      return c.json(result, 200);
     },
   );
 

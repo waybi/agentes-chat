@@ -267,9 +267,11 @@ import type {
   SkillSuggestion,
   SpeechKey,
   StartChoice,
+  StopStretchResult,
   StorageConfig,
   StorageMigration,
   StorageTestResult,
+  StretchLive,
   SuggestedAi,
   SurfaceLink,
   SurfaceLinkCode,
@@ -1135,6 +1137,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
             `${org(orgId)}/channels/${enc(channelId)}/consultations/${enc(consultationId)}`,
           ),
         ),
+      stretchLive: (orgId, channelId) =>
+        nullOn(404, () => request<StretchLive>(`${org(orgId)}/channels/${enc(channelId)}/stretch-live`)),
+      stopStretch: (orgId, channelId) =>
+        request<StopStretchResult>(`${org(orgId)}/channels/${enc(channelId)}/stretch-stop`, { json: {} }),
       usage: async (orgId) => {
         const res = await nullOn(403, () => request<{ usage: AgentUsage[] }>(`${org(orgId)}/usage`));
         return res ? res.usage : null;

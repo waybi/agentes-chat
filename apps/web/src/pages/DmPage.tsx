@@ -31,6 +31,7 @@ import { PlanOwnerOnlyNote } from "@/components/PlanOwnerOnly";
 import { ProfileTrigger } from "@/components/ProfileCard";
 import { LetMeTalkButton, NoDmNote, WorksForNote } from "@/components/ReachLines";
 import { RightHandIntro } from "@/components/RightHandIntro";
+import { StretchStatusPill } from "@/components/StretchStatusPill";
 import { HeaderSearch } from "@/components/search/HeaderSearch";
 import { AgentTasksPill } from "@/components/tasks/AgentTasksPanel";
 import { ConversationViewSwitch } from "@/components/threads/ConversationViewSwitch";
@@ -173,6 +174,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
             </div>
           )}
           <div className="channel__acts">
+            {!topics && agent && <StretchStatusPill orgId={org.id} channelId={dm.data.channelId} />}
             {/* Its tasks (ADR 0128), while it has any: they open in the side panel. */}
             {!topics && agent && <AgentTasksPill />}
             {/* The sidebar has the computer: only a line of turns waiting for it still shows here. A viewer of its public
