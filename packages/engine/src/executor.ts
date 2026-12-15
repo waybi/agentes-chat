@@ -167,6 +167,7 @@ import {
 import { type CodeSessionContext, codeSessionContext, loseCodeWorktree, recordCodeSessionPlan } from "./code-sessions";
 import { type CodeSuggestion, codeSuggestionApplies, SUGGEST_CODE_SESSION_TOOL } from "./code-suggestions";
 import {
+  effectiveRoomRank,
   fullSignIns,
   kickRoomQueue,
   publishQueueChanged,
@@ -5776,8 +5777,17 @@ async function executeRunInner(
         // kind that has a free slot, before it waits. Only one under the pause line: never into someone's paid extra
         // usage, nor onto a plan near its limit, to save a short wait.
         if (behind?.cause === "sign_in" && run.turns === 0 && !transcript.spill) {
-          const full = await fullSignIns(db, run.orgId, deps.signInConcurrency ?? 0);
-          const next = await moveToNextAccount("busy", (usage, id) => !full.has(id) && underTheLine(usage));
+          const currentSlot = slotOf(plan);
+          const full = await fullSignIns(
+            db,
+            run.orgId,
+            currentSlot?.cap ?? deps.signInConcurrency ?? 0,
+            effectiveRoomRank(place.rank, place.since),
+          );
+          const next = await moveToNextAccount(
+            "busy",
+            (usage, id) => !full.has(id) && !full.has(`${plan.kind}:${id}`) && underTheLine(usage),
+          );
           // Another sign-in starts another process: the CLI warmed on the first is not its.
           if (next?.plan) behind = await roomGate(db, run, askOn, { ...place, warmOn: null }, slotOf(plan));
         }

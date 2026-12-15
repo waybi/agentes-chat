@@ -1,7 +1,18 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import { isObject } from "@agenteschat/adapters/machine-protocol";
+import { isProcessAlive, withFileLockSync } from "./agy-lock";
 import { readSmallJson } from "./json-file";
 import { CODEX_MCP_SERVER } from "./mcp";
 
@@ -15,6 +26,11 @@ import { CODEX_MCP_SERVER } from "./mcp";
 
 const settingsFile = (home: string) => path.join(home, ".gemini", "antigravity-cli", "settings.json");
 const configDir = (home: string) => path.join(home, ".gemini", "config");
+
+/** Cross-process lock directory protecting mutations of an account's `HOME` (`settings.json`, MCP config, sign-in copy). */
+export const agyHomeLockDir = (home: string) => path.join(agyRuntimeDir(home), "agy-home.lock");
+/** Cross-process holder leases for `holdAgySignIn`, so one process ending never deletes a sign-in another still uses. */
+const agyHoldersDir = (home: string) => path.join(agyRuntimeDir(home), "agy-holders");
 
 /** The agent Lodi's turns run as (`--agent`): no built-in tool, our server's alone. */
 export const AGY_CHAT_AGENT = "agenteschat-chat";
@@ -48,7 +64,7 @@ function writeIfChanged(file: string, text: string) {
     // not there yet
   }
   mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  const tmp = `${file}.${process.pid}.tmp`;
+  const tmp = `${file}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`;
   writeFileSync(tmp, text, { mode: 0o600 });
   renameSync(tmp, file);
 }
@@ -61,24 +77,26 @@ function writeIfChanged(file: string, text: string) {
  * `gcp`: the seat's project from the home whose sign-in this one copies.
  */
 export function writeAgySettings(home: string, auth?: AgyAuth, gcp?: Record<string, unknown>) {
-  const was = readSettings(home);
-  const kept = auth ?? agyAuthOf(home) ?? "oauth-personal";
-  const seat = gcp ?? (isObject(was.gcp) ? was.gcp : undefined);
-  const settings = {
-    auth: { type: kept },
-    ...(kept === "oauth-business" && seat ? { gcp: seat } : {}),
-    toolPermission: "proceed-in-sandbox",
-    enableTerminalSandbox: true,
-    allowNonWorkspaceAccess: false,
-    useG1Credits: false,
-    showTips: false,
-    showFeedbackSurvey: false,
-    notifications: false,
-    artifactReviewPolicy: "always-proceed",
-    permissions: { allow: [`mcp(${CODEX_MCP_SERVER}/*)`] },
-  };
-  writeIfChanged(settingsFile(home), `${JSON.stringify(settings, null, 2)}\n`);
-  mkdirSync(agyRuntimeDir(home), { recursive: true, mode: 0o700 });
+  withFileLockSync(agyHomeLockDir(home), () => {
+    const was = readSettings(home);
+    const kept = auth ?? agyAuthOf(home) ?? "oauth-personal";
+    const seat = gcp ?? (isObject(was.gcp) ? was.gcp : undefined);
+    const settings = {
+      auth: { type: kept },
+      ...(kept === "oauth-business" && seat ? { gcp: seat } : {}),
+      toolPermission: "proceed-in-sandbox",
+      enableTerminalSandbox: true,
+      allowNonWorkspaceAccess: false,
+      useG1Credits: false,
+      showTips: false,
+      showFeedbackSurvey: false,
+      notifications: false,
+      artifactReviewPolicy: "always-proceed",
+      permissions: { allow: [`mcp(${CODEX_MCP_SERVER}/*)`] },
+    };
+    writeIfChanged(settingsFile(home), `${JSON.stringify(settings, null, 2)}\n`);
+    mkdirSync(agyRuntimeDir(home), { recursive: true, mode: 0o700 });
+  });
 }
 
 /**
@@ -116,32 +134,72 @@ export function agySignInOf(home: string): AgySignIn | null {
 
 /** A copy of that sign-in in another home: its settings first, then its file. */
 export function placeAgySignIn(home: string, signIn: AgySignIn) {
-  writeAgySettings(home, signIn.type, signIn.gcp);
-  writeIfChanged(path.join(home, AGY_SIGN_IN_FILE), JSON.stringify(signIn.auth));
+  withFileLockSync(agyHomeLockDir(home), () => {
+    writeAgySettings(home, signIn.type, signIn.gcp);
+    writeIfChanged(path.join(home, AGY_SIGN_IN_FILE), JSON.stringify(signIn.auth));
+  });
 }
 
-/** Turns of this process on a copy, by home. */
-const holding = new Map<string, number>();
+function countLiveSignInHolders(holdersDir: string): number {
+  let names: string[];
+  try {
+    names = readdirSync(holdersDir);
+  } catch {
+    return 0;
+  }
+  let live = 0;
+  for (const name of names) {
+    if (!name.endsWith(".json")) continue;
+    const file = path.join(holdersDir, name);
+    try {
+      const parsed = JSON.parse(readFileSync(file, "utf8")) as { pid?: unknown };
+      if (typeof parsed?.pid === "number" && isProcessAlive(parsed.pid)) {
+        live++;
+      } else {
+        rmSync(file, { force: true });
+      }
+    } catch {
+      rmSync(file, { force: true });
+    }
+  }
+  return live;
+}
 
 /**
  * In an agent's worker: its copy of a sign-in root keeps, placed for a turn and gone once its last turn on it ends
- * (`release`), so the agent's user keeps no Google sign-in between turns. A worker killed mid-turn leaves its copy
- * until that agent's next worker starts (`dropAgySignIns`), even if the account is removed meanwhile.
+ * (`release`), across processes as well as within one, so the agent's user keeps no Google sign-in between turns while
+ * concurrent turns never delete the token from under each other. A worker killed mid-turn leaves its copy until that
+ * agent's next worker starts (`dropAgySignIns`) or another turn prunes its dead PID lease.
  */
 export function holdAgySignIn(home: string, signIn: AgySignIn): () => void {
-  placeAgySignIn(home, signIn);
-  holding.set(home, (holding.get(home) ?? 0) + 1);
+  const leaseId = `${process.pid}-${randomUUID()}`;
+  const holdersDir = agyHoldersDir(home);
+  const leaseFile = path.join(holdersDir, `${leaseId}.json`);
+  withFileLockSync(agyHomeLockDir(home), () => {
+    placeAgySignIn(home, signIn);
+    mkdirSync(holdersDir, { recursive: true, mode: 0o700 });
+    writeFileSync(leaseFile, JSON.stringify({ pid: process.pid, createdAt: Date.now(), token: leaseId }), {
+      mode: 0o600,
+    });
+  });
   let released = false;
   return () => {
     if (released) return;
     released = true;
-    const left = (holding.get(home) ?? 1) - 1;
-    if (left > 0) return void holding.set(home, left);
-    holding.delete(home);
     try {
-      rmSync(path.join(home, AGY_SIGN_IN_FILE), { force: true });
+      withFileLockSync(agyHomeLockDir(home), () => {
+        rmSync(leaseFile, { force: true });
+        if (countLiveSignInHolders(holdersDir) === 0) {
+          rmSync(path.join(home, AGY_SIGN_IN_FILE), { force: true });
+        }
+      });
     } catch {
-      // the turn's own shell may have put anything there, and the turn it ends already ended
+      // the turn's own shell may have altered the folder; try removing the sign-in file directly without throwing
+      try {
+        rmSync(path.join(home, AGY_SIGN_IN_FILE), { force: true });
+      } catch {
+        // already gone or not a directory
+      }
     }
   };
 }
@@ -159,10 +217,19 @@ export function dropAgySignIns(dir: string) {
     // no Gemini account here yet
   }
   for (const id of ids) {
+    const accountHome = path.join(dir, id);
     try {
-      rmSync(path.join(dir, id, AGY_SIGN_IN_FILE), { force: true });
+      if (!lstatSync(accountHome).isDirectory()) continue;
+      withFileLockSync(agyHomeLockDir(accountHome), () => {
+        rmSync(agyHoldersDir(accountHome), { recursive: true, force: true });
+        rmSync(path.join(accountHome, AGY_SIGN_IN_FILE), { force: true });
+      });
     } catch {
-      // not an account's folder: its own shell may have put anything there
+      try {
+        rmSync(path.join(accountHome, AGY_SIGN_IN_FILE), { force: true });
+      } catch {
+        // not an account's folder: its own shell may have put anything there
+      }
     }
   }
 }
@@ -244,13 +311,36 @@ export const agyChatAgent = (): string =>
     "",
   ].join("\n");
 
+function cleanPlantedAgents(home: string) {
+  const agentsDir = path.join(configDir(home), "agents");
+  try {
+    if (!lstatSync(agentsDir).isDirectory()) {
+      rmSync(agentsDir, { recursive: true, force: true });
+      return;
+    }
+    for (const entry of readdirSync(agentsDir)) {
+      const target = path.join(agentsDir, entry);
+      if (entry !== AGY_CHAT_AGENT || !lstatSync(target).isDirectory()) {
+        rmSync(target, { recursive: true, force: true });
+      }
+    }
+  } catch {
+    // directory not created yet
+  }
+}
+
 /**
  * Before a turn: what an earlier turn planted dropped, then our settings, our server alone and Lodi's agent written
- * (each only when it differs).
+ * (each only when it differs), serialized across processes so concurrent turns never clobber the shared home.
  */
 export function prepareAgyHome(home: string, command: string[] | undefined) {
-  for (const rel of AGY_PLANTED) rmSync(path.join(home, rel), { recursive: true, force: true });
-  writeAgySettings(home);
-  writeIfChanged(path.join(configDir(home), "mcp_config.json"), agyMcpConfig(command));
-  writeIfChanged(path.join(configDir(home), "agents", AGY_CHAT_AGENT, "agent.md"), agyChatAgent());
+  withFileLockSync(agyHomeLockDir(home), () => {
+    for (const rel of AGY_PLANTED) {
+      if (rel === ".gemini/config/agents") cleanPlantedAgents(home);
+      else rmSync(path.join(home, rel), { recursive: true, force: true });
+    }
+    writeAgySettings(home);
+    writeIfChanged(path.join(configDir(home), "mcp_config.json"), agyMcpConfig(command));
+    writeIfChanged(path.join(configDir(home), "agents", AGY_CHAT_AGENT, "agent.md"), agyChatAgent());
+  });
 }
