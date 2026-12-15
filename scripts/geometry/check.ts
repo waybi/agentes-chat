@@ -60,6 +60,16 @@ export function lasting(found: Finding[], taller: Finding[], width: number) {
   return found.filter((f) => f.rule !== "sliver" || stays.has(keyOf(f, width)));
 }
 
+/** A `good-…` twin is flagged only when the finding's own element (`el`) is it; a shared `box` panel doesn't count. */
+export function flagsElement(found: Finding[], rule: string, cls: string) {
+  return found.some((f) => f.rule === rule && f.el.split(/[.\s]/).includes(cls));
+}
+
+/** A `bad-…` fixture is caught when a finding names it as its element, its box or its place. */
+export function catchesFixture(found: Finding[], rule: string, cls: string) {
+  return found.some((f) => f.rule === rule && `${f.el} ${f.box ?? ""} ${f.at ?? ""}`.split(/[.\s]/).includes(cls));
+}
+
 /** Offenders the baseline doesn't know, and baseline entries nothing hit any more. */
 export function compare(found: Iterable<string>, baseline: string[]) {
   const now = new Set(found);
@@ -276,7 +286,19 @@ export async function launch(bin: string, profile: string) {
   /** A DevTools event, from any tab (`shifts.ts` counts the requests in flight). */
   const on = (method: string, fn: (params: Record<string, unknown>) => void) =>
     listeners.set(method, [...(listeners.get(method) ?? []), fn]);
-  return { send, on, close: (signal?: number) => chrome.kill(signal) };
+  let closed = false;
+  const close = (signal = 9) => {
+    if (closed) return;
+    closed = true;
+    try {
+      ws.close();
+    } catch {}
+    void reader.cancel().catch(() => {});
+    try {
+      chrome.kill(signal);
+    } catch {}
+  };
+  return { send, on, close };
 }
 
 type Send = Awaited<ReturnType<typeof launch>>["send"];
@@ -426,13 +448,11 @@ async function selfTest(tab: Tab, reverse: Tab) {
     await Promise.all([tab.resize(width), reverse.resize(width)]);
     // The two orders first: `findingsAt` may leave the tab taller than its twin.
     const found = [...(await orderFindings(tab, reverse)), ...(await findingsAt(tab, width))];
-    const hit = (rule: string, cls: string) =>
-      found.some((f) => f.rule === rule && `${f.el} ${f.box ?? ""} ${f.at ?? ""}`.split(/[.\s]/).includes(cls));
     const here = (r: string) => (width >= 640 ? !PHONE_ONLY.includes(r) : !DESKTOP_ONLY.includes(r));
     for (const rule of SELF_TESTED.filter(here)) {
       for (const cls of twins.filter((c) => c.replace(/^(bad|good)-|--.*$/g, "") === rule)) {
-        if (cls.startsWith("bad-") && !hit(rule, cls)) wrong.push(`${rule}@${width} missed ${cls}`);
-        if (cls.startsWith("good-") && hit(rule, cls)) wrong.push(`${rule}@${width} flagged ${cls}`);
+        if (cls.startsWith("bad-") && !catchesFixture(found, rule, cls)) wrong.push(`${rule}@${width} missed ${cls}`);
+        if (cls.startsWith("good-") && flagsElement(found, rule, cls)) wrong.push(`${rule}@${width} flagged ${cls}`);
       }
     }
   }

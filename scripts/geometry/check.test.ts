@@ -4,11 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   bundleCss,
+  catchesFixture,
   compare,
   coverage,
   cssSheets,
   DESKTOP_ONLY,
   edgesOf,
+  flagsElement,
   keyOf,
   lasting,
   PHONE_ONLY,
@@ -233,6 +235,41 @@ describe("geometry check", () => {
     // The rule itself says nothing at a desktop's width, so a screen never fails it there.
     const rules = readFileSync(join(import.meta.dir, "rules.js"), "utf8");
     expect(rules).toMatch(/loneprimary\(out\) \{\s*if \(innerWidth >= 640\) return;/);
+  });
+
+  test("a good-* twin is flagged only by the finding's own element, never by the shared box around it; bad-* still counts everywhere", () => {
+    const sound = {
+      rule: "floating",
+      el: "div.thread-panel__scrim.good-floating--scoped",
+      box: "aside.thread-panel.good-floating",
+    };
+    expect(flagsElement([sound], "floating", "good-floating")).toBe(false);
+    expect(flagsElement([sound], "floating", "good-floating--scoped")).toBe(true);
+    expect(flagsElement([sound], "edge", "good-floating--scoped")).toBe(false);
+    // A bad-* fixture is caught by its element, its box or its place.
+    expect(
+      catchesFixture([{ rule: "floating", el: "div.x.bad-floating--scoped" }], "floating", "bad-floating--scoped"),
+    ).toBe(true);
+    expect(
+      catchesFixture(
+        [{ rule: "floating", el: "div.x", box: "aside.bad-floating--scoped" }],
+        "floating",
+        "bad-floating--scoped",
+      ),
+    ).toBe(true);
+    expect(
+      catchesFixture(
+        [{ rule: "floating", el: "div.x", at: "main.bad-floating--scoped" }],
+        "floating",
+        "bad-floating--scoped",
+      ),
+    ).toBe(true);
+    expect(catchesFixture([sound], "floating", "bad-floating--scoped")).toBe(false);
+    // The bad-floating--scoped fixture's panel no longer wears the good-floating twin's class.
+    const fixture = readFileSync(join(import.meta.dir, "fixture.html"), "utf8");
+    const line = fixture.split("\n").find((l) => l.includes("bad-floating--scoped"));
+    expect(line).toBeDefined();
+    expect(line).not.toContain("good-floating");
   });
 
   test("the self-test opens a card, a popover, a dialog and a list over each other: each must be the topmost", () => {

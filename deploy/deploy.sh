@@ -36,6 +36,20 @@
 #   docker compose up --detach --wait $(docker compose config --services | grep -vx speech)
 set -euo pipefail
 
+# macOS ships Bash 3.2 and no GNU `timeout` (coreutils installs it as `gtimeout`): try `timeout`, then `gtimeout`, and
+# without either run the command directly. Arguments and the command's own exit code pass through untouched.
+run_with_timeout() {
+  local seconds=$1
+  shift
+  if command -v timeout >/dev/null 2>&1; then
+    timeout "$seconds" "$@"
+  elif command -v gtimeout >/dev/null 2>&1; then
+    gtimeout "$seconds" "$@"
+  else
+    "$@"
+  fi
+}
+
 main() {
   cd "$(dirname "${BASH_SOURCE[0]}")/.."
   if [[ -n ${1:-} && ! $1 =~ ^[0-9a-f]{40}$ ]]; then
@@ -124,10 +138,15 @@ main() {
   current=$(docker image inspect --format '{{.Id}}' agentes:current 2>/dev/null || true)
   next=$(docker image inspect --format '{{.Id}}' agentes:next)
   docker tag agentes:next agentes:current
-  local services
-  mapfile -t services < <(docker compose config --services | grep -vx speech)
+  local services=()
+  local service
+  # macOS ships Bash 3.2, which has no `mapfile` (Bash 4+): read the service names line by line instead, skipping
+  # speech and empty lines. `${services[@]+"${services[@]}"}` keeps an empty list safe under `set -u` in Bash 3.2.
+  while IFS= read -r service; do
+    if [[ -n $service ]]; then services+=("$service"); fi
+  done < <(docker compose config --services | grep -vx speech)
   # Past the image's health check start period (120 s, Dockerfile): a slow boot isn't a broken version.
-  if ! docker compose up --detach --wait --wait-timeout 150 "${services[@]}"; then
+  if ! docker compose up --detach --wait --wait-timeout 150 ${services[@]+"${services[@]}"}; then
     docker compose logs --no-color --tail 50 agentes >&2 || true
     echo "deploy: ${target:0:7} is not healthy, going back to ${previous:0:7}" >&2
     git checkout --quiet --detach "$previous"
@@ -135,8 +154,11 @@ main() {
       docker tag "$current" agentes:current
     fi
     # The previous commit's services: the new compose file may name one the previous file doesn't have.
-    mapfile -t services < <(docker compose config --services | grep -vx speech)
-    docker compose up --detach --wait --wait-timeout 150 "${services[@]}" || echo "deploy: the rollback is not healthy either" >&2
+    services=()
+    while IFS= read -r service; do
+      if [[ -n $service ]]; then services+=("$service"); fi
+    done < <(docker compose config --services | grep -vx speech)
+    docker compose up --detach --wait --wait-timeout 150 ${services[@]+"${services[@]}"} || echo "deploy: the rollback is not healthy either" >&2
     return 1
   fi
   trap - ERR
@@ -152,7 +174,7 @@ main() {
   if docker compose config --services | grep -x speech >/dev/null && speech=$(git rev-parse HEAD:deploy/speech 2>/dev/null); then
     if [[ $(docker image inspect --format '{{index .Config.Labels "agentes.speech"}}' agentes-speech:current 2>/dev/null) != "$speech" ]]; then
       echo "deploy: building the speech image (about 1 GB of models the first time)"
-      timeout 900 docker build --quiet --label "agentes.speech=$speech" --tag agentes-speech:current deploy/speech >/dev/null ||
+      run_with_timeout 900 docker build --quiet --label "agentes.speech=$speech" --tag agentes-speech:current deploy/speech >/dev/null ||
         echo "deploy: the speech image didn't build; voice messages go to the next engine until a deploy builds it" >&2
     fi
     docker compose up --detach speech >/dev/null 2>&1 ||

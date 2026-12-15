@@ -26,6 +26,7 @@
     "catalog:compare": "bun scripts/catalog/compare.ts",
     "sync:unavailable": "bun scripts/unavailable-page.ts",
     "ci:local": "bash scripts/ci-local.sh",
+    "ci:card": "bash scripts/ci-local.sh --changed",
     "db:generate": "cd packages/db && bunx drizzle-kit generate --name",
     "docs:env": "bun run --filter '@agenteschat/config' docs",
     "i18n:missing": "bun scripts/i18n.ts missing",
