@@ -54,6 +54,7 @@ import {
   pruneEmailChanges,
   pruneJoinRequests,
   pruneMessageClientIds,
+  pruneOldRunTranscripts,
   pruneOperatorEvents,
   pruneRoutineHookCalls,
   pruneSurfaceRows,
@@ -72,6 +73,7 @@ import {
   refreshNativeTokens,
   refreshPlanModels,
   releaseJobs,
+  runTranscriptPruneDays,
   sweepEndedInboxes,
   sweepExpiredVoice,
   sweepFeedbackFiles,
@@ -619,6 +621,13 @@ export function startWorkers(deps: WorkerDeps) {
   daily("confidentialPrune", async () => {
     const pruned = await pruneConfidential({ db, pubsub: deps.pubsub, blobs: voice?.blobs });
     if (pruned.sealed + pruned.messages + pruned.runs > 0) log.info("confidential threads pruned", pruned);
+  });
+
+  // Old ended runs shed their transcripts' large text and old context steps' raw text; their rows stay.
+  daily("runTranscriptPrune", async () => {
+    if (runTranscriptPruneDays() <= 0) return;
+    const pruned = await pruneOldRunTranscripts(db);
+    if (pruned.runs + pruned.steps > 0) log.info("old run transcripts pruned", { ...pruned });
   });
 
   every("notifications", WORKER_INTERVALS_MS.notifications, async () => {
