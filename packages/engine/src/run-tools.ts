@@ -41,6 +41,7 @@ import { publishSecret, type SecretRequestRow, secretLabelOf, secretRequestView,
 import { artifactToolDetail, promptAnswer, promptPoll, toolCode, toolCommand, toolDetail } from "./tool-detail";
 import { directoryRole, HARNESS_PREFIX, ON_DEMAND_USE, resolveDirectoryTool } from "./tools/directory";
 import { type Approval, type InvokeResult, isSensitive, type ToolGateway } from "./tools/gateway";
+import { TurnLoopGuard } from "./tools/loop-guard";
 import { WIDGET_UP_FRONT_MAX, widgetUpFront, withWhy } from "./tools/run-policy";
 import type { ToolContext, ToolDefinition, ToolOutput } from "./tools/types";
 import { withWikiLinks } from "./wiki-links";
@@ -463,8 +464,31 @@ export interface BridgeResult {
   calls: number;
 }
 
+/** In-memory per-turn loop guards for MCP bridge calls (never persisted; cleared when the bridge turn ends). */
+const BRIDGE_LOOP_GUARDS_MAX = 500;
+const bridgeLoopGuards = new Map<string, TurnLoopGuard>();
+
+function bridgeLoopGuardFor(id: BridgeIdentity): TurnLoopGuard {
+  const key = id.taskId ? `task:${id.taskId}` : `run:${id.runId}`;
+  const existing = bridgeLoopGuards.get(key);
+  if (existing) return existing;
+  if (bridgeLoopGuards.size >= BRIDGE_LOOP_GUARDS_MAX) {
+    const oldest = bridgeLoopGuards.keys().next().value;
+    if (oldest !== undefined) bridgeLoopGuards.delete(oldest);
+  }
+  const guard = new TurnLoopGuard();
+  bridgeLoopGuards.set(key, guard);
+  return guard;
+}
+
+/** Resets any in-memory bridge loop guard for a run when its computer-brain turn ends. */
+export function clearBridgeLoopGuard(runId: string): void {
+  bridgeLoopGuards.delete(`run:${runId}`);
+}
+
 /** Takes (and clears) both the calls and side effects the bridge kept for this run. */
 export async function takeBridgeResult(db: Database, runId: string): Promise<BridgeResult> {
+  clearBridgeLoopGuard(runId);
   return db.transaction(async (tx) => {
     const [row] = await tx
       .select({ transcript: agentRuns.transcript })
@@ -780,14 +804,15 @@ export async function invokeToolForRun(
   const tools = deps.tools;
   if (!tools) return { result: { content: "No tools are available in this run.", isError: true }, code: "tool.none" };
   const { ctx, run } = await locate(deps.db, id);
+  const guardedCtx: ToolContext = { ...ctx, loopGuard: bridgeLoopGuardFor(id) };
   const input = (
     call.input && typeof call.input === "object" && !Array.isArray(call.input) ? call.input : {}
   ) as Record<string, unknown>;
   const where = run ? runWhere(run) : null;
   const use = { id: call.id, name: call.name, input };
   const outcome = where
-    ? await invokeWithChip({ deps, tools, ctx, where, turnTools: null }, use)
-    : await tools.invoke(ctx, { toolUseId: call.id, name: call.name, input });
+    ? await invokeWithChip({ deps, tools, ctx: guardedCtx, where, turnTools: null }, use)
+    : await tools.invoke(guardedCtx, { toolUseId: call.id, name: call.name, input });
   if (run && where) await recordBridgeEffects(deps, run, where, use, outcome);
   const wait = outcome.type === "result" && !outcome.output.isError ? waitOf(outcome.output.data) : null;
   const suspend = async (pause: RunPause, r: RunRow): Promise<BridgeCallResult> => {

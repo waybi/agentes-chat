@@ -1485,9 +1485,10 @@ export function createToolGateway(deps: {
        * tool itself answered (not a gateway refusal).
        */
       const finish = async (answer: ToolOutput, outcome?: AuditOutcome, ran = false) => {
+        const recorded = ctx.loopGuard ? ctx.loopGuard.recordResult(call.name, call.input, answer) : answer;
         // A confidential answer (ADR 0190): read, it marks the step and the run's thread; else the stub stands in.
-        const confidential = ran && answer.confidential === true && readsConfidential(ctx, sealed);
-        const output = answer.confidential && !confidential ? stubbed(answer) : answer;
+        const confidential = ran && recorded.confidential === true && readsConfidential(ctx, sealed);
+        const output = recorded.confidential && !confidential ? stubbed(recorded) : recorded;
         // A result read from outside marks the run (`runReadOutside`, ADR 0117), an error too: its text came from there.
         const outside = ran && tool && readsOutsideText(tool, output) ? { outside: true } : null;
         const data =
@@ -1515,6 +1516,12 @@ export function createToolGateway(deps: {
           );
         return { type: "result" as const, output, ...(autoApproved ? { autoApproved } : {}) };
       };
+
+      // Per-turn deterministic failure loop guard: zero-execution intercept before permissions, validation or cards.
+      const guarded = ctx.loopGuard?.check(call.name, call.input);
+      if (guarded?.blocked) {
+        return finish(guarded.output, "refused", false);
+      }
 
       const unknown = { code: "tool.unknown" };
       // A person's own connection serves only them (ADR 0099 addendum): a call of its tool from any other run is a tool

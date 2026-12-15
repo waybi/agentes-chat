@@ -490,7 +490,18 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           if (text !== null) return { content: text };
         }
         const { channels: allowed, asker } = await recallScope(ctx);
-        if (!/^[0-9a-f-]{36}$/i.test(id)) return { content: "Not found.", isError: true };
+        if (!/^[0-9a-f-]{36}$/i.test(id)) {
+          return {
+            content:
+              "Not found: item_id must be a 36-char context/message UUID or a truncated tool_use id from this run (not a file path or short id). Use search_context, read_conversation, or read_file instead.",
+            isError: true,
+          };
+        }
+        const notReadable = {
+          content:
+            "Not found or not readable in this conversation's scope. Do not retry the same item_id; use search_context or read_conversation.",
+          isError: true,
+        };
         const from = (channelIds: string[]) =>
           asker && channelIds.includes(asker.channelId) ? `From ${privateFrom(asker.name)}:\n` : "";
         const [item] = await getContextItems(ctx.db, ctx.orgId, [id]);
@@ -506,7 +517,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             !allowed.includes(message.channelId) ||
             (dm && message.channelId === dm.channelId && !(await dm.ofMessages([id])))
           ) {
-            return { content: "Not found.", isError: true };
+            return notReadable;
           }
           return {
             content: `${from([message.channelId])}${message.meta?.readOutside === true ? neutralizeUntrusted(message.body) : message.body}`,
@@ -518,7 +529,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           !personMayRead(item, person, ctx.agentId) ||
           (dm && !(await dm.item(item)))
         ) {
-          return { content: "Not found.", isError: true };
+          return notReadable;
         }
         // Opened is used (ADR 0167): it counts, like an item that matched the request.
         if (UUID.test(ctx.runId)) await recordContextUse(ctx.db, ctx.orgId, ctx.runId, [item.id]).catch(() => {});
@@ -556,7 +567,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
     {
       name: READ_CONVERSATION_TOOL,
       description:
-        "Read messages with who wrote them, where and their links: one message (`message`: its id or link) with those around it, or a channel's (`channel`: its name) or a thread's, the latest or `around` a time. Without them: this conversation.",
+        "Read messages with who wrote them, where and their links: one message (`message`: its id or link) with those around it, or a channel's (`channel`: its name or UUID) or a thread's, the latest or `around` a time. Without them: this conversation.",
       scope: "context:read",
       inputSchema: {
         type: "object",
@@ -583,7 +594,14 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         let focus: string | null = null;
         if (str(input.message)) {
           const id = messageIdOf(str(input.message), ctx.orgId);
-          const [m] = id ? await describeMessages(ctx.db, ctx.orgId, [id]) : [];
+          if (!id) {
+            return {
+              content: "Invalid message reference: pass a 36-char message UUID or a full message link.",
+              isError: true,
+              data: { code: "tool.invalid_input" },
+            };
+          }
+          const [m] = await describeMessages(ctx.db, ctx.orgId, [id]);
           if (!m) return notFound;
           // The message this conversation's agent message was sent because of, read by the person it answers.
           if (!allowed.includes(m.channelId)) {
@@ -593,25 +611,58 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           pivot = m.createdAt;
           focus = m.id;
         } else if (str(input.channel)) {
-          const name = str(input.channel).trim().replace(/^#/, "").toLowerCase();
+          const rawChannel = str(input.channel).trim();
+          const byId = UUID.test(rawChannel);
+          const name = rawChannel.replace(/^#/, "").toLowerCase();
           const [found] = await ctx.db
             .select({ id: schema.channels.id })
             .from(schema.channels)
             .where(
-              and(
-                eq(schema.channels.orgId, ctx.orgId),
-                eq(schema.channels.name, name),
-                eq(schema.channels.kind, "channel"),
-              ),
+              byId
+                ? and(eq(schema.channels.orgId, ctx.orgId), eq(schema.channels.id, rawChannel))
+                : and(
+                    eq(schema.channels.orgId, ctx.orgId),
+                    eq(schema.channels.name, name),
+                    eq(schema.channels.kind, "channel"),
+                  ),
             );
-          if (!found || !allowed.includes(found.id)) return notFound;
+          if (!found || !allowed.includes(found.id)) {
+            const readable = allowed.length
+              ? await ctx.db
+                  .select({ name: schema.channels.name })
+                  .from(schema.channels)
+                  .where(
+                    and(
+                      eq(schema.channels.orgId, ctx.orgId),
+                      inArray(schema.channels.id, allowed),
+                      eq(schema.channels.kind, "channel"),
+                      eq(schema.channels.visibility, "public"),
+                      isNull(schema.channels.archivedAt),
+                    ),
+                  )
+                  .orderBy(asc(schema.channels.name))
+                  .limit(20)
+              : [];
+            const shownRef = byId ? rawChannel : rawChannel.startsWith("#") ? rawChannel : `#${rawChannel}`;
+            const list = readable.length
+              ? ` Readable channels: ${readable.map((c) => `#${c.name}`).join(", ")}.`
+              : " No readable public channels found.";
+            return {
+              content: `Channel "${shownRef}" not found or not readable.${list} Do not retry with the same name.`,
+              isError: true,
+            };
+          }
           place = { channelId: found.id, threadId: null };
         } else if (str(input.thread_id)) {
-          const [root] = await describeMessages(
-            ctx.db,
-            ctx.orgId,
-            [str(input.thread_id)].filter((v) => UUID.test(v)),
-          );
+          const rawThread = str(input.thread_id).trim();
+          if (!UUID.test(rawThread)) {
+            return {
+              content: "Invalid thread_id: pass a 36-char message UUID.",
+              isError: true,
+              data: { code: "tool.invalid_input" },
+            };
+          }
+          const [root] = await describeMessages(ctx.db, ctx.orgId, [rawThread]);
           if (!root || !allowed.includes(root.channelId)) return notFound;
           place = { channelId: root.channelId, threadId: root.threadId ?? root.id };
         } else if (!allowed.includes(ctx.channelId)) return notFound;
