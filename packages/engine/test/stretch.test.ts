@@ -43,6 +43,7 @@ const STRETCH_ENV_KEYS = [
   "STRETCH_UNATTENDED_RUNS",
   "STRETCH_MAX_INPUT_TOKENS",
   "STRETCH_BUDGET_SHARE",
+  "MAX_DELEGATION_HOPS",
 ] as const;
 /** What the shell had when this file loaded: this file's own values never leak into the next one. */
 const STRETCH_ENV_AT_LOAD = new Map(STRETCH_ENV_KEYS.map((k) => [k, process.env[k]] as const));
@@ -196,6 +197,8 @@ describe("Ada's question back wakes Theo, and a thanks wakes nobody", () => {
 
 describe("the fuse: STRETCH.runs agents start on their own, then one card with Continuar", () => {
   test("a judge that always hands off: exactly the limit, one card; Continuar starts the held hand-off once", async () => {
+    // Isolate the STRETCH.runs fuse from the default 4-hop delegation depth cap.
+    process.env.MAX_DELEGATION_HOPS = "50";
     f = await setup({ judge: (kind) => (kind === "mention_needs_nothing" ? 0.1 : undefined), reply: pingPong });
     const { theo, ada } = await team(f);
     const asked = await ask(f, "@theo começa a revisão do PR #12");
@@ -250,6 +253,7 @@ describe("the fuse: STRETCH.runs agents start on their own, then one card with C
   });
 
   test("a judge that fails: a message that opens with @name still wakes, and the count still stops it", async () => {
+    process.env.MAX_DELEGATION_HOPS = "50";
     f = await setup({
       judge: (kind) => {
         if (kind === "mention_needs_nothing") throw new Error("judge down");
@@ -269,6 +273,7 @@ describe("the fuse: STRETCH.runs agents start on their own, then one card with C
   });
 
   test("work nobody asked for (a routine's report) gets 10", async () => {
+    process.env.MAX_DELEGATION_HOPS = "50";
     f = await setup({ judge: (kind) => (kind === "mention_needs_nothing" ? 0.1 : undefined), reply: pingPong });
     const { theo } = await team(f);
     // The agents' owner never joined #general.

@@ -5159,6 +5159,35 @@ export const useConsultations = (orgId: string, channelId: string, enabled = tru
   });
 };
 
+const STRETCH_LIVE_POLL_MS = 3_000;
+
+export const useStretchLive = (orgId: string, channelId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.stretchLive(orgId, channelId),
+    queryFn: () => api.agents.stretchLive?.(orgId, channelId) ?? Promise.resolve(null),
+    enabled: enabled && Boolean(orgId) && Boolean(channelId) && Boolean(api.agents.stretchLive),
+    staleTime: 2_000,
+    refetchInterval: (q) => (q.state.data?.active ? STRETCH_LIVE_POLL_MS : false),
+  });
+};
+
+export const useStopStretch = (orgId: string, channelId: string) => {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => {
+      if (!api.agents.stopStretch) throw new Error("stretch stop unavailable");
+      return api.agents.stopStretch(orgId, channelId);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.stretchLive(orgId, channelId) });
+      void qc.invalidateQueries({ queryKey: keys.consultations(orgId, channelId) });
+      void qc.invalidateQueries({ queryKey: keys.working(orgId) });
+    },
+  });
+};
+
 /**
  * One of those questions opened beside the conversation (`GET …/consultations/{id}`). The agents' DM sends this
  * page no events: while the question is out it reloads every `CONSULT_CONVERSATION_POLL_MS`, and with the list

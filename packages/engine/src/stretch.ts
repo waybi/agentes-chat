@@ -44,6 +44,13 @@ const stretchEnvRatio = (name: string, fallback: number) => {
   return Number.isFinite(n) && n > 0 && n <= 1 ? n : fallback;
 };
 
+export const DEFAULT_MAX_DELEGATION_HOPS = 4;
+
+/** Hard cap on cross-agent delegation hops (human = 0 -> agent 1 -> ... -> agent N). */
+export function maxDelegationHops(): number {
+  return stretchEnvInt("MAX_DELEGATION_HOPS", DEFAULT_MAX_DELEGATION_HOPS, 1);
+}
+
 export const STRETCH = {
   get runs() {
     return stretchEnvInt("STRETCH_RUNS", 12, 1);
@@ -56,6 +63,9 @@ export const STRETCH = {
   },
   get budgetShare() {
     return stretchEnvRatio("STRETCH_BUDGET_SHARE", 0.2);
+  },
+  get maxDelegationHops() {
+    return maxDelegationHops();
   },
 };
 
@@ -652,20 +662,238 @@ export async function rerootRun(
   run.stretchId = stretchId;
 }
 
+/** Bilingual refusal returned to an agent when a cross-agent delegation hits `maxDelegationHops()`. */
+export function delegationHopRefusal(hop: number, maxHops: number): ToolOutput {
+  return {
+    content: `已达到最大跨 Agent 委派深度限制（当前第 ${hop} 跳，上限 ${maxHops} 跳）。请停止继续委派其他 Agent，立即使用已有信息收尾并向人类汇报当前结论与剩余缺口。 (Delegation hop limit reached: hop ${hop}/${maxHops}. Stop delegating to other agents, wrap up with existing information, and report back to the user.)`,
+    isError: true,
+    data: { code: "run.hop_limit", reason: "hop_limit", hop, maxHops },
+  };
+}
+
 /**
- * The depth backstop (`AGENT_MAX_HOPS`) holds a message: the stretch limits stop agents long before, so reaching it
- * means some path lost its stretch, and the operator hears of it.
+ * Enforces the hard delegation hop cap (`MAX_DELEGATION_HOPS`, default 4) for `ask_agent` / `tell_agent`.
+ * Records a structured `run.hop_limit` operator event when refused.
+ */
+export async function refusedAtHopLimit(
+  db: Executor,
+  run: Pick<AgentRun, "id" | "orgId" | "channelId" | "agentId" | "hop">,
+  chainLength: number,
+  targetAgentId: string,
+): Promise<ToolOutput | null> {
+  const maxHops = maxDelegationHops();
+  if (run.hop < maxHops && chainLength < maxHops) return null;
+  await recordOperatorEvent(db, {
+    type: "run.hop_limit",
+    orgId: run.orgId,
+    data: {
+      runId: run.id,
+      channelId: run.channelId,
+      agentId: run.agentId,
+      targetAgentId,
+      hop: run.hop,
+      chainLength,
+      maxHops,
+      reason: "hop_limit",
+    },
+  });
+  return delegationHopRefusal(Math.max(run.hop, chainLength), maxHops);
+}
+
+/**
+ * The depth backstop (`AGENT_MAX_HOPS` / `MAX_DELEGATION_HOPS`) holds a message once its hop reaches the
+ * effective cap, recording a structured `run.hop_limit` operator event.
  */
 export async function hopLimitReached(
   db: Executor,
   message: Pick<Message, "id" | "orgId" | "hop">,
-  maxHops: number,
+  maxHops = maxDelegationHops(),
 ): Promise<boolean> {
-  if (message.hop < maxHops) return false;
+  const effectiveMax = Math.min(maxHops, maxDelegationHops());
+  if (message.hop < effectiveMax) return false;
   await recordOperatorEvent(db, {
     type: "run.hop_limit",
     orgId: message.orgId,
-    data: { messageId: message.id, hop: message.hop },
+    data: { messageId: message.id, hop: message.hop, maxHops: effectiveMax, reason: "hop_limit" },
   });
   return true;
+}
+
+const ACTIVE_STRETCH_STATUSES = ["queued", "running", "waiting_approval", "waiting_input"] as const;
+
+/** Live token usage, hop depth, and stoppable runs for a conversation's current stretch. */
+export interface StretchLive {
+  active: boolean;
+  stretchId: string | null;
+  totalInputTokens: number;
+  maxTotalInputTokens: number;
+  runCount: number;
+  activeRuns: number;
+  maxHop: number;
+  stoppableRunIds: string[];
+}
+
+/** Result of stopping an active conversation stretch via the circuit breaker. */
+export interface StopStretchResult {
+  stoppedCount: number;
+  stoppedRunIds: string[];
+  stretchId: string | null;
+}
+
+/**
+ * Read-only live snapshot of the latest/active stretch in a conversation: cumulative input tokens
+ * (`input + cache_read + cache_write`), run count, active run count, max hop, and stoppable run ids.
+ */
+export async function getConversationStretchLive(db: Executor, orgId: string, channelId: string): Promise<StretchLive> {
+  const maxTotalInputTokens = STRETCH.maxTotalInputTokens;
+  const [activeHead] = await db
+    .select({
+      id: agentRuns.id,
+      stretchId: agentRuns.stretchId,
+      triggerMessageId: agentRuns.triggerMessageId,
+    })
+    .from(agentRuns)
+    .where(
+      and(
+        eq(agentRuns.orgId, orgId),
+        eq(agentRuns.channelId, channelId),
+        inArray(agentRuns.status, [...ACTIVE_STRETCH_STATUSES]),
+      ),
+    )
+    .orderBy(desc(agentRuns.createdAt))
+    .limit(1);
+  const [latestHead] = activeHead
+    ? [activeHead]
+    : await db
+        .select({
+          id: agentRuns.id,
+          stretchId: agentRuns.stretchId,
+          triggerMessageId: agentRuns.triggerMessageId,
+        })
+        .from(agentRuns)
+        .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.channelId, channelId)))
+        .orderBy(desc(agentRuns.createdAt))
+        .limit(1);
+  if (!latestHead) {
+    return {
+      active: false,
+      stretchId: null,
+      totalInputTokens: 0,
+      maxTotalInputTokens,
+      runCount: 0,
+      activeRuns: 0,
+      maxHop: 0,
+      stoppableRunIds: [],
+    };
+  }
+  const stretchId = runStretchOf(latestHead);
+  const [summary] = rowsOf<{
+    run_count: number | string;
+    active_runs: number | string;
+    max_hop: number | string | null;
+    total_input_tokens: number | string | null;
+    stoppable_run_ids: string[] | null;
+  }>(
+    await db.execute(sql`with stretch_runs as (
+        select r.id, r.status, r.hop, r.created_at
+        from ${agentRuns} r
+        where r.org_id = ${orgId}::uuid
+          and (r.stretch_id = ${stretchId}::uuid
+            or (r.stretch_id is null and r.trigger_message_id = ${stretchId}::uuid)
+            or r.id = ${latestHead.id}::uuid)
+      )
+      select
+        (select count(*) from stretch_runs)::int as run_count,
+        (select count(*) from stretch_runs where status in ('queued', 'running', 'waiting_approval', 'waiting_input'))::int as active_runs,
+        (select coalesce(max(hop), 0) from stretch_runs)::int as max_hop,
+        (select coalesce(array_agg(id::text order by created_at desc), array[]::text[])
+          from stretch_runs
+          where status in ('queued', 'running', 'waiting_approval', 'waiting_input')) as stoppable_run_ids,
+        (select coalesce(sum(u.input_tokens::bigint + coalesce(u.cache_read_tokens, 0)::bigint + coalesce(u.cache_write_tokens, 0)::bigint), 0)
+          from ${usageRecords} u
+          where u.org_id = ${orgId}::uuid
+            and u.created_at >= (select min(created_at) from stretch_runs)
+            and u.run_id in (select id from stretch_runs)) as total_input_tokens`),
+  );
+  const activeRuns = Number(summary?.active_runs ?? 0);
+  const stoppableRunIds = Array.isArray(summary?.stoppable_run_ids) ? summary.stoppable_run_ids : [];
+  return {
+    active: activeRuns > 0,
+    stretchId,
+    totalInputTokens: Number(summary?.total_input_tokens ?? 0),
+    maxTotalInputTokens,
+    runCount: Number(summary?.run_count ?? 0),
+    activeRuns,
+    maxHop: Number(summary?.max_hop ?? 0),
+    stoppableRunIds,
+  };
+}
+
+/**
+ * Circuit breaker for a conversation stretch: stops all active runs in the channel and its current stretch
+ * (including delegated helper chains marked `chain_stopped`), audited under the requesting user.
+ */
+export async function stopConversationStretch(
+  deps: { db: Database; pubsub?: PubSub },
+  userId: string,
+  orgId: string,
+  channelId: string,
+): Promise<StopStretchResult> {
+  const { db } = deps;
+  const live = await getConversationStretchLive(db, orgId, channelId);
+  const channelActive = await db
+    .select({ id: agentRuns.id })
+    .from(agentRuns)
+    .where(
+      and(
+        eq(agentRuns.orgId, orgId),
+        eq(agentRuns.channelId, channelId),
+        inArray(agentRuns.status, [...ACTIVE_STRETCH_STATUSES]),
+      ),
+    );
+  const targetIds = [...new Set([...live.stoppableRunIds, ...channelActive.map((r) => r.id)])];
+  if (targetIds.length === 0) {
+    return { stoppedCount: 0, stoppedRunIds: [], stretchId: live.stretchId };
+  }
+  const [{ stopRun }, { stopHelpers }] = await Promise.all([import("./cancel"), import("./consultations")]);
+  const rows = await db
+    .select({ run: agentRuns, channelKind: channels.kind })
+    .from(agentRuns)
+    .leftJoin(channels, eq(channels.id, agentRuns.channelId))
+    .where(and(eq(agentRuns.orgId, orgId), inArray(agentRuns.id, targetIds)));
+  const stoppedSet = new Set<string>();
+  for (const { run, channelKind } of rows) {
+    await stopHelpers(deps, userId, orgId, run.id, "stretch_stopped").catch(() => []);
+    const stopped = await stopRun(
+      deps,
+      orgId,
+      run,
+      channelKind,
+      { type: "person", id: userId },
+      { forAll: true },
+    ).catch(() => null);
+    if (stopped) stoppedSet.add(stopped.id);
+  }
+  // Check if stopHelpers canceled any additional child runs in targetIds.
+  const after = await db
+    .select({ id: agentRuns.id, status: agentRuns.status })
+    .from(agentRuns)
+    .where(and(eq(agentRuns.orgId, orgId), inArray(agentRuns.id, targetIds)));
+  for (const r of after) {
+    if (r.status === "canceled") stoppedSet.add(r.id);
+  }
+  const stoppedRunIds = [...stoppedSet];
+  await recordAudit(db, {
+    orgId,
+    actor: { type: "person", id: userId },
+    action: "stretch.stopped",
+    target: { type: "channel", id: channelId },
+    details: { stretchId: live.stretchId, stoppedRunIds, stoppedCount: stoppedRunIds.length },
+    channelId,
+  }).catch(() => {});
+  return {
+    stoppedCount: stoppedRunIds.length,
+    stoppedRunIds,
+    stretchId: live.stretchId,
+  };
 }

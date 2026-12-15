@@ -660,6 +660,9 @@ export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { typ
   if (event.type === "agent.status") {
     readList(qc, `${orgId}:status:agents`, { queryKey: keys.agentStatus(orgId) });
     readList(qc, `${orgId}:working`, { queryKey: keys.working(orgId) });
+    readList(qc, `${orgId}:stretch-live`, {
+      predicate: ({ queryKey: k }) => k[0] === "org" && k[1] === orgId && k[2] === "channel" && k[4] === "stretch-live",
+    });
     return true;
   }
   // A routine's run was queued, started or ended, or a routine was made, changed or deleted: Rotinas follows.

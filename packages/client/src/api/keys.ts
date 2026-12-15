@@ -89,6 +89,7 @@ export const keys = {
   /** Under `consultations`: reloading the list reloads an open one too. */
   consultation: (orgId: string, channelId: string, consultationId: string) =>
     ["org", orgId, "channel", channelId, "consultations", consultationId] as const,
+  stretchLive: (orgId: string, channelId: string) => ["org", orgId, "channel", channelId, "stretch-live"] as const,
   agentDetail: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "detail"] as const,
   agentBrain: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "brain"] as const,
   /** Every single agent's reads (its page, its brain). */

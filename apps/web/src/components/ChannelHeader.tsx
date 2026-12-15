@@ -10,6 +10,7 @@ import { groupWho } from "@/components/GroupCover";
 import { GroupFace } from "@/components/GroupFace";
 import { NavToggle } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
+import { StretchStatusPill } from "@/components/StretchStatusPill";
 import { HeaderSearch } from "@/components/search/HeaderSearch";
 import { ConversationViewSwitch } from "@/components/threads/ConversationViewSwitch";
 import { ChannelThreadsButton } from "@/components/threads/ThreadLines";
@@ -107,6 +108,7 @@ export function ChannelHeader({
           </div>
         )}
         <div className="channel__acts">
+          {isMember && <StretchStatusPill orgId={org.id} channelId={channel.id} />}
           <QueueButton machineId={queueMachine} />
           {isMember && view === "messages" && (
             <ChannelThreadsButton channelId={channel.id} channelName={channel.name} />
