@@ -91,6 +91,26 @@ export interface AntigravityBrainTurnRequest {
   effort?: BrainEffort;
   permissions?: { mode?: "plan" | "work" | "chat" };
   keepAlive?: boolean;
+  /** Optional background long-task flag (defaults to `keepAlive === false` when omitted). */
+  background?: boolean;
+  /** Optional single-turn wall-clock timeout override in milliseconds (0 disables). */
+  maxTurnMs?: number;
+}
+
+/** Default silence timeout for an Antigravity turn (6 minutes; `AGY_SILENCE_MS`, "0" disables). */
+export const DEFAULT_AGY_SILENCE_MS = 6 * 60_000;
+/** Default single-turn wall-clock cap for an interactive Antigravity turn (15 minutes; `AGY_MAX_TURN_MS`, "0" disables). */
+export const DEFAULT_AGY_MAX_TURN_MS = 15 * 60_000;
+/** Default single-turn wall-clock cap for a background Antigravity turn (30 minutes). */
+export const DEFAULT_AGY_BACKGROUND_MAX_TURN_MS = 30 * 60_000;
+
+function resolveAgyMs(explicit: number | undefined, envName: string, fallback: number): number {
+  if (explicit !== undefined) return Number.isFinite(explicit) && explicit >= 0 ? Math.floor(explicit) : fallback;
+  const raw = process.env[envName]?.trim();
+  if (!raw) return fallback;
+  if (raw === "0") return 0;
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
 /** Where our session → conversation ids live in the runner home. */
@@ -344,6 +364,8 @@ export interface AntigravityTurnInput {
   profile?: CommandProfile;
   /** The team's right hand (`cwd` its empty `chatFolder`): killed at a tool of the CLI's own. */
   chat?: boolean;
+  /** Background long-running task: raises the default single-turn wall-clock cap to 30m. */
+  background?: boolean;
 }
 
 export interface AntigravityTurnOptions {
@@ -368,6 +390,12 @@ export interface AntigravityTurnOptions {
   slotWaitMs?: number;
   /** Custom slot lock directory for tests (default: `<account.home>/.run/agy-slots`). */
   slotsDir?: string;
+  /** Silence timeout override in ms (`AGY_SILENCE_MS`, default 6m; 0 disables). */
+  silenceMs?: number;
+  /** Single-turn wall-clock timeout override in ms (`AGY_MAX_TURN_MS`, default 15m / 30m background; 0 disables). */
+  maxTurnMs?: number;
+  /** Tests: SIGTERM -> SIGKILL grace period in ms (default `KILL_GRACE_MS`). */
+  killGraceMs?: number;
 }
 
 /** Runs one Antigravity turn and emits its events; ends with exactly one `done` or `error`. Never throws. */
@@ -480,6 +508,16 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
           opts.emit({ type: "text_delta", text: out.slice(0, at) });
         }
       };
+      const now = opts.now ?? Date.now;
+      const silenceMs = resolveAgyMs(opts.silenceMs, "AGY_SILENCE_MS", DEFAULT_AGY_SILENCE_MS);
+      const defaultMaxTurnMs = input.background ? DEFAULT_AGY_BACKGROUND_MAX_TURN_MS : DEFAULT_AGY_MAX_TURN_MS;
+      const maxTurnMs = resolveAgyMs(opts.maxTurnMs, "AGY_MAX_TURN_MS", defaultMaxTurnMs);
+      const killGraceMs = opts.killGraceMs ?? KILL_GRACE_MS;
+      const turnStartedAt = now();
+      let lastHeard = turnStartedAt;
+      let stopReason: "turn_silence" | "turn_timeout" | null = null;
+      let stopElapsedMs = 0;
+
       let sawInit = false;
       let lost = false;
       let breach: string | null = null;
@@ -488,7 +526,7 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
       const used = { input: 0, output: 0, cacheRead: 0, steps: 0, calls: 0, maxContext: 0, lastContext: 0 };
       const lines = createInterface({ input: child.stdout as NonNullable<ChildProcess["stdout"]> });
       (lines as unknown as EventEmitter).on("line", (line: string) => {
-        if (breach || lost || result) return;
+        if (breach || lost || result || stopReason) return;
         let ev: unknown;
         try {
           ev = JSON.parse(line);
@@ -496,6 +534,7 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
           return;
         }
         if (!isRecord(ev)) return;
+        lastHeard = now();
         if (input.chat) {
           breach = antigravityChatBreach(ev, sawInit);
           if (breach) {
@@ -556,32 +595,89 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
         });
       });
       let killTimer: ReturnType<typeof setTimeout> | undefined;
+      let watchdog: ReturnType<typeof setInterval> | undefined;
+      let watchdogKillTimer: ReturnType<typeof setTimeout> | undefined;
       const abort = () => {
         killTree(child, "SIGTERM");
-        killTimer = setTimeout(() => killTree(child, "SIGKILL"), KILL_GRACE_MS);
+        killTimer = setTimeout(() => killTree(child, "SIGKILL"), killGraceMs);
       };
       if (opts.signal.aborted) abort();
       else opts.signal.addEventListener("abort", abort, { once: true });
-      const exit = await new Promise<{ code: number | null; error?: Error }>((resolve) => {
-        let settled = false;
-        const proc = child as unknown as EventEmitter;
-        proc.on("error", (error: Error) => {
-          if (!settled) {
-            settled = true;
-            resolve({ code: null, error });
+      const activeLimits = [silenceMs, maxTurnMs].filter((ms) => ms > 0);
+      if (activeLimits.length > 0 && !opts.signal.aborted) {
+        const minLimit = Math.min(...activeLimits);
+        const checkEveryMs = Math.min(15_000, Math.max(25, Math.floor(minLimit / 4)));
+        watchdog = setInterval(() => {
+          if (stopReason || opts.signal.aborted) return;
+          const current = now();
+          const totalElapsed = current - turnStartedAt;
+          const silentElapsed = current - lastHeard;
+          if (maxTurnMs > 0 && totalElapsed >= maxTurnMs) {
+            stopReason = "turn_timeout";
+            stopElapsedMs = totalElapsed;
+          } else if (silenceMs > 0 && silentElapsed >= silenceMs) {
+            stopReason = "turn_silence";
+            stopElapsedMs = silentElapsed;
+          } else {
+            return;
           }
-        });
-        proc.on("close", (code: number | null) => {
-          if (!settled) {
-            settled = true;
-            resolve({ code });
+          if (watchdog) {
+            clearInterval(watchdog);
+            watchdog = undefined;
           }
+          killTree(child, "SIGTERM");
+          watchdogKillTimer = setTimeout(() => killTree(child, "SIGKILL"), killGraceMs);
+          watchdogKillTimer.unref?.();
+        }, checkEveryMs);
+        watchdog.unref?.();
+      }
+      let exit: { code: number | null; error?: Error };
+      try {
+        exit = await new Promise<{ code: number | null; error?: Error }>((resolve) => {
+          let settled = false;
+          const proc = child as unknown as EventEmitter;
+          proc.on("error", (error: Error) => {
+            if (!settled) {
+              settled = true;
+              resolve({ code: null, error });
+            }
+          });
+          proc.on("close", (code: number | null) => {
+            if (!settled) {
+              settled = true;
+              resolve({ code });
+            }
+          });
         });
-      });
-      opts.signal.removeEventListener("abort", abort);
-      if (killTimer) clearTimeout(killTimer);
-      lines.close();
+      } finally {
+        opts.signal.removeEventListener("abort", abort);
+        if (killTimer) clearTimeout(killTimer);
+        if (watchdog) clearInterval(watchdog);
+        if (watchdogKillTimer) clearTimeout(watchdogKillTimer);
+        lines.close();
+      }
       if (opts.signal.aborted) return fail("canceled", "The turn was canceled.");
+      if (stopReason) {
+        flush("", true);
+        opts.emit({
+          type: "stalled",
+          phase: "model",
+          silentMs: stopElapsedMs,
+          resumed: false,
+        });
+        const secs = Math.max(1, Math.round(stopElapsedMs / 1000));
+        opts.emit({
+          type: "error",
+          code: stopReason,
+          message:
+            stopReason === "turn_silence"
+              ? `The Antigravity CLI produced no output for ${secs}s and was stopped.`
+              : `The Antigravity CLI reached the single-turn time limit (${secs}s) and was stopped.`,
+          retryable: false,
+          ...(worked || streamed ? { worked: true } : {}),
+        });
+        return;
+      }
       if (breach) return fail("tools_not_locked", breach);
       if (exit.error) {
         const missing = (exit.error as NodeJS.ErrnoException).code === "ENOENT";
@@ -671,6 +767,9 @@ export interface AntigravityBrainContext {
   slots?: number;
   slotWaitMs?: number;
   slotsDir?: string;
+  /** Optional silence / wall-clock timeout overrides for testing. */
+  silenceMs?: number;
+  maxTurnMs?: number;
 }
 
 const chatStores = new Map<string, CodexThreads>();
@@ -755,6 +854,7 @@ export async function handleAntigravityBrainTurn(
         account: { id: accountId, home: signIn.home },
         profile: codexProfileOf(req),
         ...(chat ? { chat } : {}),
+        ...((req.background ?? req.keepAlive === false) ? { background: true } : {}),
       },
       {
         chats,
@@ -770,6 +870,12 @@ export async function handleAntigravityBrainTurn(
         ...(ctx.slots !== undefined ? { slots: ctx.slots } : {}),
         ...(ctx.slotWaitMs !== undefined ? { slotWaitMs: ctx.slotWaitMs } : {}),
         ...(ctx.slotsDir ? { slotsDir: ctx.slotsDir } : {}),
+        ...(ctx.silenceMs !== undefined ? { silenceMs: ctx.silenceMs } : {}),
+        ...(req.maxTurnMs !== undefined
+          ? { maxTurnMs: req.maxTurnMs }
+          : ctx.maxTurnMs !== undefined
+            ? { maxTurnMs: ctx.maxTurnMs }
+            : {}),
       },
     );
   } finally {

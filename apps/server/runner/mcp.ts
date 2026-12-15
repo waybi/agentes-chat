@@ -1,6 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { EventEmitter } from "node:events";
-import { chmodSync, existsSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createConnection, createServer, type Server, type Socket } from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -919,6 +919,79 @@ export class McpToolCache {
   }
 }
 
+/** Default hard cap on a single MCP `tool_result` text block (overridable via `MCP_RESULT_MAX_CHARS`; "0" disables). */
+export const DEFAULT_MCP_RESULT_MAX_CHARS = 12_000;
+
+function resolveMcpResultMaxChars(explicit?: number, env: NodeJS.ProcessEnv = process.env): number {
+  if (explicit !== undefined) return Number.isFinite(explicit) ? Math.floor(explicit) : DEFAULT_MCP_RESULT_MAX_CHARS;
+  const raw = env.MCP_RESULT_MAX_CHARS?.trim();
+  if (!raw) return DEFAULT_MCP_RESULT_MAX_CHARS;
+  if (raw === "0") return 0;
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_MCP_RESULT_MAX_CHARS;
+}
+
+/**
+ * Truncates an oversized MCP `tool_result` text block (keeping head + tail) and spills the full output to a
+ * read-only temp file (`0o600`) so the agent can page through it safely. If spilling to disk fails, degrades
+ * gracefully to truncation without throwing.
+ */
+export function truncateMcpResultText(
+  text: string,
+  opts: { maxChars?: number; spillDir?: string; toolName?: string } = {},
+): { text: string; truncated: boolean; spillPath?: string } {
+  const maxChars = resolveMcpResultMaxChars(opts.maxChars);
+  if (maxChars <= 0 || text.length <= maxChars) return { text, truncated: false };
+
+  const dir = opts.spillDir ?? path.join(os.tmpdir(), "agentes-mcp-results");
+  const safeTool = (opts.toolName ?? "tool").replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 48) || "tool";
+  const candidate = path.join(dir, `${Date.now()}-${safeTool}-${randomBytes(4).toString("hex")}.txt`);
+  let spillPath: string | undefined;
+  try {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    writeFileSync(candidate, text, { encoding: "utf8", mode: 0o600 });
+    spillPath = candidate;
+  } catch {
+    spillPath = undefined;
+  }
+
+  const defaultCap = maxChars === DEFAULT_MCP_RESULT_MAX_CHARS;
+  let headChars = defaultCap ? 7_000 : Math.floor(maxChars * 0.6);
+  let tailChars = defaultCap ? 3_000 : Math.floor(maxChars * 0.25);
+  const buildNotice = (omitted: number) =>
+    spillPath
+      ? `\n\n[MCP tool_result truncated: original ${text.length} chars, omitted ${omitted} chars. Full output saved to: ${spillPath} — read in chunks with read_file (offset/limit) or sed -n '<start>,<end>p'.]\n\n`
+      : `\n\n[MCP tool_result truncated: original ${text.length} chars, omitted ${omitted} chars. Full spill file unavailable; re-run with narrower filters or pagination.]\n\n`;
+
+  const hardBudget = maxChars + 500;
+  let omitted = Math.max(0, text.length - headChars - tailChars);
+  let notice = buildNotice(omitted);
+  if (headChars + notice.length + tailChars > hardBudget) {
+    const available = Math.max(0, hardBudget - notice.length);
+    headChars = Math.floor(available * 0.7);
+    tailChars = Math.max(0, available - headChars);
+    omitted = Math.max(0, text.length - headChars - tailChars);
+    notice = buildNotice(omitted);
+    if (headChars + notice.length + tailChars > hardBudget) {
+      const overflow = headChars + notice.length + tailChars - hardBudget;
+      if (tailChars >= overflow) tailChars -= overflow;
+      else {
+        const rem = overflow - tailChars;
+        tailChars = 0;
+        headChars = Math.max(0, headChars - rem);
+      }
+    }
+  }
+
+  const head = headChars > 0 ? text.slice(0, headChars) : "";
+  const tail = tailChars > 0 ? text.slice(text.length - tailChars) : "";
+  return {
+    text: `${head}${notice}${tail}`,
+    truncated: true,
+    ...(spillPath ? { spillPath } : {}),
+  };
+}
+
 const rpcError = (id: JsonRpcId, code: number, message: string) => ({
   jsonrpc: "2.0" as const,
   id,
@@ -999,10 +1072,18 @@ export async function handleMcpMessage(
       if (delegated?.tools.some((t) => t.name === name)) {
         const given = params.arguments;
         const input = typeof given === "object" && given !== null && !Array.isArray(given) ? given : {};
-        const result = await delegated.call(name, input as Record<string, unknown>, {
+        const raw = await delegated.call(name, input as Record<string, unknown>, {
           id: id as string | number,
           ask: call,
         });
+        const result: McpToolResult = {
+          ...raw,
+          content: raw.content.map((block) =>
+            block.type === "text"
+              ? { ...block, text: truncateMcpResultText(block.text, { toolName: name }).text }
+              : block,
+          ),
+        };
         return { jsonrpc: "2.0", id, result };
       }
       const tools = list ? await list() : MISSION_MCP_TOOLS;
@@ -1012,6 +1093,7 @@ export async function handleMcpMessage(
       if (!served && !tools.some((t) => t.name === name)) return rpcError(id, -32602, `Unknown tool: ${name}`);
       const args = isRecord(params.arguments) ? params.arguments : {};
       // Claude Code's permission prompt: always an answer it understands (allow or deny JSON), never an error.
+      // Never truncate PERMISSION_TOOL: the CLI requires strict PermissionAnswer JSON.
       if (name === PERMISSION_TOOL) {
         const answer = await permissionPrompt(args, call, { ...(scope ? { scope } : {}), profile, ...context }).catch(
           (err): PermissionAnswer => ({
@@ -1030,12 +1112,13 @@ export async function handleMcpMessage(
         };
       }
       const reply = await call(name, args);
+      const truncatedText = truncateMcpResultText(reply.ok ? reply.text : reply.error, { toolName: name }).text;
       return {
         jsonrpc: "2.0",
         id,
         result: {
           content: [
-            { type: "text", text: reply.ok ? reply.text : reply.error },
+            { type: "text", text: truncatedText },
             ...(reply.ok && reply.images ? mcpImageContent(reply.images) : []),
           ],
           isError: !reply.ok,
