@@ -69,6 +69,35 @@ export const ROOM_BEHIND_RETRY_MS = 10_000;
  */
 export const ROOM_RANK_AGE_MS = 10 * 60_000;
 
+/**
+ * Anti-starvation threshold: any queued run (`rank >= 1`) that has waited at least this long promotes to `rank = 0`
+ * (eligible for the human VIP fast lane), preventing background/multi-hop work from starving indefinitely.
+ */
+export const ROOM_VIP_STARVATION_MS = 30 * 60_000;
+
+/** Reads the effective anti-starvation threshold, allowing `ROOM_VIP_STARVATION_MS` env override for tests. */
+export function roomVipStarvationMs(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = env.ROOM_VIP_STARVATION_MS;
+  if (raw !== undefined && raw.trim() !== "") {
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed) && parsed > 0) return Math.floor(parsed);
+  }
+  return ROOM_VIP_STARVATION_MS;
+}
+
+/** Default per-account concurrency cap for Antigravity sign-in slots when `ANTIGRAVITY_SIGN_IN_CAP` is unset. */
+export const DEFAULT_ANTIGRAVITY_SIGN_IN_CAP = 2;
+
+/** Resolves the per-account concurrency cap for Antigravity sign-in slots. */
+export function antigravitySignInCap(cap: number, env: NodeJS.ProcessEnv = process.env): number {
+  const raw = env.ANTIGRAVITY_SIGN_IN_CAP;
+  if (raw !== undefined && raw.trim() !== "") {
+    const parsed = Number.parseInt(raw, 10);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return cap > 0 ? cap : DEFAULT_ANTIGRAVITY_SIGN_IN_CAP;
+}
+
 const inLine = and(eq(agentRuns.status, "waiting_input"), sql`${runState}->'waitingForBrain'->>'code' = 'busy'`);
 const waitingForRoom = (machineId: string) => and(eq(agentRuns.waitingMachineId, machineId), inLine);
 /**
@@ -85,10 +114,22 @@ const askedSql = sql`coalesce((${runState}->>'roomAsked')::boolean, false)`;
  * (`roomOrderSince`). The note after `COMPUTER_QUEUE_NOTE_MS` reads `roomWaitSince` alone.
  */
 const sinceSql = sql`coalesce((${runState}->>'roomOrderSince')::bigint, (${runState}->>'roomWaitSince')::bigint, 0)`;
-/** A run's rank in the line: 0 a person waits on it, 1 work a person asked for lately (or waiting long), 2 the rest. */
-const rankSql = (now: number) =>
-  sql<number>`(case when ${peopleSql} then 0 when ${askedSql} or ${sinceSql} < ${now - ROOM_RANK_AGE_MS}::bigint then 1 else 2 end)`;
+/**
+ * A run's rank in the line: 0 a person waits on it (or waited >= `ROOM_VIP_STARVATION_MS`), 1 work a person asked for
+ * lately (or waiting >= `ROOM_RANK_AGE_MS`), 2 the rest.
+ */
+const rankSql = (now: number) => {
+  const starvationMs = roomVipStarvationMs();
+  return sql<number>`(case when ${peopleSql} or (${sinceSql} > 0 and ${sinceSql} <= ${now - starvationMs}::bigint) then 0 when ${askedSql} or (${sinceSql} > 0 and ${sinceSql} < ${now - ROOM_RANK_AGE_MS}::bigint) then 1 else 2 end)`;
+};
 export type RoomRank = 0 | 1 | 2;
+
+/** Computes a run's effective queue rank with 10-minute age promotion and 30-minute anti-starvation VIP promotion. */
+export function effectiveRoomRank(rank: RoomRank, since: number, now = Date.now()): RoomRank {
+  if (rank >= 1 && since > 0 && since <= now - roomVipStarvationMs()) return 0;
+  if (rank === 2 && since > 0 && since < now - ROOM_RANK_AGE_MS) return 1;
+  return rank;
+}
 
 /**
  * Which gate held a run waiting for room, kept on its wait step (`room`): another run ahead in the line, its plan
@@ -96,7 +137,7 @@ export type RoomRank = 0 | 1 | 2;
  */
 export type RoomWaitCause = "line" | "sign_in" | "spacing" | "memory";
 
-/** A Claude plan sign-in a run thinks with: its account, or its computer's own sign-in (`own`). */
+/** A plan sign-in a run thinks with: its account, or its computer's own sign-in (`own`). */
 export interface SignInSlot {
   key: string;
   /** Runs it takes at once; 0 or less: no limit. */
@@ -104,16 +145,25 @@ export interface SignInSlot {
 }
 
 /**
- * The plan sign-in this plan's turn holds a slot of: Claude Code on a subscription (its account, or its computer's own
- * sign-in). Never an API key nor a coding plan's key (`provider`), nor another brain.
+ * The plan sign-in this plan's turn holds a slot of: Claude Code or Antigravity on a plan sign-in (its account, or
+ * its computer's own sign-in). Never an API key nor a third-party coding plan's key (`provider`), nor another brain.
  */
 export function signInSlotOf(plan: Pick<BrainPlan, "kind" | "account">, cap: number): SignInSlot | undefined {
-  if (plan.kind !== "claude_code" || plan.account?.provider || cap <= 0) return undefined;
-  return { key: plan.account?.id ?? "own", cap };
+  if (plan.kind === "claude_code") {
+    if (plan.account?.provider || cap <= 0) return undefined;
+    return { key: plan.account?.id ?? "own", cap };
+  }
+  if (plan.kind === "antigravity") {
+    if (plan.account?.provider && plan.account.provider !== "enterprise") return undefined;
+    const agyCap = antigravitySignInCap(cap);
+    if (agyCap <= 0) return undefined;
+    return { key: `antigravity:${plan.account?.id ?? "own"}`, cap: agyCap };
+  }
+  return undefined;
 }
 
 /** A computer's own sign-in is that computer's; an account is the workspace's, whichever computer its runs think on. */
-const ownSignIn = (key: string) => key === "own";
+const ownSignIn = (key: string) => key === "own" || key.endsWith(":own");
 
 /**
  * The sign-in a run in line waits to think with (`signInWait`), whatever held it (its cap, the line, the spacing):
@@ -131,14 +181,16 @@ const holdsSlot = (orgId: string, now: number) =>
   );
 
 /** The workspace's accounts with every slot taken now, so a run at its own sign-in's cap goes on with another one. */
-export async function fullSignIns(db: Executor, orgId: string, cap: number): Promise<Set<string>> {
+export async function fullSignIns(db: Executor, orgId: string, cap: number, rank: RoomRank = 0): Promise<Set<string>> {
+  if (cap <= 0) return new Set();
+  const effectiveCap = cap >= 2 && rank >= 1 ? cap - 1 : cap;
   const key = sql<string>`${runState}->'roomAsk'->>'signIn'`;
   const rows = await db
     .select({ key })
     .from(agentRuns)
-    .where(and(holdsSlot(orgId, Date.now()), sql`${key} is not null`, sql`${key} <> 'own'`))
+    .where(and(holdsSlot(orgId, Date.now()), sql`${key} is not null`, sql`${key} <> 'own' and ${key} not like '%:own'`))
     .groupBy(key)
-    .having(sql`count(*) >= ${cap}`);
+    .having(sql`count(*) >= ${effectiveCap}`);
   return new Set(rows.map((r) => r.key));
 }
 
@@ -238,7 +290,7 @@ export async function roomGate(
   signIn?: SignInSlot,
 ): Promise<{ retryAt: number; cause: RoomWaitCause } | null> {
   const now = Date.now();
-  const rank = place.rank === 2 && place.since < now - ROOM_RANK_AGE_MS ? 1 : place.rank;
+  const rank = effectiveRoomRank(place.rank, place.since, now);
   let clear = false;
   const behind = await db.transaction(async (tx) => {
     // Another run is at this computer's gate now: look again soon rather than hold a connection waiting for it.
@@ -272,7 +324,9 @@ export async function roomGate(
             sql`${runState}->'roomAsk'->>'signIn' = ${signIn.key}`,
           ),
         );
-      if (Number(taken?.n ?? 0) >= signIn.cap)
+      // Human VIP fast lane: when cap >= 2, reserve 1 slot for rank === 0 (humans or 30m anti-starvation promoted runs).
+      const effectiveCap = signIn.cap >= 2 && rank >= 1 ? signIn.cap - 1 : signIn.cap;
+      if (Number(taken?.n ?? 0) >= effectiveCap)
         return { retryAt: now + ROOM_BEHIND_RETRY_MS, cause: "sign_in" as const };
     }
     const askAt = sql`(${runState}->'roomAsk'->>'at')::bigint`;
