@@ -2834,8 +2834,10 @@ export async function retrieveWikiForRun(
     reader: () => Promise<WikiActor>;
     /** `sharedQueryEmbedding` of `text`, shared with the run's memory search. */
     queryEmbedding?: () => Promise<QueryEmbedding>;
+    /** Pages already injected in the current reused session (`pageId -> version`): skip unchanged versions. */
+    alreadyInjected?: Record<string, number>;
   },
-): Promise<{ text: string; pageIds: string[]; held: boolean }> {
+): Promise<{ text: string; pageIds: string[]; pageVersions: Record<string, number>; held: boolean }> {
   const { db } = deps;
   const known = (await caches.contextPresence.getOrLoad(`${input.orgId}:wiki`, async () => {
     const [[row], always] = await Promise.all([
@@ -2855,7 +2857,7 @@ export async function retrieveWikiForRun(
   })) as { any: boolean; always: string[] };
   const channelLinks = parseWikiLinks(input.channelText ?? "");
   if (!known.any || (!input.text.trim() && channelLinks.length === 0 && known.always.length === 0))
-    return { text: "", pageIds: [], held: false };
+    return { text: "", pageIds: [], pageVersions: {}, held: false };
   const actor = await input.reader();
   const wide = withoutConversation(actor);
   const linked = parseWikiLinks(input.text);
@@ -2889,26 +2891,34 @@ export async function retrieveWikiForRun(
     .sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
   const found = hits.filter((p) => seen.has(p.id));
   const budget = input.budgetChars ?? 6000;
+  const already = input.alreadyInjected;
   const lines: string[] = [];
   const ids: string[] = [];
+  const pageVersions: Record<string, number> = {};
+  const visited = new Set<string>();
   let used = 0;
-  // Context on demand (ADR 0043): pages the message names and the best match go in (cut at `WIKI_PAGE_CHARS`);
-  // the other matches only as an index line, read with read_wiki_page when the run needs them.
-  const full = new Set([...namedSeen.map((p) => p.id), ...found.slice(0, 1).map((p) => p.id)]);
+  // Index-first (Wave 1-2): only explicitly linked (message/topic) or always-in-context pages (`namedSeen`) carry a
+  // body preview (capped at `WIKI_PAGE_CHARS`). Full-text search hits (`found`) render as compact index lines so the
+  // model calls `read_wiki_page` on demand.
+  const full = new Set(namedSeen.map((p) => p.id));
   for (const p of [...namedSeen, ...found]) {
-    if (ids.includes(p.id)) continue;
+    if (visited.has(p.id)) continue;
+    visited.add(p.id);
+    if (already && already[p.id] === p.version) continue;
     const room = Math.min(full.has(p.id) ? WIKI_PAGE_CHARS : WIKI_INDEX_CHARS, budget - used);
     if (room < 120) break;
     const body = p.body.trim();
     const where = `${p.folder ? `${p.folder}/` : ""}${p.slug}, v${p.version}`;
+    const summary = cutText(body.replace(/\s+/g, " "), room);
     const text = full.has(p.id)
       ? `## [[${p.title}]] (${where})\n${body.length > room ? `${cutText(body, room)}\n[… continues: read it with read_wiki_page]` : body}`
-      : `- [[${p.title}]] (${where}): ${cutText(body.replace(/\s+/g, " "), room)}${body.length > room ? "… [read it with read_wiki_page]" : ""}`;
+      : `- [[${p.title}]] (${where}): ${summary ? `${summary}${body.length > room ? "…" : ""} ` : ""}[read it with read_wiki_page]`;
     lines.push(text);
     ids.push(p.id);
+    pageVersions[p.id] = p.version;
     used += text.length;
   }
-  return { text: lines.join("\n\n"), pageIds: ids, held };
+  return { text: lines.join("\n\n"), pageIds: ids, pageVersions, held };
 }
 
 /** The same reader away from any conversation: the agent and the person only. */

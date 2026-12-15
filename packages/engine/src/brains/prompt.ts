@@ -6,7 +6,15 @@ import type { BrainTurn } from "./types";
  * a routine's time line); `thisTurnFound` is its end, what was found for the trigger (memory, wiki, recent actions).
  * Its system prompt holds only what doesn't change during its session.
  */
-export type ComputerTurn = BrainTurn & { thisTurn?: string; thisTurnFound?: string };
+export type ComputerTurn = BrainTurn & {
+  thisTurn?: string;
+  thisTurnFound?: string;
+  /** Recent conversation history backfilled when `sessionLost` forces a fresh session fallback. */
+  sessionLostHistory?: BrainTurn["messages"];
+};
+
+/** Safe total character cap for backfilled conversation history on a `session_lost` fresh-session fallback. */
+export const SESSION_LOST_HISTORY_MAX_CHARS = 12_000;
 
 /**
  * What a computer brain (Claude Code, Codex) reads this turn. Every turn starts
@@ -27,7 +35,34 @@ export function computerPrompt(turn: ComputerTurn, start = ""): string {
   return now ? `${now}\n\n${body}` : body;
 }
 
-function conversationPrompt(turn: BrainTurn): string {
+/** Keeps the most recent messages whose rendered total fits within `maxChars`. */
+export function trimHistoryWindow(
+  messages: readonly { role: string; content: string }[],
+  maxChars = SESSION_LOST_HISTORY_MAX_CHARS,
+): { messages: { role: string; content: string }[]; trimmed: boolean } {
+  const render = (m: { role: string; content: string }) => `${m.role === "user" ? "User" : "You"}: ${m.content}`;
+  const kept: { role: string; content: string }[] = [];
+  let used = 0;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (!m) continue;
+    const line = render(m);
+    const extra = kept.length > 0 ? 2 : 0;
+    if (used + extra + line.length <= maxChars) {
+      kept.push(m);
+      used += extra + line.length;
+    } else if (kept.length === 0 && maxChars > 40) {
+      const room = Math.max(20, maxChars - 10);
+      kept.push({ role: m.role, content: `${m.content.slice(0, room).trimEnd()}…` });
+      return { messages: kept.reverse(), trimmed: true };
+    } else {
+      return { messages: kept.reverse(), trimmed: true };
+    }
+  }
+  return { messages: kept.reverse(), trimmed: false };
+}
+
+function conversationPrompt(turn: ComputerTurn): string {
   const { before, trigger } = withoutTrigger(turn.messages, turn.trigger.trim());
   const render = (m: { role: string; content: string }) => `${m.role === "user" ? "User" : "You"}: ${m.content}`;
   if (turn.session?.resume) {
@@ -37,8 +72,11 @@ function conversationPrompt(turn: BrainTurn): string {
     if (!fresh.length) return trigger;
     return `New messages since your last reply:\n\n${fresh.map(render).join("\n\n")}\n\nNow answer this:\n\n${trigger}`;
   }
-  if (!before.length) return trigger;
-  return `The conversation so far:\n\n${before.map(render).join("\n\n")}\n\nNow answer this:\n\n${trigger}`;
+  const source = before.length > 0 ? before : (turn.sessionLostHistory ?? []);
+  if (!source.length) return trigger;
+  const history = turn.sessionLostHistory?.length ? trimHistoryWindow(source) : { messages: source, trimmed: false };
+  const prefix = history.trimmed ? "[… earlier messages trimmed]\n\n" : "";
+  return `The conversation so far:\n\n${prefix}${history.messages.map(render).join("\n\n")}\n\nNow answer this:\n\n${trigger}`;
 }
 
 /**

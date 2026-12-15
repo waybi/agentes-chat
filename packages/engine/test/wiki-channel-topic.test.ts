@@ -74,7 +74,7 @@ describe("wiki links in the channel topic", () => {
     const before = await ask(question);
     expect(before.pageIds).toEqual([deploy.id]);
     expect(await ask(question, "Acme · retainer client")).toEqual(before);
-    expect(await ask("oi", "deploy backend Acme")).toEqual({ text: "", pageIds: [], held: false });
+    expect(await ask("oi", "deploy backend Acme")).toEqual({ text: "", pageIds: [], pageVersions: {}, held: false });
     expect((await ask(question, "Acme · retainer client · [[Acme]]")).pageIds).toEqual([acme.id, deploy.id]);
   });
 
@@ -83,9 +83,9 @@ describe("wiki links in the channel topic", () => {
     await addMember(f.db, f.org.id, "member", "bia");
     await page("Margens", "Private commercial terms.");
     await setWikiPageAudience(deps(), f.owner.id, f.org.id, "margens", { roleIds: [], userIds: [f.owner.id] });
-    expect(await ask("oi", "[[Margens]]")).toEqual({ text: "", pageIds: [], held: false });
+    expect(await ask("oi", "[[Margens]]")).toEqual({ text: "", pageIds: [], pageVersions: {}, held: false });
     // The same page explicitly requested in the message keeps the existing DM behavior.
-    expect(await ask("[[Margens]]", "[[Margens]]")).toEqual({ text: "", pageIds: [], held: true });
+    expect(await ask("[[Margens]]", "[[Margens]]")).toEqual({ text: "", pageIds: [], pageVersions: {}, held: true });
     await updateChannel(f.db, f.owner.id, f.org.id, f.general.id, { visibility: "private" });
     expect((await ask("oi", "[[Margens]]")).text).toContain("Private commercial terms.");
   });
@@ -102,10 +102,10 @@ describe("wiki links in the channel topic", () => {
         channelText: "[[Acme]]",
         reader: async () => ({ ...(await reader()), requestedByUserId: bia.id }),
       }),
-    ).toEqual({ text: "", pageIds: [], held: false });
+    ).toEqual({ text: "", pageIds: [], pageVersions: {}, held: false });
     await setWikiPageAudience(deps(), f.owner.id, f.org.id, acme.id, null);
     await setWikiPagesAgents(deps(), f.owner.id, f.org.id, [acme.id], []);
-    expect(await ask("oi", "[[Acme]]")).toEqual({ text: "", pageIds: [], held: false });
+    expect(await ask("oi", "[[Acme]]")).toEqual({ text: "", pageIds: [], pageVersions: {}, held: false });
   });
 
   test("topic links resolve aliases, labels and sections; code, missing pages and deleted pages stay out", async () => {

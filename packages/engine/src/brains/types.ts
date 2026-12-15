@@ -165,6 +165,12 @@ export interface BrainSession {
   partsRead?: string | null;
   /** With `partsRead`: that run's blocks of what it can do here, so the turn says only their changed lines. */
   refreshRead?: string[];
+  /** Content fingerprints of `found` dynamic blocks already injected in this session (for resumed-turn dedup). */
+  foundRead?: string[];
+  /** Wiki pages (`pageId -> version`) already injected in this session (for resumed-turn dedup). */
+  wikiVersionsRead?: Record<string, number>;
+  /** Soft prompt keys (`skills`, `team`, `org`) that changed since the last run in this session, to inject as delta. */
+  softRefresh?: string[];
   /**
    * A new session where the conversation had a recent one: why that one wasn't picked up, `size`, and the names of
    * the parts of its prompt key that changed (`Transcript.promptParts`), else `prompt`.

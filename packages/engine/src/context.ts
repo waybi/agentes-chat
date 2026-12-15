@@ -479,6 +479,10 @@ export interface ContextBlock extends SystemBlock {
    * session reads it again when it changed (`changedForSession`), instead of a new session starting.
    */
   refresh?: boolean;
+  /** Soft prompt key (`org` | `team` | `skills`): changes refresh in `# This turn` without invalidating a hot session. */
+  softKey?: "org" | "team" | "skills";
+  /** Marks a wiki `found` block so resumed sessions can also deduplicate by `(pageId, version)`. */
+  wiki?: boolean;
 }
 
 export const isConversationBlock = (block: SystemBlock) => (block as ContextBlock).conversation === true;
@@ -621,16 +625,120 @@ const THIS_TURN_INTRO = "What is true now, for this turn (it replaces what earli
 /** How long the fixed part of "# This turn" may be: the time, where it is, why it was called, a routine's time line. */
 export const THIS_TURN_MAX_CHARS = 2000;
 
+/** Total character budget for per-turn dynamic/volatile blocks (`turn` + `found`), overridable via `CONTEXT_DYNAMIC_BUDGET_CHARS`. */
+export const DYNAMIC_BLOCKS_BUDGET_CHARS = 8_192;
+
+/** Marker appended when a dynamic block is trimmed to stay within the 8KB dynamic context budget. */
+export const DYNAMIC_BUDGET_TRIM_MARKER = "[… trimmed to 8KB dynamic context budget]";
+
+/** Effective dynamic blocks character budget: explicit override, else env `CONTEXT_DYNAMIC_BUDGET_CHARS`, else 8,192. */
+export function dynamicBlocksBudgetChars(override?: number): number {
+  if (typeof override === "number" && Number.isFinite(override) && override > 0) return Math.floor(override);
+  const raw = process.env.CONTEXT_DYNAMIC_BUDGET_CHARS;
+  if (raw) {
+    const parsed = Number.parseInt(raw, 10);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return DYNAMIC_BLOCKS_BUDGET_CHARS;
+}
+
+/** Stable content fingerprint of a `found` dynamic block for same-session deduplication. */
+export const foundBlockFingerprint = (text: string): string => sha256(text).slice(0, 16);
+
+/**
+ * Builds a `# This turn` delta block for soft prompt keys (`skills`, `team`, `org`) that changed while the
+ * session's hard prompt key stayed the same, so the hot session can be reused without a cold start.
+ */
+export function softRefreshForSession(system: readonly ContextBlock[], softKeys: readonly string[]): string {
+  if (softKeys.length === 0) return "";
+  const wanted = [...new Set(softKeys)];
+  const sections: string[] = [];
+  for (const key of wanted) {
+    const matched = system.filter((b) => b.softKey === key && b.text.trim());
+    if (matched.length > 0) {
+      for (const b of matched) sections.push(b.text.trim());
+    } else {
+      const label = key === "skills" ? "# Available skills" : key === "team" ? "# Your team" : "# Organization context";
+      sections.push(`${label}\nUpdated: none listed now.`);
+    }
+  }
+  if (sections.length === 0) return "";
+  return [
+    "# Updated context",
+    "The following workspace details changed since this session started and replace what you read earlier:",
+    ...sections.map((s) => s.replace(/^# /, "### ")),
+  ].join("\n\n");
+}
+
+/**
+ * Priority of a `found` block for budget trimming (lower number = higher priority, preserved first).
+ * 0: critical notices / session recovery / deltas / rules
+ * 1: teammates / agent status
+ * 2: wiki
+ * 3: memory / recent work / other large volatile blocks
+ */
+function foundBlockPriority(text: string): number {
+  const head = headingOf(text);
+  if (
+    /^#{1,2} (Your session|Earlier session lost|This conversation, now|Updated context|Restricted content|Rules people gave you|Workspace rules)/i.test(
+      head,
+    )
+  )
+    return 0;
+  if (/^#{1,2} (Your teammates now|Archived|Renamed)/i.test(head)) return 1;
+  if (/^#{1,2} (Organization wiki|The workspace's wiki)/i.test(head)) return 2;
+  return 3;
+}
+
+/**
+ * Enforces `budget` across rendered `found` blocks while preserving their original relative order.
+ * Trims lowest-priority (largest) blocks first and marks truncated blocks with `DYNAMIC_BUDGET_TRIM_MARKER`.
+ */
+function trimDynamicFoundBlocks(blocks: readonly { text: string; priority: number }[], budget: number): string[] {
+  if (blocks.length === 0 || budget <= 0) return [];
+  const items = blocks.map((b) => ({ text: b.text, priority: b.priority, dropped: false }));
+  const totalLen = () => {
+    const active = items.filter((it) => !it.dropped);
+    if (active.length === 0) return 0;
+    return active.reduce((sum, it) => sum + it.text.length, 0) + (active.length - 1) * 2;
+  };
+  if (totalLen() <= budget) return items.map((it) => it.text);
+  // Trim lowest-priority blocks first (highest priority number), largest first within the same tier.
+  const order = items
+    .map((it, idx) => ({ idx, priority: it.priority, len: it.text.length }))
+    .sort((a, b) => b.priority - a.priority || b.len - a.len);
+  const suffix = `\n${DYNAMIC_BUDGET_TRIM_MARKER}`;
+  for (const { idx } of order) {
+    const excess = totalLen() - budget;
+    if (excess <= 0) break;
+    const item = items[idx];
+    if (!item || item.dropped) continue;
+    const firstLine = headingOf(item.text);
+    const minKeep = firstLine.length + suffix.length;
+    const target = item.text.length - excess;
+    if (target >= minKeep) {
+      const bodyRoom = target - suffix.length;
+      item.text = `${cutText(item.text, bodyRoom).trimEnd()}${suffix}`;
+    } else if (item.priority > 0) {
+      // Drop low-priority block if even its heading + marker cannot fit within the remaining excess.
+      item.dropped = true;
+    } else if (target > suffix.length + 20) {
+      item.text = `${cutText(item.text, target - suffix.length).trimEnd()}${suffix}`;
+    }
+  }
+  return items.filter((it) => !it.dropped).map((it) => it.text);
+}
+
 /**
  * What a computer brain reads at the top of every turn (ADR 0053 §10): the run's per-turn blocks, with
  * the time rendered now, under one heading. The fixed part is clipped; what was found for the trigger
- * (memory, wiki) follows whole when `found` (the run's first turn, or a session started afresh), so a
- * live session doesn't read it again every turn. "" when there is nothing.
+ * (memory, wiki) follows when `found` (the run's first turn, or a session started afresh), deduplicated
+ * against `seenFoundHashes` on resumed sessions and capped by `DYNAMIC_BLOCKS_BUDGET_CHARS`. "" when there is nothing.
  */
 export function thisTurnText(
   system: readonly ContextBlock[],
   now = new Date(),
-  options: { found?: boolean } = {},
+  options: { found?: boolean; seenFoundHashes?: ReadonlySet<string>; budgetChars?: number } = {},
 ): string {
   const { head, found } = thisTurnParts(system, now, options);
   return [head, found].filter(Boolean).join("\n\n");
@@ -640,11 +748,16 @@ export function thisTurnText(
 export function thisTurnParts(
   system: readonly ContextBlock[],
   now = new Date(),
-  options: { found?: boolean } = {},
+  options: { found?: boolean; seenFoundHashes?: ReadonlySet<string>; budgetChars?: number } = {},
 ): { head: string; found: string } {
   const blocks = system.filter(isComputerTurnBlock);
   const fixed = blocks.filter((b) => !b.found);
-  const found = options.found === false ? [] : blocks.filter((b) => b.found);
+  const rawFound = options.found === false ? [] : blocks.filter((b) => b.found);
+  const found = options.seenFoundHashes
+    ? rawFound.filter(
+        (b) => foundBlockPriority(b.text) === 0 || !options.seenFoundHashes?.has(foundBlockFingerprint(b.text)),
+      )
+    : rawFound;
   if (fixed.length === 0 && found.length === 0) return { head: "", found: "" };
   // One level under "# This turn": "## Now", "## Where you are".
   const level = (text: string) => text.replace(/^# /, "## ");
@@ -663,43 +776,61 @@ export function thisTurnParts(
         : b.text,
     ),
   );
+  const budget = dynamicBlocksBudgetChars(options.budgetChars);
+  const headMax = Math.min(THIS_TURN_MAX_CHARS, Math.max(200, budget));
   const head = ["# This turn", THIS_TURN_INTRO, ...parts].join("\n\n");
   const clipped =
-    head.length > THIS_TURN_MAX_CHARS
-      ? `${cutText(head, THIS_TURN_MAX_CHARS).trimEnd()}\n[… cut; look it up with your tools if you need more]`
+    head.length > headMax
+      ? `${cutText(head, headMax).trimEnd()}\n[… cut; look it up with your tools if you need more]`
       : head;
-  return { head: clipped, found: found.map((b) => level(b.text)).join("\n\n") };
+  const foundBudget = Math.max(0, budget - clipped.length - (clipped && found.length > 0 ? 2 : 0));
+  const trimmedFound = trimDynamicFoundBlocks(
+    found.map((b) => ({ text: level(b.text), priority: foundBlockPriority(b.text) })),
+    foundBudget,
+  );
+  return { head: clipped, found: trimmedFound.join("\n\n") };
 }
 
 /**
  * The model brain's per-turn notes (token-trim B8): the per-turn blocks and what was found for the trigger, as "# This
- * turn" (as a computer brain reads them, unclipped, with the time the run was built at), to be read after the trigger's
+ * turn" (as a computer brain reads them, with the time the run was built at), to be read after the trigger's
  * text in its message (`at`, `ModelRequest.notes`, laid out by the adapters) and left out of the system (`after`). The
  * system then holds only what changes with settings, so the next run reads this run's history from the cache. Without
- * `at` (a run saved before this), as before.
+ * `at` (a run saved before this), as before. Enforces `DYNAMIC_BLOCKS_BUDGET_CHARS` across dynamic blocks without ever
+ * truncating the trigger message itself.
  */
 export function turnNotes(
   blocks: readonly SystemBlock[],
   at: number | undefined,
   messages: readonly ModelMessage[] = [],
+  options: { budgetChars?: number } = {},
 ): { system: SystemBlock[]; notes?: { at: number; text: string }; messages?: ModelMessage[] } {
   const system = blocks as readonly ContextBlock[];
   const notes = system.filter(isComputerTurnBlock);
   if (at === undefined || notes.length === 0) return { system: [...system] };
   const level = (text: string) => text.replace(/^# /, "## ");
   const fixed = notes.filter((b) => !b.found);
-  const ordered = [...fixed.filter((b) => b.now), ...fixed.filter((b) => !b.now), ...notes.filter((b) => b.found)];
+  const orderedFixed = [...fixed.filter((b) => b.now), ...fixed.filter((b) => !b.now)];
   const current = unmarkCurrent(messages[at]);
+  const headParts = [
+    "# This turn",
+    THIS_TURN_INTRO,
+    ...(current ? [current.line] : []),
+    ...orderedFixed.map((b) => level(b.text)),
+  ];
+  const head = headParts.join("\n\n");
+  const budget = dynamicBlocksBudgetChars(options.budgetChars);
+  const foundBlocks = notes.filter((b) => b.found);
+  const foundBudget = Math.max(0, budget - head.length - (foundBlocks.length > 0 ? 2 : 0));
+  const trimmedFound = trimDynamicFoundBlocks(
+    foundBlocks.map((b) => ({ text: level(b.text), priority: foundBlockPriority(b.text) })),
+    foundBudget,
+  );
   return {
     system: system.map((b) => (isComputerTurnBlock(b) ? { ...b, after: true } : b)),
     notes: {
       at,
-      text: [
-        "# This turn",
-        THIS_TURN_INTRO,
-        ...(current ? [current.line] : []),
-        ...ordered.map((b) => level(b.text)),
-      ].join("\n\n"),
+      text: [head, ...trimmedFound].filter(Boolean).join("\n\n"),
     },
     ...(current ? { messages: messages.map((m, i) => (i === at ? current.message : m)) } : {}),
   };
@@ -1435,6 +1566,7 @@ export async function buildRunContext(
         .filter(Boolean)
         .join("\n\n"),
       cache: true,
+      softKey: "org" as const,
     },
     {
       text:
@@ -1452,10 +1584,11 @@ export async function buildRunContext(
     // once per session.
     ...(capabilities ? [{ conversation: true, refresh: true, text: capabilities }] : []),
     // Follows the requester (whose part of the team it names).
-    ...(team ? [{ conversation: true, text: team }] : []),
+    ...(team ? [{ conversation: true, softKey: "team" as const, text: team }] : []),
     ...(options.skills && options.skills.length > 0
       ? [
           {
+            softKey: "skills" as const,
             text: [
               "# Available skills",
               ...options.skills.map((s) => `- ${s.name}: ${s.description}`),
