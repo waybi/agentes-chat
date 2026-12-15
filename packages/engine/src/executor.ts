@@ -476,6 +476,7 @@ import {
   turnMeans,
 } from "./tools/directory";
 import { type Approval, type InvokeResult, isSensitive, type ToolGateway } from "./tools/gateway";
+import { TurnLoopGuard } from "./tools/loop-guard";
 import { grantedScopeKeys, grantKey } from "./tools/scopes";
 import type { ToolContext, ToolDefinition, ToolOutput } from "./tools/types";
 import { closeDoneTurnThread } from "./turn-thread";
@@ -5650,6 +5651,8 @@ async function executeRunInner(
       if (warming && Date.now() - warmedAt >= PREWARM_MIN_LEAD_MS)
         await Promise.race([warming, Bun.sleep(PREWARM_WAIT_MS)]);
     }
+    /** Per-attempt in-memory guard against repeated identical deterministic tool failures. */
+    const loopGuard = new TurnLoopGuard();
     /** The API model's turn whose tool calls run until the next turn starts (its `tools#` stage). */
     let toolsOfTurn: number | null = null;
     /** How long this turn waited on its checkouts' update (the brain's `code` phase), and since when it does. */
@@ -5749,7 +5752,7 @@ async function executeRunInner(
       const turnTools = firstTurn ? tools : await listRunTools(deps, ctx);
       firstTurn = false;
       const toolScope: RunToolScope | null = deps.tools
-        ? { deps: { db, pubsub: deps.pubsub, judge }, tools: deps.tools, ctx, where, turnTools }
+        ? { deps: { db, pubsub: deps.pubsub, judge }, tools: deps.tools, ctx: { ...ctx, loopGuard }, where, turnTools }
         : null;
 
       // A shared computer's line (`roomGate`): its first turn waits behind the runs ahead, and agents' turns are spaced.

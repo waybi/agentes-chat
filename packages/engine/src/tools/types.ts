@@ -3,6 +3,7 @@ import type { ToolImage } from "@agenteschat/providers";
 import type { CodeSessionContext } from "../code-sessions";
 import type { OutcomeKind } from "../context/outcomes";
 import type { JsonSchema } from "./json-schema";
+import type { TurnLoopGuard } from "./loop-guard";
 
 type ApprovalRow = typeof schema.approvals.$inferSelect;
 
@@ -84,6 +85,11 @@ export interface ToolContext {
    * make no sense there.
    */
   codeSession?: CodeSessionContext | null;
+  /**
+   * Per-turn / per-attempt in-memory guard against repeated identical deterministic tool failures.
+   * Never persisted to transcript; reset automatically on each new turn or retry.
+   */
+  loopGuard?: TurnLoopGuard;
 }
 
 export interface ToolOutput {

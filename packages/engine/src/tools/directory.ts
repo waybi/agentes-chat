@@ -89,8 +89,8 @@ function prefixOf(tools: ToolDefinition[], label: string) {
   return sharedFirstWord(tools) || slug || "connector";
 }
 
-/** What a harness puts before our MCP tools' names (Claude Code's `mcp__agentes__find_tools`). */
-export const HARNESS_PREFIX = /^mcp__agentes__/;
+/** What a harness puts before our MCP tools' names (Claude Code, Codex, OpenCode, etc.). */
+export const HARNESS_PREFIX = /^(?:mcp__agentes__|mcp__agentes:|agenteschat_agentes:|agenteschat_agentes__)/;
 const bareName = (name: string) => name.trim().replace(HARNESS_PREFIX, "");
 
 /** The names a directory's `use_tool` may mean by `name`: as written, after its connector's prefix, after the one before. */
@@ -197,14 +197,25 @@ export function resolveCall<C extends { name: string; input: Record<string, unkn
       return { call: listed.name === current.name ? current : { ...current, name: listed.name }, find: listed };
     }
     if (hop === 3) break;
-    const named = typeof current.input.tool === "string" ? current.input.tool : "";
+    const named =
+      [current.input.tool, current.input.name, current.input.tool_name]
+        .find((v): v is string => typeof v === "string" && v.trim() !== "")
+        ?.trim() ?? "";
+    if (!named) {
+      return {
+        error: `Missing "tool" name for ${listed.name}. Pass {"tool": "<exact_tool_name>", "arguments": {...}}.`,
+      };
+    }
     const spelled = spellings(role, named);
-    const args = current.input.arguments;
+    const args =
+      [current.input.arguments, current.input.args, current.input.input].find(
+        (v): v is Record<string, unknown> => Boolean(v) && typeof v === "object" && !Array.isArray(v),
+      ) ?? {};
     current = {
       ...current,
       // The directory's own first, then any tool by those names: one the agent may not use is refused as itself.
       name: resolveDirectoryTool(role, named)?.name ?? spelled.find((n) => all.has(n)) ?? (spelled[0] as string),
-      input: args && typeof args === "object" && !Array.isArray(args) ? (args as Record<string, unknown>) : {},
+      input: args,
     };
     within = role;
   }
