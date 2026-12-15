@@ -46,7 +46,10 @@ import { useDevices, useUpdateComputer } from "@/components/devices/queries";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { OpensAgent } from "@/components/OpensAgent";
 import { useOrg } from "@/components/org-context";
+import { useStopRun } from "@/components/StopRun";
 import { StopTaskButton, useTaskStop } from "@/components/tasks/TaskBits";
+import { WorkingQueueState } from "@/components/WorkingLine";
+import { queueStateOf } from "@/components/working-state";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useLive } from "@/realtime/context";
 import "./computer-queue.css";
@@ -381,6 +384,13 @@ function QueueWaitTurn({ wait: { agentId, runId }, channelId }: { wait: Conversa
   const w = waitingFor(queue, runId ? { runOf: { [agentId]: runId } } : undefined, agentId, channelId);
   const name = dir.agentById.get(agentId)?.name ?? t("channel.unknownAgent");
   const first = w?.people && w.purpose.kind === "person" && w.purpose.userId === me.user.id;
+  const now = useNow(w?.estimatedStartAt ? 60_000 : false);
+  const { cancelRun, canceling } = useStopRun();
+  const queued = queueStateOf(w, now, {
+    runId,
+    agentId,
+    canCancel: Boolean(runId) && w?.canStop !== false,
+  });
   return (
     <MessageRow
       agent
@@ -395,6 +405,13 @@ function QueueWaitTurn({ wait: { agentId, runId }, channelId }: { wait: Conversa
         <span>{queueWaitText(t, queue, w, (id) => dir.agentById.get(id)?.name)}</span>
       </p>
       <span className="cq-turn__acts">
+        {queued && (
+          <WorkingQueueState
+            state={queued}
+            cancelling={runId ? canceling(runId) : false}
+            onCancel={runId ? () => cancelRun(runId) : undefined}
+          />
+        )}
         {first && <Chip className="cq-first">{t("queue.youFirst")}</Chip>}
         {machineId && <SeeQueue machineId={machineId} />}
       </span>

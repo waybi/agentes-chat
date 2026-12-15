@@ -13151,6 +13151,24 @@
       }
     }
   },
+  "workingState": {
+    "queue": {
+      "position": "대기 {{n}}번"
+    },
+    "elapsed": "실행 중 {{time}}",
+    "status": {
+      "running": "실행 중",
+      "done": "완료",
+      "failed": "실패"
+    },
+    "interrupted": {
+      "turn_timeout": "AI 실행 시간이 초과되었습니다",
+      "turn_silence": "AI 응답이 멈췄습니다",
+      "plan_limit": "플랜 한도에 도달했습니다",
+      "stretch_limit": "자율 작업 한도에서 일시중지되었습니다",
+      "tool_loop_guard": "반복 실패한 도구 호출을 중단했습니다"
+    }
+  },
   "access": {
     "matrixTitle": "에이전트 접근 권한",
     "matrixHint": "기본적으로 민감한 작업(머지, 배포, 공유, 결제)은 승인을 요청해요. 도구별로 설정하려면 커넥터를 여세요.",

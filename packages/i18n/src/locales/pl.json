@@ -14759,6 +14759,24 @@
       }
     }
   },
+  "workingState": {
+    "queue": {
+      "position": "pozycja {{n}} w kolejce"
+    },
+    "elapsed": "działa od {{time}}",
+    "status": {
+      "running": "w trakcie",
+      "done": "gotowe",
+      "failed": "nie udało się"
+    },
+    "interrupted": {
+      "turn_timeout": "Tura AI przekroczyła limit czasu",
+      "turn_silence": "AI przestało odpowiadać",
+      "plan_limit": "Plan osiągnął limit",
+      "stretch_limit": "Wstrzymano na limicie autonomicznej pracy",
+      "tool_loop_guard": "Zatrzymano powtarzane nieudane wywołanie narzędzia"
+    }
+  },
   "access": {
     "matrixTitle": "Dostęp agentów",
     "matrixHint": "Domyślnie wrażliwe akcje (merge, deploy, udostępnianie, płatności) proszą o zatwierdzenie. Aby ustawić to narzędzie po narzędziu, otwórz konektor.",

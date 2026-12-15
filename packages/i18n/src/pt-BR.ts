@@ -14516,6 +14516,25 @@ export const ptBR = {
       },
     },
   },
+  /** The three transparent working states: queued, working heartbeat, and interruption. */
+  workingState: {
+    queue: {
+      position: "#{{n}} na fila",
+    },
+    elapsed: "em execução há {{time}}",
+    status: {
+      running: "em execução",
+      done: "concluído",
+      failed: "falhou",
+    },
+    interrupted: {
+      turn_timeout: "O turno da IA passou do tempo limite",
+      turn_silence: "A IA ficou sem responder",
+      plan_limit: "O plano atingiu o limite",
+      stretch_limit: "Pausado no limite de trabalho autônomo",
+      tool_loop_guard: "Interrompido por uma chamada de ferramenta repetida que falhava",
+    },
+  },
   access: {
     matrixTitle: "Acesso dos agentes",
     matrixHint:

@@ -13157,6 +13157,24 @@
       }
     }
   },
+  "workingState": {
+    "queue": {
+      "position": "順番待ち {{n}} 番"
+    },
+    "elapsed": "実行中 {{time}}",
+    "status": {
+      "running": "実行中",
+      "done": "完了",
+      "failed": "失敗"
+    },
+    "interrupted": {
+      "turn_timeout": "AI の実行が時間切れになりました",
+      "turn_silence": "AI の応答が止まりました",
+      "plan_limit": "プランの上限に達しました",
+      "stretch_limit": "自律作業の上限で一時停止しました",
+      "tool_loop_guard": "失敗する同じツール呼び出しを停止しました"
+    }
+  },
   "access": {
     "matrixTitle": "エージェントのアクセス",
     "matrixHint": "既定では、重要な操作（マージ、デプロイ、共有、支払い）は承認を求めます。ツールごとに設定するには、コネクタを開いてください。",

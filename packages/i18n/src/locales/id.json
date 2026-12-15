@@ -13217,6 +13217,24 @@
       }
     }
   },
+  "workingState": {
+    "queue": {
+      "position": "nomor {{n}} dalam antrean"
+    },
+    "elapsed": "berjalan {{time}}",
+    "status": {
+      "running": "berjalan",
+      "done": "selesai",
+      "failed": "gagal"
+    },
+    "interrupted": {
+      "turn_timeout": "Giliran AI melewati batas waktu",
+      "turn_silence": "AI berhenti merespons",
+      "plan_limit": "Paket mencapai batasnya",
+      "stretch_limit": "Dijeda pada batas kerja otonom",
+      "tool_loop_guard": "Panggilan alat berulang yang gagal dihentikan"
+    }
+  },
   "access": {
     "matrixTitle": "Akses agen",
     "matrixHint": "Secara default, tindakan sensitif (merge, deploy, berbagi, bayar) meminta persetujuan. Untuk mengaturnya per alat, buka konektornya.",

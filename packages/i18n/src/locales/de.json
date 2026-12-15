@@ -13724,6 +13724,24 @@
       }
     }
   },
+  "workingState": {
+    "queue": {
+      "position": "#{{n}} in der Warteschlange"
+    },
+    "elapsed": "läuft seit {{time}}",
+    "status": {
+      "running": "läuft",
+      "done": "fertig",
+      "failed": "fehlgeschlagen"
+    },
+    "interrupted": {
+      "turn_timeout": "Der KI-Zug hat das Zeitlimit überschritten",
+      "turn_silence": "Die KI antwortet nicht mehr",
+      "plan_limit": "Der Tarif hat sein Limit erreicht",
+      "stretch_limit": "Angehalten am Limit für autonome Arbeit",
+      "tool_loop_guard": "Ein wiederholt fehlschlagender Werkzeugaufruf wurde gestoppt"
+    }
+  },
   "access": {
     "matrixTitle": "Zugriff der Agenten",
     "matrixHint": "Standardmäßig fragen sensible Aktionen (Merge, Deploy, Teilen, Bezahlen) nach einer Freigabe. Um es pro Tool festzulegen, öffne den Konnektor.",
