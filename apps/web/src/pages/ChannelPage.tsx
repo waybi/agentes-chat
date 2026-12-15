@@ -446,7 +446,16 @@ import { UsageWaitCancel, UsageWaitClosed } from "@/components/UsagePauseCard";
 import { useVoiceSetup } from "@/components/VoiceSetupDialog";
 import { PushAskContext, PushAskInline, usePushAsk } from "@/components/WebPush";
 import { useWikiLinkRenderer } from "@/components/WikiLinks";
-import { BarPhrase, BarStep, ConsultClock, TypingMark, WorkingStack } from "@/components/WorkingLine";
+import {
+  BarPhrase,
+  BarStep,
+  ConsultClock,
+  TypingMark,
+  WorkingInterrupted,
+  WorkingProgress,
+  WorkingStack,
+} from "@/components/WorkingLine";
+import { interruptionOf, workingStateOf } from "@/components/working-state";
 import { useChannelSearch } from "@/hooks/useChannelSearch";
 import { type DraftStore, useComposerDraft, useDraftText } from "@/hooks/useComposerDraft";
 import { type ConversationView, useConversationView } from "@/hooks/useConversationView";
@@ -4734,37 +4743,49 @@ function StoppedLine({
   const stop = useStopNotice(runId);
   // The agent works here again, or wrote after the stop: it went on, so the stop is over and offers nothing.
   const movedOn = useStopMovedOn(runId);
-  // Its words when no person stopped it: the step limit, stuck, or its cause (an archived agent, a closed workspace);
-  // long work its provider cut off says it in its text.
-  const fallback = limit
-    ? limit === "failed"
-      ? null
-      : t(limit === "stuck" ? "run.stuck" : "run.stepLimit")
-    : !byUserId && !stop
-      ? (runErrorText(t, code) ?? t("run.stopped"))
-      : null;
+  const stepLimitMeta = message?.meta?.stepLimit as { stuck?: unknown; reason?: unknown } | undefined;
+  const brainCut = message?.meta?.brainInterrupted as { code?: unknown } | undefined;
+  const interruption =
+    interruptionOf(typeof stepLimitMeta?.reason === "string" ? stepLimitMeta.reason : null) ??
+    interruptionOf(typeof brainCut?.code === "string" ? brainCut.code : null) ??
+    interruptionOf(code);
+  const continueLabel = interruption ? t(interruption.actionKey) : t("run.continueRun");
+  const continueIcon = interruption?.action === "retry" ? "refresh" : "play";
+  // Its words when no person stopped it: the timeout/limit/circuit breaker, the step limit, stuck, or its cause (an
+  // archived agent, a closed workspace); long work its provider cut off says it in its text.
+  const fallback = interruption
+    ? t(interruption.reasonKey)
+    : limit
+      ? limit === "failed"
+        ? null
+        : t(limit === "stuck" ? "run.stuck" : "run.stepLimit")
+      : !byUserId && !stop
+        ? (runErrorText(t, code) ?? t("run.stopped"))
+        : null;
   const said = Boolean(stop || byUserId || fallback);
   // Only a run a person stopped, one at its step limit, or long work its provider cut off, picks up again.
-  const can = Boolean(runId && (byUserId || stop || limit) && owner && !continued && !movedOn && canStop(owner));
+  const can = Boolean(
+    runId && (byUserId || stop || limit || interruption) && owner && !continued && !movedOn && canStop(owner),
+  );
   if (!said && !can) return null;
   // Nothing to say (its text already says why): Continuar alone.
   if (!said && runId)
     return (
       <p className="ac-msg__activity run-canceled">
         <button type="button" className="run-continue" disabled={cont.isPending} onClick={() => cont.mutate(runId)}>
-          <Icon name="play" size={14} />
-          {t("run.continueRun")}
+          <Icon name={continueIcon} size={14} />
+          {continueLabel}
         </button>
       </p>
     );
   const go =
     can && runId ? (
       <EventPillAction
-        lead={<Icon name="play" size={14} />}
+        lead={<Icon name={continueIcon} size={14} />}
         disabled={cont.isPending}
         onClick={() => cont.mutate(runId)}
       >
-        {t("run.continueRun")}
+        {continueLabel}
       </EventPillAction>
     ) : undefined;
   const agent = owner ? (dir.anyAgent(owner.agentId)?.name ?? t("channel.unknownAgent")) : t("channel.unknownAgent");
@@ -5093,6 +5114,7 @@ function WorkingTail({ onSeeAsk, ...here }: WorkHere & { onSeeAsk: (id: string) 
   // which opens their talk (or, when its card waits on me, goes to the card). No stop: that is theirs.
   const consult = agents.length === 1 && lead?.consult?.status === "asking" ? lead.consult : undefined;
   const consultAsk = consult?.yours ? askOf(here.pendingAsks, consult.to, consult.toRun) : null;
+  const progress = solo && !consult ? workingStateOf(solo, now) : null;
   const consultTime = barConsultTime(i18n.language, consult, now);
   const openTalk = useChannelActions()?.openConsultation;
   const seeConsult = consultAsk
@@ -5201,6 +5223,7 @@ function WorkingTail({ onSeeAsk, ...here }: WorkHere & { onSeeAsk: (id: string) 
             </>
           )}
         </div>
+        {progress && <WorkingProgress state={progress} className="working-tail__progress" />}
         {code && codeOpen && (
           <div className="working-tail__code">
             <CodePanel code={code.code} output={code.output} live={code.running} header={code.code.language} />
@@ -5273,7 +5296,9 @@ export const TimelineMessage = memo(function TimelineMessage({
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const dismissRun = useDismissRun();
+  const continueLive = useContinueRun();
   const liveFailed = live?.status === "failed";
+  const liveInterruption = liveFailed ? (interruptionOf(live?.errorCode) ?? interruptionOf(live?.error)) : null;
   const failedWhy = liveFailed ? runErrorText(t, live?.errorCode, live?.errorParams) : null;
   // Refused by the workspace's standing: its own words, not the server's English.
   const refusal = liveFailed ? restrictionLine(t, live?.errorCode, live?.errorParams) : null;
@@ -5762,23 +5787,34 @@ export const TimelineMessage = memo(function TimelineMessage({
         ) : live ? (
           // Ended badly while at work: what went wrong, how to fix it, and its tools as far as they got.
           <Parts resetKey={m}>
-            {liveFailed && (
-              <div className="ac-msg__error-row" role="alert">
-                <p className="ac-msg__error ac-iconline">
-                  <Icon name="alert" size={16} />
-                  {/* A known code is said in words; the stored error (a computer's code) only on hover, unless the
-                      words already say what it said. */}
-                  <span title={!refusal && failedWhy && !live.errorParams?.detail ? live.error : undefined}>
-                    {runFailureLine(t, name, { code: live.errorCode, params: live.errorParams }, i18n.language) ??
-                      (runErrorWords(live.error)
-                        ? t("channel.runFailed", { agent: name, reason: live.error })
-                        : t("channel.runFailedNoReason", { agent: name }))}
-                  </span>
-                </p>
-                {live.agentId && <FailedRunFix code={live.errorCode} agentId={live.agentId} />}
-                <CloseButton onClick={() => dismissRun(live.runId)} />
-              </div>
-            )}
+            {liveFailed &&
+              (liveInterruption && live ? (
+                <div className="ac-msg__error-row" role="alert">
+                  <WorkingInterrupted
+                    state={liveInterruption}
+                    continuing={continueLive.isPending}
+                    onContinue={() => continueLive.mutate(live.runId)}
+                  />
+                  {live.agentId && <FailedRunFix code={live.errorCode} agentId={live.agentId} />}
+                  <CloseButton onClick={() => dismissRun(live.runId)} />
+                </div>
+              ) : (
+                <div className="ac-msg__error-row" role="alert">
+                  <p className="ac-msg__error ac-iconline">
+                    <Icon name="alert" size={16} />
+                    {/* A known code is said in words; the stored error (a computer's code) only on hover, unless the
+                        words already say what it said. */}
+                    <span title={!refusal && failedWhy && !live.errorParams?.detail ? live.error : undefined}>
+                      {runFailureLine(t, name, { code: live.errorCode, params: live.errorParams }, i18n.language) ??
+                        (runErrorWords(live.error)
+                          ? t("channel.runFailed", { agent: name, reason: live.error })
+                          : t("channel.runFailedNoReason", { agent: name }))}
+                    </span>
+                  </p>
+                  {live.agentId && <FailedRunFix code={live.errorCode} agentId={live.agentId} />}
+                  <CloseButton onClick={() => dismissRun(live.runId)} />
+                </div>
+              ))}
             <LiveTools work={live.work ?? []} agentName={name} color={colorOf(agent)} stopped />
             {/* Last, after its tools: for the person still in control of its browser (they hand back from it). */}
             <RunBrowserCard run={live} name={name} />

@@ -1,0 +1,65 @@
+/* The three transparent working states: queued place/estimate/cancel, working heartbeat steps, and interruption. */
+
+.working-state {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.working-state--queued,
+.working-state--interrupted {
+  gap: var(--space-1) var(--space-1);
+}
+
+.working-state__position {
+  font-weight: 600;
+  color: var(--ink2);
+}
+
+.working-state__eta,
+.working-state__elapsed {
+  color: var(--faint);
+  white-space: nowrap;
+}
+
+.working-state__steps {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+}
+
+.working-state__step {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--sunken);
+  color: var(--ink-muted);
+}
+
+.working-state__step[data-status="failed"] {
+  color: var(--danger);
+}
+
+.working-state__step[data-status="done"] {
+  color: var(--ok);
+}
+
+.working-state__tool {
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+
+.working-state__reason {
+  color: var(--ink2);
+  font-weight: 600;
+}

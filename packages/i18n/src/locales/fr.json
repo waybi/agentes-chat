@@ -14232,6 +14232,24 @@
       }
     }
   },
+  "workingState": {
+    "queue": {
+      "position": "#{{n}} dans la file"
+    },
+    "elapsed": "en cours depuis {{time}}",
+    "status": {
+      "running": "en cours",
+      "done": "terminé",
+      "failed": "échec"
+    },
+    "interrupted": {
+      "turn_timeout": "Le tour de l'IA a expiré",
+      "turn_silence": "L'IA a arrêté de répondre",
+      "plan_limit": "Le forfait a atteint sa limite",
+      "stretch_limit": "En pause à la limite du travail autonome",
+      "tool_loop_guard": "Appel d'outil répété en échec arrêté"
+    }
+  },
   "access": {
     "matrixTitle": "Accès des agents",
     "matrixHint": "Par défaut, les actions sensibles (merge, déploiement, partage, paiement) demandent une approbation. Pour régler outil par outil, ouvrez le connecteur.",

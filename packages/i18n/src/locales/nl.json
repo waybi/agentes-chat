@@ -13793,6 +13793,24 @@
       }
     }
   },
+  "workingState": {
+    "queue": {
+      "position": "#{{n}} in de rij"
+    },
+    "elapsed": "bezig sinds {{time}}",
+    "status": {
+      "running": "bezig",
+      "done": "klaar",
+      "failed": "mislukt"
+    },
+    "interrupted": {
+      "turn_timeout": "De AI-beurt is over de tijdslimiet gegaan",
+      "turn_silence": "De AI reageert niet meer",
+      "plan_limit": "Het abonnement heeft de limiet bereikt",
+      "stretch_limit": "Gepauzeerd bij de limiet voor autonoom werk",
+      "tool_loop_guard": "Een herhaalde mislukte toolaanroep is gestopt"
+    }
+  },
   "access": {
     "matrixTitle": "Toegang van agents",
     "matrixHint": "Standaard vragen gevoelige acties (merge, deploy, delen, betalen) om goedkeuring. Wil je het per tool instellen? Open dan de connector.",

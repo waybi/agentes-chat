@@ -9,13 +9,20 @@ import {
   markFaced,
   markInk,
 } from "@agenteschat/client/lib/activity";
-import { Avatar, Icon } from "@agenteschat/ui";
+import { Avatar, Button, Icon } from "@agenteschat/ui";
 import { Fragment, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar, AgentWho } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 import { WaitMark } from "@/components/RequestCard";
+import {
+  type InterruptedState,
+  type QueuedState,
+  WORKING_STEP_LIMIT,
+  type WorkingState,
+} from "@/components/working-state";
 import { useDirectory } from "@/hooks/useDirectory";
+import "./working-state.css";
 
 /**
  * The working line's pieces: the
@@ -230,4 +237,133 @@ export function ConsultClock({ entries, now }: { entries: ActivityEntry[]; now: 
       {time}
     </span>
   );
+}
+
+/** Phase 1: where the turn waits in the computer's line (`#N in line`), its estimate and a one-click cancel. */
+export function WorkingQueueState({
+  state,
+  cancelling,
+  onCancel,
+  className,
+}: {
+  state: QueuedState;
+  cancelling?: boolean;
+  onCancel?: () => void;
+  className?: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <span className={`working-state working-state--queued${className ? ` ${className}` : ""}`} data-phase="queued">
+      <Icon name="waiting" size={14} tone="muted" />
+      {state.position !== null && (
+        <span className="working-state__position">{t("workingState.queue.position", { n: state.position })}</span>
+      )}
+      {state.etaMinutes !== null && (
+        <span className="working-state__eta ac-num">{t("queue.startsIn", { n: state.etaMinutes })}</span>
+      )}
+      {state.canCancel && onCancel && (
+        <Button variant="link" size="sm" className="working-state__cancel" loading={cancelling} onClick={onCancel}>
+          {t("common.cancel")}
+        </Button>
+      )}
+    </span>
+  );
+}
+
+/** Phase 2: elapsed time and a compact, at-most-two-step heartbeat with one status icon per step. */
+export function WorkingProgress({ state, className }: { state: WorkingState; className?: string }) {
+  const { t } = useTranslation();
+  const steps = state.steps.slice(-WORKING_STEP_LIMIT);
+  return (
+    <span
+      className={`working-state working-state--working${className ? ` ${className}` : ""}`}
+      data-phase="working"
+      data-run-id={state.runId}
+    >
+      <span className="working-state__elapsed ac-num">
+        {t("workingState.elapsed", { time: elapsedClock(state.elapsedMs) })}
+      </span>
+      {steps.length > 0 && (
+        <span className="working-state__steps">
+          {steps.map((step) => (
+            <span
+              key={step.id}
+              className="working-state__step"
+              data-status={step.status}
+              data-step-phase={step.phase}
+              data-tool={step.tool}
+            >
+              <Icon
+                name={step.status === "running" ? "spinner" : step.status === "failed" ? "alert" : "check"}
+                size={14}
+                tone={step.status === "failed" ? "danger" : step.status === "running" ? "muted" : "ok"}
+                label={t(`workingState.status.${step.status}`)}
+              />
+              <span className="working-state__tool">{step.tool}</span>
+            </span>
+          ))}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** Phase 3: the explicit timeout/limit/circuit-breaker reason with its one-click continue or retry action. */
+export function WorkingInterrupted({
+  state,
+  continuing,
+  onContinue,
+  className,
+}: {
+  state: InterruptedState;
+  continuing?: boolean;
+  onContinue?: () => void;
+  className?: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <span
+      className={`working-state working-state--interrupted${className ? ` ${className}` : ""}`}
+      data-phase="interrupted"
+      data-code={state.code}
+      role="status"
+    >
+      <Icon name="alert" size={14} tone="warn" />
+      <span className="working-state__reason">{t(state.reasonKey)}</span>
+      {onContinue && (
+        <Button
+          variant="link"
+          size="sm"
+          className="working-state__continue"
+          icon={state.action === "retry" ? "refresh" : "play"}
+          loading={continuing}
+          onClick={onContinue}
+        >
+          {t(state.actionKey)}
+        </Button>
+      )}
+    </span>
+  );
+}
+
+/** One state line for whichever phase the mapping produced (also handy in stories and tests). */
+export function WorkingStateLine({
+  state,
+  cancelling,
+  continuing,
+  onCancel,
+  onContinue,
+  className,
+}: {
+  state: QueuedState | WorkingState | InterruptedState;
+  cancelling?: boolean;
+  continuing?: boolean;
+  onCancel?: () => void;
+  onContinue?: () => void;
+  className?: string;
+}) {
+  if (state.phase === "queued")
+    return <WorkingQueueState state={state} cancelling={cancelling} onCancel={onCancel} className={className} />;
+  if (state.phase === "working") return <WorkingProgress state={state} className={className} />;
+  return <WorkingInterrupted state={state} continuing={continuing} onContinue={onContinue} className={className} />;
 }

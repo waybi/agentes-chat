@@ -14257,6 +14257,24 @@
       }
     }
   },
+  "workingState": {
+    "queue": {
+      "position": "#{{n}} in coda"
+    },
+    "elapsed": "in esecuzione da {{time}}",
+    "status": {
+      "running": "in corso",
+      "done": "completato",
+      "failed": "non riuscito"
+    },
+    "interrupted": {
+      "turn_timeout": "Il turno dell'IA ha superato il tempo",
+      "turn_silence": "L'IA ha smesso di rispondere",
+      "plan_limit": "Il piano ha raggiunto il limite",
+      "stretch_limit": "In pausa al limite del lavoro autonomo",
+      "tool_loop_guard": "Fermata una chiamata a strumento ripetuta che falliva"
+    }
+  },
   "access": {
     "matrixTitle": "Accesso degli agenti",
     "matrixHint": "Di norma le azioni sensibili (merge, deploy, condivisione, pagamento) chiedono l'approvazione. Per impostarlo strumento per strumento, apri il connettore.",

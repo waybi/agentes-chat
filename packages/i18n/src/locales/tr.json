@@ -13648,6 +13648,24 @@
       }
     }
   },
+  "workingState": {
+    "queue": {
+      "position": "#{{n}} sırada"
+    },
+    "elapsed": "{{time}} süredir çalışıyor",
+    "status": {
+      "running": "çalışıyor",
+      "done": "tamamlandı",
+      "failed": "başarısız"
+    },
+    "interrupted": {
+      "turn_timeout": "AI turu zaman aşımına uğradı",
+      "turn_silence": "AI yanıt vermeyi bıraktı",
+      "plan_limit": "Plan sınırına ulaştı",
+      "stretch_limit": "Otonom çalışma sınırında duraklatıldı",
+      "tool_loop_guard": "Tekrar başarısız olan araç çağrısı durduruldu"
+    }
+  },
   "access": {
     "matrixTitle": "Ajan erişimi",
     "matrixHint": "Varsayılan olarak hassas işlemler (birleştirme, dağıtım, paylaşım, ödeme) onay ister. Araç araç ayarlamak için bağlayıcıyı açın.",

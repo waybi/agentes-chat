@@ -74,6 +74,126 @@ import { turnZoneEnv } from "./turn-zone";
 
 const KILL_GRACE_MS = 5000;
 
+/** Minimum time between lightweight Antigravity progress heartbeats sent upstream. */
+export const HEARTBEAT_INTERVAL_MS = 3000;
+
+export type HeartbeatPhase = "thinking" | "writing" | "tool";
+
+export interface HeartbeatUpdate {
+  phase?: HeartbeatPhase;
+  tool?: string | null;
+  /** Ignored: heartbeats never carry raw CLI text or tool output. */
+  text?: string;
+}
+
+export interface HeartbeatPayload {
+  phase: HeartbeatPhase;
+  tool?: string;
+  elapsedMs: number;
+  at: number;
+}
+
+export interface HeartbeatThrottler {
+  /** Merge the latest phase/tool and return a heartbeat when `intervalMs` has passed (leading edge allowed). */
+  update(update?: HeartbeatUpdate, at?: number): HeartbeatPayload | null;
+  /** Alias of `update`. */
+  tick(update?: HeartbeatUpdate, at?: number): HeartbeatPayload | null;
+  /** Start the window at `at` without emitting, so the first heartbeat waits one interval. */
+  prime(at?: number): void;
+  /** Forget the window and elapsed clock. */
+  reset(at?: number): void;
+  /** Stop the throttler and release its state; later updates return null. */
+  stop(): void;
+  /** Alias of `stop`. */
+  dispose(): void;
+  readonly active: boolean;
+  readonly lastEmittedAt: number | null;
+  readonly startedAt: number | null;
+}
+
+const HEARTBEAT_PHASES: ReadonlySet<string> = new Set(["thinking", "writing", "tool"]);
+
+function cleanHeartbeatTool(value: string | null | undefined): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const cleaned = value
+    .trim()
+    .replace(/[^\w.:/-]+/g, "_")
+    .slice(0, 64);
+  return cleaned || undefined;
+}
+
+/**
+ * A tiny, timer-free heartbeat throttle. It stores only the latest phase and tool name (no arrays or raw text), and
+ * admits at most one heartbeat every `intervalMs` (default 3,000 ms). The first `update` is admitted immediately unless
+ * `prime` seeded the window; phase/tool changes that arrive while throttled replace the pending payload and are sent
+ * on the next allowed beat. `stop`/`dispose` clears everything, and it never creates timers to leak.
+ */
+export function createHeartbeatThrottler(
+  intervalMs: number = HEARTBEAT_INTERVAL_MS,
+  clock: () => number = Date.now,
+): HeartbeatThrottler {
+  const interval = Number.isFinite(intervalMs) && intervalMs >= 0 ? Math.floor(intervalMs) : HEARTBEAT_INTERVAL_MS;
+  let alive = true;
+  let startedAt: number | null = null;
+  let lastEmittedAt: number | null = null;
+  let phase: HeartbeatPhase = "thinking";
+  let tool: string | undefined;
+  const timeOf = (at?: number) => (typeof at === "number" && Number.isFinite(at) ? at : clock());
+  const update = (next: HeartbeatUpdate = {}, at?: number): HeartbeatPayload | null => {
+    if (!alive) return null;
+    const atMs = timeOf(at);
+    if (startedAt === null) startedAt = atMs;
+    if (typeof next.phase === "string" && HEARTBEAT_PHASES.has(next.phase)) phase = next.phase;
+    if (next.tool !== undefined) tool = cleanHeartbeatTool(next.tool);
+    if (lastEmittedAt === null || atMs - lastEmittedAt >= interval) {
+      lastEmittedAt = atMs;
+      return { phase, ...(tool ? { tool } : {}), elapsedMs: Math.max(0, atMs - startedAt), at: atMs };
+    }
+    return null;
+  };
+  const stop = () => {
+    alive = false;
+    startedAt = null;
+    lastEmittedAt = null;
+    tool = undefined;
+  };
+  return {
+    update,
+    tick: update,
+    prime(at?: number) {
+      if (!alive) return;
+      const atMs = timeOf(at);
+      if (startedAt === null) startedAt = atMs;
+      lastEmittedAt = atMs;
+    },
+    reset(at?: number) {
+      if (!alive) return;
+      const atMs = timeOf(at);
+      startedAt = atMs;
+      lastEmittedAt = null;
+      phase = "thinking";
+      tool = undefined;
+    },
+    stop,
+    dispose: stop,
+    get active() {
+      return alive;
+    },
+    get lastEmittedAt() {
+      return lastEmittedAt;
+    },
+    get startedAt() {
+      return startedAt;
+    },
+  };
+}
+
+/** The compact upstream note for a heartbeat: phase, latest tool and elapsed time, never raw CLI text. */
+export function heartbeatNote(payload: HeartbeatPayload): string {
+  const secs = Math.max(0, Math.round(payload.elapsedMs / 1000));
+  return `heartbeat phase=${payload.phase}${payload.tool ? ` tool=${payload.tool}` : ""} elapsed=${secs}s`;
+}
+
 /** `brain.turn` with `kind: "antigravity"`. */
 export interface AntigravityBrainTurnRequest {
   runId: string;
@@ -394,6 +514,8 @@ export interface AntigravityTurnOptions {
   silenceMs?: number;
   /** Single-turn wall-clock timeout override in ms (`AGY_MAX_TURN_MS`, default 15m / 30m background; 0 disables). */
   maxTurnMs?: number;
+  /** Minimum progress heartbeat interval in ms (default 3,000). */
+  heartbeatMs?: number;
   /** Tests: SIGTERM -> SIGKILL grace period in ms (default `KILL_GRACE_MS`). */
   killGraceMs?: number;
 }
@@ -424,6 +546,7 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
     return fail("busy", "This Gemini account is busy running other turns on this computer.", true);
   }
 
+  let activeHeartbeat: HeartbeatThrottler | undefined;
   try {
     // Windows too, one Gemini account a computer there (ADR 0143 §3).
     const platform = opts.platform ?? process.platform;
@@ -514,6 +637,14 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
       const maxTurnMs = resolveAgyMs(opts.maxTurnMs, "AGY_MAX_TURN_MS", defaultMaxTurnMs);
       const killGraceMs = opts.killGraceMs ?? KILL_GRACE_MS;
       const turnStartedAt = now();
+      const heartbeatMs =
+        opts.heartbeatMs !== undefined && Number.isFinite(opts.heartbeatMs) && opts.heartbeatMs >= 0
+          ? Math.floor(opts.heartbeatMs)
+          : HEARTBEAT_INTERVAL_MS;
+      const heartbeat = createHeartbeatThrottler(heartbeatMs, now);
+      activeHeartbeat = heartbeat;
+      heartbeat.prime(turnStartedAt);
+      let lastHeartbeatTool: string | undefined;
       let lastHeard = turnStartedAt;
       let stopReason: "turn_silence" | "turn_timeout" | null = null;
       let stopElapsedMs = 0;
@@ -535,6 +666,30 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
         }
         if (!isRecord(ev)) return;
         lastHeard = now();
+        if (ev.event === "step_update" && isRecord(ev.step_update)) {
+          const step = ev.step_update;
+          const info = isRecord(step.tool_info) ? step.tool_info : null;
+          const namedTool =
+            step.step_type === "tool"
+              ? typeof step.tool_name === "string"
+                ? step.tool_name
+                : typeof info?.name === "string"
+                  ? info.name
+                  : lastHeartbeatTool
+              : undefined;
+          if (namedTool) lastHeartbeatTool = namedTool;
+          const phase: HeartbeatPhase =
+            step.step_type === "tool"
+              ? "tool"
+              : typeof step.text_delta === "string" && step.text_delta
+                ? "writing"
+                : "thinking";
+          const beat = heartbeat.update(
+            { phase, tool: namedTool ?? (phase === "tool" ? lastHeartbeatTool : undefined) },
+            now(),
+          );
+          if (beat) opts.emit({ type: "note", text: heartbeatNote(beat) });
+        }
         if (input.chat) {
           breach = antigravityChatBreach(ev, sawInit);
           if (breach) {
@@ -654,6 +809,7 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
         if (killTimer) clearTimeout(killTimer);
         if (watchdog) clearInterval(watchdog);
         if (watchdogKillTimer) clearTimeout(watchdogKillTimer);
+        heartbeat.stop();
         lines.close();
       }
       if (opts.signal.aborted) return fail("canceled", "The turn was canceled.");
@@ -744,6 +900,7 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
       return;
     }
   } finally {
+    activeHeartbeat?.stop();
     slotLease.release();
   }
 }
@@ -770,6 +927,8 @@ export interface AntigravityBrainContext {
   /** Optional silence / wall-clock timeout overrides for testing. */
   silenceMs?: number;
   maxTurnMs?: number;
+  /** Optional progress heartbeat interval override for testing. */
+  heartbeatMs?: number;
 }
 
 const chatStores = new Map<string, CodexThreads>();
@@ -876,6 +1035,7 @@ export async function handleAntigravityBrainTurn(
           : ctx.maxTurnMs !== undefined
             ? { maxTurnMs: ctx.maxTurnMs }
             : {}),
+        ...(ctx.heartbeatMs !== undefined ? { heartbeatMs: ctx.heartbeatMs } : {}),
       },
     );
   } finally {

@@ -14625,6 +14625,27 @@ export const en = {
       },
     },
   },
+  /** The three transparent working states: queued, working heartbeat, and interruption. */
+  workingState: {
+    queue: {
+      /** The agent's place in its computer's line. */
+      position: "#{{n}} in line",
+    },
+    /** The elapsed time beside an active run's two latest heartbeat steps. */
+    elapsed: "running {{time}}",
+    status: {
+      running: "running",
+      done: "done",
+      failed: "failed",
+    },
+    interrupted: {
+      turn_timeout: "The AI turn timed out",
+      turn_silence: "The AI stopped responding",
+      plan_limit: "The plan reached its limit",
+      stretch_limit: "Paused at the limit for autonomous work",
+      tool_loop_guard: "Stopped a repeated failing tool call",
+    },
+  },
   access: {
     matrixTitle: "Agent access",
     matrixHint:

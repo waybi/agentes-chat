@@ -65,6 +65,10 @@ export function useStopRun() {
       playSound("stop");
       stop.mutate(r.runId);
     },
+    /** Cancel a run known by id (a turn still in a computer's line, with no live row yet). */
+    cancelRun: (runId: string) => stop.mutate(runId),
+    /** That run's cancel request is still in flight. */
+    canceling: (runId: string) => stop.isPending && stop.variables === runId,
   };
 }
 

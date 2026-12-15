@@ -13230,6 +13230,24 @@
       }
     }
   },
+  "workingState": {
+    "queue": {
+      "position": "第 {{n}} 位排队"
+    },
+    "elapsed": "已运行 {{time}}",
+    "status": {
+      "running": "执行中",
+      "done": "已完成",
+      "failed": "失败"
+    },
+    "interrupted": {
+      "turn_timeout": "AI 执行超时",
+      "turn_silence": "AI 长时间无响应",
+      "plan_limit": "套餐额度已用尽",
+      "stretch_limit": "自主执行已达上限，已暂停",
+      "tool_loop_guard": "检测到重复失败的工具调用，已熔断"
+    }
+  },
   "access": {
     "matrixTitle": "智能体权限",
     "matrixHint": "默认情况下，敏感操作（合并、部署、分享、付款）需要审批。如需逐个工具设置，请打开连接器。",
