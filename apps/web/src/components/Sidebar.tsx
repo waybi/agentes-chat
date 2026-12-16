@@ -349,6 +349,9 @@ export function Sidebar() {
         data-mark={mark?.kind}
       >
         <Icon name={SIDEBAR_TOOLS[id].icon} />
+        <span className="sidebar__tile-label" aria-hidden="true">
+          {name}
+        </span>
         {mark &&
           (mark.kind === "dot" ? (
             <span className="sidebar__tile-dot" aria-hidden="true" />
@@ -1040,10 +1043,16 @@ export function Sidebar() {
               onClick={openPalette}
             >
               <Icon name="search" />
+              <span className="sidebar__tile-label" aria-hidden="true">
+                {t("palette.jump")}
+              </span>
             </button>
             <hr className="sidebar__col-line" />
             <Link to="/org/$orgId/home" params={{ orgId }} className="sidebar__tile" aria-label={t("shell.home")}>
               <Icon name="home" />
+              <span className="sidebar__tile-label" aria-hidden="true">
+                {t("shell.home")}
+              </span>
             </Link>
             <ToolList items={listed} row={toolTile} />
             <MoreTools items={inMore} row={toolTile} countOf={countOf} onCustomize={() => setCustomizing(true)} tile />
@@ -1782,6 +1791,9 @@ function MoreTools({
           tile ? (
             <button ref={trigger} type="button" className="sidebar__tile sidebar__more" aria-label={t("shell.more")}>
               <Icon name="more" />
+              <span className="sidebar__tile-label" aria-hidden="true">
+                {t("shell.more")}
+              </span>
             </button>
           ) : (
             <button ref={trigger} type="button" className="sidebar__item sidebar__more" title={t("shell.more")}>
@@ -3026,7 +3038,17 @@ function SettingsEntry({ inline = false }: { inline?: boolean }) {
     "aria-label": label,
     title: label,
   };
-  const face = <Icon name="cog" />;
+  // In the rail the tile carries its name under the icon; beside Send feedback it stays a plain glyph.
+  const face = (
+    <>
+      <Icon name="cog" />
+      {!inline && (
+        <span className="sidebar__tile-label" aria-hidden="true">
+          {label}
+        </span>
+      )}
+    </>
+  );
   if (!desktopHasSettingsLayer())
     return (
       <Link to="/org/$orgId/settings" params={{ orgId: org.id }} {...look}>

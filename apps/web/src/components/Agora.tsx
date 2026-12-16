@@ -152,6 +152,12 @@ export function AgoraButton({
                 {glyph.working > 99 ? "99+" : glyph.working}
               </span>
             )}
+            {/* At the rail's foot it is a tile like the others: its name under the glyph. */}
+            {counted && (
+              <span className="sidebar__tile-label" aria-hidden="true">
+                {t("agora.label")}
+              </span>
+            )}
           </Button>
         }
       >

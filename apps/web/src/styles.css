@@ -19,6 +19,9 @@
    `html[data-desktop]` ones too). */
 @import "./desktop.css";
 @import "./over-pages.css";
+/* The workbench in the prototype v2's language: tokens, faces and the conversation panes. Unlayered, so it outranks
+   the kit and the base sheets; its `html:root` rules outrank the `:root` and `:lang()` blocks below. */
+@import "./prototype-v2.css";
 
 :root {
   /* The app reads in Source Sans 3, titles too; code in JetBrains Mono. */

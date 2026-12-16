@@ -204,7 +204,8 @@ test("a failed reply's reason sits under the name like the text it stands for, i
   expect(last(reason, "font-size")).toBe("var(--msg-text)");
   expect(last(reason, "line-height")).toBe("var(--msg-line)");
   const line = px(last(reason, "line-height"));
-  expect(line).toBe(24);
+  // The prototype v2 theme's default (13.5px words on 21px), where the kit's was 14px on 24px.
+  expect(line).toBe(21);
   // The × hangs over the reason's first line by as much as it outgrows it: centred on it, and the row no taller than
   // its words. On touch too: a small button keeps its 32 plate there, only its target grows.
   const at = (sheet: string, selector: string) =>
