@@ -57,9 +57,9 @@ describe("focus rings only for the keys", () => {
     expect(mode()).toEqual(["keys", true]);
   });
 
-  test("the ring is a gray one a pixel off the control; while the pointer leads, not even the browser's own", async () => {
+  test("the ring is the accent's, a pixel off the control; while the pointer leads, not even the browser's own", async () => {
     const tokens = await styles("tokens.css");
-    expect(tokens).toContain("--focus-color: var(--line-strong);");
+    expect(tokens).toContain("--focus-color: var(--accent);");
     expect(tokens).toContain("--focus-ring: 0 0 0 1px var(--raised), 0 0 0 3px var(--focus-color);");
     const css = await styles("components.css");
     expect(css).toContain("html[data-pointer] :focus-visible {\n  outline: none;\n}");

@@ -83,11 +83,11 @@ describe("the system's lists", () => {
     const grouped = src("src/ui/Grouped.tsx");
     expect(grouped).not.toContain("boxShadow");
     expect(grouped).toContain('list: { borderRadius: LIST_CORNER, borderCurve: "continuous", overflow: "hidden" },');
-    // The ring of the cards' shadow as an outline, so a list and a card read as one family; nothing inside moves.
+    // The hairline of the cards' shadow as an outline, so a list and a card read as one family; nothing inside moves.
     expect(grouped).toContain("<View style={[styles.list, { backgroundColor: c.raised }, cardEdge(scheme)]}>");
     expect(cardEdge("dark")).toEqual({
-      outlineWidth: 1,
-      outlineColor: "rgba(255, 255, 255, 0.1)",
+      outlineWidth: 0.5,
+      outlineColor: "rgba(255, 255, 255, 0.16)",
       outlineStyle: "solid",
     });
     expect(cardEdge("light")).toEqual({

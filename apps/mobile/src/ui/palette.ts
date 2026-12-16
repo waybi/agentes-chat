@@ -154,7 +154,7 @@ export function paintSky(color: string | null) {
 }
 
 /** A card inside a dark sheet: one step above the sheet, as the sheet is one above the screen. */
-const DARK_SHEET_CARD = "#292928";
+const DARK_SHEET_CARD = "#36363b";
 
 /**
  * The colors inside a form sheet. In dark the sheet is lifted one step above the screen behind it (the dark
@@ -214,9 +214,9 @@ export interface Edge {
 const cardEdges = new Map<Scheme, Edge | null>();
 
 /**
- * The cards' light edge: the ring of their `e1` shadow (its layer with no blur), as an outline. A grouped list carries
- * it too, so lists and cards read as one family, and so does a bubble over a background. None on Android, whose
- * elevations have no ring (`appShadows`).
+ * The cards' light edge: the hairline of their `e1` shadow (its layer with no blur: an inset hairline in dark, a ring
+ * in the light theme's native shadows), as an outline. A grouped list carries it too, so lists and cards read as one
+ * family, and so does a bubble over a background. None on Android, whose elevations have no ring (`appShadows`).
  */
 export function cardEdge(scheme: Scheme, os: OS = "ios"): Edge | null {
   if (os === "android") return null;

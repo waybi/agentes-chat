@@ -32,6 +32,15 @@ export interface ThemeColors {
   agent2: string;
   agentSoft: string;
   onAgent: string;
+  /** The system's accent (a selection, a pressed tool, a link), its tint and the words on it. */
+  accent: string;
+  accentSoft: string;
+  onAccent: string;
+  /** The system's palette, for a state that is not an agent: a tint mixed into the ink, never words on white. */
+  green: string;
+  orange: string;
+  red: string;
+  purple: string;
   ok: string;
   warn: string;
   warnSoft: string;
