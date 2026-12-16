@@ -410,15 +410,17 @@ export function ChannelThreadsButton({ channelId, channelName }: { channelId: st
       className="thread-pop"
       label={t("threads.popover.label", { channel: channelName })}
       trigger={
-        <button
-          type="button"
-          className="ac-btn ac-btn--ghost ac-btn--icon channel__icon channel__threads"
+        <Button
+          variant="tool"
+          size="xs"
+          iconOnly
+          className="channel__icon channel__threads"
           aria-label={t("threads.popover.button", { count: threads.length })}
           title={t("threads.popover.title")}
         >
           <Icon name="thread" />
           {threads.length > 0 && <CountBadge className="channel__icon-count">{count}</CountBadge>}
-        </button>
+        </Button>
       }
     >
       <div className="thread-pop__head">

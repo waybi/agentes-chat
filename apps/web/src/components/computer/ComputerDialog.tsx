@@ -732,7 +732,8 @@ function WatchButton({ agent, signal }: { agent: Agent; signal: EntrySignal }) {
   const openComputer = useOpenComputer();
   return (
     <Button
-      variant="ghost"
+      variant="tool"
+      size="xs"
       iconOnly
       icon="computer"
       className="channel__icon dm-computer"

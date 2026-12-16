@@ -21,6 +21,14 @@
   flex-direction: column;
   gap: 0;
 }
+/* At the rail's foot it is a plain tile (Sidebar.tsx): the same glyph states, in the tile's own colours. */
+.sidebar__tile.sidebar__agora[data-mark="working"] {
+  color: var(--ink);
+}
+.sidebar__tile.sidebar__agora[data-mark="you"],
+.sidebar__tile.sidebar__agora[data-mark="you"]:hover {
+  color: var(--warn);
+}
 .agora-btn__count {
   font-size: 11px;
   line-height: 12px;

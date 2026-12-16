@@ -352,3 +352,65 @@ html:not([data-pointer]) .side-row--press:focus-visible {
     display: none;
   }
 }
+
+/* ── The details column as prototype v2 draws it: a grey pane beside the conversation ───────────────────────── */
+@media (min-width: 761px) {
+  .shell__work > .shell__pages:has(> .members-side) > .shell__main,
+  .shell__work > .shell__pages > .members-side,
+  [data-theme="light"] .shell__work > .shell__pages:has(> .members-side) > .shell__main,
+  [data-theme="light"] .shell__work > .shell__pages > .members-side {
+    margin-left: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .shell__work > .shell__pages > .members-side {
+    flex: 0 0 var(--side-col-w, 300px);
+    width: var(--side-col-w, 300px);
+    --bg: var(--sunken);
+    --surface: var(--sunken);
+    background: var(--sunken);
+  }
+}
+.side-col__head.channel__header {
+  min-height: var(--control-h-lg);
+  padding: var(--space-2) var(--space-3);
+}
+.side-col__title {
+  font-size: var(--text-base);
+  font-weight: 600;
+  line-height: 19px;
+}
+.side-col__scroll {
+  padding: 0 0 var(--space-4);
+}
+.side-sec__head {
+  padding: var(--space-2) var(--space-3);
+  background: var(--sunken);
+}
+.side-sec__title {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--muted);
+}
+.side-sec__count,
+.side-sec__action,
+.side-sec__value,
+.side-sec__all,
+.side-sec__empty {
+  font-size: var(--text-fine);
+}
+.side-sec__body {
+  padding: 0 var(--space-3) var(--space-3);
+}
+.side-rows {
+  margin: 0 calc(-1 * var(--space-2));
+}
+.side-row {
+  min-height: 0;
+  padding: var(--space-1) 0;
+  font-size: var(--text-mid);
+  line-height: 18px;
+}
+.side-sec__empty {
+  line-height: 17px;
+}

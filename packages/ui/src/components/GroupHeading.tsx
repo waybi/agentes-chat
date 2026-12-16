@@ -13,6 +13,7 @@ export function GroupHeading({
   aside,
   level = 2,
   id,
+  align = "start",
   className,
 }: {
   title: ReactNode;
@@ -22,11 +23,20 @@ export function GroupHeading({
   aside?: ReactNode;
   level?: 2 | 3 | 4;
   id?: string;
+  /** `center`: the words and their count in the middle of the row (a day group in a list). */
+  align?: "start" | "center";
   className?: string;
 }) {
   const H = (["h2", "h3", "h4"] as const)[level - 2] ?? "h2";
   return (
-    <div className={cx("ac-grouphead", aside ? "ac-actline" : undefined, className)}>
+    <div
+      className={cx(
+        "ac-grouphead",
+        align === "center" && "ac-grouphead--center",
+        aside ? "ac-actline" : undefined,
+        className,
+      )}
+    >
       <H className="ac-grouphead__title" id={id}>
         {title}
         {count !== undefined && <span className="ac-grouphead__count">{count}</span>}

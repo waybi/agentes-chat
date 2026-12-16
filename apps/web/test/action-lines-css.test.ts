@@ -35,11 +35,12 @@ test("a receipt keeps no room for an action in its sentence", async () => {
   expect(rule(css, ".ag-rc__btn")).toContain("background: none");
 });
 
-test("buttons side by side stand 8 apart: header glyph boxes 32, bulk pairs, a request's lone button fills on a phone", async () => {
+test("buttons side by side stand 8 apart: the header's tools in a capsule, bulk pairs, a request's lone button fills on a phone", async () => {
+  // The header's tools are the kit's 28px round buttons, none apart: the capsule's own padding is their room.
   const header = await sheet("components/channel-header.css");
-  expect(rule(header, ".channel__acts")).toContain("gap: var(--space-2)");
-  expect(rule(header, ".channel__icon.ac-btn")).toContain("width: var(--control-h-sm)");
-  expect(rule(header, ".channel__icon.ac-btn")).toContain("margin: 0;");
+  expect(rule(header, ".channel__acts")).toContain("gap: 0");
+  expect(rule(header, ".channel__acts")).toContain("padding: var(--space-1)");
+  expect(header).not.toContain(".channel__icon.ac-btn");
   expect(header).not.toContain("column-gap: 8px");
   const approvals = await sheet("pages/approvals.css");
   expect(rule(approvals, ".ap-group__head")).toContain("flex-direction: column");

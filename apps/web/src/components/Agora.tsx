@@ -134,31 +134,44 @@ export function AgoraButton({
         label={t("agora.label")}
         className="agora"
         trigger={
-          <Button
-            ref={button}
-            variant="ghost"
-            iconOnly
-            className={cx("agora-btn", className)}
-            data-mark={glyph.mark}
-            aria-label={t("agora.label")}
-            // Its state for screen readers off the keys' focus too (the tip says it on hover and focus).
-            aria-description={tip.replaceAll("\n", ". ")}
-            title={named || tip}
-          >
-            {/* Keyed by the count: a new count draws the line once (agora.css). */}
-            <Icon key={counted ? glyph.working : 0} name="activity" size={counted ? 18 : 16} />
-            {counted && glyph.working > 0 && (
-              <span className="agora-btn__count" aria-hidden="true">
-                {glyph.working > 99 ? "99+" : glyph.working}
-              </span>
-            )}
-            {/* At the rail's foot it is a tile like the others: its name under the glyph. */}
-            {counted && (
+          counted ? (
+            /* At the rail's foot it is a tile like the others: its glyph, the count under it and its name. */
+            <button
+              ref={button}
+              type="button"
+              className={cx("sidebar__tile", "sidebar__agora", className)}
+              data-mark={glyph.mark}
+              aria-label={t("agora.label")}
+              // Its state for screen readers off the keys' focus too (the tip says it on hover and focus).
+              aria-description={tip.replaceAll("\n", ". ")}
+              title={named || tip}
+            >
+              {/* Keyed by the count: a new count draws the line once (agora.css). */}
+              <Icon key={glyph.working} name="activity" />
+              {glyph.working > 0 && (
+                <span className="agora-btn__count" aria-hidden="true">
+                  {glyph.working > 99 ? "99+" : glyph.working}
+                </span>
+              )}
               <span className="sidebar__tile-label" aria-hidden="true">
                 {t("agora.label")}
               </span>
-            )}
-          </Button>
+            </button>
+          ) : (
+            <Button
+              ref={button}
+              variant="ghost"
+              iconOnly
+              className={cx("agora-btn", className)}
+              data-mark={glyph.mark}
+              aria-label={t("agora.label")}
+              // Its state for screen readers off the keys' focus too (the tip says it on hover and focus).
+              aria-description={tip.replaceAll("\n", ". ")}
+              title={named || tip}
+            >
+              <Icon name="activity" size={16} />
+            </Button>
+          )
         }
       >
         <AgoraList

@@ -120,13 +120,13 @@
   --on-attention: var(--on-warn);
   --attention-soft: var(--warn-soft);
   --success: var(--ink);
-  /* Keyboard focus: a ring in the system's accent a pixel off the control, as the Mac draws its own (as strong as
-     3:1 in both themes). `--focus-color` is what a platform without CSS reads for it. */
+  /* Keyboard focus: a 3px ring of the system's accent at 55%, a pixel off the control (prototype v2). `--focus-color`
+     is what a platform without CSS reads for it: the accent itself. */
   --focus-color: var(--accent);
-  --focus-ring: 0 0 0 1px var(--raised), 0 0 0 3px var(--focus-color);
+  --focus-ring: 0 0 0 1px var(--raised), 0 0 0 3px color-mix(in srgb, var(--accent) 55%, transparent);
   /* The same ring drawn inside: for a row flush with a box that clips it (a list's rounded card, a scroller). Not
      `inset var(--focus-ring)`: that insets only the first of its two shadows, and the ring itself stays outside. */
-  --focus-ring-inset: inset 0 0 0 2px var(--focus-color);
+  --focus-ring-inset: inset 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent);
   --overlay: var(--e3);
   /* Chosen, pressed the same in both themes (each theme's --chosen-bg and --chosen-press): held down into the page
      like a pressed key, inside a hairline (--chosen-press alone for a card that keeps its own outline). Never a thick

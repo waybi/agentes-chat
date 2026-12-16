@@ -60,12 +60,14 @@ describe("focus rings only for the keys", () => {
   test("the ring is the accent's, a pixel off the control; while the pointer leads, not even the browser's own", async () => {
     const tokens = await styles("tokens.css");
     expect(tokens).toContain("--focus-color: var(--accent);");
-    expect(tokens).toContain("--focus-ring: 0 0 0 1px var(--raised), 0 0 0 3px var(--focus-color);");
+    expect(tokens).toContain(
+      "--focus-ring: 0 0 0 1px var(--raised), 0 0 0 3px color-mix(in srgb, var(--accent) 55%, transparent);",
+    );
     const css = await styles("components.css");
     expect(css).toContain("html[data-pointer] :focus-visible {\n  outline: none;\n}");
     // Nothing focused by the keys keeps the browser's own ring.
     expect(css).toContain(
-      ":where(html:not([data-pointer])) :where(:focus-visible) {\n  outline: 2px solid var(--focus-color);\n  outline-offset: 1px;\n}",
+      ":where(html:not([data-pointer])) :where(:focus-visible) {\n  outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);\n  outline-offset: 1px;\n}",
     );
     expect(css).toContain(
       "html:not([data-pointer]) .ac-btn:focus-visible {\n  outline: none;\n  box-shadow: var(--focus-ring);",

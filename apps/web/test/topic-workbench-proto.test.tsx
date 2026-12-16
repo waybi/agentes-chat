@@ -175,12 +175,12 @@ describe("the state chips (G3)", () => {
     expect(chipText("Topico archived")).toBe("Arquivada");
     expect(chipText("Topico resolved")).toContain("Resolvida?");
 
-    // Each chip keeps its own tone's class, so the app's palette can say them apart.
-    expect(rowOf("Topico needs")?.querySelector(".thread-chip")?.classList.contains("thread-chip--you")).toBe(true);
-    expect(rowOf("Topico working")?.querySelector(".thread-chip")?.classList.contains("thread-chip--work")).toBe(true);
-    expect(rowOf("Topico approval")?.querySelector(".thread-chip")?.classList.contains("thread-chip--wait")).toBe(true);
-    expect(rowOf("Topico open")?.querySelector(".thread-chip")?.classList.contains("thread-chip--go")).toBe(true);
-    expect(rowOf("Topico closed")?.querySelector(".thread-chip")?.classList.contains("thread-chip--closed")).toBe(true);
+    // Each chip takes the kit's tone for its state (the system's palette), so the pane's rows say them apart.
+    expect(rowOf("Topico needs")?.querySelector(".thread-chip")?.classList.contains("ac-chip--accent")).toBe(true);
+    expect(rowOf("Topico working")?.querySelector(".thread-chip")?.classList.contains("ac-chip--purple")).toBe(true);
+    expect(rowOf("Topico approval")?.querySelector(".thread-chip")?.classList.contains("ac-chip--orange")).toBe(true);
+    expect(rowOf("Topico open")?.querySelector(".thread-chip")?.classList.contains("ac-chip--green")).toBe(true);
+    expect(rowOf("Topico closed")?.querySelector(".thread-chip")?.classList.contains("ac-chip--quiet")).toBe(true);
     expect(rowOf("Topico resolved")?.querySelector(".topic-chip--resolve")).toBeTruthy();
     // The quiet, open topic is never left without a chip.
     expect(rowOf("Topico open")?.querySelector(".thread-chip")).toBeTruthy();

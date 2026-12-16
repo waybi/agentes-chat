@@ -9,12 +9,12 @@ const value = (selector: string, property: string) =>
 test("a channel's # is no louder than a category's chevron, in its column, and every name starts in one column", () => {
   const mark = '.sidebar:not([data-rail="true"]) .sidebar__item > .sidebar__channel-icon';
   const chevron = ".sidebar__section-chevron";
-  // The chevron's 14px and faint ink, in the 16px icons' place (1px each side).
+  // The # is 14px in the rows' muted ink, in the icons' place (4px each side); a category's chevron keeps its faint one.
   expect([value(mark, "width"), value(mark, "height"), value(mark, "color"), value(mark, "margin")]).toEqual([
     "14px",
     "14px",
-    "var(--faint)",
-    "0 1px",
+    "var(--muted)",
+    "0 var(--space-1)",
   ]);
   expect([value(chevron, "color"), value(chevron, "margin")]).toEqual(["var(--faint)", "0 1px"]);
   // A category's header starts and spaces its chevron and name as a row does its icon and name.
@@ -26,23 +26,32 @@ test("a channel's # is no louder than a category's chevron, in its column, and e
 });
 
 test("space, not lines, sets the sidebar's parts apart: 16px over each one with the list's gap", () => {
-  expect(value('.sidebar:not([data-rail="true"]) .sidebar__block + .sidebar__block', "margin-top")).toBe("10px");
-  expect(value('.sidebar:not([data-rail="true"]) .sidebar__scroll', "gap")).toBe("6px");
+  expect(value('.sidebar:not([data-rail="true"]) .sidebar__block + .sidebar__block', "margin-top")).toBe(
+    "var(--space-3)",
+  );
+  expect(value('.sidebar:not([data-rail="true"]) .sidebar__scroll', "gap")).toBe("var(--space-1)");
 });
 
-test("an agent's face is a message's face beside its name, a smaller one in the rail", () => {
-  // A message's face size (`--name-face`, 32), 8 from the plate's edges: the name centres on it.
+test("an agent's face is the sidebar's own beside its name, a larger one in the rail", () => {
+  // The list's face size (`--sidebar-agent-face`, 24px), 4 from the plate's edges: the name centres on it.
   const face = '.sidebar:not([data-rail="true"]) .sidebar__item > .ac-avatar--sm';
-  // The rail's 40px tile keeps its smaller face, with room for the presence badge and the unread count.
-  expect(value(".sidebar__item > .ac-avatar--sm", "height")).toBe("var(--sidebar-rail-face)");
+  // The rail's 40px tile keeps its larger face, with room for the presence badge and the unread count.
+  expect(value(".sidebar__item > .ac-avatar--sm", "height")).toBe("var(--sidebar-agent-face)");
+  expect(value("html .sidebar", "--sidebar-agent-face")).toBe("var(--space-6)");
   expect(value(".sidebar", "--sidebar-rail-face")).toBe("28px");
-  expect([value(face, "width"), value(face, "height")]).toEqual(["var(--name-face)", "var(--name-face)"]);
-  expect(value('.sidebar:not([data-rail="true"]) .sidebar__item:has(> .ac-avatar)', "padding-block")).toBe("8px");
+  expect(value('.sidebar[data-rail="true"]', "--sidebar-agent-face")).toBe("var(--sidebar-rail-face)");
+  expect([value(face, "width"), value(face, "height")]).toEqual([
+    "var(--sidebar-agent-face)",
+    "var(--sidebar-agent-face)",
+  ]);
+  expect(value('.sidebar:not([data-rail="true"]) .sidebar__item:has(> .ac-avatar)', "padding-block")).toBe(
+    "var(--space-1)",
+  );
   expect(value(".sidebar__item", "align-items")).toBe("center");
-  // The icons' rows: 32, their 16px icons 8 from the plate's edges.
+  // The icons' rows: 4 over and under an 18px line, their 14px icons 4 from the plate's edges.
   const item = '.sidebar:not([data-rail="true"]) .sidebar__item';
-  expect([value(item, "min-height"), value(item, "padding")]).toEqual(["32px", "0 8px"]);
-  expect(value(`${item} > .ac-icon`, "height")).toBe("16px");
+  expect([value(item, "min-height"), value(item, "padding")]).toEqual(["0", "var(--space-1) var(--space-2)"]);
+  expect(value(`${item} > .ac-icon`, "height")).toBe("14px");
 });
 
 test("a row's hover buttons get their own room instead of covering the name and role, and Tab shows them", () => {
@@ -146,10 +155,7 @@ test("a channel: gray when read, full ink and bold with the edge pill when unrea
     value(pill, "border-radius"),
     value(pill, "background"),
   ]).toEqual(["-8px", "4px", "8px", "2px", "var(--ink)"]);
-  expect([value(".sidebar__unread", "background"), value(".sidebar__unread", "color")]).toEqual([
-    "var(--danger)",
-    "var(--raised)",
-  ]);
+  expect([value(".sidebar__unread", "background"), value(".sidebar__unread", "color")]).toEqual(["var(--red)", "#fff"]);
   // A category's name is in normal case, 13px and muted, quieter than any unread channel; a part's title too.
   const label = ".sidebar__section--category .sidebar__section-head .sidebar__label";
   expect([value(label, "font-size"), value(label, "color")]).toEqual(["13px", "var(--muted)"]);
@@ -198,8 +204,9 @@ test("Personalizar: a tool's line has four columns, its arrows one group 8 apart
 });
 
 test("New agent's empty face is the agents' own: their size token in each mode and on the rail, their radius and gap (ADR 0164)", async () => {
-  // The tokens: an agent has a message's face, in a team's workspace and a personal one alike (ADR 0159); the rail 28.
-  expect(value(".sidebar", "--sidebar-agent-face")).toBe("var(--name-face)");
+  // The tokens: an agent has the sidebar's own face (24px), in a team's workspace and a personal one alike (ADR 0159);
+  // the rail 28.
+  expect(value("html .sidebar", "--sidebar-agent-face")).toBe("var(--space-6)");
   // The agents' faces read the token, the personal workspace's plain list too (no size of its own).
   const agentFace =
     '.sidebar:not([data-rail="true"]) :is([data-agent-row] > .sidebar__item, .sidebar__item[data-right-hand]) > .ac-avatar--sm';
@@ -262,7 +269,7 @@ test("a section's head has no plate: hovering it brightens its name, and its but
   const plated = declarations(css, ".sidebar__section-head:hover").filter(([p]) => p.startsWith("background"));
   expect(plated).toEqual([]);
   expect(value(".sidebar__section-head", "background")).toBeUndefined();
-  expect(value(".sidebar__section-head", "padding-right")).toBe("var(--space-2)");
+  expect(value(".sidebar__section-head", "padding")).toBe("var(--space-1)");
   expect(value(".sidebar__section--category .sidebar__section-head:hover .sidebar__label", "color")).toBe(
     "var(--ink2)",
   );

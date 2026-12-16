@@ -144,7 +144,8 @@ export function HeaderSearch({
       {(phone || !field) && (
         <Button
           ref={icon}
-          variant="ghost"
+          variant="tool"
+          size="xs"
           iconOnly
           icon="search"
           aria-label={label}

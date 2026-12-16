@@ -64,7 +64,7 @@ html[data-pointer] :focus-visible {
 }
 /* Whatever has no ring of its own takes the design system's, never the browser's (no weight: any rule wins). */
 :where(html:not([data-pointer])) :where(:focus-visible) {
-  outline: 2px solid var(--focus-color);
+  outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
   outline-offset: 1px;
 }
 
@@ -893,9 +893,6 @@ textarea.ac-input:not(:hover, :focus-visible) {
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
 }
-.ac-composer:focus-within {
-  box-shadow: var(--focus-ring);
-}
 .ac-composer textarea {
   flex: 1;
   min-width: 0;
@@ -1359,14 +1356,16 @@ html:not([data-pointer]) .ac-face-edit:focus-visible {
  */
 :root {
   --msg-part-gap: var(--space-2);
-  --msg-turn-gap: var(--space-4);
+  --msg-turn-gap: 20px;
   --msg-card-gap: var(--space-2);
-  --msg-block: var(--space-2);
+  --msg-block: 4px;
   /*
    * A person's or an agent's face beside its name, one size wherever it sits: a message's, a row of the sidebar's and
    * of the members column's, a MediaRow's. The faces' scale has 24 for a row's small face and 36 for this one.
    */
   --name-face: 36px;
+  /* The name over a message's words: a step under them (12.5px at the default 13.5px). */
+  --msg-head-text: calc(var(--msg-text) - 1px);
   /* The avatar column and its gap: how far a body stands in from its row. */
   --msg-lead: calc(var(--name-face) + var(--space-3));
 }
@@ -1601,8 +1600,7 @@ html:not([data-pointer]) .ac-msg--grouped:focus-within .ac-msg__gutter--aside > 
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--space-1);
-  /* The name is a step under the words it stands over (12.5px at the default 13.5px). */
-  font-size: calc(var(--msg-text) - 1px);
+  font-size: var(--msg-head-text);
   line-height: var(--msg-line-tight);
 }
 .ac-msg__author {
@@ -2454,7 +2452,7 @@ html:not([data-pointer]) .ac-chip--button:focus-visible {
   border-radius: var(--radius-full);
   background: var(--sunken);
   color: var(--ink2);
-  font-size: var(--count-fs, 12px);
+  font-size: var(--count-fs, var(--text-xs));
 }
 /*
  * Every number on a pill (CountBadge, CountChip, the sidebar's red count, the notice island's +N): the figures' own
@@ -10922,6 +10920,18 @@ html:not([data-pointer]) .ac-grouphead__title > button:focus-visible {
 /* An aside that shares the title's line stays on its middle (a select is taller than the line). */
 .ac-grouphead.ac-actline {
   align-items: center;
+}
+/* Centered (`align="center"`): the words and their count in the middle of the row (a day group in a list). */
+.ac-grouphead--center {
+  justify-content: center;
+  gap: var(--space-1);
+}
+.ac-grouphead--center .ac-grouphead__title {
+  gap: var(--space-1);
+}
+.ac-grouphead--center .ac-grouphead__count {
+  color: inherit;
+  font-weight: inherit;
 }
 .ac-groups {
   display: flex;

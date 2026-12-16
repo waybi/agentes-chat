@@ -331,8 +331,13 @@ html:not([data-pointer]) .pins-pop__item:has(> .thread-pop__row:focus-visible) {
   align-self: center;
 }
 /* Its ⋯, full screen and × stand 8 apart, as every header's glyphs: the bar's own gap is wider from the words. */
-.thread-head__bar > .ac-btn + .ac-btn {
+.thread-head__bar > .ac-btn + .ac-btn,
+.thread-head__tools > .ac-btn + .ac-btn {
   margin-inline-start: calc(var(--space-2) - var(--space-3));
+}
+/* The header's tools as one group (the workbench docks it in a capsule): elsewhere it adds no box of its own. */
+.thread-head__tools {
+  display: contents;
 }
 /* Where it lives takes the bar's room, pushing the glyphs to its end. */
 .thread-head__place {
@@ -1317,4 +1322,22 @@ html:not([data-pointer]) .thread-line:focus-visible {
   .pinbar {
     padding: 6px 12px;
   }
+}
+
+/* ── A topic's reply line under a message, as prototype v2 draws it (`.thr`): a quiet fill, the count in the accent. */
+.thread-line {
+  gap: var(--space-1);
+  margin-left: 0;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-row);
+  background: var(--plate);
+  font-size: var(--text-sm);
+}
+.thread-line:hover,
+.thread-line[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.thread-line b {
+  color: var(--accent);
+  font-weight: 600;
 }

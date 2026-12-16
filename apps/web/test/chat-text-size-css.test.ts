@@ -10,11 +10,11 @@ const last = (selector: string, property: string) =>
 
 /** Tamanho do texto, in px: a message's words, their reading line, and the tighter line (a bubble, Compacta, the name). */
 const STEPS = {
-  xs: [12, 20, 18],
-  sm: [13, 22, 19],
-  md: [14, 24, 20],
-  lg: [16, 27, 23],
-  xl: [18, 31, 26],
+  xs: [12, 19, 17],
+  sm: [13, 20, 17],
+  md: [13.5, 21, 18],
+  lg: [15, 23.5, 20],
+  xl: [16.5, 26, 22],
 } as const;
 /** Before the setting: 15.5px words on a 1.7 line, 14.5px on 21px in someone else's bubble. */
 const BEFORE = { text: 15.5, line: 15.5 * 1.7, bubbleText: 14.5, bubbleLine: 21 };
@@ -26,11 +26,11 @@ for (const step of CHAT_TEXT_SIZES) {
     expect(last(at, "--msg-text")).toBe(`${text}px`);
     expect(last(at, "--msg-line")).toBe(`${line}px`);
     expect(last(at, "--msg-line-tight")).toBe(`${tight}px`);
-    // The words keep the ratios they had: about 1.7 on a row, 1.45 in a bubble and in Compacta.
-    expect(line / text).toBeGreaterThanOrEqual(1.65);
-    expect(line / text).toBeLessThanOrEqual(1.75);
-    expect(tight / text).toBeGreaterThanOrEqual(1.4);
-    expect(tight / text).toBeLessThanOrEqual(1.5);
+    // The words keep the prototype's ratios: about 1.55 on a row, 1.33 in a bubble and in Compacta.
+    expect(line / text).toBeGreaterThanOrEqual(1.5);
+    expect(line / text).toBeLessThanOrEqual(1.6);
+    expect(tight / text).toBeGreaterThanOrEqual(1.3);
+    expect(tight / text).toBeLessThanOrEqual(1.45);
     // The rhythm (chat-rhythm-css.test.ts) is the same at every size: no step moves a gap or a row's plate.
     for (const token of ["--msg-part-gap", "--msg-turn-gap", "--msg-card-gap", "--msg-block", "--msg-lead"])
       expect(last(at, token)).toBeUndefined();
@@ -48,10 +48,10 @@ test("the default is md, a step smaller than the words were, in every look", () 
   expect(tight).toBeLessThan(BEFORE.bubbleLine);
   // `lg` comes back close to the words before the setting, for whoever wants them.
   expect(Math.abs(STEPS.lg[0] - BEFORE.text)).toBeLessThanOrEqual(0.5);
-  // Steps go up one by one.
+  // Steps go up one by one (the tight line of xs and sm is the same 17px).
   const sizes = CHAT_TEXT_SIZES.map((s) => STEPS[s]);
   for (let i = 1; i < sizes.length; i++)
-    for (let k = 0; k < 3; k++) expect(sizes[i]?.[k] as number).toBeGreaterThan(sizes[i - 1]?.[k] as number);
+    for (let k = 0; k < 3; k++) expect(sizes[i]?.[k] as number).toBeGreaterThanOrEqual(sizes[i - 1]?.[k] as number);
 });
 
 test("every look's words take the step: the reading line on a row, the tighter one in a bubble and in Compacta", () => {
@@ -73,7 +73,9 @@ test("every look's words take the step: the reading line on a row, the tighter o
 });
 
 test("the name, its time and the clocks beside the words follow the step too", () => {
-  expect(last(".ac-msg__head", "font-size")).toBe("var(--msg-text)");
+  // The name is a step under the words it stands over.
+  expect(last(".ac-msg__head", "font-size")).toBe("var(--msg-head-text)");
+  expect(last(":root", "--msg-head-text")).toBe("calc(var(--msg-text) - 1px)");
   expect(last(".ac-msg__head", "line-height")).toBe("var(--msg-line-tight)");
   expect(last(".ac-msg__time", "font-size")).toContain("var(--msg-text)");
   for (const p of ["font-size", "line-height"]) {
@@ -96,12 +98,12 @@ test("the name, its time and the clocks beside the words follow the step too", (
   expect(css.replace(/\s+/g, "")).toContain("top:calc(7px+var(--msg-line)/2-var(--cap-mid)-14px)");
 });
 
-test("code in a message takes the step as its words do, the default keeping its 12.5px on a 20px line", () => {
+test("code in a message takes the step as its words do, the default keeping its 12px on an 18px line", () => {
   const block = (p: string) => last(".ac-msg__text .code-card__code", p)?.replace(/\s+/g, "");
   expect(block("font-size")).toBe("calc(var(--msg-text)-1.5px)");
   expect(block("line-height")).toBe("var(--msg-line-tight)");
-  expect(STEPS.md[0] - 1.5).toBe(12.5);
-  expect(STEPS.md[2]).toBe(20);
+  expect(STEPS.md[0] - 1.5).toBe(12);
+  expect(STEPS.md[2]).toBe(18);
   // Inline code is a share of the words, a message's or anyone's (one look); a card's code block keeps its own size.
   expect(last(".ac-inlinecode", "font-size")).toMatch(/em$/);
   expect(last(".code-card__code", "font-size")).toBe("12.5px");
@@ -120,7 +122,7 @@ test("Compacta's event rows read like its lines at every step: sentence, time, m
   expect(at("time", "font-size")).toBe(last(".ac-msg__clock", "font-size")?.replace(/\s+/g, ""));
   expect(at("time", "top")).toBe("calc(var(--msg-line)/2-8px)");
   expect(at("mark", "top")).toBe("calc(var(--msg-line)/2-9px)");
-  // At the default: a 13px sentence and 12.5px actions on Compacta's 20px line, the mark 1px and the time 2px down.
+  // At the default: a 12.5px sentence and 12px actions on Compacta's 18px line, the mark and the time centred on it.
   const [text, , tight] = STEPS.md;
-  expect([text - 1, text - 1.5, tight / 2 - 9, tight / 2 - 8]).toEqual([13, 12.5, 1, 2]);
+  expect([text - 1, text - 1.5, tight / 2 - 9, tight / 2 - 8]).toEqual([12.5, 12, 0, 1]);
 });

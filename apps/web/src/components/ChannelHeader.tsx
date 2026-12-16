@@ -1,6 +1,6 @@
 import type { Agent, Channel, Member } from "@agenteschat/client";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
-import { Icon } from "@agenteschat/ui";
+import { Button, Icon } from "@agenteschat/ui";
 import { useTranslation } from "react-i18next";
 import { ChannelPinsButton } from "@/components/ChannelPins";
 import { QueueButton } from "@/components/ComputerQueue";
@@ -114,26 +114,28 @@ export function ChannelHeader({
             <ChannelThreadsButton channelId={channel.id} channelName={channel.name} />
           )}
           {isMember && <ChannelPinsButton channelId={channel.id} channelName={channel.name} />}
-          <button
-            type="button"
-            className="ac-btn ac-btn--ghost ac-btn--icon channel__icon channel__cog"
+          <Button
+            variant="tool"
+            size="xs"
+            iconOnly
+            icon="cog"
+            className="channel__icon channel__cog"
             aria-label={settings}
             title={settings}
             onClick={onDetails}
-          >
-            <Icon name="cog" />
-          </button>
+          />
           {total > 0 && (
-            <button
-              type="button"
-              className="ac-btn ac-btn--ghost ac-btn--icon channel__icon channel__members-toggle"
+            <Button
+              variant="tool"
+              size="xs"
+              iconOnly
+              icon="members"
+              className="channel__icon channel__members-toggle"
               aria-label={t("channel.membersButton", { count: total })}
               aria-pressed={membersOpen}
               title={t(membersOpen ? "channel.header.hideMembers" : "channel.header.showMembers")}
               onClick={onMembers}
-            >
-              <Icon name="members" />
-            </button>
+            />
           )}
           {isMember && <HeaderSearch channelId={channel.id} onOpen={onSearch} searching={searching} />}
           <ConversationMoreMenu build={entries} />

@@ -188,8 +188,8 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
             <DmMoreMenu channelId={dm.data.channelId} name={name} agent={agent} person={person} />
             {!topics && side && (
               <Button
-                size="sm"
-                variant="ghost"
+                size="xs"
+                variant="tool"
                 iconOnly
                 icon="sidebar"
                 className="channel__icon dm-side-toggle"

@@ -167,15 +167,16 @@ export function MembersSheet({
             <span className="members-sheet__acts">
               {isMember && <ChannelThreadsButton channelId={channel.id} channelName={channel.name} />}
               {isMember && <ChannelPinsButton channelId={channel.id} channelName={channel.name} />}
-              <button
-                type="button"
-                className="ac-btn ac-btn--ghost ac-btn--icon channel__icon"
+              <Button
+                variant="tool"
+                size="xs"
+                iconOnly
+                icon="cog"
+                className="channel__icon"
                 aria-label={settings}
                 title={settings}
                 onClick={onDetails}
-              >
-                <Icon name="cog" />
-              </button>
+              />
             </span>
           </div>
           <CloseButton onClick={onClose} />

@@ -28,7 +28,7 @@ export function SideHead({ onClose }: { onClose?: (() => void) | undefined }) {
   return (
     <header className="channel__header side-col__head">
       <h2 className="channel__title side-col__title">{t("sideColumn.title")}</h2>
-      {onClose && <CloseButton onClick={onClose} />}
+      {onClose && <CloseButton variant="tool" size="xs" onClick={onClose} />}
     </header>
   );
 }

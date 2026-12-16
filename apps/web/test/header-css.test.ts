@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { atRule, builtCss, declarations, topLevel } from "./built-css";
 
-test("the channel header's icons take every icon button's plate on hover, are 32 boxes 8 apart, and a phone keeps the search as an icon", async () => {
+test("the channel header's tools are the kit's 28px round tools in a capsule, and a phone keeps the search as an icon", async () => {
   const css = await builtCss("src/styles.css", "src/components/channel-header.css", "src/components/search/search.css");
   const shipped = topLevel(css);
   const phone = atRule(css, "@media (max-width: 760px)");
@@ -10,37 +10,30 @@ test("the channel header's icons take every icon button's plate on hover, are 32
       .filter(([p]) => p === property)
       .at(-1)?.[1];
 
-  expect(last(shipped, ".channel__acts", "gap")).toBe("var(--space-2)");
-  // At rest no plate: the header's icons are ghost buttons, and the kit's ghost draws none (the minifier writes
-  // `background: transparent` as `0 0`). Hover, a press or an open popover show the plate every icon button shows, as
-  // a dialog head's.
-  expect(last(shipped, ".channel__icon.ac-btn", "background")).toBeUndefined();
-  expect([last(shipped, ".ac-btn--ghost", "background"), last(shipped, ".ac-btn--ghost", "box-shadow")]).toEqual([
-    "0 0",
-    "none",
-  ]);
-  for (const state of [":hover", ":active", "[aria-pressed=true]", "[aria-expanded=true]"]) {
-    const selector = `.channel__icon.ac-btn${state}`;
-    expect([selector, last(shipped, selector, "background")]).toEqual([selector, "var(--plate)"]);
-    expect([selector, last(shipped, selector, "box-shadow")]).toEqual([selector, "none"]);
-  }
-  expect(last(shipped, ".channel__icon.ac-btn", "color")).toBe("var(--muted)");
-  expect(last(shipped, ".channel__icon.ac-btn:hover", "color")).toBe("var(--ink)");
-  // A 32 box with no reach into the gap: boxes 8 apart, their 44 targets 4 past each side, never shared; the last
-  // glyph's ink on the header's padding line.
-  expect(last(shipped, ".channel__icon.ac-btn", "width")).toBe("var(--control-h-sm)");
-  expect(last(shipped, ".channel__icon.ac-btn", "height")).toBe("var(--control-h-sm)");
-  expect(last(shipped, ".channel__icon.ac-btn", "margin")).toBe("0");
-  expect(last(shipped, ".channel__icon.ac-btn:after", "inset")).toBe(
-    "calc((var(--control-h-sm) - var(--touch-target)) / 2) calc(-1 * var(--space-1))",
-  );
+  // The tools are the kit's `tool` buttons (28px round, no plate until the pointer is on it) in a capsule of glass.
+  expect(last(shipped, ".channel__acts", "gap")).toBe("0");
+  expect(last(shipped, ".channel__acts", "padding")).toBe("var(--space-1)");
+  expect(last(shipped, ".channel__acts", "border-radius")).toBe("var(--radius-full)");
+  expect(last(shipped, ".channel__acts", "background")).toBe("var(--glass-ctl)");
+  // At rest no plate and quiet words; hover shows the plate every icon button shows; held on, the system's accent.
+  expect(last(shipped, ".ac-btn--tool", "background")).toBe("0 0");
+  expect(last(shipped, ".ac-btn--tool", "color")).toBe("var(--muted)");
+  expect(last(shipped, ".ac-btn--tool:hover", "background")).toBe("var(--plate)");
+  expect(last(shipped, ".ac-btn--tool:hover", "color")).toBe("var(--ink)");
+  expect(last(shipped, ".ac-btn--tool[aria-pressed=true]", "background")).toBe("var(--accent-soft)");
+  expect(last(shipped, ".ac-btn--tool[aria-pressed=true]", "color")).toBe("var(--accent)");
+  // A 28 box, round, never squeezed.
+  expect(last(shipped, ".ac-btn--xs", "height")).toBe("var(--control-h-xs)");
+  expect(last(shipped, ".ac-btn--xs.ac-btn--icon", "width")).toBe("var(--control-h-xs)");
+  expect(last(shipped, ".ac-btn--tool", "border-radius")).toBe("var(--radius-full)");
 
-  // The threads count: an ink pill in either theme (the page's color on the ink), never the header's own gray.
-  expect(last(shipped, ".channel__icon-count.ac-count", "background")).toBe("var(--ink2)");
-  expect(last(shipped, ".channel__icon-count.ac-count", "color")).toBe("var(--pane)");
+  // The threads count: an ink pill in either theme (the page's color on the ink), never the header's own gray; the
+  // kit's counter badge at the header's size.
+  expect(last(shipped, ".channel__icon-count.ac-count", "background")).toBe("var(--ink)");
+  expect(last(shipped, ".channel__icon-count.ac-count", "color")).toBe("var(--bg)");
   expect(last(shipped, ".channel__icon-count.ac-count", "font-weight")).toBe("700");
-  expect(last(shipped, ".channel__icon-count.ac-count", "font-size")).toBe("10px");
-  expect(last(shipped, ".channel__icon-count.ac-count", "box-shadow")).toBe("0 0 0 2px var(--pane)");
+  expect(last(shipped, ".channel__icon-count.ac-count", "--count-fs")).toBe("var(--text-2xs)");
+  expect(last(shipped, ".channel__icon-count.ac-count", "box-shadow")).toBe("0 0 0 2px var(--glass-ctl)");
 
   // The name and the glyphs are an action line: the glyphs go under a name that can't keep its row beside them, and
   // the name wraps whole, never cut. The topic beside it never widens the line: the name alone sets where they go.

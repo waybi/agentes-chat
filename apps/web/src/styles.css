@@ -19,9 +19,6 @@
    `html[data-desktop]` ones too). */
 @import "./desktop.css";
 @import "./over-pages.css";
-/* The workbench in the prototype v2's language: tokens, faces and the conversation panes. Unlayered, so it outranks
-   the kit and the base sheets; its `html:root` rules outrank the `:root` and `:lang()` blocks below. */
-@import "./prototype-v2.css";
 
 :root {
   /* The app reads in Source Sans 3, titles too; code in JetBrains Mono. */
@@ -60,4 +57,84 @@
 :lang(ko),
 :lang(zh-Hans) {
   --font-size-adjust: none;
+}
+
+/* ── The web's faces and type: prototype v2's (the system's own face, at its steps) ─────────────────────────────
+   Web only: the phone keeps the kit's own faces and type. Unlayered, and `html:root` / `html:root body`, so it
+   outranks the `:root` and `:lang()` blocks above (the `:lang(zh-Hans)` one sets --font-sans on the body itself,
+   which two type selectors alone would not beat). */
+:root,
+[data-text-size="md"] {
+  /* The prototype's steps: 10.5 / 11 / 11.5 / 12 / 12.5 / 13 / 13.5 / 15 / 17 / 22 / 28. */
+  --text-2xs: 10.5px;
+  --text-xs: 11px;
+  --text-fine: 11.5px;
+  --text-sm: 12px;
+  --text-mid: 12.5px;
+  --text-md: 13px;
+  --text-base: 13.5px;
+  --text-lg: 15px;
+  --text-h3: 15px;
+  --text-h2: 17px;
+  --text-h1: 22px;
+  --text-display: 28px;
+  /* A message's words at the prototype's default (13.5px on 21px); the reading steps follow. */
+  --msg-text: 13.5px;
+  --msg-line: 21px;
+  --msg-line-tight: 18px;
+}
+/* The prototype's rows: 8 above and below a message, 16 between turns (the kit's own are the phone's: 4 and 20), at
+   every text size; the looks below (`[data-look]`) keep the phone's numbers. */
+:root {
+  --msg-block: var(--space-2);
+  --msg-turn-gap: var(--space-4);
+}
+[data-text-size="xs"] {
+  --msg-text: 12px;
+  --msg-line: 19px;
+  --msg-line-tight: 17px;
+}
+[data-text-size="sm"] {
+  --msg-text: 13px;
+  --msg-line: 20px;
+  --msg-line-tight: 17px;
+}
+[data-text-size="lg"] {
+  --msg-text: 15px;
+  --msg-line: 23.5px;
+  --msg-line-tight: 20px;
+}
+[data-text-size="xl"] {
+  --msg-text: 16.5px;
+  --msg-line: 26px;
+  --msg-line-tight: 22px;
+}
+html:root {
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+    "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-display: var(--font-sans);
+  --font-size-adjust: none;
+}
+html:lang(ja),
+html:lang(ko),
+html:lang(zh-Hans) {
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+    "Helvetica Neue", Arial, sans-serif;
+  --font-size-adjust: none;
+}
+html:root body {
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+    "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-display: var(--font-sans);
+  --font-size-adjust: none;
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  line-height: 1.45;
+  color: var(--ink);
+  background: var(--side);
 }

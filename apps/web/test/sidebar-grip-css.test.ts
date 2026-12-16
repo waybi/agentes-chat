@@ -21,7 +21,8 @@ test("the rail keeps no room for the row's buttons it hides: a mark stays centre
   // inside with room for the status mark.
   expect(last(shipped, ".sidebar[data-rail=true] .sidebar__item", "padding")).toBe("0");
   expect(last(shipped, ".sidebar[data-rail=true] .sidebar__item", "justify-content")).toBe("center");
-  expect(last(shipped, ".sidebar__item>.ac-avatar--sm", "width")).toBe("var(--sidebar-rail-face)");
+  expect(last(shipped, ".sidebar__item>.ac-avatar--sm", "width")).toBe("var(--sidebar-agent-face)");
+  expect(last(shipped, ".sidebar[data-rail=true]", "--sidebar-agent-face")).toBe("var(--sidebar-rail-face)");
 });
 
 test("a grip is its row's height, so its dots share the row's middle", async () => {
@@ -29,9 +30,11 @@ test("a grip is its row's height, so its dots share the row's middle", async () 
   const shipped = topLevel(css);
   expect(last(shipped, ".sidebar__grip", "top")).toBe("0");
   expect(last(shipped, ".sidebar__tool-grip", "top")).toBe("0");
-  expect(last(shipped, ".sidebar__grip", "height")).toBe("28px");
-  expect(last(shipped, ".sidebar__block[data-section=tools]>.sidebar__grip", "height")).toBe("32px");
-  expect(last(shipped, ".sidebar:not([data-rail=true]) .sidebar__item", "min-height")).toBe("32px");
+  // A row is 4 over and under an 18px line (26px); its section's head the same.
+  expect(last(shipped, ".sidebar__grip", "height")).toBe("26px");
+  expect(last(shipped, ".sidebar__block[data-section=tools]>.sidebar__grip", "height")).toBe("26px");
+  expect(last(shipped, ".sidebar:not([data-rail=true]) .sidebar__item", "min-height")).toBe("0");
+  expect(last(shipped, ".sidebar:not([data-rail=true]) .sidebar__item", "line-height")).toBe("18px");
   expect(last(shipped, ".sidebar__tool-grip", "bottom")).toBe("0");
   const touch = atRule(css, "@media (max-width: 760px), (pointer: coarse)");
   expect(last(touch, ".sidebar__block[data-section=tools]>.sidebar__grip", "height")).toBe("36px");

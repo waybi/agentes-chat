@@ -1,9 +1,9 @@
 .stretch-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1);
   height: 26px;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   border-radius: 999px;
   border: 1px solid var(--border, rgba(128, 128, 128, 0.25));
   background: var(--bg-subtle, rgba(128, 128, 128, 0.08));
@@ -48,7 +48,7 @@
   align-items: center;
   justify-content: center;
   height: 18px;
-  padding: 0 6px;
+  padding: 0 var(--space-1);
   border: 1px solid color-mix(in srgb, var(--danger, #dc2626) 40%, transparent);
   border-radius: 999px;
   background: transparent;
@@ -73,8 +73,8 @@
 
 @media (max-width: 640px) {
   .stretch-pill {
-    padding: 0 6px;
-    gap: 4px;
+    padding: 0 var(--space-1);
+    gap: var(--space-1);
     font-size: 11px;
   }
 }

@@ -60,6 +60,7 @@ export function MoreMenu({
   disabled,
   loading,
   plain,
+  tool,
   tabIndex,
   title,
   className,
@@ -76,6 +77,8 @@ export function MoreMenu({
   loading?: boolean;
   /** A bordered trigger at the size of the plain buttons beside it (a details pane's actions). */
   plain?: boolean;
+  /** The round 28px tool of a header's or a panel's toolbar, in place of the 32 square. */
+  tool?: boolean;
   /** -1 in a list whose rows take the keys (a slide rail): the row reaches it, Tab skips it. */
   tabIndex?: number;
   /** On the trigger (a row's place for it). */
@@ -93,8 +96,8 @@ export function MoreMenu({
       onClosed={onClosed}
       trigger={
         <Button
-          variant={plain ? undefined : "ghost"}
-          size={plain ? undefined : "sm"}
+          variant={tool ? "tool" : plain ? undefined : "ghost"}
+          size={tool ? "xs" : plain ? undefined : "sm"}
           iconOnly
           icon="more"
           className={cx("ac-more", className)}

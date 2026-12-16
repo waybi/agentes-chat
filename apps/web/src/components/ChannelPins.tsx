@@ -3,7 +3,7 @@ import { clockAt } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
 import { pinPreview, pinsIn } from "@agenteschat/client/lib/pins";
 import { appAuthor } from "@agenteschat/client/lib/via";
-import { AppMark, CloseButton, CountChip, Icon, Popover } from "@agenteschat/ui";
+import { AppMark, Button, CloseButton, CountChip, Icon, Popover } from "@agenteschat/ui";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
@@ -47,14 +47,15 @@ export function ChannelPinsButton({ channelId, channelName }: { channelId: strin
   const { t } = useTranslation();
   return (
     <PinsPopover channelId={channelId} channelName={channelName} align="end">
-      <button
-        type="button"
-        className="ac-btn ac-btn--ghost ac-btn--icon channel__icon channel__pin"
+      <Button
+        variant="tool"
+        size="xs"
+        iconOnly
+        icon="pin"
+        className="channel__icon channel__pin"
         aria-label={t("channel.header.pins")}
         title={t("channel.header.pins")}
-      >
-        <Icon name="pin" />
-      </button>
+      />
     </PinsPopover>
   );
 }

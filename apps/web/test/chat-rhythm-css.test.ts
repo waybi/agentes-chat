@@ -64,11 +64,15 @@ const subject = (selector: string) =>
     .at(-1) ?? "";
 const named = (selector: string, cls: string) => new RegExp(`\\.${cls}(?![\\w-])`).test(subject(selector));
 
-test("one token pair per look, the same numbers the phone reads", () => {
+test("one token pair per look, the phone's numbers; the web's own rows at the root", () => {
   const { comfortable, bubbles, compact } = CHAT_RHYTHM;
   expect(CHAT_RHYTHM.left).toEqual(comfortable);
+  // The web's default rows are prototype v2's: 8 above and below a message, 16 between turns, on the spacing scale.
+  expect(px(last(":root", "--msg-part-gap"))).toBe(8);
+  expect(px(last(":root", "--msg-turn-gap"))).toBe(16);
+  expect(px(last(":root", "--msg-block"))).toBe(8);
+  // Every look keeps the numbers the phone reads.
   for (const [selector, r] of [
-    [":root", comfortable],
     ['[data-look="bubbles"]', bubbles],
     ['[data-look="compact"]', compact],
   ] as const) {
@@ -79,8 +83,7 @@ test("one token pair per look, the same numbers the phone reads", () => {
 });
 
 test("a card under a message stands the card gap off it, in its row or in one of its own, in every look", () => {
-  for (const { card } of Object.values(CHAT_RHYTHM))
-    expect(`${card}px`).toBe(last(":root", "--msg-card-gap") as string);
+  for (const { card } of Object.values(CHAT_RHYTHM)) expect(px(last(":root", "--msg-card-gap"))).toBe(card);
   const gapped = (s: string, p: string, v: string) =>
     rules(css).some(
       (r) => r.selectors.some((x) => x.includes(s)) && r.declarations.some(([k, w]) => k === p && w === v),
@@ -183,7 +186,7 @@ test("an event pill is a part: the body sets its top, and a bubble's tab stands 
       ".ac-msg .ac-msg__body > .ac-msg__head + :is(.ac-msg__text, .ac-msg__error-row, .rq-done, .rq-open)",
       "margin-top",
     ),
-  ).toBe("2px");
+  ).toBe("0");
 });
 
 /** A length the sheet wrote (`32px`, `0`, `calc((var(--msg-line) - 32px)/2)`), in px, at the tokens' values. */
@@ -204,8 +207,6 @@ test("a failed reply's reason sits under the name like the text it stands for, i
   expect(last(reason, "font-size")).toBe("var(--msg-text)");
   expect(last(reason, "line-height")).toBe("var(--msg-line)");
   const line = px(last(reason, "line-height"));
-  // The prototype v2 theme's default (13.5px words on 21px), where the kit's was 14px on 24px.
-  expect(line).toBe(21);
   // The × hangs over the reason's first line by as much as it outgrows it: centred on it, and the row no taller than
   // its words. On touch too: a small button keeps its 32 plate there, only its target grows.
   const at = (sheet: string, selector: string) =>

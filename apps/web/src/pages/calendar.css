@@ -253,13 +253,13 @@ html:not([data-pointer]) .cal-week__daybtn:focus-visible {
 .cal-chip[data-past] {
   --cal-fill: color-mix(in srgb, var(--cal-accent) 7%, var(--raised));
   --cal-fill-on: color-mix(in srgb, var(--cal-accent) 12%, var(--raised));
-  --cal-ink: color-mix(in srgb, var(--cal-accent) 35%, var(--muted));
+  --cal-ink: color-mix(in srgb, var(--cal-accent) 35%, var(--ink));
 }
 [data-theme="dark"] .cal-chip {
   --cal-ink: color-mix(in srgb, var(--cal-light) 45%, var(--ink));
 }
 [data-theme="dark"] .cal-chip[data-past] {
-  --cal-ink: color-mix(in srgb, var(--cal-light) 20%, var(--muted));
+  --cal-ink: color-mix(in srgb, var(--cal-light) 20%, var(--ink));
 }
 .cal-chip:hover,
 .cal-chip[aria-pressed="true"] {

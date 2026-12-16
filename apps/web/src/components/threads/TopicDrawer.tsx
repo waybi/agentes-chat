@@ -147,8 +147,8 @@ function DrawerHead({
       <span className="topic-drawer__acts">
         {extra}
         <Button
-          size="sm"
-          variant="ghost"
+          size="xs"
+          variant="tool"
           iconOnly
           icon={full ? "fullscreenExit" : "fullscreen"}
           aria-pressed={full}
@@ -157,8 +157,8 @@ function DrawerHead({
           onClick={onToggleFull}
         />
         <Button
-          size="sm"
-          variant="ghost"
+          size="xs"
+          variant="tool"
           iconOnly
           icon="star"
           aria-pressed={starred}
@@ -167,8 +167,8 @@ function DrawerHead({
           onClick={onStar}
         />
         <Button
-          size="sm"
-          variant="ghost"
+          size="xs"
+          variant="tool"
           iconOnly
           icon="link"
           aria-label={t("threads.drawer.copyLink")}
@@ -176,8 +176,8 @@ function DrawerHead({
           onClick={onCopy}
         />
         <Button
-          size="sm"
-          variant="ghost"
+          size="xs"
+          variant="tool"
           iconOnly
           icon="download"
           disabled={!onDownload}

@@ -923,7 +923,7 @@ export function Sidebar() {
   // The column's tiles move the focus with ↑ and ↓ (a vertical toolbar), Home and End to its ends.
   const columnKeys = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     if (e.altKey || e.shiftKey || e.metaKey || e.ctrlKey) return;
-    const tiles = [...e.currentTarget.querySelectorAll<HTMLElement>(".sidebar__tile, .sidebar__col .ac-btn")].filter(
+    const tiles = [...e.currentTarget.querySelectorAll<HTMLElement>(".sidebar__tile")].filter(
       (el) => el.offsetParent !== null || el === document.activeElement,
     );
     const at = tiles.indexOf(document.activeElement as HTMLElement);
@@ -1060,7 +1060,20 @@ export function Sidebar() {
             <span className="sidebar__col-gap" />
             <AgoraButton className="sidebar__agora" align="end" />
             <SettingsEntry />
-            <Button {...collapseProps} className="sidebar__collapse" />
+            <button
+              type="button"
+              className="sidebar__tile sidebar__collapse"
+              data-sidebar-toggle=""
+              aria-label={collapseLabel}
+              title={collapseLabel}
+              aria-expanded={collapseProps["aria-expanded"]}
+              onClick={collapseProps.onClick}
+            >
+              <Icon name="sidebar" />
+              <span className="sidebar__tile-label" aria-hidden="true">
+                {collapseLabel}
+              </span>
+            </button>
           </div>
           <div className="sidebar__main">{main}</div>
         </>

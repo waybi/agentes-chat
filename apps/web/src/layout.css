@@ -576,13 +576,13 @@ p {
   flex: 1;
 }
 .sidebar__org-name {
-  font-weight: 700;
+  font-weight: 600;
   line-height: 18px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 15.5px;
-  letter-spacing: -0.015em;
+  font-size: var(--text-base);
+  letter-spacing: 0;
 }
 .sidebar__org-meta {
   font-size: 12px;
@@ -601,7 +601,7 @@ p {
   align-items: center;
   flex: none;
   gap: 4px;
-  font-size: 12px;
+  font-size: var(--text-fine);
   line-height: 16px;
   color: var(--ink-muted);
 }
@@ -1451,12 +1451,11 @@ html:not([data-pointer]) .member-row--add:focus-visible {
 /* A count pill (`.ac-count`, which centres the number) in red; proportional digits, so a lone "1" isn't set in a
    "0"'s width off to one side. */
 .sidebar__unread {
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  background: var(--danger);
-  color: var(--raised);
-  font-size: 11.5px;
+  /* The kit's counter badge at the sidebar's size (the red unread mark): 17px high, 10.5px figures. */
+  --count-h: 17px;
+  --count-fs: var(--text-2xs);
+  background: var(--red);
+  color: #fff;
   font-weight: 700;
   font-variant-numeric: normal;
 }
@@ -4443,9 +4442,10 @@ html:not([data-pointer]) .level-pill:focus-visible {
   gap: var(--space-2);
   flex: 1;
   min-width: 0;
-  padding: 4px;
+  min-height: 0;
+  padding: var(--space-1) var(--space-2);
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-item);
   background: transparent;
   color: var(--ink);
   font: inherit;
@@ -12222,21 +12222,24 @@ html[data-menu-overlay] .shell {
 .sidebar:not([data-rail="true"]) :is(.sidebar__group, .sidebar__section-body) {
   gap: 1px;
 }
-/* Rows: 32px, 14px text; 16px muted icons 8 from the plate's every edge, faces 32 with 8 around them too (48 rows). */
+/* Rows: the prototype's own, 4px over and under an 18px line of 13px text; 14px muted icons 4 from the plate's
+   edges, faces 24 with 4 around them. */
 .sidebar:not([data-rail="true"]) .sidebar__item {
-  --item-r: var(--control-r-sm);
-  min-height: 32px;
-  padding: 0 8px;
-  gap: 8px;
-  font-size: 14px;
+  --item-r: var(--radius-row);
+  min-height: 0;
+  padding: var(--space-1) var(--space-2);
+  gap: var(--space-2);
+  font-size: var(--text-md);
+  line-height: 18px;
 }
 .sidebar:not([data-rail="true"]) .sidebar__foot {
   gap: 4px;
 }
 .sidebar:not([data-rail="true"]) .sidebar__item > .ac-icon {
-  width: 16px;
-  height: 16px;
-  color: var(--ink-muted);
+  width: 14px;
+  height: 14px;
+  margin: 0 var(--space-1);
+  color: var(--muted);
 }
 /* A channel's "#" is no louder than a category's chevron: their size, their faint ink, centred in the icons' place,
    so its name starts where every name does, in a category or not. */
@@ -12246,11 +12249,11 @@ html[data-menu-overlay] .shell {
   margin: 0 1px;
   color: var(--faint);
 }
-/* Faces on the rail. */
+/* Faces: the list's own size (`--sidebar-agent-face`); the rail's own rule below keeps the rail's. */
 .sidebar__item > .ac-avatar--sm {
-  width: var(--sidebar-rail-face);
-  height: var(--sidebar-rail-face);
-  font-size: 12px;
+  width: var(--sidebar-agent-face);
+  height: var(--sidebar-agent-face);
+  font-size: var(--text-xs);
 }
 /*
  * Faces in the full list: a message's size (`--name-face`), 8 from the plate's edges (48 rows). A name alone centres on
@@ -12258,12 +12261,12 @@ html[data-menu-overlay] .shell {
  * it, what ends the row on its middle.
  */
 .sidebar:not([data-rail="true"]) .sidebar__item > .ac-avatar--sm {
-  width: var(--name-face);
-  height: var(--name-face);
-  font-size: 13px;
+  width: var(--sidebar-agent-face);
+  height: var(--sidebar-agent-face);
+  font-size: var(--text-xs);
 }
 .sidebar:not([data-rail="true"]) .sidebar__item:has(> .ac-avatar) {
-  padding-block: 8px;
+  padding-block: var(--space-1);
 }
 /* An agent's row breathes: the face 12px from its words, a little air between the name and its line. Its face keeps
    the 8px from the plate's edges every face row has. */
@@ -12295,10 +12298,10 @@ html[data-menu-overlay] .shell {
 .sidebar__section-head {
   display: flex;
   align-items: center;
-  gap: 2px;
-  min-height: 28px;
-  margin-bottom: 4px;
-  padding-right: var(--space-2);
+  gap: 0;
+  min-height: 0;
+  margin-bottom: 0;
+  padding: var(--space-1);
 }
 /* A category's header is laid out as a row: its chevron centred in the icons' place, its name in the names' column. */
 .sidebar__section-toggle {
@@ -12306,9 +12309,9 @@ html[data-menu-overlay] .shell {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 28px;
-  padding: 0 8px;
+  gap: var(--space-2);
+  min-height: 0;
+  padding: var(--space-1) var(--space-2);
   border: 0;
   border-radius: var(--control-r-sm);
   background: transparent;
@@ -12327,8 +12330,9 @@ html:not([data-pointer]) .sidebar__section-toggle:focus-visible {
 }
 .sidebar__section-head .sidebar__label {
   padding: 0;
-  font-size: 13px;
-  font-weight: 650;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 18px;
   letter-spacing: -0.005em;
   text-transform: none;
   color: inherit;
@@ -12876,7 +12880,7 @@ html:not([data-pointer]) .sidebar__more:focus-visible {
 }
 /* 16px over each part's title with the list's own gap. */
 .sidebar:not([data-rail="true"]) .sidebar__block + .sidebar__block {
-  margin-top: 10px;
+  margin-top: var(--space-3);
 }
 .sidebar[data-rail="true"] .sidebar__block {
   display: contents;
@@ -12902,10 +12906,10 @@ html:not([data-pointer]) .sidebar__more:focus-visible {
     color 0.15s;
 }
 .sidebar__grip {
-  height: 28px;
+  height: 26px;
 }
 .sidebar__block[data-section="tools"] > .sidebar__grip {
-  height: 32px;
+  height: 26px;
 }
 .sidebar__tools > .sidebar__item {
   position: relative;
@@ -15204,10 +15208,6 @@ html:not([data-pointer]) .store-back:focus-visible {
     background-color 0.15s,
     color 0.15s;
 }
-.sidebar__tile > .ac-icon {
-  width: var(--control-icon-md);
-  height: var(--control-icon-md);
-}
 .sidebar__tile:hover,
 .sidebar__tile[data-state="open"] {
   background: var(--side-hover);
@@ -15262,12 +15262,6 @@ html:not([data-pointer]) .sidebar__tile:focus-visible {
 /* The tools keep their order by dragging and Alt+Shift+↑/↓ (ToolList): no grip on a tile, the tile is what moves. */
 .sidebar__col .sidebar__tool-grip {
   display: none;
-}
-.sidebar__col :is(.sidebar__collapse, .sidebar__agora).ac-btn {
-  flex: none;
-  width: var(--control-h-md);
-  height: var(--control-h-md);
-  border-radius: var(--control-r-md);
 }
 /* The workspace's name opens its menu: no chevron beside it (the column took the room it had). */
 .sidebar[data-layout="column"] .sidebar__org-button > .ac-icon:last-child {
@@ -15450,9 +15444,9 @@ html:not([data-pointer]) .sidebar__resize:focus-visible::after {
   padding-right: calc(var(--acts-room, 32px) - 8px);
 }
 .sidebar[data-layout="column"] .sidebar__item > .ac-avatar--sm {
-  width: 24px;
-  height: 24px;
-  font-size: 11px;
+  width: var(--sidebar-agent-face);
+  height: var(--sidebar-agent-face);
+  font-size: var(--text-xs);
 }
 .sidebar[data-layout="column"] :is([data-agent-row] > .sidebar__item, .sidebar__item[data-right-hand]) {
   gap: var(--sidebar-agent-gap);
@@ -15501,7 +15495,7 @@ html:not([data-pointer]) .sidebar__resize:focus-visible::after {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 2px;
+  gap: 0;
   min-width: 0;
 }
 .sidebar__lines-top,
@@ -15513,18 +15507,18 @@ html:not([data-pointer]) .sidebar__resize:focus-visible::after {
 }
 /* The top line is the name's line height, so `.ac-captop` lifts it until the name's capitals meet the face's top. */
 .sidebar__lines-top {
-  line-height: 20px;
+  line-height: 18px;
 }
 .sidebar__lines-top > .sidebar__item-label {
   flex: 0 1 auto;
-  line-height: 20px;
+  line-height: 18px;
 }
 .sidebar__time {
   flex: none;
   margin-left: auto;
-  padding-left: 4px;
-  font-size: 12px;
-  line-height: 18px;
+  padding-left: var(--space-1);
+  font-size: var(--text-xs);
+  line-height: 16px;
   color: var(--faint);
   font-variant-numeric: tabular-nums;
 }
@@ -15534,8 +15528,8 @@ html:not([data-pointer]) .sidebar__resize:focus-visible::after {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--text-fine);
+  line-height: 16px;
   color: var(--muted);
 }
 .sidebar__preview-lead {
@@ -15573,4 +15567,163 @@ html:not([data-pointer]) .sidebar__section-name:focus-visible,
     width: min(368px, calc(100vw - 56px));
     padding: 0;
   }
+}
+
+/* ── The workbench as prototype v2 draws it ────────────────────────────────────────────────────────────────────
+   The Mac's own language: flat panes (no floating sheet around the work), a 64px rail of 48px tiles with the name
+   under the icon, a 300px list of 13px rows on the sidebar's grey. The tokens (packages/ui/src/styles/tokens.css) and
+   the kit's components carry the rest; what follows is layout alone, on the spacing scale. */
+@media (min-width: 761px) {
+  .shell__work {
+    --sheet-top: 0px;
+    padding: 0;
+  }
+  .shell__pages,
+  [data-theme="light"] .shell__pages {
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+/* The page's surface is the chat's own; a pane beside it takes the grey one for itself. */
+html .shell__main {
+  --bg: inherit;
+  --surface: inherit;
+  background: var(--bg);
+}
+/* The header: no line under it, the conversation's own surface behind it. */
+html .channel__header {
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 0;
+  background: none;
+}
+@media (min-width: 761px) {
+  .shell__main--chat > .channel__header:not(.thread-head) {
+    min-height: var(--control-h-lg);
+  }
+}
+.channel__line {
+  column-gap: var(--space-2);
+}
+html .channel__messages {
+  padding: var(--space-1) 0 var(--space-3);
+}
+html .channel__composer {
+  padding: var(--space-2) var(--space-3) var(--space-3);
+}
+/* The rail: an icon over its name. */
+html .sidebar__col {
+  gap: var(--space-1);
+  padding: var(--space-3) 0 var(--space-2);
+}
+html .sidebar__tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  width: 48px;
+  height: auto;
+  min-height: 44px;
+  padding: var(--space-1) 0;
+  border-radius: var(--radius-item);
+  color: var(--muted);
+  font-size: var(--text-2xs);
+  font-weight: 400;
+  line-height: 1.2;
+}
+.sidebar__tile:hover,
+.sidebar__tile[data-state="open"],
+.sidebar__tile[data-status="active"] {
+  background: var(--plate);
+  color: var(--ink);
+}
+.sidebar__tile[data-status="active"] {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+.sidebar__tile-label {
+  max-width: 100%;
+  /* A long name takes two lines at most; the tile's tip says it whole. */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: break-word;
+  hyphens: auto;
+  text-align: center;
+}
+.sidebar__tile > .sidebar__tile-count {
+  background: var(--red);
+}
+html .sidebar__col-line {
+  width: 32px;
+  margin: var(--space-1) 0;
+}
+/* The list: 300 wide beside the rail (64 + 300), 13px rows on the grey. */
+html .sidebar {
+  --side-hover: var(--plate);
+  --side-chosen: color-mix(in srgb, var(--ink) 8%, transparent);
+  --side-active: color-mix(in srgb, var(--ink) 8%, transparent);
+  --sidebar-agent-face: var(--space-6);
+  --sidebar-agent-gap: var(--space-2);
+}
+.sidebar[data-rail="true"] {
+  --sidebar-agent-face: var(--sidebar-rail-face);
+}
+/* The person's own width (`--sidebar-w`, dragged by SidebarGrip) still wins; else 64 + 300. */
+@media (min-width: 1200px) {
+  .sidebar[data-layout="column"]:not([data-rail="true"]) {
+    flex-basis: var(--sidebar-w, 364px);
+    width: var(--sidebar-w, 364px);
+  }
+}
+html .sidebar__main {
+  gap: var(--space-2);
+  padding: var(--space-2);
+}
+.workspace-sky,
+.sidebar__horizon {
+  display: none;
+}
+html .sidebar__org {
+  min-height: 0;
+}
+html .sidebar__org-line {
+  font-size: var(--text-fine);
+}
+.sidebar:not([data-rail="true"]) .sidebar__scroll {
+  gap: var(--space-1);
+}
+.sidebar:not([data-rail="true"]) .sidebar__item.sidebar__item--lines {
+  height: auto;
+}
+.sidebar:not([data-rail="true"]) .sidebar__item > .sidebar__channel-icon {
+  width: 14px;
+  height: 14px;
+  margin: 0 var(--space-1);
+  color: var(--muted);
+}
+html .sidebar__item-label {
+  font-weight: 500;
+}
+.sidebar__item[data-status="active"] .sidebar__item-label {
+  font-weight: 600;
+}
+.sidebar__lines-sub {
+  font-size: var(--text-fine);
+  line-height: 16px;
+}
+html .sidebar__user {
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-item);
+  background: var(--raised);
+  box-shadow: var(--e1);
+}
+html .sidebar__user-name {
+  font-size: var(--text-mid);
+  font-weight: 600;
+}
+.sidebar__feedback .sidebar__item {
+  font-size: var(--text-sm);
+  color: var(--muted);
 }

@@ -47,14 +47,23 @@ const WAIT_ICON: Partial<Record<ThreadWorkState, IconName>> = {
  * "Arquivada": an icon and a word, never a dot. "Trabalhando" is the word alone where the face of the agent at it is
  * beside the chip; `face` where none is: its small face at work leads it.
  */
+/** The topics pane's palette for a topic's state: the system's, by the kit's chip tones. */
+const SYSTEM_TONE = { you: "accent", work: "purple", go: "green", wait: "orange", closed: "quiet" } as const;
+
 export function ThreadStatusChip({
   thread,
   className,
   face = false,
+  size,
+  system = false,
 }: {
   thread: Pick<ThreadInfo, "state" | "working" | "needsYou" | "wait" | "laterAt" | "worker">;
   className?: string;
   face?: boolean;
+  /** `sm`: the compact chip of a list's row. */
+  size?: "md" | "sm";
+  /** The system's palette (the topics pane's: yours, working, in progress, waiting, closed) in place of the kit's. */
+  system?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const status = threadStatus(thread);
@@ -73,10 +82,11 @@ export function ThreadStatusChip({
           : status === "open"
             ? "go"
             : "closed";
-  const stateClass = `thread-chip--${state}`;
+  const stateClass = system ? undefined : `thread-chip--${state}`;
+  const tone = system ? SYSTEM_TONE[state] : status === "needsYou" ? "waiting" : "neutral";
   if (wait && icon) {
     return (
-      <Chip icon={icon} tone="neutral" className={cx("thread-chip", stateClass, className)}>
+      <Chip icon={icon} tone={tone} size={size} className={cx("thread-chip", stateClass, className)}>
         {threadWorkWord(t, wait, { at: thread.laterAt, locale: i18n.language })}
       </Chip>
     );
@@ -85,7 +95,8 @@ export function ThreadStatusChip({
     <Chip
       icon={status === "working" ? undefined : STATUS_ICON[status]}
       lead={status === "working" && face ? <WorkingFace agentId={thread.worker} /> : undefined}
-      tone={status === "needsYou" ? "waiting" : "neutral"}
+      tone={tone}
+      size={size}
       className={cx("thread-chip", stateClass, className)}
     >
       {t(`threads.status.${status}`)}

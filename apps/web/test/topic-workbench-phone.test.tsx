@@ -112,9 +112,7 @@ describe("the phone's topics", () => {
     // The header's conversation view switcher is not hidden at this width.
     const topics = screen().getByRole("tab", { name: /^Threads/ });
     expect(topics.getAttribute("aria-selected")).toBe("true");
-    await act(async () =>
-      fireEvent.mouseDown(screen().getByRole("tab", { name: "Mensagens" }), { button: 0 }),
-    );
+    await act(async () => fireEvent.mouseDown(screen().getByRole("tab", { name: "Mensagens" }), { button: 0 }));
     await waitFor(() => expect(workbench()).toBeNull(), { timeout: 5000 });
   });
 });

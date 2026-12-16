@@ -46,7 +46,7 @@ export function ConversationMoreMenu({ build }: { build: () => MenuEntry[] }) {
   const { t } = useTranslation();
   const label = t("channel.header.more");
   return (
-    <MoreMenu label={label} className="channel__icon">
+    <MoreMenu label={label} className="channel__icon" tool>
       <Entries build={build} />
     </MoreMenu>
   );

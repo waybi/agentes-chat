@@ -136,8 +136,8 @@ export function TopicWorkbench({
         {phone && !detailOnly && onBackToMessages && (
           <div className="topic-workbench__nav">
             <Button
-              size="sm"
-              variant="ghost"
+              size="xs"
+              variant="tool"
               iconOnly
               icon="chevronLeft"
               aria-label={t("threads.workbench.backToMessages")}
@@ -154,8 +154,8 @@ export function TopicWorkbench({
           <span className="topic-workbench__sp" />
           {/* Always here, as the prototype's own bar has it: with nothing unread it stays, disabled. */}
           <Button
-            size="sm"
-            variant="ghost"
+            size="xs"
+            variant="glass"
             disabled={unreadIds.length === 0}
             loading={markAllRead.isPending}
             aria-label={t("unreads.markAll")}
@@ -168,7 +168,7 @@ export function TopicWorkbench({
         <div className="topic-workbench__tools">
           <div className="topic-workbench__tabs">
             <Segmented
-              size="sm"
+              size="xs"
               label={t("threads.tabsLabel")}
               value={tab}
               onValueChange={setTab}
@@ -178,7 +178,7 @@ export function TopicWorkbench({
           <div className="topic-workbench__find">
             <span className="topic-workbench__search">
               <SearchField
-                size="sm"
+                size="xs"
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 onClear={() => setQ("")}
@@ -188,7 +188,7 @@ export function TopicWorkbench({
               />
             </span>
             {!missions && (
-              <FilterToggle icon="waiting" pressed={needsYou} onPressedChange={setNeedsYou}>
+              <FilterToggle size="xs" icon="waiting" pressed={needsYou} onPressedChange={setNeedsYou}>
                 {t("threads.needsYou")}
               </FilterToggle>
             )}
@@ -212,6 +212,7 @@ export function TopicWorkbench({
                       title={group.label}
                       count={group.threads.length}
                       level={3}
+                      align="center"
                     />
                     {group.threads.map((thread) => (
                       <TopicRow
@@ -261,8 +262,8 @@ export function TopicWorkbench({
             {detailOnly && onBackFromDetail && (
               <div className="topic-workbench__nav">
                 <Button
-                  size="sm"
-                  variant="ghost"
+                  size="xs"
+                  variant="tool"
                   iconOnly
                   icon="chevronLeft"
                   aria-label={t("threads.workbench.backToList")}
@@ -426,7 +427,7 @@ function TopicRow({
         ) : null}
         <div className="topic-row__meta">
           {resolved ? (
-            <Chip className="topic-chip topic-chip--resolve">
+            <Chip size="sm" tone="orange" outline className="topic-chip topic-chip--resolve">
               {t("threads.resolvedTag")}
               <ChipButton
                 className="topic-chip__x"
@@ -442,7 +443,7 @@ function TopicRow({
               </ChipButton>
             </Chip>
           ) : (
-            <ThreadStatusChip thread={thread} className="topic-chip" />
+            <ThreadStatusChip thread={thread} className="topic-chip" size="sm" system />
           )}
           {mission && (
             <span

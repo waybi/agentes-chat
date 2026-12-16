@@ -26,9 +26,9 @@ describe("the channel header, as Discord's", () => {
     const line = header.querySelector(":scope > .ac-actline.channel__line") as HTMLElement;
     expect(line.firstElementChild?.matches(".channel__head-text")).toBe(true);
     expect(line.lastElementChild?.matches(".channel__acts")).toBe(true);
-    // Their clear plate at rest is the kit ghost's: no app rule draws it.
+    // Each is the kit's `tool` (the 28px round tool of a capsule): no app rule draws its plate.
     for (const b of header.querySelectorAll(".channel__acts > .channel__icon"))
-      expect([b.getAttribute("aria-label"), b.classList.contains("ac-btn--ghost")]).toEqual([
+      expect([b.getAttribute("aria-label"), b.classList.contains("ac-btn--tool")]).toEqual([
         b.getAttribute("aria-label"),
         true,
       ]);

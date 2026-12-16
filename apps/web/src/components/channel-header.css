@@ -1,16 +1,13 @@
 /* A channel's header (ChannelHeader.tsx): the name, then icon buttons of one size and the search field. */
 .channel__header:has(.channel__head-text) {
   flex-wrap: nowrap;
-  min-height: 56px;
-  padding-top: 8px;
-  padding-bottom: 8px;
 }
 /* A conversation's own header, a channel's or a DM's, stands as tall in both (a DM's face and its line, the glyphs with
    12 over and under them), so moving between them never moves the conversation, and the column's header beside it
    (`SideHead`) keeps one height. A panel's header (`.thread-head`) keeps its own. */
 @media (min-width: 761px) {
   .shell__main--chat > .channel__header:not(.thread-head) {
-    min-height: calc(var(--control-h-md) + 2 * var(--space-3));
+    min-height: var(--control-h-lg);
   }
 }
 /* A channel's or a DM's name and the header's glyphs (`.channel__acts`) are an action line: the glyphs share the
@@ -43,12 +40,17 @@
   overflow-wrap: anywhere;
 }
 /* On the capitals of the name's first line (24px), as an `.ac-iconline` lead: a name that wraps keeps its # there. */
+/* The # on a tile of the accent's weak plate (prototype v2). */
 .channel__title-hash.ac-icon {
   flex: none;
-  width: 20px;
-  height: 20px;
-  color: var(--faint);
-  translate: 0 calc(12px - var(--cap-mid) - 50%);
+  box-sizing: border-box;
+  width: var(--space-6);
+  height: var(--space-6);
+  padding: var(--space-1);
+  border-radius: var(--radius-row);
+  background: var(--accent-soft);
+  color: var(--accent);
+  translate: none;
 }
 .channel__head-text .channel__topic {
   flex: 1 1 0%;
@@ -74,12 +76,16 @@
   text-overflow: ellipsis;
   color: var(--muted);
 }
-/* The header's glyphs: 32 boxes 8 apart at every width, the last one's ink on the header's padding line. */
+/* The header's tools (prototype v2): one glass capsule, 28px round buttons in it (the kit's `tool`), none apart. */
 .channel__acts {
   flex: none;
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 0;
+  padding: var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--glass-ctl);
+  box-shadow: var(--e1);
 }
 /* A conversation's switch between its two views, beside its name: the prototype's header reads who, the switch, a
    spring, then the tools. The spring is the switch's own end margin, so the tools keep the line's end. */
@@ -119,58 +125,19 @@
 }
 /* Hover, pressed or open: the plate every icon button takes, and the icon brightens. Its target grows to 44 past the
    box, 4 to each side, so two boxes 8 apart never share one (`::after`). */
-.channel__icon.ac-btn {
-  position: relative;
-  width: var(--control-h-sm);
-  min-width: var(--control-h-sm);
-  height: var(--control-h-sm);
-  min-height: var(--control-h-sm);
-  margin: 0;
-  padding: 0;
-  color: var(--muted);
-}
-.channel__icon.ac-btn::after {
-  content: "";
-  position: absolute;
-  inset: calc((var(--control-h-sm) - var(--touch-target)) / 2) calc(-1 * var(--space-1));
-}
-.channel__acts > .channel__icon.ac-btn:last-child {
-  margin-right: calc((20px - var(--control-h-sm)) / 2);
-}
-.channel__icon.ac-btn:hover,
-.channel__icon.ac-btn:active,
-.channel__icon.ac-btn[aria-pressed="true"],
-.channel__icon.ac-btn[aria-expanded="true"] {
-  background: var(--plate);
-  box-shadow: none;
-}
-.channel__icon.ac-btn > .ac-icon {
-  width: 20px;
-  height: 20px;
-}
-.channel__icon.ac-btn:hover,
-.channel__icon.ac-btn[aria-pressed="true"],
-.channel__icon.ac-btn[aria-expanded="true"] {
-  color: var(--ink);
-}
-html:not([data-pointer]) .channel__icon.ac-btn:focus-visible {
-  box-shadow: var(--focus-ring);
-}
 /* An ink pill (the page's color on the ink), as the sidebar's red one but neutral: a count of threads, not a call on
    me. The ring of the header's color cuts it from the glyph. The rail's 16px count's type (10px): at 10.5px the
    figures' cap box rounds half a pixel low on a 2x screen. */
 .channel__icon-count.ac-count {
+  --count-h: 16px;
+  --count-fs: var(--text-2xs);
   position: absolute;
   top: -1px;
   right: 1px;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  font-size: 10px;
   font-weight: 700;
-  color: var(--pane);
-  background: var(--ink2);
-  box-shadow: 0 0 0 2px var(--pane);
+  color: var(--bg);
+  background: var(--ink);
+  box-shadow: 0 0 0 2px var(--glass-ctl);
 }
 .members-sheet .channel__icon-count.ac-count {
   box-shadow: 0 0 0 2px var(--side);
@@ -315,4 +282,98 @@ html:not([data-pointer]) .channel__icon.ac-btn:focus-visible {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
+}
+
+/* ── The header as prototype v2 draws it: who pill, 28px switch, a capsule of tools ──────────────────────────── */
+/* A DM's who: the face, the name and its role on one line, in a glass pill. */
+.channel__line:has(> .channel__views) > .dm-who {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-h-sm);
+  margin: 0;
+  padding: 0 var(--space-2) 0 var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--glass-ctl);
+  box-shadow: var(--e1);
+}
+.channel__line:has(> .channel__views) > .dm-who > .dm-who__text {
+  display: flex;
+  align-items: center;
+  column-gap: var(--space-2);
+  height: 100%;
+  min-width: 0;
+}
+.channel__line:has(> .channel__views) > .dm-who > .dm-who__text > :first-child {
+  flex: none;
+  float: none;
+  margin: 0;
+}
+.channel__line:has(> .channel__views) > .dm-who > .dm-who__text > .channel__title {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-block-start: 0;
+  font-size: var(--text-base);
+  font-weight: 600;
+  line-height: 19px;
+  white-space: nowrap;
+}
+.channel__line:has(> .channel__views) > .dm-who > .dm-who__text > .channel__topic {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: var(--text-fine);
+  line-height: 16px;
+  color: var(--muted);
+}
+/* A channel's name: the same pill, its # on an accent tile. */
+.channel__line:has(> .channel__views) > .channel__head-text {
+  /* The pill hugs its words; the switch's own spring takes the rest of the line. */
+  flex: 0 1 auto;
+  align-items: center;
+  column-gap: var(--space-2);
+  height: var(--control-h-sm);
+  padding: 0 var(--space-2) 0 var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--glass-ctl);
+  box-shadow: var(--e1);
+}
+.channel__line:has(> .channel__views) > .channel__head-text .channel__title {
+  align-items: center;
+  gap: var(--space-2);
+  padding-block: 0;
+  font-size: var(--text-base);
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 19px;
+}
+.channel__line:has(> .channel__views) > .channel__head-text .channel__topic {
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  contain: none;
+  max-width: 36vw;
+  height: auto;
+  font-size: var(--text-fine);
+  line-height: 16px;
+}
+.channel__line:has(> .channel__views) > .channel__head-text .channel__topic::before {
+  display: none;
+}
+.channel__line:has(> .channel__views) > .channel__head-text .channel__topic > span {
+  line-height: 16px;
+  color: var(--muted);
+}
+/* The model picker inside the capsule: a plain item, 28px, the plate on hover. */
+.channel__acts > .mp-trigger.channel__brain {
+  height: var(--control-h-xs);
+  min-height: var(--control-h-xs);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+  font-size: var(--text-sm);
+}
+.channel__acts > .mp-trigger.channel__brain:hover {
+  background: var(--plate);
+  box-shadow: none;
 }
