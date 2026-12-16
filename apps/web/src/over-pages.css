@@ -78,10 +78,20 @@
  * words (request-card.css). A request that stands as a line (`.rq-open`, `.rq-done`) keeps its line. Here, unlayered:
  * the cards' own sheets are, so in the app's layer their face and corners won.
  */
-.ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__body :is(.ag-rc, .ag-rcg, .rq) {
+.ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__body :is(.ag-rc, .ag-rcg) {
   background: var(--msg-bubble);
   box-shadow: none;
   border-radius: 6px 18px 18px 6px;
+}
+.ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__body .rq {
+  background: var(--raised);
+  box-shadow:
+    inset 0 0 0 1px var(--line2),
+    0 1px 3px rgba(15, 23, 42, 0.05);
+  border-radius: 6px 18px 18px 6px;
+}
+[data-theme="dark"] .ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__body .rq {
+  box-shadow: var(--e1);
 }
 .ac-msg.ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__body > .ac-msg__text ~ :is(.ag-rcs, .rq) {
   margin-top: 3px;
@@ -157,4 +167,202 @@
 html:not([data-pointer]) .wiki-link:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
+}
+
+/* ── Unified Full-Width Structured Turn Cards & Prose (Scheme A across Messages, Topics, and Thread Panels) ──── */
+:is(.channel__col, .topic-workbench__detail, .thread-panel) .channel__messages {
+  padding: var(--space-4) var(--space-4) var(--space-6);
+}
+:is(.channel__col, .topic-workbench__detail, .thread-panel) .channel__messages:not([data-wallpaper]) {
+  background: #fafbfc;
+}
+[data-theme="dark"]
+  :is(.channel__col, .topic-workbench__detail, .thread-panel)
+  .channel__messages:not([data-wallpaper]) {
+  background: var(--bg);
+}
+
+/* Full-width cards and composer filling 100% of the content pane */
+:is(.channel__col, .topic-workbench__detail, .thread-panel) .channel__messages > article {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+}
+/* Clear breathing room between adjacent turn cards (neutralizing the flat-row negative bottom margin) */
+:is(.channel__col, .topic-workbench__detail, .thread-panel)
+  .channel__messages:not([data-look="bubbles"]):not([data-look="compact"])
+  > article {
+  margin-block: var(--space-3) 0;
+}
+:is(.channel__col, .topic-workbench__detail, .thread-panel)
+  .channel__messages:not([data-look="bubbles"]):not([data-look="compact"])
+  > article:is(:first-child, .channel__spacer + article) {
+  margin-block: 0;
+}
+:is(.channel__col, .topic-workbench__detail, .thread-panel)
+  .channel__messages:not([data-look="bubbles"]):not([data-look="compact"])
+  > article[class*="--grouped"] {
+  margin-block: var(--space-1) 0;
+}
+:is(.channel__col, .topic-workbench__detail, .thread-panel) .channel__composer {
+  width: 100%;
+  max-width: none;
+  padding: var(--space-2) var(--space-4) var(--space-3);
+  background: #fafbfc;
+}
+[data-theme="dark"] :is(.channel__col, .topic-workbench__detail, .thread-panel) .channel__composer {
+  background: var(--bg);
+}
+@media (max-width: 760px) {
+  :is(.channel__col, .topic-workbench__detail, .thread-panel) .channel__messages {
+    padding: var(--space-3) var(--space-2) var(--space-4);
+  }
+  :is(.channel__col, .topic-workbench__detail, .thread-panel) .channel__composer {
+    padding: var(--space-2) var(--space-2) var(--space-3);
+  }
+}
+
+/* Structured white turn card for non-own rows in standard comfortable / left reading looks */
+:is(.channel__col, .topic-workbench__detail, .thread-panel)
+  .channel__messages:not([data-look="bubbles"]):not([data-look="compact"])
+  > article:not([class*="--own"]) {
+  padding: var(--space-4);
+  border-radius: var(--radius-btn);
+  background: var(--raised);
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    inset 0 0 0 1px var(--line);
+}
+[data-theme="dark"]
+  :is(.channel__col, .topic-workbench__detail, .thread-panel)
+  .channel__messages:not([data-look="bubbles"]):not([data-look="compact"])
+  > article:not([class*="--own"]) {
+  box-shadow: var(--e1);
+}
+
+/* Continuation turns from the same speaker join cleanly under the turn above */
+:is(.channel__col, .topic-workbench__detail, .thread-panel)
+  .channel__messages:not([data-look="bubbles"]):not([data-look="compact"])
+  > article:not([class*="--own"]):has(+ article[class*="--grouped"]) {
+  border-bottom-left-radius: var(--radius-xs);
+  border-bottom-right-radius: var(--radius-xs);
+}
+:is(.channel__col, .topic-workbench__detail, .thread-panel)
+  .channel__messages:not([data-look="bubbles"]):not([data-look="compact"])
+  > article[class*="--grouped"]:not([class*="--own"]) {
+  padding: var(--space-3) var(--space-4);
+  border-top-left-radius: var(--radius-xs);
+  border-top-right-radius: var(--radius-xs);
+}
+
+/* Subtle header divider under author + timestamp inside a structured turn card */
+:is(.channel__col, .topic-workbench__detail, .thread-panel)
+  .channel__messages:not([data-look="bubbles"]):not([data-look="compact"])
+  > article:not([class*="--own"]):not([class*="--grouped"])
+  > div
+  > div:first-child:not([class*="visually-hidden"]):not(.md) {
+  padding-bottom: var(--space-2);
+  margin-bottom: var(--space-3);
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--line) 72%, transparent);
+}
+
+/* Comfortable prose scale (14px on 23.5px at default md, scaling dynamically with user text-size setting) */
+:is(.channel__col, .topic-workbench__detail, .thread-panel) .md--message {
+  font-size: 1.037em;
+  line-height: 1.68;
+}
+
+/* Rounded 20x20 step number badges for ordered lists */
+:is(.channel__col, .topic-workbench__detail, .thread-panel) .md--message ol > li:not(.md__task) {
+  padding-left: var(--space-8);
+}
+:is(.channel__col, .topic-workbench__detail, .thread-panel) .md--message ol > li:not(.md__task) + li:not(.md__task) {
+  margin-top: var(--space-3);
+}
+:is(.channel__col, .topic-workbench__detail, .thread-panel) .md--message ol > li:not(.md__task)::before {
+  content: counter(md-ol);
+  left: 0;
+  right: auto;
+  top: 2px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-sm);
+  background: #eef2f7;
+  color: #334155;
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.08);
+  font-size: var(--text-fine);
+  font-weight: 700;
+}
+[data-theme="dark"]
+  :is(.channel__col, .topic-workbench__detail, .thread-panel)
+  .md--message
+  ol
+  > li:not(.md__task)::before {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--ink);
+  box-shadow: none;
+}
+
+/* Step title + aligned detail paragraph (`1. Title` followed by blank line + detail paragraph) */
+:is(.channel__col, .topic-workbench__detail, .thread-panel) .md--message ol.md__step-head {
+  margin-top: var(--space-3);
+  font-weight: 650;
+  color: var(--ink);
+}
+:is(.channel__col, .topic-workbench__detail, .thread-panel) .md--message ol.md__step-head:first-child {
+  margin-top: 0;
+}
+:is(.channel__col, .topic-workbench__detail, .thread-panel) .md--message p.md__step-body {
+  margin-top: var(--space-1);
+  padding-left: var(--space-8);
+  color: var(--ink2);
+}
+:is(.channel__col, .topic-workbench__detail, .thread-panel) .md--message .md__li-title {
+  font-weight: 650;
+  color: var(--ink);
+}
+
+/* Opening conclusion banner & closing metadata / handoff boxes */
+:is(.channel__col, .topic-workbench__detail, .thread-panel) .md--message > p[data-prose-role="lead"] {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-row);
+  background: #f3faf6;
+  box-shadow: inset 0 0 0 1px rgba(21, 128, 61, 0.18);
+  color: #14532d;
+  font-weight: 600;
+}
+[data-theme="dark"]
+  :is(.channel__col, .topic-workbench__detail, .thread-panel)
+  .md--message
+  > p[data-prose-role="lead"] {
+  background: rgba(48, 209, 88, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(48, 209, 88, 0.25);
+  color: #86efac;
+}
+:is(.channel__col, .topic-workbench__detail, .thread-panel) .md--message > p[data-prose-role="meta"] {
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  box-shadow: inset 0 1px 0 var(--line);
+}
+:is(.channel__col, .topic-workbench__detail, .thread-panel) .md--message > p[data-prose-role="handoff"] {
+  margin-top: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-row);
+  background: #fffbeb;
+  box-shadow: inset 0 0 0 1px rgba(217, 119, 6, 0.24);
+  color: #78350f;
+}
+[data-theme="dark"]
+  :is(.channel__col, .topic-workbench__detail, .thread-panel)
+  .md--message
+  > p[data-prose-role="handoff"] {
+  background: rgba(255, 159, 10, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(255, 159, 10, 0.26);
+  color: #fcd34d;
+}
+:is(.channel__col, .topic-workbench__detail, .thread-panel) .md--message a[href] {
+  color: var(--agent);
+  text-decoration-color: color-mix(in srgb, var(--agent) 36%, transparent);
 }

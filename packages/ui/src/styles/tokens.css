@@ -2,29 +2,29 @@
 /* agentes — design system 2026-10 (spec: docs/design/refresh-2026-10.md) */
 :root,
 [data-theme="light"] {
-  /* Light is near white: the chat's surface a hair off white, white cards, cool gray for the sidebar, the pane
-     beside the chat and a field's track. Solid colors, so every platform reads the same value. */
-  --bg: #fbfbfd;
+  /* Light is crisp paper: pure white chat canvas and raised cards, light cloud-grey sidebar, and a subtle cool-slate
+     pane beside the chat (topic list, details column, card wells). Solid colors so every platform reads the same. */
+  --bg: #ffffff;
   --raised: #ffffff;
   --raised-2: #ffffff;
-  --sunken: #f1f1f5;
-  /* The app shell: the sidebar's cool gray, and the pane beside the chat (a topic list, a details column). */
-  --side: #e6e6ec;
-  --pane: #f1f1f5;
-  /* A sidebar row under the pointer, and the open one: one plate each, a step of ink into the paper. */
-  --side-hover: color-mix(in srgb, var(--ink) 5%, var(--side));
-  --side-chosen: color-mix(in srgb, var(--ink) 9%, var(--side));
+  --sunken: #f8f9fb;
+  /* The app shell: the sidebar's light cloud gray, and the pane beside the chat (a topic list, a details column). */
+  --side: #f4f5f7;
+  --pane: #f8f9fb;
+  /* A sidebar row under the pointer, and the open one: subtle ink wash on hover, floating white card when active. */
+  --side-hover: color-mix(in srgb, var(--ink) 4.5%, var(--side));
+  --side-chosen: #ffffff;
   --glass: rgba(255, 255, 255, 0.92);
-  --glass-solid: #f6f6f9;
+  --glass-solid: #f6f7f9;
   /* The glass of a toolbar's capsule and its buttons. */
-  --glass-ctl: rgba(255, 255, 255, 0.6);
-  --line: rgba(0, 0, 0, 0.09);
-  --line2: rgba(0, 0, 0, 0.13);
-  --line-strong: rgba(0, 0, 0, 0.36);
-  --ink: #1f1f20;
-  --ink2: #1f1f20;
-  --muted: #707073;
-  --faint: #6c6c69;
+  --glass-ctl: rgba(255, 255, 255, 0.72);
+  --line: rgba(15, 23, 42, 0.09);
+  --line2: rgba(15, 23, 42, 0.14);
+  --line-strong: rgba(15, 23, 42, 0.36);
+  --ink: #111317;
+  --ink2: #24272e;
+  --muted: #4b5058;
+  --faint: #636973;
   --agent: #0063d1;
   --agent2: #3d8bff;
   --agent-soft: #e3eefd;

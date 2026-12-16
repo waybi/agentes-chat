@@ -283,6 +283,73 @@ export interface MarkdownProps {
 
 const TASK = /^\[( |x|X)\]\s+(.*)$/;
 const CALLOUT = /^\[!([\w-]+)\][+-]?\s*(.*)$/i;
+const PROSE_LEAD = /^(?:\*\*)?(?:[✓✅]\s*|已完成|全部完成|复核通过|验证通过|验收通过|结论[：:])/;
+const PROSE_META = /^(?:\*\*)?(?:文件与提交|提交与文件|变更文件|修改文件|交付物)[：:]/;
+const PROSE_HANDOFF = /^(?:\*\*)?(?:待你收口|待你确认|待你处理|需要你处理|待办|下一步)[：:]/;
+const PROSE_CLOSING = /^(?:\*\*)?(?:已将阶段进展|总结[：:]|备注[：:]|说明[：:])/;
+
+type ProseBlockRole = "lead" | "meta" | "handoff" | "step-head" | "step-body";
+
+/**
+ * Identifies structured report patterns in chat messages without altering parsed blocks or textContent:
+ * - Multi-step numbered headings broken by unindented detail paragraphs (`1. Title\n\nDetail\n\n2. Title\n\nDetail`)
+ * - Opening conclusion banner (`lead`) and closing metadata / handoff blocks (`meta`, `handoff`).
+ */
+function classifyMessageBlocks(blocks: ReturnType<typeof parseMarkdown>): Map<number, ProseBlockRole> {
+  const roles = new Map<number, ProseBlockRole>();
+  const singleOrdered: number[] = [];
+  for (let i = 0; i < blocks.length; i++) {
+    const b = blocks[i];
+    if (
+      b?.type === "list" &&
+      b.ordered &&
+      b.items.length === 1 &&
+      !(b.items[0] ?? "").includes("\n") &&
+      (b.items[0] ?? "").length <= 96
+    ) {
+      singleOrdered.push(i);
+    }
+  }
+  const hasSteps =
+    singleOrdered.length >= 2 &&
+    singleOrdered.some((idx) => {
+      const next = blocks[idx + 1];
+      return next?.type === "paragraph";
+    });
+  if (hasSteps) {
+    for (let s = 0; s < singleOrdered.length; s++) {
+      const at = singleOrdered[s] as number;
+      const nextStep = singleOrdered[s + 1];
+      roles.set(at, "step-head");
+      const limit = nextStep ?? blocks.length;
+      let bodyCount = 0;
+      for (let k = at + 1; k < limit; k++) {
+        const blk = blocks[k];
+        if (blk?.type !== "paragraph") break;
+        const trimmed = blk.text.trim();
+        if (PROSE_META.test(trimmed) || PROSE_HANDOFF.test(trimmed) || PROSE_CLOSING.test(trimmed)) break;
+        // After the last numbered step, attach only its immediate detail paragraph so trailing conclusions stay top-level.
+        if (nextStep === undefined && bodyCount >= 1) break;
+        roles.set(k, "step-body");
+        bodyCount++;
+      }
+    }
+  }
+  for (let i = 0; i < blocks.length; i++) {
+    const b = blocks[i];
+    if (b?.type !== "paragraph" || roles.has(i)) continue;
+    const trimmed = b.text.trim();
+    if (i === 0 && blocks.length > 1 && PROSE_LEAD.test(trimmed)) {
+      roles.set(i, "lead");
+    } else if (PROSE_HANDOFF.test(trimmed)) {
+      roles.set(i, "handoff");
+    } else if (PROSE_META.test(trimmed)) {
+      roles.set(i, "meta");
+    }
+  }
+  return roles;
+}
+
 /**
  * Texts parsed already, by source: a row drawn again (the conversation opened again, scrolled back to) shows its
  * words without parsing them again. Never mutated. Weighed by characters, not texts: the wiki editor's preview parses
@@ -329,8 +396,13 @@ export function Markdown({
   const [first] = all;
   const parsed =
     title && first?.type === "heading" && first.level === 1 && first.text.trim() === title.trim() ? all.slice(1) : all;
+  const roles = useMemo(
+    () => (message ? classifyMessageBlocks(parsed) : new Map<number, ProseBlockRole>()),
+    [message, parsed],
+  );
   const blocks = parsed.map((b, i) => {
     const k = `b${i}`;
+    const role = roles.get(i);
     switch (b.type) {
       case "heading": {
         if (message) {
@@ -353,7 +425,15 @@ export function Markdown({
         // marks left out.
         const quoted = message ? wholeQuote(b.text) : null;
         if (quoted) return <blockquote key={k}>{inline(quoted, k)}</blockquote>;
-        return <p key={k}>{inline(b.text, k)}</p>;
+        return (
+          <p
+            key={k}
+            className={role === "step-body" ? "md__step-body" : undefined}
+            data-prose-role={role && role !== "step-body" ? role : undefined}
+          >
+            {inline(b.text, k)}
+          </p>
+        );
       }
       case "code": {
         const lang = b.lang.toLowerCase();
@@ -366,8 +446,9 @@ export function Markdown({
         // A message draws its own numbers (layout.css `.md--message ol`): its counter starts where the list does.
         const from =
           message && b.ordered && b.start !== undefined ? { counterReset: `md-ol ${b.start - 1}` } : undefined;
+        const isStepHead = role === "step-head";
         return (
-          <L key={k} start={b.start} style={from}>
+          <L key={k} start={b.start} style={from} className={isStepHead ? "md__step-head" : undefined}>
             {b.items.map((item, j) => {
               // "- [ ] tarefa" / "- [x] feita": a task with our own (read-only) box.
               const task = item.match(TASK);
@@ -380,6 +461,21 @@ export function Markdown({
                     <span>{inline(task[2] ?? "", `${k}-${j}`)}</span>
                   </li>
                 );
+              }
+              if (message && b.ordered && !isStepHead) {
+                const nl = item.indexOf("\n");
+                if (nl > 0 && nl <= 96) {
+                  const headLine = item.slice(0, nl);
+                  const restLines = item.slice(nl + 1);
+                  return (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: static list
+                    <li key={j}>
+                      <span className="md__li-title">{inline(headLine, `${k}-${j}h`)}</span>
+                      {"\n"}
+                      {inline(restLines, `${k}-${j}b`)}
+                    </li>
+                  );
+                }
               }
               // biome-ignore lint/suspicious/noArrayIndexKey: static list
               return <li key={j}>{inline(item, `${k}-${j}`)}</li>;

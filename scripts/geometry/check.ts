@@ -290,6 +290,7 @@ export async function launch(bin: string, profile: string) {
   const close = (signal = 9) => {
     if (closed) return;
     closed = true;
+    liveBrowsers.delete(close);
     try {
       ws.close();
     } catch {}
@@ -298,7 +299,33 @@ export async function launch(bin: string, profile: string) {
       chrome.kill(signal);
     } catch {}
   };
+  liveBrowsers.add(close);
+  ensureBrowserExitHooks();
   return { send, on, close };
+}
+
+/**
+ * Headless Chrome must not outlive the script that started it. A caller that exits, crashes or is interrupted
+ * without calling `close()` used to leave the browser (and its temp profile) running as an orphan — which also
+ * keeps LaunchServices from opening the normal Chrome app. These hooks close anything still open on the way out.
+ */
+const liveBrowsers = new Set<(signal?: number) => void>();
+let exitHooksInstalled = false;
+function ensureBrowserExitHooks() {
+  if (exitHooksInstalled) return;
+  exitHooksInstalled = true;
+  process.once("exit", () => {
+    for (const close of [...liveBrowsers]) close();
+  });
+  for (const [signal, code] of [
+    ["SIGINT", 130],
+    ["SIGTERM", 143],
+  ] as const) {
+    process.once(signal, () => {
+      for (const close of [...liveBrowsers]) close();
+      process.exit(code);
+    });
+  }
 }
 
 type Send = Awaited<ReturnType<typeof launch>>["send"];

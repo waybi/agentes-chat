@@ -31,6 +31,31 @@ describe("message Markdown", () => {
     expect(later?.style.getPropertyValue("counter-reset")).toBe("md-ol 3");
   });
 
+  test("multi-step report headings with unindented detail paragraphs and lead/handoff lines get structured prose classes", () => {
+    const report = body(
+      [
+        "已完成（已实测）：#166 第一波 5 项全部落地。",
+        "",
+        "1. 统一告警器 `shared/bin/emit-alert.py`",
+        "",
+        "`--selftest` PASS（触发/去重 5 项）。",
+        "",
+        "2. 知识库 3 条 LaunchAgent",
+        "",
+        "`plutil -lint` ×3 全部 OK。",
+        "",
+        "文件与提交：共享脚本 8 个。",
+        "",
+        "待你收口：3 条平台例程未动。",
+      ].join("\n"),
+    );
+    expect(report.querySelector('p[data-prose-role="lead"]')?.textContent).toContain("已完成（已实测）");
+    expect(report.querySelectorAll("ol.md__step-head")).toHaveLength(2);
+    expect(report.querySelectorAll("p.md__step-body")).toHaveLength(2);
+    expect(report.querySelector('p[data-prose-role="meta"]')?.textContent).toContain("文件与提交：");
+    expect(report.querySelector('p[data-prose-role="handoff"]')?.textContent).toContain("待你收口：");
+  });
+
   test("bold, italic, inline code, code blocks, lists, links and line breaks", () => {
     const el = body(
       [

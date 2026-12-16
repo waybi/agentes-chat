@@ -15580,6 +15580,7 @@ html:not([data-pointer]) .sidebar__section-name:focus-visible,
   }
   .shell__pages,
   [data-theme="light"] .shell__pages {
+    border-left: 1px solid var(--line);
     border-radius: 0;
     box-shadow: none;
   }
@@ -15590,12 +15591,13 @@ html .shell__main {
   --surface: inherit;
   background: var(--bg);
 }
-/* The header: no line under it, the conversation's own surface behind it. */
+/* The header: a crisp bottom hairline over the conversation's own surface. */
 html .channel__header {
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
   border-bottom: 0;
   background: none;
+  box-shadow: inset 0 -1px 0 var(--line);
 }
 @media (min-width: 761px) {
   .shell__main--chat > .channel__header:not(.thread-head) {
@@ -15639,7 +15641,13 @@ html .sidebar__tile {
   color: var(--ink);
 }
 .sidebar__tile[data-status="active"] {
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  background: var(--side-chosen);
+}
+:root:not([data-theme="dark"]) .sidebar__tile[data-status="active"],
+[data-theme="light"] .sidebar__tile[data-status="active"] {
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.06),
+    inset 0 0 0 1px var(--line);
 }
 .sidebar__tile-label {
   max-width: 100%;
@@ -15659,13 +15667,17 @@ html .sidebar__col-line {
   width: 32px;
   margin: var(--space-1) 0;
 }
-/* The list: 300 wide beside the rail (64 + 300), 13px rows on the grey. */
+/* The list: 300 wide beside the rail (64 + 300), rows on the light cloud grey, open row lifted in white in light mode. */
 html .sidebar {
-  --side-hover: var(--plate);
-  --side-chosen: color-mix(in srgb, var(--ink) 8%, transparent);
-  --side-active: color-mix(in srgb, var(--ink) 8%, transparent);
+  --side-active: var(--side-chosen);
   --sidebar-agent-face: var(--space-6);
   --sidebar-agent-gap: var(--space-2);
+}
+:root:not([data-theme="dark"]) .sidebar:not([data-rail="true"]) .sidebar__item[data-status="active"],
+[data-theme="light"] .sidebar:not([data-rail="true"]) .sidebar__item[data-status="active"] {
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.06),
+    inset 0 0 0 1px var(--line);
 }
 .sidebar[data-rail="true"] {
   --sidebar-agent-face: var(--sidebar-rail-face);

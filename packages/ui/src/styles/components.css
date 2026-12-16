@@ -1738,13 +1738,20 @@ html:not([data-pointer]) .ac-msg__time--details:focus-visible {
  */
 .ac-inlinecode {
   font-family: var(--font-mono);
-  font-size: 0.86em;
+  font-size: 0.875em;
+  margin-inline: 0.14em;
   padding: 1px 5px;
   border-radius: 5px;
-  background: var(--plate);
-  color: var(--ink2);
+  background: #f4f6fa;
+  color: #1e293b;
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.11);
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
+}
+[data-theme="dark"] .ac-inlinecode {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.13);
 }
 .ac-msg__text pre {
   margin: var(--space-2) 0;

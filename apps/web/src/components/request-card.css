@@ -10,8 +10,11 @@
   max-width: var(--msg-card-w);
   padding: var(--space-4);
   box-sizing: border-box;
-  background: var(--msg-bubble, var(--raised));
+  background: var(--raised);
   border-radius: 16px 16px 16px 4px;
+  box-shadow:
+    inset 0 0 0 1px var(--line2),
+    0 1px 3px rgba(15, 23, 42, 0.05);
 }
 /* Its own room outside a message: in one, the conversation's rhythm sets it (`.ac-msg .ac-msg__body > *`). */
 :where(:not(.ac-msg__body)) > .rq {
@@ -53,6 +56,7 @@
 }
 [data-theme="dark"] .rq {
   --card-sky-opacity: 0.4;
+  box-shadow: var(--e1);
 }
 /* The first line: the agent's face, then what it asks in words, quiet. */
 .rq__head {
@@ -302,6 +306,12 @@
   align-items: flex-start;
   gap: var(--space-2);
   margin: 10px 0 0;
+}
+.rq > .rq__well {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-row);
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 /* The mark stands on the title's line (20px), never in the middle of a tall detail. */
 .rq__well > .rq__logo {
@@ -795,12 +805,18 @@ html:not([data-pointer]) .rq__choice:focus-visible {
 .rq__result-acts {
   flex-wrap: wrap;
   row-gap: var(--space-2);
-  margin-top: var(--space-1);
+  margin-top: var(--space-2);
 }
-/* A ghost at the card's end reads as a line of text: its button's air stands in for the room over and under it. */
-:not(.rq__item) > .rq__result > .rq__result-acts:has(.ac-btn--ghost) {
-  margin-top: 0;
-  margin-bottom: calc(-1 * var(--space-1));
+.rq__result-acts > button {
+  margin-inline-start: 0;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-row);
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line2);
+  color: var(--ink);
+}
+.rq__result-acts > button:hover:not(:disabled) {
+  background: var(--sunken);
 }
 /* When it runs or ran, under the pill on its words' edge (past the mark), quiet. */
 .rq-done__note {
@@ -1124,8 +1140,13 @@ html:not([data-pointer]) .rq__choice:focus-visible {
   display: grid;
   /* The setting's name up to 40% (wrapping past it), so in a narrow thread its value keeps the rest. */
   grid-template-columns: fit-content(40%) minmax(0, 1fr);
-  gap: 8px 24px;
-  margin: 16px 0 0 var(--rq-words);
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-row);
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 /* As everything under the well's title in a narrow card: from the card's edge. */
 @container (max-width: 479px) {
@@ -1137,7 +1158,8 @@ html:not([data-pointer]) .rq__choice:focus-visible {
   display: contents;
 }
 .rq__setting dt {
-  font-size: 14px;
+  font-size: var(--text-base);
+  font-weight: 500;
   line-height: 20px;
   color: var(--muted);
 }
@@ -1145,16 +1167,43 @@ html:not([data-pointer]) .rq__choice:focus-visible {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
   margin: 0;
-  font-size: 14px;
+  font-size: var(--text-base);
   line-height: 20px;
   color: var(--ink);
   overflow-wrap: anywhere;
 }
-.rq__setting s {
-  color: var(--muted);
+.rq__setting dd s {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-xs);
+  background: #fef2f2;
+  color: #991b1b;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  text-decoration: line-through;
+}
+.rq__setting dd b {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-xs);
+  background: #ecfdf5;
+  color: #065f46;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+[data-theme="dark"] .rq__setting dd s {
+  background: rgba(255, 69, 58, 0.16);
+  color: #ff8a80;
+}
+[data-theme="dark"] .rq__setting dd b {
+  background: rgba(48, 209, 88, 0.16);
+  color: #69f0ae;
 }
 .rq__setting dd .ac-icon {
   color: var(--muted);

@@ -46,15 +46,19 @@
 .proposal-row__why {
   display: block;
 }
-/* In a request card: light rows under the well, a hairline between them. */
+/* In a request card: sunken well plate with crisp hairline between rows. */
 .rq .proposal-rows {
   gap: 0;
-  margin-top: 8px;
+  margin-top: var(--space-2);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-row);
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 /* Its faces and names on the card's own columns. */
 .rq .proposal-row {
   --mediarow-face: var(--rq-mark);
-  padding: 8px 0;
+  padding: var(--space-2) 0;
 }
 /* What an agent's instructions say (a rule card): who, then their line. As wide as its words: the card is a bubble. */
 .rq--ask .proposal-rows {

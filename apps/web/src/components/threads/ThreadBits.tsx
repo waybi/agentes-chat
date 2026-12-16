@@ -104,6 +104,107 @@ export function ThreadStatusChip({
   );
 }
 
+export type TopicLeadTone = "mission" | "resolve" | "you" | "wait" | "work" | "go" | "done";
+
+/**
+ * The semantic leading tile (28×28 in a topic row, 20×20 compact in the docked topic header) beside a topic's title:
+ * soft-tinted background + high-contrast status glyph, with the unread badge dot anchored at the top-right corner.
+ */
+export function TopicLeadMark({
+  thread,
+  unread = 0,
+  resolved,
+  compact = false,
+}: {
+  thread: Pick<
+    ThreadInfo,
+    "state" | "working" | "needsYou" | "wait" | "laterAt" | "worker" | "mission" | "suggestedResolved" | "canManage"
+  >;
+  unread?: number;
+  resolved?: boolean;
+  compact?: boolean;
+}) {
+  const status = threadStatus(thread);
+  const wait = status === "open" || status === "working" ? threadWorkState(thread) : null;
+  const isResolved = resolved ?? Boolean(thread.state === "open" && thread.suggestedResolved && thread.canManage);
+  const tone: TopicLeadTone = thread.mission
+    ? "mission"
+    : isResolved
+      ? "resolve"
+      : status === "needsYou"
+        ? "you"
+        : wait
+          ? "wait"
+          : status === "working"
+            ? "work"
+            : status === "open"
+              ? "go"
+              : "done";
+  const archived = status === "archived";
+
+  return (
+    <span className={cx("topic-lead", `topic-lead--${tone}`, compact && "topic-lead--compact")} aria-hidden="true">
+      <svg
+        className="topic-lead__svg"
+        viewBox="0 0 20 20"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        focusable="false"
+      >
+        {tone === "mission" ? (
+          <>
+            <path d="M10 2.5 17.5 10 10 17.5 2.5 10Z" />
+            <circle cx="10" cy="10" r="2.3" fill="currentColor" stroke="none" />
+          </>
+        ) : tone === "resolve" ? (
+          <>
+            <circle cx="10" cy="10" r="7" strokeDasharray="2.8 2.4" />
+            <path d="m7.2 10.2 1.9 1.9 3.8-3.9" />
+          </>
+        ) : tone === "you" ? (
+          <>
+            <circle cx="10" cy="10" r="7" />
+            <path d="M10 6.4v4.1" />
+            <circle cx="10" cy="13.5" r="0.95" fill="currentColor" stroke="none" />
+          </>
+        ) : tone === "wait" ? (
+          <>
+            <circle cx="10" cy="10" r="7" />
+            <path d="M10 6.2V10l2.6 1.6" />
+          </>
+        ) : tone === "work" ? (
+          <>
+            <circle cx="10" cy="10" r="6.8" strokeOpacity="0.32" />
+            <path d="M10 3.2A6.8 6.8 0 0 1 16.8 10" />
+            <circle cx="10" cy="10" r="2.2" fill="currentColor" stroke="none" />
+          </>
+        ) : tone === "go" ? (
+          <>
+            <circle cx="10" cy="10" r="6.8" />
+            <circle cx="10" cy="10" r="2.5" fill="currentColor" stroke="none" />
+          </>
+        ) : archived ? (
+          <>
+            <rect x="3.2" y="4.2" width="13.6" height="3.2" rx="1" />
+            <path d="M4.5 7.4v7.2a1.4 1.4 0 0 0 1.4 1.4h8.2a1.4 1.4 0 0 0 1.4-1.4V7.4" />
+            <path d="M8.3 10.8h3.4" />
+          </>
+        ) : (
+          <>
+            <circle cx="10" cy="10" r="7" />
+            <path d="m7.1 10.2 2 2 3.9-4" />
+          </>
+        )}
+      </svg>
+      {!compact && <i className="topic-row__dot" aria-hidden="true" data-on={unread > 0 || undefined} />}
+    </span>
+  );
+}
+
 /** The action that undoes another (archive → unarchive goes back to open or closed on the server). */
 const UNDO: Partial<Record<ThreadAction, ThreadAction>> = {
   close: "reopen",

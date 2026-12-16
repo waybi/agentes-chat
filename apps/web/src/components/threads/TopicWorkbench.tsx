@@ -32,7 +32,7 @@ import { useOrg } from "@/components/org-context";
 import { UnreadCount } from "@/components/Sidebar";
 import { lazyDialog } from "@/lib/lazy-dialog";
 import { THREAD_TABS, type ThreadsTab } from "@/pages/thread-tabs";
-import { ThreadStatusChip, useThreadControls } from "./ThreadBits";
+import { ThreadStatusChip, TopicLeadMark, useThreadControls } from "./ThreadBits";
 import "./topic-workbench.css";
 import { NARROW_COLUMNS, type WorkbenchTier, workbenchColumns } from "./workbench-layout";
 
@@ -412,7 +412,7 @@ function TopicRow({
         onOpen();
       }}
     >
-      <i className="topic-row__dot" aria-hidden="true" data-on={unread > 0 || undefined} />
+      <TopicLeadMark thread={thread} unread={unread} resolved={Boolean(resolved)} />
       <div className="topic-row__body">
         <div className="topic-row__head">
           <Button variant="link" className="topic-row__name" onClick={onOpen}>

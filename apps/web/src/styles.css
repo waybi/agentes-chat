@@ -133,8 +133,8 @@ html:root body {
   --font-display: var(--font-sans);
   --font-size-adjust: none;
   font-family: var(--font-sans);
-  font-size: var(--text-md);
-  line-height: 1.45;
+  font-size: var(--text-base);
+  line-height: 1.5;
   color: var(--ink);
   background: var(--side);
 }

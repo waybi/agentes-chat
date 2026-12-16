@@ -29,7 +29,7 @@ import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { publicOrigin } from "@/lib/public-origin";
 import { useToast } from "@/lib/toast";
-import { useThreadControls, useThreadFlows } from "./ThreadBits";
+import { TopicLeadMark, useThreadControls, useThreadFlows } from "./ThreadBits";
 import "./threads.css";
 
 /**
@@ -267,6 +267,7 @@ export function ThreadHeader({
         </span>
       </div>
       <h1 className="channel__title thread-title">
+        <TopicLeadMark thread={thread} compact />
         <ThreadTitle thread={thread} />
       </h1>
       {controls.dialog}
