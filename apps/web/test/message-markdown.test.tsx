@@ -653,3 +653,63 @@ describe("an agent's words on a card", () => {
     expect(inlineWords(<i>já</i>)).toEqual(<i>já</i>);
   });
 });
+
+describe("structured message callouts, details, and digest cards", () => {
+  test("renders semantic callout cards and collapsible details inside chat messages", () => {
+    const source = [
+      "> [!danger] 需你睡前处理",
+      "> 电脑正在用电池供电，睡前请插回电源。",
+      "",
+      "> [!success] 已全部结单",
+      "> 3 项绿灯任务全部验收通过。",
+      "",
+      "<details><summary>展开详细核验明细</summary>",
+      "",
+      "- #333 入库 277,277 行",
+      "</details>",
+    ].join("\n");
+    const { container } = render(<Markdown source={source} variant="message" />);
+    const danger = container.querySelector('.md__callout[data-kind="danger"]');
+    const tip = container.querySelector('.md__callout[data-kind="tip"]');
+    const details = container.querySelector("details.md__details");
+    expect(danger?.querySelector(".md__callout-title")?.textContent).toBe("需你睡前处理");
+    expect(danger?.querySelector(".md__callout-body")?.textContent).toContain("电脑正在用电池供电");
+    expect(tip?.querySelector(".md__callout-title")?.textContent).toBe("已全部结单");
+    expect(details?.querySelector("summary")?.textContent).toBe("展开详细核验明细");
+    expect(details?.textContent).toContain("277,277");
+  });
+
+  test("renders ```digest JSON into an Executive Digest Card and falls back to code on invalid JSON", () => {
+    const valid = [
+      "```digest",
+      JSON.stringify({
+        title: "每日分诊日报",
+        subtitle: "12-16 21:30",
+        summary: "今日 3 项已结单，1 项硬件隐患需睡前处理。",
+        metrics: [
+          { label: "已结单", value: 3, tone: "ok" },
+          { label: "需处理", value: 1, tone: "danger" },
+        ],
+        actions: [{ title: "插电脑电源", detail: "电量 94%，睡前未接回会停机", level: "danger", tag: "睡前" }],
+        sections: [
+          { title: "今日已收口", tone: "ok", items: ["**#333 畅销榜**：入库 277,277 行"] },
+          { title: "无变化项", tone: "neutral", items: ["审批 0 新增"], collapsed: true },
+        ],
+        details: { summary: "详细核验", items: ["79 项单测全绿"] },
+      }),
+      "```",
+    ].join("\n");
+    const { container } = render(<Markdown source={valid} variant="message" />);
+    expect(container.querySelector(".digest-card__title")?.textContent).toBe("每日分诊日报");
+    expect(container.querySelectorAll(".digest-card__metric")).toHaveLength(2);
+    expect(container.querySelector('.digest-card__action[data-level="danger"]')?.textContent).toContain("插电脑电源");
+    expect(container.querySelector(".digest-card__section strong")?.textContent).toBe("#333 畅销榜");
+    expect(container.querySelector(".digest-card__sec-details summary")?.textContent).toContain("无变化项");
+    expect(container.querySelector(".digest-card__details summary")?.textContent).toBe("详细核验");
+
+    const invalid = "```digest\n{not-json\n```";
+    const fallback = render(<Markdown source={invalid} variant="message" />);
+    expect(fallback.container.querySelector(".digest-card")).toBeNull();
+    expect(fallback.container.textContent).toContain("{not-json");
+  });
+});

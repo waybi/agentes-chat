@@ -13,6 +13,7 @@ import { MessageRef } from "@/chat/MessageRef";
 import { MermaidOrCode } from "@/components/artifacts/Mermaid";
 import { ChartOrCode } from "@/components/ChartBlock";
 import { CodeBlock } from "@/components/CodeBlock";
+import { DigestOrCode } from "@/components/DigestBlock";
 import { TableCard } from "@/components/TableCard";
 import { ownOrigins } from "@/lib/public-origin";
 
@@ -367,13 +368,15 @@ export function parsedMarkdown(source: string, message: boolean) {
   return blocks;
 }
 
-/** Obsidian's callout kinds, in our three looks. */
+/** Obsidian / GitHub callout kinds, mapped to four semantic looks. */
 const calloutKind = (kind: string) =>
-  /^(warning|caution|attention|danger|error|bug|failure|fail|missing|important)$/.test(kind)
-    ? "warning"
-    : /^(tip|hint|success|check|done)$/.test(kind)
-      ? "tip"
-      : "note";
+  /^(danger|error|bug|failure|fail|missing|urgent|alert)$/.test(kind)
+    ? "danger"
+    : /^(warning|caution|attention|important|action)$/.test(kind)
+      ? "warning"
+      : /^(tip|hint|success|check|done|ok)$/.test(kind)
+        ? "tip"
+        : "note";
 
 export function Markdown({
   source,
@@ -438,6 +441,9 @@ export function Markdown({
       case "code": {
         const lang = b.lang.toLowerCase();
         if (lang === "chart") return <ChartOrCode key={k} text={b.text} />;
+        if ((lang === "digest" || lang === "brief") && !excerpt) {
+          return <DigestOrCode key={k} text={b.text} renderInline={(t, ik) => inline(t, `${k}-${ik}`)} />;
+        }
         if (lang === "mermaid" && !excerpt) return <MermaidOrCode key={k} text={b.text} />;
         return <CodeBlock key={k} lang={b.lang} text={b.text} />;
       }
@@ -484,11 +490,14 @@ export function Markdown({
         );
       }
       case "quote": {
-        // "> [!note] Título" + lines → a callout (neutral card with an icon), as in Obsidian.
+        // "> [!warning] Título" + lines → a semantic callout card (supported in both messages and documents).
         const callout = (b.lines[0] ?? "").match(CALLOUT);
-        if (callout && !message) {
+        if (callout) {
           const kind = calloutKind((callout[1] ?? "note").toLowerCase());
-          const rest = b.lines.slice(1).join(" ").trim();
+          const rest = b.lines
+            .slice(1)
+            .join(message ? "\n" : " ")
+            .trim();
           return (
             <aside key={k} className="md__callout" data-kind={kind}>
               {callout[2] ? <b className="md__callout-title">{inline(callout[2], `${k}t`)}</b> : null}
