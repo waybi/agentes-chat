@@ -20,8 +20,8 @@ import { CountChip } from "./Chip";
  */
 
 export interface SearchFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "size"> {
-  /** 36px (default) or 32px (dialogs, panels, side lists). */
-  size?: "md" | "sm";
+  /** 40px (default), 32px (dialogs, panels, side lists) or 28px (a list's compact toolbar: a quiet plate). */
+  size?: "md" | "sm" | "xs";
   /** Shows a × while there is text; it calls this (and keeps the focus in the field). */
   onClear?: () => void;
   /** The ×'s accessible name ("Limpar busca"); required with `onClear`. */
@@ -37,7 +37,7 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(functi
 ) {
   const filled = typeof value === "string" ? value.length > 0 : value !== undefined && value !== null;
   return (
-    <span className={cx("ac-searchfield", size === "sm" && "ac-searchfield--sm", className)}>
+    <span className={cx("ac-searchfield", size !== "md" && `ac-searchfield--${size}`, className)}>
       <Icon name="search" size={16} className="ac-searchfield__icon" />
       <input ref={ref} type="search" autoComplete="off" className="ac-searchfield__input" value={value} {...rest} />
       {shortcut && !filled && <span className="ac-searchfield__hint">{shortcut}</span>}
@@ -62,6 +62,8 @@ export interface FilterToggleProps extends Omit<ButtonHTMLAttributes<HTMLButtonE
   icon?: IconName;
   /** A count after the label ("Todas 6"). */
   count?: number;
+  /** `xs`: 24px, a pill on a quiet plate; pressed, the accent (a list's compact toolbar). */
+  size?: "md" | "xs";
   children: ReactNode;
 }
 
@@ -71,6 +73,7 @@ export function FilterToggle({
   onPressedChange,
   icon,
   count,
+  size = "md",
   children,
   className,
   ...rest
@@ -78,7 +81,7 @@ export function FilterToggle({
   return (
     <button
       type="button"
-      className={cx("ac-filtertoggle", className)}
+      className={cx("ac-filtertoggle", size !== "md" && `ac-filtertoggle--${size}`, className)}
       aria-pressed={pressed}
       onClick={() => onPressedChange(!pressed)}
       {...rest}

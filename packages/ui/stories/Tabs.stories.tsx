@@ -32,6 +32,10 @@ type Story = StoryObj<typeof meta>;
 
 export const Line: Story = {};
 export const Segmented: Story = { args: { variant: "segmented" } };
+export const SegmentedExtraSmall: Story = {
+  name: "Segmented, extra small",
+  args: { variant: "segmented", size: "xs" },
+};
 export const OtherChosen: Story = { name: "Other tab chosen", args: { value: "tools" } };
 export const Narrow: Story = {
   decorators: [

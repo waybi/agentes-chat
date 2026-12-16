@@ -19,6 +19,8 @@ export interface ThemeColors {
   pane: string;
   glass: string;
   glassSolid: string;
+  /** The glass of a toolbar's capsule and its buttons. */
+  glassCtl: string;
   line: string;
   line2: string;
   lineStrong: string;

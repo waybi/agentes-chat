@@ -18,6 +18,7 @@ export function Tabs<V extends string>({
   items,
   label,
   variant = "line",
+  size = "md",
   after,
   children,
 }: {
@@ -26,6 +27,8 @@ export function Tabs<V extends string>({
   items: TabItem<V>[];
   label: string;
   variant?: "line" | "segmented";
+  /** `segmented` only: the switch's step (`xs` 24px choices, `sm` 32, the default 40). */
+  size?: "md" | "sm" | "xs";
   /** At the end of the list, after the tabs: a menu of the tabs that don't fit ("More"). */
   after?: ReactNode;
   /** The panels; a switch between views a page draws itself has none. */
@@ -66,7 +69,10 @@ export function Tabs<V extends string>({
   }, [index]);
   return (
     <RTabs.Root value={value} onValueChange={(v) => onValueChange(v as V)} style={{ display: "contents" }}>
-      <RTabs.List className={seg ? "ac-seg ac-tabs--seg" : "ac-tabs"} aria-label={label}>
+      <RTabs.List
+        className={seg ? `ac-seg ac-tabs--seg${size !== "md" ? ` ac-seg--${size}` : ""}` : "ac-tabs"}
+        aria-label={label}
+      >
         {seg && pill && (
           <span
             className="ac-seg__pill"

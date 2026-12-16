@@ -22,6 +22,7 @@ exports[`@agenteschat/tokens from tokens.css every exported value 1`] = `
     "faint": "#9c9c98",
     "focusColor": "#0a84ff",
     "glass": "rgba(38, 38, 43, 0.86)",
+    "glassCtl": "rgba(255, 255, 255, 0.13)",
     "glassSolid": "#34343a",
     "green": "#30d158",
     "info": "#5cc4ea",
@@ -82,6 +83,7 @@ exports[`@agenteschat/tokens from tokens.css every exported value 1`] = `
     "faint": "#6c6c69",
     "focusColor": "#007aff",
     "glass": "rgba(255, 255, 255, 0.92)",
+    "glassCtl": "rgba(255, 255, 255, 0.6)",
     "glassSolid": "#f6f6f9",
     "green": "#34c759",
     "info": "#0a6f9e",
@@ -144,6 +146,7 @@ exports[`@agenteschat/tokens from tokens.css every exported value 1`] = `
   },
   "radius": {
     "btn": 12,
+    "composer": 16,
     "cut": 2,
     "full": 999,
     "item": 10,

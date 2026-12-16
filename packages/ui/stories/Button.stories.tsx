@@ -20,6 +20,18 @@ export const Danger: Story = { args: { variant: "danger", children: "Delete chan
 export const Ghost: Story = { args: { variant: "ghost", icon: "search", children: "Search" } };
 export const Link: Story = { args: { variant: "link", children: "Edit" } };
 export const Small: Story = { args: { size: "sm" } };
+export const ExtraSmall: Story = { name: "Extra small", args: { size: "xs" } };
+export const Tool: Story = {
+  name: "Tool (in a capsule)",
+  args: { children: undefined },
+  render: (args) => (
+    <div className="ac-toolgroup">
+      <Button {...args} variant="tool" size="xs" icon="search" iconOnly aria-label="Search" />
+      <Button {...args} variant="tool" size="xs" icon="more" iconOnly aria-label="More options" aria-pressed />
+    </div>
+  ),
+};
+export const Glass: Story = { name: "Glass", args: { variant: "glass", size: "xs", children: "Mark all read" } };
 export const Large: Story = { args: { size: "lg", variant: "primary", children: "Create workspace" } };
 export const WithIcon: Story = { name: "With icon", args: { icon: "plus", children: "New channel" } };
 export const IconOnly: Story = {

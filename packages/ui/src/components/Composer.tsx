@@ -559,65 +559,6 @@ function useOneLinePlaceholder(ref: RefObject<HTMLTextAreaElement | null>, place
 }
 
 /**
- * Whether the box's text stays on one line (`oneLine`, its border-box height) at `width` px: the box itself is laid out
- * at that width and put back. A canvas can't stand in for it: it knows neither the app's font-size-adjust nor its font
- * features, so it measured the words narrower than the box draws them.
- */
-function oneLineAt(el: HTMLTextAreaElement, width: number, oneLine: number): boolean {
-  const { width: w, height: h, boxSizing: b } = el.style;
-  el.style.boxSizing = "border-box";
-  el.style.width = `${width}px`;
-  el.style.height = "auto";
-  const fits = el.scrollHeight + el.offsetHeight - el.clientHeight <= oneLine;
-  el.style.boxSizing = b;
-  el.style.width = w;
-  el.style.height = h;
-  return fits;
-}
-
-/**
- * More than one line: the text takes the card's whole width and the tools a row of their own under it (`data-wide`).
- * It goes back to one row only once the words fit beside the tools again, the box laid out at that narrower width, so
- * a line near the edge never flips the box back and forth. The text that made it wide, and any that only adds to it,
- * never sends it back: two answers that disagreed on one text would flip it on every render until React gave up.
- */
-function useWideText(ref: RefObject<HTMLTextAreaElement | null>, value: string): boolean {
-  const [wide, setWide] = useState(false);
-  // The last text found not to fit beside the tools: added to (`fitText`'s `grows`), it can't fit either.
-  const tooLong = useRef<string | null>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    const row = el?.closest<HTMLElement>(".ac-composer__row");
-    if (!el || !row || !value) {
-      tooLong.current = null;
-      setWide(false);
-      return;
-    }
-    if (value.includes("\n")) {
-      setWide(true);
-      return;
-    }
-    // A line's border-box height, with the same 2px of slack on both ways.
-    const oneLine = (Number.parseFloat(getComputedStyle(el).minHeight) || 0) + 2;
-    if (!wide) {
-      // Wrapped: taller than its one line.
-      if (el.offsetHeight > oneLine) {
-        tooLong.current = value;
-        setWide(true);
-      }
-      return;
-    }
-    if (tooLong.current !== null && value.startsWith(tooLong.current)) return;
-    // More than a line across the whole card can't be one beside the tools.
-    if (el.offsetHeight > oneLine) return;
-    const tools = [...row.querySelectorAll<HTMLElement>(":scope > .ac-composer__tools")];
-    if (oneLineAt(el, el.offsetWidth - tools.reduce((sum, t) => sum + t.offsetWidth, 0), oneLine)) setWide(false);
-    else tooLong.current = value;
-  }, [ref, value, wide]);
-  return wide;
-}
-
-/**
  * The chat message box: a capsule with one row of round buttons, the "+" (its menu: attach, emoji, call an agent,
  * commands), the text, the microphone and send (primary, icon only). Past one line the text takes the card's width and
  * the buttons a band under it. Formatting floats over selected text. Focus on the whole box.
@@ -707,7 +648,6 @@ export function Composer({
   const selectAfter = useRef<[number, number] | null>(null);
 
   useAutoGrow(ref, value);
-  const wide = useWideText(ref, value);
   // Once the text is in: the caret after an inserted mention, or a selection put back.
   useLayoutEffect(() => {
     // The box emptied without a keystroke (the message went out, a draft was cleared): no list stays open over it.
@@ -1283,7 +1223,6 @@ export function Composer({
         <div
           ref={box}
           className={cx("ac-composer", className)}
-          data-wide={wide || undefined}
           data-disabled={disabled || undefined}
           data-dragging={dragging || undefined}
           data-voice={recording ? rec.phase : undefined}

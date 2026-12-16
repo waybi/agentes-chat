@@ -2,7 +2,17 @@ import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from "react";
 import { cx } from "../cx";
 import { Icon, type IconName } from "../icons/Icon";
 
-export type ChipTone = "neutral" | "waiting" | "done" | "info" | "saving";
+export type ChipTone =
+  | "neutral"
+  | "waiting"
+  | "done"
+  | "info"
+  | "saving"
+  | "accent"
+  | "purple"
+  | "orange"
+  | "green"
+  | "quiet";
 
 export interface ChipProps extends HTMLAttributes<HTMLSpanElement> {
   /** A state is said with an icon and a word, never a colored dot; a value ("Issue: ACME-177") goes without. */
@@ -14,12 +24,25 @@ export interface ChipProps extends HTMLAttributes<HTMLSpanElement> {
    * `saving` for money taken off a price ("−10% for 12 months").
    */
   tone?: ChipTone;
+  /** `sm`: 20px, squarer corners (a state in a list's row). */
+  size?: "md" | "sm";
+  /** The tone's line and words with no fill (an action offered beside a state). */
+  outline?: boolean;
   children: ReactNode;
 }
 
-export function Chip({ icon, lead, tone = "neutral", className, children, ...rest }: ChipProps) {
+export function Chip({ icon, lead, tone = "neutral", size = "md", outline, className, children, ...rest }: ChipProps) {
   return (
-    <span className={cx("ac-chip", tone !== "neutral" && `ac-chip--${tone}`, className)} {...rest}>
+    <span
+      className={cx(
+        "ac-chip",
+        tone !== "neutral" && `ac-chip--${tone}`,
+        size !== "md" && `ac-chip--${size}`,
+        outline && "ac-chip--outline",
+        className,
+      )}
+      {...rest}
+    >
       {lead ?? (icon && <Icon name={icon} size={14} />)}
       <span className="ac-chip__text">{children}</span>
     </span>
@@ -33,16 +56,32 @@ export function Chip({ icon, lead, tone = "neutral", className, children, ...res
 export function ChipButton({
   icon,
   lead,
+  tone = "neutral",
+  size = "md",
+  outline,
   className,
   children,
   ...rest
 }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type" | "children"> & {
   icon?: IconName;
   lead?: ReactNode;
+  tone?: ChipTone;
+  size?: "md" | "sm";
+  outline?: boolean;
   children: ReactNode;
 }) {
   return (
-    <button type="button" className={cx("ac-chip ac-chip--button", className)} {...rest}>
+    <button
+      type="button"
+      className={cx(
+        "ac-chip ac-chip--button",
+        tone !== "neutral" && `ac-chip--${tone}`,
+        size !== "md" && `ac-chip--${size}`,
+        outline && "ac-chip--outline",
+        className,
+      )}
+      {...rest}
+    >
       {lead ?? (icon && <Icon name={icon} size={14} />)}
       <span className="ac-chip__text">{children}</span>
     </button>

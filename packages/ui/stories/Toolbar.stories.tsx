@@ -39,6 +39,20 @@ export const Full: Story = { args: { search: search(), children: filters, action
 export const SearchOnly: Story = { name: "Search only", args: { search: search() } };
 export const FiltersOnly: Story = { name: "Filters only", args: { children: filters } };
 export const Small: Story = { args: { size: "sm", search: search(), children: filters, actions } };
+export const Compact: Story = {
+  name: "Compact search and toggles",
+  render: () => (
+    <div style={{ display: "flex", gap: 8, alignItems: "center", width: 420 }}>
+      <SearchField size="xs" aria-label="Search topics" placeholder="Search topics" value="" onChange={fn()} />
+      <FilterToggle size="xs" pressed onPressedChange={fn()}>
+        All
+      </FilterToggle>
+      <FilterToggle size="xs" pressed={false} onPressedChange={fn()}>
+        Yours
+      </FilterToggle>
+    </div>
+  ),
+};
 export const Narrow: Story = {
   args: { search: search(), children: filters, actions },
   decorators: [

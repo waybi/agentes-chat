@@ -16,6 +16,8 @@
   --side-chosen: color-mix(in srgb, var(--ink) 9%, var(--side));
   --glass: rgba(255, 255, 255, 0.92);
   --glass-solid: #f6f6f9;
+  /* The glass of a toolbar's capsule and its buttons. */
+  --glass-ctl: rgba(255, 255, 255, 0.6);
   --line: rgba(0, 0, 0, 0.09);
   --line2: rgba(0, 0, 0, 0.13);
   --line-strong: rgba(0, 0, 0, 0.36);
@@ -68,6 +70,7 @@
   --side-chosen: color-mix(in srgb, var(--ink) 13%, var(--side));
   --glass: rgba(38, 38, 43, 0.86);
   --glass-solid: #34343a;
+  --glass-ctl: rgba(255, 255, 255, 0.13);
   --line: rgba(255, 255, 255, 0.1);
   --line2: rgba(255, 255, 255, 0.16);
   --line-strong: rgba(255, 255, 255, 0.4);
@@ -182,6 +185,8 @@
   --radius-sm: 6px;
   /* A row in a list, and a compact tool (28px): between xs and item. */
   --radius-row: 8px;
+  /* The composer card's corner. */
+  --radius-composer: 16px;
   --radius-item: 10px;
   --radius-md: 10px;
   --radius-btn: 12px;

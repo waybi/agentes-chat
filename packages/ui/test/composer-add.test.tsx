@@ -190,21 +190,21 @@ describe("the composer's shape", () => {
     return at < 0 ? "" : sheet.slice(at, sheet.indexOf("}", at));
   };
 
-  test("round buttons of 36, a capsule whose corner is a button's half plus the room around it", async () => {
+  test("round buttons of 28 in a card: the words on the first row, the tools at its two ends", async () => {
     const sheet = await css();
     const card = rule(sheet, ".ac-composer");
-    expect(card).toContain("--composer-btn: 36px");
-    expect(card).toContain("--composer-icon: 18px");
-    expect(card).toContain("--composer-r: calc(var(--composer-btn) / 2 + var(--space-2))");
+    expect(card).toContain("--composer-btn: 28px");
+    expect(card).toContain("--composer-icon: 16px");
+    expect(card).toContain("--composer-r: var(--radius-composer)");
     expect(card).toContain("border-radius: var(--composer-r)");
     expect(rule(sheet, ".ac-composer__tools .ac-btn--icon:not(.ac-composer__send)")).toContain("border-radius: 50%");
     expect(rule(sheet, ".ac-composer__send")).toContain("border-radius: 50%");
-    // Nothing to send: the quiet circle, never the old see-through square.
-    expect(rule(sheet, ".ac-composer__send")).not.toContain("opacity");
-    expect(rule(sheet, ".ac-composer__send.ac-btn:disabled")).toContain("background: var(--composer-rest)");
-    // Two bands: the text's edge on the "+"'s glyph.
-    expect(rule(sheet, ".ac-composer[data-wide] textarea")).toContain(
-      "padding-inline: calc((var(--composer-btn) - var(--composer-icon)) / 2)",
-    );
+    // Nothing to send: the same arrow, quieter; never the old see-through square.
+    expect(rule(sheet, ".ac-composer__send.ac-btn:disabled")).toContain("background: transparent");
+    expect(rule(sheet, ".ac-composer__send.ac-btn:disabled")).toContain("opacity: 0.45");
+    // Two rows: the words across the card's whole width, the tools a band of their own under them.
+    expect(rule(sheet, ".ac-composer__text")).toContain("order: -1");
+    expect(rule(sheet, ".ac-composer__text")).toContain("flex: 1 0 100%");
+    expect(rule(sheet, ".ac-composer__text ~ .ac-composer__tools")).toContain("margin-left: auto");
   });
 });

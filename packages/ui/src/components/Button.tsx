@@ -13,7 +13,7 @@ import { Icon, type IconName } from "../icons/Icon";
 import { Kbd } from "./Kbd";
 import { Spinner } from "./Skeleton";
 
-export type ButtonVariant = "default" | "primary" | "agent" | "danger" | "ghost" | "link" | "quiet";
+export type ButtonVariant = "default" | "primary" | "agent" | "danger" | "ghost" | "link" | "quiet" | "tool" | "glass";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /**
@@ -21,7 +21,9 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
    * something ("Pedir à Ada": cut corner + agent icon); `danger` to refuse or
    * delete; `ghost` in toolbars; `link` for a row's or a card's quiet action ("Editar", "Mudar", "Ver"): the words
    * alone, with no box, so it takes no room but its text's (`size`, `block` and `iconOnly` don't apply); `quiet` for
-   * the other choices beside a `tint`ed main action: muted words with no plate, ink on hover.
+   * the other choices beside a `tint`ed main action: muted words with no plate, ink on hover; `tool` for a toolbar's
+   * round glyph button (28px, no plate until the pointer is on it, the accent while held on; alone or inside an
+   * `.ac-toolgroup`); `glass` for a quiet plate of glass with a card's hairline (a "mark all read" beside a title).
    */
   variant?: ButtonVariant;
   /**
@@ -30,8 +32,11 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
    * takes the place's color without saying it.
    */
   tint?: string;
-  /** The control ruler: `md` 40 (default), `sm` 32 (toolbars, rows, composer), `lg` 48 (only a full screen's main action). */
-  size?: "md" | "sm" | "lg";
+  /**
+   * The control ruler: `xs` 28 (a tool in a header's or a list's toolbar), `md` 40 (default), `sm` 32 (toolbars, rows,
+   * composer), `lg` 48 (only a full screen's main action).
+   */
+  size?: "xs" | "md" | "sm" | "lg";
   /**
    * Leading icon. With `iconOnly`, the only content (then `aria-label` is required); `iconOnly` with no `icon` shows
    * its child as the glyph (a stop square, an `Icon` of its own).

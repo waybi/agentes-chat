@@ -1358,15 +1358,15 @@ html:not([data-pointer]) .ac-face-edit:focus-visible {
  * `--msg-block` is the row's plate past its content. It takes no room between rows: the list pays it back.
  */
 :root {
-  --msg-part-gap: 8px;
-  --msg-turn-gap: 20px;
-  --msg-card-gap: 8px;
-  --msg-block: 4px;
+  --msg-part-gap: var(--space-2);
+  --msg-turn-gap: var(--space-4);
+  --msg-card-gap: var(--space-2);
+  --msg-block: var(--space-2);
   /*
    * A person's or an agent's face beside its name, one size wherever it sits: a message's, a row of the sidebar's and
-   * of the members column's, a MediaRow's. The faces' scale has 24 for a row's small face and 32 for this one.
+   * of the members column's, a MediaRow's. The faces' scale has 24 for a row's small face and 36 for this one.
    */
-  --name-face: 32px;
+  --name-face: 36px;
   /* The avatar column and its gap: how far a body stands in from its row. */
   --msg-lead: calc(var(--name-face) + var(--space-3));
 }
@@ -1586,7 +1586,7 @@ html:not([data-pointer]) .ac-msg--grouped:focus-within .ac-msg__gutter--aside > 
 }
 /* The name stays on its words, and a line's caption on its bubble. */
 .ac-msg .ac-msg__body > .ac-msg__head + :is(.ac-msg__text, .ac-msg__error-row, .rq-done, .rq-open) {
-  margin-top: 2px;
+  margin-top: 0;
 }
 .ac-msg.ac-msg .ac-msg__body > :is(.ac-msg__own-foot, .ac-msg__foot) {
   margin-top: calc(var(--msg-part-gap) / 2);
@@ -1600,12 +1600,13 @@ html:not([data-pointer]) .ac-msg--grouped:focus-within .ac-msg__gutter--aside > 
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--space-2);
-  font-size: var(--msg-text);
+  gap: var(--space-1);
+  /* The name is a step under the words it stands over (12.5px at the default 13.5px). */
+  font-size: calc(var(--msg-text) - 1px);
   line-height: var(--msg-line-tight);
 }
 .ac-msg__author {
-  font-weight: 650;
+  font-weight: 600;
 }
 /* The receipt right after the time never raises its line. */
 .ac-msg__head > .ac-msg__aside {
@@ -1613,7 +1614,7 @@ html:not([data-pointer]) .ac-msg--grouped:focus-within .ac-msg__gutter--aside > 
 }
 .ac-msg__time {
   font-size: max(11px, calc(var(--msg-text) - 2px));
-  color: var(--faint);
+  color: var(--muted);
 }
 /*
  * Details behind the time (date, model, tokens): a tip (`Tip`) on hover or focus, never in the header. Focus counts
@@ -1905,17 +1906,17 @@ html:not([data-pointer]) .ac-msg__time--details:focus-visible {
 .ac-divider {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-4);
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) var(--space-2);
   color: var(--ink-muted);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--text-xs);
+  font-weight: 400;
 }
 .ac-divider::before,
 .ac-divider::after {
   content: "";
   flex: 1;
-  height: 1px;
+  height: 0.5px;
   background: var(--line);
 }
 /* Link card attached to a message, e.g. a PR */
@@ -2306,6 +2307,46 @@ html:not([data-pointer]) .ac-eventpill__action:focus-visible {
   background: color-mix(in srgb, var(--ok) 14%, transparent);
   color: color-mix(in srgb, var(--ok) 80%, var(--ink));
 }
+/* The system's palette, for a state that is not an agent: a tint mixed into the ink, never words on white. */
+.ac-chip--accent {
+  --tone: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.ac-chip--purple {
+  --tone: var(--purple);
+  background: color-mix(in srgb, var(--purple) 16%, transparent);
+  color: color-mix(in srgb, var(--purple) 78%, var(--ink));
+}
+.ac-chip--orange {
+  --tone: var(--orange);
+  background: color-mix(in srgb, var(--orange) 18%, transparent);
+  color: color-mix(in srgb, var(--orange) 72%, var(--ink));
+}
+.ac-chip--green {
+  --tone: var(--green);
+  background: color-mix(in srgb, var(--green) 18%, transparent);
+  color: color-mix(in srgb, var(--green) 62%, var(--ink));
+}
+.ac-chip--quiet {
+  --tone: var(--ink);
+  background: var(--plate);
+  color: var(--faint);
+}
+/* Outlined (`outline`): the tone's line and words, no fill (an action offered beside a state). */
+.ac-chip--outline {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone, var(--ink)) 60%, transparent);
+  color: color-mix(in srgb, var(--tone, var(--ink)) 72%, var(--ink));
+}
+/* A compact chip (20px, squarer corners): a state in a list's row. */
+.ac-chip--sm {
+  height: 20px;
+  gap: var(--space-1);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+}
 .ac-chip .ac-icon {
   flex: none;
   width: 14px;
@@ -2405,14 +2446,15 @@ html:not([data-pointer]) .ac-chip--button:focus-visible {
 }
 /* Counter badge */
 .ac-count {
-  min-width: 20px;
-  height: 20px;
-  padding: 0 6px;
+  /* A place that keeps its own count (a sidebar's red unread mark) sets `--count-h` and `--count-fs`. */
+  min-width: var(--count-h, 20px);
+  height: var(--count-h, 20px);
+  padding: 0 var(--space-1);
   box-sizing: border-box;
   border-radius: var(--radius-full);
   background: var(--sunken);
   color: var(--ink2);
-  font-size: 12px;
+  font-size: var(--count-fs, 12px);
 }
 /*
  * Every number on a pill (CountBadge, CountChip, the sidebar's red count, the notice island's +N): the figures' own
@@ -5485,20 +5527,20 @@ html:not([data-pointer]) .ac-token__choice .ac-select__trigger:focus-visible {
   color: var(--ink-muted);
 }
 
-/* Switch (on/off): ink when on, never a status color */
+/* Switch (on/off): the Mac's own, 30 × 18: a quiet track when off, the system's green when on. */
 .ac-switch {
   all: unset;
   flex: none;
   box-sizing: border-box;
-  width: 36px;
-  height: 20px;
+  width: 30px;
+  height: 18px;
   border-radius: var(--radius-full);
-  background: var(--line-strong);
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
   position: relative;
   cursor: pointer;
 }
 .ac-switch[data-state="checked"] {
-  background: var(--action);
+  background: var(--green);
 }
 html:not([data-pointer]) .ac-switch:focus-visible {
   box-shadow: var(--focus-ring);
@@ -5522,15 +5564,16 @@ html:not([data-pointer]) .ac-switch:focus-visible {
 }
 .ac-switch__thumb {
   display: block;
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   margin: 2px;
   border-radius: var(--radius-full);
   background: var(--surface-raised);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
   transition: transform 120ms ease;
 }
 .ac-switch[data-state="checked"] .ac-switch__thumb {
-  transform: translateX(16px);
+  transform: translateX(12px);
 }
 @media (prefers-reduced-motion: reduce) {
   .ac-switch__thumb {
@@ -6315,6 +6358,69 @@ html:not([data-pointer]) .ac-btn--primary:focus-visible {
   background: transparent;
 }
 /*
+ * A tool (`tool`): the round glyph button of a toolbar, 28px, no plate until the pointer is on it; held on
+ * (`aria-pressed`) it takes the system's accent; pressed down, a step more ink. Alone or inside a capsule
+ * (`.ac-toolgroup`); never with words.
+ */
+.ac-btn--tool {
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
+}
+.ac-btn--tool:hover,
+.ac-btn--tool[aria-expanded="true"],
+.ac-btn--tool[data-state="open"] {
+  background: var(--plate);
+  color: var(--ink);
+  box-shadow: none;
+}
+.ac-btn--tool[aria-pressed="true"],
+.ac-btn--tool[aria-pressed="true"]:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: none;
+}
+.ac-btn--tool:active:not(:disabled) {
+  transform: none;
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+  color: var(--ink);
+}
+.ac-btn--tool:disabled {
+  background: transparent;
+}
+/*
+ * A glass button (`glass`): a quiet plate of glass with a card's hairline, words in the ink; hovered it turns solid.
+ * Off, it keeps its glass and fades its words (a "mark all read" with nothing to mark).
+ */
+.ac-btn--glass {
+  background: var(--glass-ctl);
+  color: var(--ink);
+  box-shadow: var(--e1);
+}
+.ac-btn--glass:hover {
+  background: var(--raised);
+  box-shadow: var(--e1);
+}
+.ac-btn--glass:disabled {
+  background: var(--glass-ctl);
+  box-shadow: var(--e1);
+  color: var(--faint);
+}
+/*
+ * A capsule of tools (`.ac-toolgroup`): the glass plate and card hairline around a row of `tool` buttons, its
+ * corner a circle so it follows them.
+ */
+.ac-toolgroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  padding: var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--glass-ctl);
+  box-shadow: var(--e1);
+}
+/*
  * A ghost button on a dark or agent-colored surface (`.ac-on-dark`: an agent's frame, a graphite bar): its own white
  * ink and a light plate, so hover and press never turn it the page's ink on a dark plate, in either theme.
  */
@@ -6362,6 +6468,18 @@ html:not([data-pointer]) .ac-btn--primary:focus-visible {
   width: var(--control-icon-md);
   height: var(--control-icon-md);
 }
+/* xs: a tool in a header's or a list's toolbar (28px). */
+.ac-btn--xs {
+  height: var(--control-h-xs);
+  padding: 0 var(--control-px-xs);
+  gap: var(--icon-gap-sm);
+  font-size: var(--control-fs-xs);
+  border-radius: var(--control-r-xs);
+}
+.ac-btn--xs .ac-icon {
+  width: var(--control-icon-xs);
+  height: var(--control-icon-xs);
+}
 .ac-btn--sm {
   height: var(--control-h-sm);
   padding: 0 var(--control-px-sm);
@@ -6400,6 +6518,9 @@ html:not([data-pointer]) .ac-btn--primary:focus-visible {
   flex-shrink: 0;
   width: var(--control-h-md);
   padding: 0;
+}
+.ac-btn--xs.ac-btn--icon {
+  width: var(--control-h-xs);
 }
 .ac-btn--sm.ac-btn--icon {
   width: var(--control-h-sm);
@@ -6755,6 +6876,23 @@ html:not([data-pointer]) .ac-btn--primary:focus-visible {
 .ac-seg__item[data-on] .ac-countchip {
   background: var(--sunken);
   color: var(--ink2);
+}
+/* xs: the compact switch of a header or a list's toolbar: 24px choices in a 32px track. */
+.ac-seg--xs {
+  --seg-h: var(--control-h-sm);
+  --seg-r: var(--control-r-sm);
+  --seg-in: var(--space-1);
+  --seg-plate-ring: 0 0 0 0.5px color-mix(in srgb, var(--ink) 12%, transparent);
+  gap: 0;
+}
+.ac-seg--xs .ac-seg__item {
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+.ac-seg--xs .ac-seg__item[data-on] {
+  font-weight: 500;
 }
 .ac-seg--sm {
   --seg-h: var(--control-h-sm);
@@ -8129,82 +8267,47 @@ html:not([data-pointer]) .ac-react:focus-visible {
   box-shadow: var(--focus-ring);
 }
 
-/* Composer: the floating card at the center of the app, a capsule on one line. Its buttons are circles (36, glyphs 18)
-   with a soft face of their own, so each reads as a button at rest; send is the one in the ink. The card's corner is a
-   circle's plus the room around it (26), so the corners follow the buttons, and it keeps it as two bands. */
+/* Composer: the card at the center of the app, two rows: the words across its whole width, then the tools at its two
+   ends. Its buttons are circles (28, glyphs 16) with no plate at rest; send is the one in the accent. */
 .ac-composer {
-  --composer-btn: 36px;
-  --composer-icon: 18px;
-  /* The words are a message's (the person's Tamanho do texto), on a line 6 taller: 20 at the default 14. */
+  --composer-btn: 28px;
+  --composer-icon: 16px;
+  /* The words are a message's (the person's Tamanho do texto), on a line 6 taller: 19.5 at the default 13.5. */
   --composer-line: calc(var(--msg-text) + 6px);
   /* One line of text, and the send circle: the row's buttons centre on it. */
   --composer-row: var(--composer-btn);
-  --composer-r: calc(var(--composer-btn) / 2 + var(--space-2));
+  --composer-r: var(--radius-composer);
   /* Its files' tiles, `--space-2` in from the corner, and their icons 6 in from theirs. */
   --composer-file-r: calc(var(--composer-r) - var(--space-2));
   --composer-file-icon-r: calc(var(--composer-file-r) - 6px);
-  /* A crisp hairline and a short shadow; with the focus the line darkens and the card doesn't balloon. */
-  --composer-edge: rgba(23, 23, 22, 0.1);
-  --composer-edge-focus: rgba(23, 23, 22, 0.17);
-  --composer-shadow: 0 1px 2px rgba(23, 23, 22, 0.05), 0 12px 32px -16px rgba(23, 23, 22, 0.18);
-  --composer-shadow-focus: 0 1px 2px rgba(23, 23, 22, 0.06), 0 16px 40px -18px rgba(23, 23, 22, 0.26);
-  /* The buttons' face, and send: a key in the ink with something to send, a quiet circle without. */
-  --composer-face: rgba(23, 23, 22, 0.05);
-  --composer-face-hover: rgba(23, 23, 22, 0.09);
-  --composer-key: linear-gradient(180deg, #2c2c29 0%, #1a1a18 100%);
-  --composer-key-ink: #fbfbfa;
-  --composer-key-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 1px 2px rgba(0, 0, 0, 0.18), 0 3px 8px -3px rgba(0, 0, 0, 0.25);
-  --composer-rest: rgba(23, 23, 22, 0.06);
-  --composer-rest-ink: rgba(23, 23, 22, 0.34);
   flex-direction: column;
   align-items: stretch;
   gap: 0;
   padding: 0;
   border: 0;
   border-radius: var(--composer-r);
+  /* A card: its hairline and short shadow (`--e1`). The focus changes nothing, so the box never balloons. */
   background: var(--raised);
-  box-shadow:
-    0 0 0 1px var(--composer-edge),
-    var(--composer-shadow),
-    var(--top);
-  transition: box-shadow 0.2s var(--out);
-}
-[data-theme="dark"] .ac-composer {
-  --composer-edge: rgba(255, 255, 255, 0.1);
-  --composer-edge-focus: rgba(255, 255, 255, 0.17);
-  --composer-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 32px -16px rgba(0, 0, 0, 0.7);
-  --composer-shadow-focus: 0 1px 2px rgba(0, 0, 0, 0.45), 0 16px 40px -18px rgba(0, 0, 0, 0.85);
-  --composer-face: rgba(255, 255, 255, 0.07);
-  --composer-face-hover: rgba(255, 255, 255, 0.12);
-  --composer-key: linear-gradient(180deg, #fbfbf9 0%, #e4e4e0 100%);
-  --composer-key-ink: #151514;
-  --composer-key-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 2px rgba(0, 0, 0, 0.45);
-  --composer-rest: rgba(255, 255, 255, 0.07);
-  --composer-rest-ink: rgba(255, 255, 255, 0.34);
-}
-.ac-composer:focus-within {
-  box-shadow:
-    0 0 0 1px var(--composer-edge-focus),
-    var(--composer-shadow-focus),
-    var(--top);
-}
-.ac-composer:is([data-disabled], :has(textarea:disabled)) {
-  background: var(--sunken);
   box-shadow: var(--e1);
 }
-/* One row: the "+", the text, the microphone and send, `--space-2` from the card on every side so the circles are
-   concentric with the card's corners. One line of text is a button tall. */
+.ac-composer:is([data-disabled], :has(textarea:disabled)) {
+  background: var(--raised);
+  box-shadow: var(--e1);
+}
+/* Two rows: the words across the card's whole width, then the tools at its two ends ("+" on the left, send on the
+   right), `--space-2` from the card on every side. */
 .ac-composer__row {
   display: flex;
-  align-items: flex-end;
-  padding: var(--space-2);
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
 }
 .ac-composer__tools {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 6px;
+  gap: 0;
 }
 /* The "+" and the microphone: circles with a soft face (send has its own, below). */
 .ac-composer__tools .ac-btn--icon:not(.ac-composer__send) {
@@ -8213,11 +8316,11 @@ html:not([data-pointer]) .ac-react:focus-visible {
   border-radius: 50%;
 }
 .ac-composer__tools .ac-btn--ghost {
-  background: var(--composer-face);
-  color: var(--ink2);
+  background: transparent;
+  color: var(--muted);
 }
 .ac-composer__tools .ac-btn--ghost:not([data-on]):is(:hover, [data-state="open"]) {
-  background: var(--composer-face-hover);
+  background: var(--plate);
   color: var(--ink);
 }
 .ac-composer__tools .ac-btn--ghost:disabled {
@@ -8240,30 +8343,17 @@ html:not([data-pointer]) .ac-react:focus-visible {
 .ac-composer__tools:empty {
   display: none;
 }
-/* More than one line (`data-wide`): the text takes the card's whole width, the tools a band of their own under it, at
-   its two ends, the text's edge on the "+"'s glyph. */
-.ac-composer[data-wide] .ac-composer__row {
-  flex-wrap: wrap;
-  row-gap: var(--space-1);
-}
-.ac-composer[data-wide] .ac-composer__text {
-  order: -1;
-  flex: 1 0 100%;
-}
-.ac-composer[data-wide] .ac-composer__text ~ .ac-composer__tools {
+/* The tools a band of their own under the words, at the card's two ends. */
+.ac-composer__text ~ .ac-composer__tools {
   margin-left: auto;
 }
-.ac-composer[data-wide] textarea {
-  padding-inline: calc((var(--composer-btn) - var(--composer-icon)) / 2);
-}
-/* In the column the height comes from the text (Composer measures it); `flex: 1` from the row layout above would
-   pin it to its minimum. */
+/* In the column the height comes from the text (Composer measures it). */
 .ac-composer textarea {
   flex: none;
   font-size: var(--msg-text);
   line-height: var(--composer-line);
-  min-height: var(--composer-row);
-  padding: calc((var(--composer-row) - var(--composer-line)) / 2) var(--space-2);
+  min-height: 22px;
+  padding: 0;
 }
 /* The placeholder is always one line (Composer drops its tip when the box is narrow): what's still too long ends in
    "…" instead of wrapping into a second line that makes the empty box taller. */
@@ -8321,8 +8411,8 @@ html:not([data-pointer]) .ac-react:focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Send: the composer's primary circle (its buttons' size, concentric with the card): a key in the ink once there is
-   something to send (or an agent to stop), a quiet circle with a faint arrow until then. */
+/* Send: the composer's primary circle (its buttons' size, concentric with the card): the arrow in the system's
+   accent, a plate on hover; quieter until there is something to send. */
 .ac-composer__send {
   margin-left: auto;
   flex: none;
@@ -8339,9 +8429,9 @@ html:not([data-pointer]) .ac-react:focus-visible {
   font-size: var(--control-fs-sm);
   font-weight: 600;
   cursor: pointer;
-  background: var(--composer-key);
-  color: var(--composer-key-ink);
-  box-shadow: var(--composer-key-shadow);
+  background: transparent;
+  color: var(--accent);
+  box-shadow: none;
   transition:
     padding 0.25s var(--spring),
     transform 0.18s var(--spring);
@@ -8360,16 +8450,16 @@ html:not([data-pointer]) .ac-react:focus-visible {
 .ac-composer__send:disabled {
   cursor: default;
 }
-/* Nothing to send: the quiet circle, not the generic disabled gray. */
+/* Nothing to send: the same arrow, quieter; never the generic disabled gray. */
 .ac-composer__send.ac-btn:disabled {
-  background: var(--composer-rest);
-  color: var(--composer-rest-ink);
+  background: transparent;
+  color: var(--accent);
   box-shadow: none;
+  opacity: 0.45;
 }
-/* The kit's primary hover keeps the key's face (only lighter). */
 .ac-composer__send.ac-btn:hover:not(:disabled) {
-  background: var(--composer-key);
-  box-shadow: var(--composer-key-shadow);
+  background: var(--plate);
+  box-shadow: none;
 }
 .ac-composer__send:active:not(:disabled) {
   transform: scale(0.96);
@@ -8447,10 +8537,12 @@ html:not([data-pointer]) .ac-composer__send:focus-visible {
   font-size: var(--text-sm);
   color: var(--danger);
 }
+/* The first of the card's two rows: the whole width, above the tools. */
 .ac-composer__text {
   position: relative;
   display: flex;
-  flex: 1;
+  order: -1;
+  flex: 1 0 100%;
   flex-direction: column;
   min-width: 0;
 }
@@ -11150,6 +11242,29 @@ html:not([data-pointer]) .ac-grouphead__title > button:focus-visible {
   --tool-h: var(--control-h-sm);
   --tool-r: var(--control-r-sm);
 }
+/* xs: the compact field of a list's toolbar (28px), a quiet plate with no line, the accent's ring on focus. */
+.ac-searchfield--xs {
+  --tool-h: var(--control-h-xs);
+  --tool-r: var(--control-r-xs);
+  background: var(--plate);
+  box-shadow: none;
+}
+.ac-searchfield--xs:hover {
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.ac-searchfield--xs:focus-within {
+  background: var(--raised);
+  box-shadow:
+    0 0 0 0.5px var(--line2),
+    0 0 0 3px var(--accent-soft);
+}
+.ac-searchfield--xs .ac-searchfield__icon {
+  left: var(--space-2);
+}
+.ac-searchfield--xs .ac-searchfield__input {
+  padding: 0 var(--space-6);
+  font-size: var(--text-sm);
+}
 /* Touch: the default step (40, r12) for the whole row (search, toggles, chips, view switch), still one height. */
 @media (pointer: coarse) {
   .ac-toolbar,
@@ -11274,6 +11389,24 @@ html:not([data-pointer]) .ac-searchfield__clear:focus-visible {
   box-shadow: var(--field-ring);
 }
 
+/* xs: the compact toggle of a list's toolbar (24px, a pill), a quiet plate; pressed, the accent. */
+.ac-filtertoggle--xs {
+  --tool-h: 24px;
+  --tool-r: var(--radius-full);
+  padding: 0 var(--space-2);
+  background: var(--plate);
+  box-shadow: none;
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+.ac-filtertoggle--xs:hover {
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.ac-filtertoggle--xs[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: none;
+}
 .ac-filtertoggle {
   flex: none;
   display: inline-flex;

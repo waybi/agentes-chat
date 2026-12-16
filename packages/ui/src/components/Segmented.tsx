@@ -39,7 +39,7 @@ export function Segmented<V extends string>({
   onValueChange: (value: V) => void;
   options: SegmentedOption<V>[];
   label: string;
-  size?: "md" | "sm";
+  size?: "md" | "sm" | "xs";
   /** Shown, not changed (a member reading an admin's setting, a setting this server can't use). */
   disabled?: boolean;
   /** Fills its row, outside a form's column too (beside a section's heading, in a side panel). */
@@ -83,7 +83,7 @@ export function Segmented<V extends string>({
       {...(field.labelledBy ? { "aria-labelledby": field.labelledBy } : { "aria-label": label })}
       aria-describedby={field["aria-describedby"]}
       aria-disabled={disabled || undefined}
-      className={cx("ac-seg", size === "sm" && "ac-seg--sm", block && "ac-seg--block", className)}
+      className={cx("ac-seg", size !== "md" && `ac-seg--${size}`, block && "ac-seg--block", className)}
       onKeyDown={(e) => {
         if (e.key === "ArrowRight" || e.key === "ArrowDown") {
           e.preventDefault();
@@ -121,7 +121,7 @@ export function Segmented<V extends string>({
           {o.mark}
           {o.label}
           {o.hint != null && o.hint !== "" ? <span className="ac-seg__hint">{o.hint}</span> : null}
-          {o.count ? <CountChip size={size === "sm" ? "sm" : undefined}>{o.count}</CountChip> : null}
+          {o.count ? <CountChip size={size === "md" ? undefined : "sm"}>{o.count}</CountChip> : null}
         </button>
       ))}
     </div>

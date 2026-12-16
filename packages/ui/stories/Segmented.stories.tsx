@@ -24,6 +24,7 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
 export const SecondChosen: Story = { name: "Second chosen", args: { value: "people" } };
 export const Small: Story = { args: { size: "sm" } };
+export const ExtraSmall: Story = { name: "Extra small", args: { size: "xs" } };
 export const Counts: Story = {
   args: {
     options: [

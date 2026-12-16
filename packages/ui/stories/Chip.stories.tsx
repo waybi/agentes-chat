@@ -29,6 +29,31 @@ export const Tones: Story = {
     </div>
   ),
 };
+export const SystemTones: Story = {
+  name: "System tones, compact",
+  render: () => (
+    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+      <Chip size="sm" tone="accent">
+        Yours
+      </Chip>
+      <Chip size="sm" tone="purple">
+        Working
+      </Chip>
+      <Chip size="sm" tone="green">
+        In progress
+      </Chip>
+      <Chip size="sm" tone="orange">
+        Waiting
+      </Chip>
+      <Chip size="sm" tone="quiet">
+        Closed
+      </Chip>
+      <ChipButton size="sm" tone="orange" outline onClick={fn()}>
+        Resolve
+      </ChipButton>
+    </div>
+  ),
+};
 export const AsButton: Story = {
   name: "As button",
   render: () => (

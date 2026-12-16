@@ -14,6 +14,7 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 export const Named: Story = { args: { label: "Close the details" } };
+export const Tool: Story = { name: "Tool", args: { variant: "tool", size: "xs" } };
 export const Glass: Story = {
   render: (args) => (
     <div style={{ padding: 24, background: "linear-gradient(135deg, #3b6fd8, #8a4fd0)" }}>
