@@ -154,8 +154,8 @@ export function ChannelHeader({
           {isMember && <HeaderSearch channelId={channel.id} onOpen={onSearch} searching={searching} />}
           {personal && <ConversationMoreMenu build={entries} />}
           <Button
-            size="sm"
-            variant="ghost"
+            size="xs"
+            variant="tool"
             iconOnly
             icon="sidebar"
             className="channel__icon channel__side-toggle"

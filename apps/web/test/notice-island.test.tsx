@@ -139,7 +139,9 @@ test("a fresh overlay starts at the window's top, a lasting reminder leaves the 
     await act(async () => island.arrive(reply));
     await settle(3);
     const wrap = document.querySelector(".ni-wrap") as HTMLElement;
-    expect(wrap.style.getPropertyValue("--ni-head")).toBe("");
+    // Prototype v2's channel header always carries its Messages/Topics tablist, so the island keeps clear of it
+    // from the first notice (upstream: only once the notice turns into a lasting reminder).
+    expect(wrap.style.getPropertyValue("--ni-head")).toBe("65px");
     await act(async () => {
       island.arrive(question);
       island.putAway();

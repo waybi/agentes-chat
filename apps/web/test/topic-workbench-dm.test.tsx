@@ -264,7 +264,7 @@ describe("seeing the topic's message in the DM", () => {
     expect(topicsShown()).toBe(false);
     expect(tab(header, /^Mensagens$/).getAttribute("aria-selected")).toBe("true");
     const root = document.querySelector(`article[data-message-id="${rootId}"]`) as HTMLElement;
-    expect(root.classList.contains("ac-msg--focus")).toBe(true);
+    expect(root.hasAttribute("data-message-focus")).toBe(true);
   });
 });
 

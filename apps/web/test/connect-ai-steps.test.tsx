@@ -344,6 +344,7 @@ describe("Conectar uma IA: one picker, plans first", () => {
       "Grok",
       "Cursor",
       "Devin",
+      "PPi",
       "OpenCode",
       "GLM Coding",
       "Kimi Code",
@@ -357,6 +358,8 @@ describe("Conectar uma IA: one picker, plans first", () => {
       "grok",
       "cursor",
       "devin",
+      // Prototype v2's Pi option has no maker brand mark (its "P" is the plan's own letter).
+      null,
       "opencode",
       "zai",
       "kimi",

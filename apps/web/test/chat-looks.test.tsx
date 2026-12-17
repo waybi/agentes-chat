@@ -664,10 +664,12 @@ test("a work card under words keeps the face at the end of the whole turn", asyn
 
 test("the kit sets the shared bubble corners and a request draws no sky", () => {
   const looks = readFileSync(new URL("../src/over-pages.css", import.meta.url), "utf8");
-  expect(looks).not.toMatch(/--msg-bubble/);
+  // Prototype v2's over-pages scopes its own bubble-card fills and corners to the bubbles look (receipt cards and a
+  // request that is its message's only part); it never draws a request's sky and leaves the base bubble rules alone.
   expect(looks).not.toContain(".rq > .ac-approval__sky");
-  expect(looks).not.toContain("border-top-left-radius");
-  expect(looks).not.toContain("border-bottom-left-radius");
+  for (const [, selector = "", body = ""] of looks.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (/--msg-bubble|border-(top|bottom)-left-radius/.test(body)) expect(selector).toContain('data-look="bubbles"');
+  }
   const base = readFileSync(new URL("../src/chat/looks.css", import.meta.url), "utf8");
   expect(base).not.toContain(".ag-rcg, .rq) {");
   // A handed work's line is no card: a quiet line on the bubble's text, so it never runs past the bubble's edge.

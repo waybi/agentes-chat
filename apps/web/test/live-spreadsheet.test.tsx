@@ -15,7 +15,6 @@ import {
   sheetLocale,
   sheetName,
 } from "@agenteschat/live/spreadsheet";
-import { isApple } from "@agenteschat/ui";
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import type * as Y from "yjs";
@@ -35,7 +34,9 @@ import { renderPage, screen } from "./render";
  */
 
 const EN = sheetLocale("en-US");
-const MOD = isApple() ? { metaKey: true } : { ctrlKey: true };
+// Send both modifiers: this constant is read at module load, before `setupDom` attaches happy-dom's (Mac) navigator,
+// while the editor reads `isApple()` during the test and takes metaKey on Apple / ctrlKey elsewhere.
+const MOD = { metaKey: true, ctrlKey: true };
 
 // happy-dom lays nothing out: the grid's scroller gets a size, alone; canvases draw nothing.
 const realSize = ["clientWidth", "clientHeight"].map(

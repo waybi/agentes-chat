@@ -36,10 +36,10 @@ test("a receipt keeps no room for an action in its sentence", async () => {
 });
 
 test("buttons side by side stand 8 apart: the header's tools in a capsule, bulk pairs, a request's lone button fills on a phone", async () => {
-  // The header's tools are the kit's 28px round buttons, none apart: the capsule's own padding is their room.
+  // Prototype v2 keeps the header's tools as floating glass circles 6px apart (each `.ac-btn` draws its own plate).
   const header = await sheet("components/channel-header.css");
-  expect(rule(header, ".channel__acts")).toContain("gap: 0");
-  expect(rule(header, ".channel__acts")).toContain("padding: var(--space-1)");
+  expect(rule(header, ".channel__acts")).toContain("gap: 6px");
+  expect(rule(header, ".channel__acts")).toContain("padding: 0");
   expect(header).not.toContain(".channel__icon.ac-btn");
   expect(header).not.toContain("column-gap: 8px");
   const approvals = await sheet("pages/approvals.css");

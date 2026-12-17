@@ -1,4 +1,4 @@
-import { Button, CloseButton } from "@agenteschat/ui";
+import { Button, CloseButton, Disclosure } from "@agenteschat/ui";
 import {
   type CSSProperties,
   type PointerEvent,
@@ -474,12 +474,17 @@ function DigestBlock({
         <div className="digest-card__sections">
           {spec.sections.map((sec, i) =>
             sec.collapsed ? (
-              // biome-ignore lint/suspicious/noArrayIndexKey: static parsed digest
-              <details key={i} className="md__details digest-card__sec-details">
-                <summary>
-                  <span>{sec.title}</span>
-                  <span className="digest-card__sec-count">{sec.items.length}</span>
-                </summary>
+              <Disclosure
+                // biome-ignore lint/suspicious/noArrayIndexKey: static parsed digest
+                key={i}
+                className="md__details digest-card__sec-details"
+                summary={
+                  <>
+                    <span>{sec.title}</span>
+                    <span className="digest-card__sec-count">{sec.items.length}</span>
+                  </>
+                }
+              >
                 <ul className="digest-card__list">
                   {sec.items.map((item, j) => {
                     const entryId = `s${i}-i${j}`;
@@ -501,7 +506,7 @@ function DigestBlock({
                     );
                   })}
                 </ul>
-              </details>
+              </Disclosure>
             ) : (
               // biome-ignore lint/suspicious/noArrayIndexKey: static parsed digest
               <div key={i} className="digest-card__section">
@@ -537,8 +542,7 @@ function DigestBlock({
       ) : null}
 
       {spec.details ? (
-        <details className="md__details digest-card__details">
-          <summary>{spec.details.summary}</summary>
+        <Disclosure className="md__details digest-card__details" summary={spec.details.summary}>
           {spec.details.text ? (
             <p className="digest-card__details-text">{renderInline(spec.details.text, "ddt")}</p>
           ) : null}
@@ -550,7 +554,7 @@ function DigestBlock({
               ))}
             </ul>
           ) : null}
-        </details>
+        </Disclosure>
       ) : null}
 
       {spec.followups.length > 0 ? (

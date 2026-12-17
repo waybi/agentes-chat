@@ -57,8 +57,16 @@ test("a text button has no plate and no padding: house links, and Não rodar's w
 test("a pressable button is never a pill: no app sheet rounds an .ac-btn fully, but a circle or one nested in a capsule", async () => {
   const { readFileSync } = await import("node:fs");
   const { Glob } = await import("bun");
-  // Icon-only buttons drawn as circles over a picture (a profile's banner, the jump to the latest message).
-  const circles = new Set([".channel__latest-btn.ac-btn", ".mcard__act.ac-btn"]);
+  // Icon-only buttons drawn as circles over a picture (a profile's banner, the jump to the latest message), and
+  // prototype v2's floating glass round/pill tools in the channel header, split panes and topic workbench.
+  const circles = new Set([
+    ".channel__latest-btn.ac-btn",
+    ".mcard__act.ac-btn",
+    ".channel__acts > .ac-btn",
+    ".thread-panel .thread-head__tools > .ac-btn.ac-btn--icon",
+    ".topic-workbench .thread-head__tools > .ac-btn.ac-btn--icon",
+    ".digest-pane__tools > .ac-btn",
+  ]);
   const pills: string[] = [];
   for (const file of new Glob("src/**/*.css").scanSync({ cwd: `${import.meta.dir}/..` })) {
     const text = readFileSync(`${import.meta.dir}/../${file}`, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");

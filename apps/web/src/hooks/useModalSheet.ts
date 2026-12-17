@@ -41,9 +41,12 @@ export function useModalSheet(
       const work = document.querySelector<HTMLElement>(".shell__work");
       const was = work?.inert ?? false;
       if (work) work.inert = true;
+      // The pane still takes the focus when it opens (its caller may hand it back on close): the sidebar stays
+      // clickable, so a click there moves focus out and closing then leaves it where the person put it.
+      if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });
       return () => {
         if (work) work.inert = was;
-        // The pane never took the focus; closing it (its scrim, its own close button) must not leave focus on <body>.
+        // Closing it (its scrim, its own close button) must not leave focus on <body> or inside the gone pane.
         const now = document.activeElement;
         const lost =
           !now ||

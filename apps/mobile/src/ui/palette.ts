@@ -132,7 +132,7 @@ function systemColors(scheme: Scheme): AppColors {
       chip: withAlpha(darkTokens.ink, 0.1),
       badge: "#ff453a",
       grabber: "rgba(235, 235, 245, 0.3)",
-      outline: "#7c7c80",
+      outline: "#8a8a8e",
       separator: "rgba(84, 84, 88, 0.65)",
       label2: "rgba(235, 235, 245, 0.6)",
       label3: "rgba(235, 235, 245, 0.3)",

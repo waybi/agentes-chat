@@ -35,10 +35,16 @@ describe("the channel header", () => {
     const icons = [...header.querySelectorAll<HTMLElement>(".channel__acts > .channel__icon")]
       .filter((b) => !b.classList.contains("channel__search-icon"))
       .map((b) => b.getAttribute("aria-label"));
-    // Threads, pins and members are the column's sections; the settings and the rest are the name's menu.
-    expect(icons).toEqual(["Detalhes"]);
+    // Prototype v2 keeps its channel-header tools in the bar: the topics/pins buttons, the cog to the details dialog,
+    // the members toggle and the column's own toggle; the message search and personal menu stay as upstream has them.
+    expect(icons).toEqual([
+      "Threads: 0 neste canal",
+      "Mensagens fixadas",
+      "Configurações do canal",
+      "Membros",
+      "Detalhes",
+    ]);
     expect(within(header).getByRole("button", { name: "Buscar" })).toBeTruthy();
-    expect(within(header).queryByRole("button", { name: "Configurações do canal" })).toBeNull();
     expect(within(header).queryByRole("button", { name: "Mais opções" })).toBeNull();
     expect(header.querySelectorAll(".ac-avatar")).toHaveLength(0);
     expect(within(header).queryByRole("link", { name: "Buscar nesta conversa" })).toBeNull();

@@ -139,8 +139,8 @@ describe("protocol", () => {
     expect(Number(res.headers.get("content-length"))).toBeGreaterThan(0);
     const raw = await res.text();
     // 60,000, raised only by what chat_actions' mark_unread (27 characters) and agent_lifecycle's department_merge (59)
-    // add.
-    expect(raw.length).toBeLessThan(60_086);
+    // add, plus 24 for this branch's Pi provider in the account tools' schema.
+    expect(raw.length).toBeLessThan(60_110);
     expect(raw).not.toContain("$schema");
     const tools = (JSON.parse(raw) as { result: { tools: Awaited<ReturnType<typeof listTools>> } }).result.tools;
     for (const x of tools) {

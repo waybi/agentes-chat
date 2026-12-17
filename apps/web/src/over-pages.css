@@ -218,8 +218,8 @@ html:not([data-pointer]) .wiki-link:focus-visible {
   pointer-events: auto;
 }
 .shell__main--chat:has(> .channel__body > .channel__col) :is(.dm-who, .channel__head-text) {
-  backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
 }
 .shell__main--chat:has(> .channel__body > .channel__col:not([data-offscreen]))
   .channel__col:not([data-offscreen]):not(:has(> .pinbar-wrap))
@@ -1106,8 +1106,8 @@ html:not([data-pointer]) .wiki-link:focus-visible {
   padding: 0;
   border-radius: 0;
   background: transparent;
-  backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   box-shadow: none;
 }
 .thread-panel .thread-head__tools > .ac-btn + .ac-btn {
@@ -1118,8 +1118,8 @@ html:not([data-pointer]) .wiki-link:focus-visible {
   height: var(--control-h-sm);
   border-radius: var(--radius-full);
   background: var(--glass-float-bg);
-  backdrop-filter: blur(18px) saturate(1.4);
   -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
   box-shadow: var(--glass-float-shadow);
   color: var(--ink2);
   transition:
@@ -1181,8 +1181,8 @@ html:not([data-pointer]) .wiki-link:focus-visible {
   padding: 0 var(--space-3) 0 var(--space-1);
   border-radius: var(--radius-full);
   background: var(--glass-float-bg);
-  backdrop-filter: blur(18px) saturate(1.4);
   -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
   box-shadow: var(--glass-float-shadow);
   min-width: 0;
 }
@@ -1221,8 +1221,8 @@ html:not([data-pointer]) .wiki-link:focus-visible {
   padding: 0 var(--space-1);
   border-radius: var(--radius-full);
   background: var(--glass-float-bg);
-  backdrop-filter: blur(18px) saturate(1.4);
   -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
   box-shadow: var(--glass-float-shadow);
 }
 .consult-pane__body {
@@ -1309,8 +1309,8 @@ html:not([data-pointer]) .wiki-link:focus-visible {
   padding: 0 var(--space-3);
   border-radius: var(--radius-full);
   background: var(--glass-float-bg);
-  backdrop-filter: blur(18px) saturate(1.4);
   -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
   box-shadow: var(--glass-float-shadow);
   min-width: 0;
   overflow: hidden;
@@ -1341,16 +1341,16 @@ html:not([data-pointer]) .wiki-link:focus-visible {
   padding: 0;
   border-radius: 0;
   background: transparent;
-  backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   box-shadow: none;
 }
 .digest-pane__tools > .ac-btn {
   height: var(--control-h-sm);
   border-radius: var(--radius-full);
   background: var(--glass-float-bg);
-  backdrop-filter: blur(18px) saturate(1.4);
   -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
   box-shadow: var(--glass-float-shadow);
   color: var(--ink2);
   transition:
@@ -1389,8 +1389,12 @@ html:not([data-pointer]) .wiki-link:focus-visible {
   gap: var(--space-1);
   padding: var(--space-2) var(--space-6);
   overflow-x: auto;
+  scrollbar-width: none;
   background: var(--sunken);
   box-shadow: inset 0 -1px 0 var(--line);
+}
+.digest-pane__tabs::-webkit-scrollbar {
+  display: none;
 }
 .digest-pane__tab {
   flex: none;

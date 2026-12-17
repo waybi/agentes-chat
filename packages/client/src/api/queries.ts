@@ -2229,7 +2229,7 @@ export const useChannelMembers = (orgId: string, channelId: string, enabled = tr
  * Messages per page: the latest page, then older pages on scroll-up. Web and phone read the same page; the first
  * screen mounts fewer rows than this (`FIRST_ROWS` in the web timeline), and a short first screen fills as it goes.
  */
-export const MESSAGES_PAGE = 30;
+export const MESSAGES_PAGE = 100;
 /**
  * A conversation's next page loads while this many screens are still left to scroll, web and phone: asked for only at
  * its edge, a quick scroll stopped there and waited for it.

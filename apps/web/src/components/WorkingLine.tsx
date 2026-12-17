@@ -245,11 +245,7 @@ export function WorkingProgress({ state, className }: { state: WorkingState; cla
   const { t } = useTranslation();
   const steps = state.steps.slice(-WORKING_STEP_LIMIT);
   return (
-    <span
-      className={`working-state working-state--working${className ? ` ${className}` : ""}`}
-      data-phase="working"
-      data-run-id={state.runId}
-    >
+    <span className={`working-state working-state--working${className ? ` ${className}` : ""}`} data-phase="working">
       <span className="working-state__elapsed ac-num">
         {t("workingState.elapsed", { time: elapsedClock(state.elapsedMs) })}
       </span>

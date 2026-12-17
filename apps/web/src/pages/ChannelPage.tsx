@@ -2719,7 +2719,8 @@ function ChannelView({
     let retry: ReturnType<typeof setTimeout> | undefined;
     const id = requestAnimationFrame(() => {
       const now = scroller.current;
-      if (!now || now.scrollHeight > now.clientHeight + 1) return;
+      // No layout to read (a test's page, a hidden pane): never a short screen to fill.
+      if (!now || now.clientHeight === 0 || now.scrollHeight > now.clientHeight + 1) return;
       if (firstRow > 0) {
         revealAbove();
         return;

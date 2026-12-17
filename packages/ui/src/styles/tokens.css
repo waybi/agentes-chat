@@ -20,7 +20,7 @@
   --glass-ctl: rgba(255, 255, 255, 0.72);
   --line: rgba(15, 23, 42, 0.09);
   --line2: rgba(15, 23, 42, 0.14);
-  --line-strong: rgba(15, 23, 42, 0.36);
+  --line-strong: rgba(15, 23, 42, 0.55);
   --field-line: rgba(23, 23, 22, 0.13);
   --field-highlight: transparent;
   --field-shade: transparent;
@@ -80,8 +80,8 @@
   --glass: rgba(38, 38, 43, 0.86);
   --glass-solid: #34343a;
   --glass-ctl: rgba(255, 255, 255, 0.13);
-  --line: rgba(255, 255, 255, 0.1);
-  --line2: rgba(255, 255, 255, 0.16);
+  --line: rgba(255, 255, 255, 0.12);
+  --line2: rgba(255, 255, 255, 0.22);
   --line-strong: rgba(255, 255, 255, 0.4);
   --field-line: rgba(255, 255, 255, 0.07);
   --field-highlight: rgba(255, 255, 255, 0.035);
@@ -89,12 +89,12 @@
   --ink: #efeff0;
   --ink2: #efeff0;
   --muted: #bcbcb7;
-  --faint: #9c9c98;
+  --faint: #b4b4b0;
   --agent: #5aa8ff;
   --agent2: #8cc3ff;
   --agent-soft: #11253f;
   --on-agent: #00203f;
-  --accent: #0a84ff;
+  --accent: #3b9bff;
   --accent-soft: rgba(10, 132, 255, 0.26);
   --on-accent: #ffffff;
   --green: #30d158;

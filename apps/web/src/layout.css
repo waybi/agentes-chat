@@ -7503,17 +7503,6 @@ html:not([data-pointer]) .run-continue:focus-visible {
 .artifact-sheet__lock {
   margin-inline-start: -1px;
 }
-/* Narrow: the bar's buttons are their icons (named by their titles), so the title keeps the width. */
-@media (max-width: 720px) {
-  .artifact-action__label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-  }
-}
 .artifact-card--removed {
   display: inline-flex;
   align-items: center;

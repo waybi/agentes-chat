@@ -20,6 +20,7 @@ import { buildTimeline } from "@agenteschat/client/lib/timeline";
 import {
   AvatarStack,
   Button,
+  CloseButton,
   cx,
   DayDivider,
   Dialog,
@@ -426,7 +427,7 @@ export function ConsultationDialog({
               </div>
             </div>
             <div className="consult-pane__close">
-              <Button size="xs" variant="tool" iconOnly icon="close" aria-label={t("common.close")} onClick={onClose} />
+              <CloseButton variant="tool" size="xs" label={t("common.close")} onClick={onClose} />
             </div>
           </header>
           {choiceNode}

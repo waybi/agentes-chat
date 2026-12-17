@@ -44,7 +44,7 @@ export const Small: Story = { args: { size: "sm", search: search(), children: fi
 export const Compact: Story = {
   name: "Compact search and toggles",
   render: () => (
-    <div style={{ display: "flex", gap: 8, alignItems: "center", width: 420 }}>
+    <div style={{ display: "flex", gap: 8, alignItems: "center", width: 420, maxWidth: "100%" }}>
       <SearchField size="xs" aria-label="Search topics" placeholder="Search topics" value="" onChange={fn()} />
       <FilterToggle size="xs" pressed onPressedChange={fn()}>
         All

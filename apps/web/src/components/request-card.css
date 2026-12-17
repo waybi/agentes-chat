@@ -1405,6 +1405,7 @@ html:not([data-pointer]) .rq__choice:focus-visible {
   background: #fef2f2;
   color: #991b1b;
   font-family: var(--font-mono);
+  font-variant-ligatures: none;
   font-size: var(--text-sm);
   text-decoration: line-through;
 }
@@ -1416,6 +1417,7 @@ html:not([data-pointer]) .rq__choice:focus-visible {
   background: #ecfdf5;
   color: #065f46;
   font-family: var(--font-mono);
+  font-variant-ligatures: none;
   font-size: var(--text-sm);
   font-weight: 600;
 }

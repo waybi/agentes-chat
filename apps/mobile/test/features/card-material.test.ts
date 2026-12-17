@@ -17,7 +17,7 @@ test("in bubbles a card in a message is someone else's bubble's gray, with no li
     expect([scheme, card.well === card.fill]).toEqual([scheme, false]);
   }
   expect(cardMaterial("bubbles", appColors("light"), "light").fill).toBe("#f2f2f5");
-  expect(cardMaterial("bubbles", appColors("dark"), "dark").fill).toBe("#242423");
+  expect(cardMaterial("bubbles", appColors("dark"), "dark").fill).toBe("#34343a");
 });
 
 test("over a background a bubble's card is lifted as the bubbles are", () => {

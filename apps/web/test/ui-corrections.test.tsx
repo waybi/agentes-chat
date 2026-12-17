@@ -440,7 +440,8 @@ describe("the pinned bar under the channel header", () => {
     expect(button().classList.contains("pinbar")).toBe(true);
     expect(button().querySelector(".pinbar__text b")?.textContent).toBe("Ada");
     expect(button().querySelector(".pinbar__text")?.textContent).toContain("Achei a causa");
-    expect(button().querySelector(".ac-countchip")?.textContent).toBe("2");
+    // Prototype v2's pin card shows where the person is in the set: 1/2.
+    expect(button().querySelector(".ac-countchip")?.textContent).toBe("1/2");
     await act(async () => fireEvent.click(button()));
     await settle(2);
     const list = screen().getByRole("dialog", { name: "Mensagens fixadas em #eng" });

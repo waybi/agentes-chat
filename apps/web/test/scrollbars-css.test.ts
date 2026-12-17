@@ -66,6 +66,7 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   ".onb-ask__ais": "strip",
   ".threads-tabs": "strip",
   ".topic-workbench__tabs": "strip",
+  ".digest-pane__tabs": "strip",
   ".nt-segwrap": "strip",
   ".mi-files__tabs": "strip",
   ".ac-seg": "strip",

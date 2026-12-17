@@ -152,7 +152,7 @@ export function ArtifactViewer({
   const [htmlZoom, setHtmlZoom] = useState(1);
   // biome-ignore lint/correctness/useExhaustiveDependencies: another page opens at its own 100%
   useEffect(() => setHtmlZoom(1), [a?.id]);
-  const sideVersions = versioned && (!image || versionsOpen);
+  const sideVersions = versioned && versionsOpen;
   // A picture, a video, a PDF or a page has comments (ADR 0208): "Comentários" opens them as the right column, in
   // place of the versions while open. A PDF or a page then takes the whole viewer too, drawn here with their pins.
   const media = a ? mediaKindOfArtifact(a) : null;
@@ -311,11 +311,6 @@ export function ArtifactViewer({
           />
         </div>
       )}
-      {place && !sheet && (
-        <span className="artifact-sheet__place tabular" aria-live="polite">
-          {place}
-        </span>
-      )}
       {media && !htmlPage && (
         <ViewerCommentsButton
           artifact={a}
@@ -444,15 +439,7 @@ export function ArtifactViewer({
       }
       closeLabel={t("artifacts.close")}
       className={cx("artifact-sheet", filled && !htmlPage && "artifact-sheet--image")}
-      title={
-        a ? (
-          <span className="artifact-sheet__title" title={a.title}>
-            {a.title}
-          </span>
-        ) : (
-          t("artifacts.loading")
-        )
-      }
+      title={a ? a.title : t("artifacts.loading")}
       titleMenu={
         a ? { label: t("artifacts.more", { title: a.title }), items: <MenuEntries entries={fileMenu(a)} /> } : undefined
       }
