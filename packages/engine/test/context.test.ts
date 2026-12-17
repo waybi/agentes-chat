@@ -519,13 +519,14 @@ test("the hand-offs block: only this agent's, from this conversation, the last d
     );
   const listed = await block();
   expect(listed).toMatchObject({ turn: true, found: true });
-  expect(listed?.text).toContain('You handed it: "Here, still out"');
+  // The local delegation summary caps what is quoted and appends the consultation's [ref:<id>] for lookup.
+  expect(listed?.text).toMatch(/You handed it: "Here, still out \[ref:[0-9a-f-]+\]"/);
   for (const left of ["In the thread", "Infra's own", "Closed two hours ago", "Two days old"])
     expect(listed?.text).not.toContain(left);
   expect(await block({ routine: true })).toBeUndefined();
   // In the thread, its own.
   const threadCtx = await buildRunContext(f.db, inThread, f.agent, { maxMessages: 30 });
-  expect(systemText(threadCtx.system)).toContain('You handed it: "In the thread"');
+  expect(systemText(threadCtx.system)).toMatch(/You handed it: "In the thread \[ref:[0-9a-f-]+\]"/);
   expect(systemText(threadCtx.system)).not.toContain("Here, still out");
   // Between agents: none (that run answers one agent).
   const dm = await openAgentDm(f.db, f.org.id, f.agent.id, infra.id);
