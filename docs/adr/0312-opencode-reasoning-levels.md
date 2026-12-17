@@ -1,4 +1,4 @@
-# 0280. OpenCode's reasoning levels come from OpenCode itself
+# 0312. OpenCode's reasoning levels come from OpenCode itself
 
 - Status: Proposed
 - Date: 2026-12-12

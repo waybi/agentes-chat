@@ -173,9 +173,12 @@ full_mode() {
   step "migrations keep the running version working" "bun test scripts/check-migrations.test.ts && bun run check:migrations"
   step "deploy and backup scripts" "bun test ./deploy/deploy.test.ts"
   step "QA isolated runner's own test" "bun test --timeout \"$BUN_TEST_TIMEOUT\" scripts/qa-isolated-run.test.ts"
-  step "test backend 1/3" "bun test packages/engine/test/[a-m]*.test.ts"
-  step "test backend 2/3" "bun test packages/engine/test/[!a-m]*.test.ts packages/adapters packages/analytics packages/config packages/db packages/modules packages/providers packages/client packages/i18n packages/tokens packages/setup packages/live"
-  step "test backend 3/3" "bun test apps/server"
+  # Isolate each backend and web file as CI does. A shared process keeps mocks, timers, DOM state
+  # and single-use WebAssembly modules (resvg) alive across files. Leave some CPU for the rest of the machine.
+  step "test backend 1/3" "bun test --parallel=$CI_WORKERS packages/engine/test/[a-m]*.test.ts"
+  step "test backend 2/3" "bun test --parallel=$CI_WORKERS packages/engine/test/[!a-m]*.test.ts packages/adapters packages/analytics packages/config packages/db packages/modules packages/providers packages/client packages/i18n packages/tokens packages/setup packages/live"
+  # The runner fixtures define their own remotes. A machine-wide URL rewrite changes what Git reports to them.
+  step "test backend 3/3" "GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null bun test --parallel=$CI_WORKERS apps/server"
   geometry=$(mktemp -d "${TMPDIR:-/tmp}/agentes-geometry.XXXXXX")
   # Each web test file in a process of its own, with CI's workers (three for every four cores, or 2 on <= 16 GB).
   # In one process, files that leave timers, mocks or DOM state behind fail the files after them.
@@ -183,7 +186,8 @@ full_mode() {
   step "geometry" "bun run check:geometry $geometry --text-size xs,xl"
   rm -rf "$geometry"
   step "test new event dialog alone" "RUN_NEW_EVENT=1 bun test --timeout 20000 apps/web/test/new-event.test.tsx"
-  step "test phone and desktop apps" "bun test apps/mobile/test apps/desktop/test"
+  # As in test-apps, the desktop reach picker waits for several two-second polls.
+  step "test phone and desktop apps" "bun test --timeout 20000 apps/web/test/text-pin-ratchet.test.ts apps/mobile/test apps/desktop/test"
   # This branch's history: other local branches' commits are theirs to scan.
   step "secret scan" "gitleaks git --config .gitleaks.toml --log-opts=$(secret_log_opts) --no-banner --redact --exit-code 1 ."
   step "boundaries" "bun run check:boundaries"

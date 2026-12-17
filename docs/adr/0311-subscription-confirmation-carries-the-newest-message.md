@@ -1,4 +1,4 @@
-# 0279. A subscription's confirmation carries the channel's newest message
+# 0311. A subscription's confirmation carries the channel's newest message
 
 - Status: Proposed
 - Date: 2026-12-10
