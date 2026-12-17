@@ -621,7 +621,7 @@ html:not([data-pointer]) .topic-row__name:focus-visible {
   order: 3;
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 6px;
   margin-inline-start: auto;
   padding: 0;
   border-radius: 0;
@@ -632,27 +632,32 @@ html:not([data-pointer]) .topic-row__name:focus-visible {
   margin-inline-start: 0;
 }
 .topic-workbench .thread-head__tools > .ac-btn.ac-btn--icon {
-  width: calc(var(--control-h-sm) + var(--space-1));
-  height: calc(var(--control-h-sm) + var(--space-1));
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
   border-radius: var(--radius-full);
-  background: var(--glass-ctl);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
-  box-shadow: var(--e1);
-  color: var(--muted);
+  background: var(--glass-float-bg);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: var(--glass-float-shadow);
+  color: var(--ink2);
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.12s ease;
 }
 .topic-workbench .thread-head__tools > .ac-btn.ac-btn--icon:hover,
 .topic-workbench .thread-head__tools > .ac-btn.ac-btn--icon[aria-expanded="true"],
 .topic-workbench .thread-head__tools > .ac-btn.ac-btn--icon[data-state="open"] {
   background: var(--raised);
   color: var(--ink);
-  box-shadow: var(--e1);
+  box-shadow: var(--glass-float-shadow-hover);
 }
 .topic-workbench .thread-head__tools > .ac-btn.ac-btn--icon[aria-pressed="true"],
 .topic-workbench .thread-head__tools > .ac-btn.ac-btn--icon[aria-pressed="true"]:hover {
   background: var(--accent-soft);
   color: var(--accent);
-  box-shadow: var(--e1);
+  box-shadow: var(--glass-float-shadow);
 }
 .topic-workbench .thread-head__tools > .ac-btn.ac-btn--icon:active:not(:disabled) {
   transform: scale(0.95);

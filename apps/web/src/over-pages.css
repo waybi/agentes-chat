@@ -1058,7 +1058,7 @@ html:not([data-pointer]) .wiki-link:focus-visible {
 .thread-panel.thread-panel--split[data-dragging] .digest-pane__grip::after {
   background: var(--agent);
 }
-/* Thread split pane: unified transparent canvas header + independent 36px circular glass tool buttons */
+/* Thread split pane: unified transparent canvas header + sleek 32px circular glass tool buttons */
 .thread-panel.thread-panel--split .thread-head--panel {
   padding: var(--space-2) var(--space-4);
   background: var(--chat-canvas);
@@ -1068,7 +1068,7 @@ html:not([data-pointer]) .wiki-link:focus-visible {
 .thread-panel.thread-panel--split .thread-head__tools {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 6px;
   height: auto;
   padding: 0;
   border-radius: 0;
@@ -1081,27 +1081,32 @@ html:not([data-pointer]) .wiki-link:focus-visible {
   margin-inline-start: 0;
 }
 .thread-panel.thread-panel--split .thread-head__tools > .ac-btn.ac-btn--icon {
-  width: calc(var(--control-h-sm) + var(--space-1));
-  height: calc(var(--control-h-sm) + var(--space-1));
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
   border-radius: var(--radius-full);
-  background: var(--glass-ctl);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  box-shadow: var(--e1);
-  color: var(--muted);
+  background: var(--glass-float-bg);
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: var(--glass-float-shadow);
+  color: var(--ink2);
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.12s ease;
 }
 .thread-panel.thread-panel--split .thread-head__tools > .ac-btn.ac-btn--icon:hover,
 .thread-panel.thread-panel--split .thread-head__tools > .ac-btn.ac-btn--icon[aria-expanded="true"],
 .thread-panel.thread-panel--split .thread-head__tools > .ac-btn.ac-btn--icon[data-state="open"] {
   background: var(--raised);
   color: var(--ink);
-  box-shadow: var(--e1);
+  box-shadow: var(--glass-float-shadow-hover);
 }
 .thread-panel.thread-panel--split .thread-head__tools > .ac-btn.ac-btn--icon[aria-pressed="true"],
 .thread-panel.thread-panel--split .thread-head__tools > .ac-btn.ac-btn--icon[aria-pressed="true"]:hover {
   background: var(--accent-soft);
   color: var(--accent);
-  box-shadow: var(--e1);
+  box-shadow: var(--glass-float-shadow);
 }
 .thread-panel.thread-panel--split .thread-head__tools > .ac-btn.ac-btn--icon:active:not(:disabled) {
   transform: scale(0.95);
@@ -1139,13 +1144,13 @@ html:not([data-pointer]) .wiki-link:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  height: calc(var(--control-h-sm) + var(--space-1));
+  height: var(--control-h-sm);
   padding: 0 var(--space-3) 0 var(--space-1);
   border-radius: var(--radius-full);
-  background: var(--glass-ctl);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  box-shadow: var(--e1);
+  background: var(--glass-float-bg);
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: var(--glass-float-shadow);
   min-width: 0;
 }
 .consult-pane__titles {
@@ -1178,14 +1183,14 @@ html:not([data-pointer]) .wiki-link:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: calc(var(--control-h-sm) + var(--space-1));
-  min-width: calc(var(--control-h-sm) + var(--space-1));
+  height: var(--control-h-sm);
+  min-width: var(--control-h-sm);
   padding: 0 var(--space-1);
   border-radius: var(--radius-full);
-  background: var(--glass-ctl);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  box-shadow: var(--e1);
+  background: var(--glass-float-bg);
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: var(--glass-float-shadow);
 }
 .consult-pane__body {
   flex: 1 1 auto;
@@ -1267,13 +1272,13 @@ html:not([data-pointer]) .wiki-link:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  height: calc(var(--control-h-sm) + var(--space-1));
+  height: var(--control-h-sm);
   padding: 0 var(--space-3);
   border-radius: var(--radius-full);
-  background: var(--glass-ctl);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  box-shadow: var(--e1);
+  background: var(--glass-float-bg);
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: var(--glass-float-shadow);
   min-width: 0;
   overflow: hidden;
 }
@@ -1298,7 +1303,7 @@ html:not([data-pointer]) .wiki-link:focus-visible {
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 6px;
   height: auto;
   padding: 0;
   border-radius: 0;
@@ -1308,16 +1313,21 @@ html:not([data-pointer]) .wiki-link:focus-visible {
   box-shadow: none;
 }
 .digest-pane__tools > .ac-btn {
-  height: calc(var(--control-h-sm) + var(--space-1));
+  height: var(--control-h-sm);
   border-radius: var(--radius-full);
-  background: var(--glass-ctl);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  box-shadow: var(--e1);
-  color: var(--muted);
+  background: var(--glass-float-bg);
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: var(--glass-float-shadow);
+  color: var(--ink2);
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.12s ease;
 }
 .digest-pane__tools > .ac-btn.ac-btn--icon {
-  width: calc(var(--control-h-sm) + var(--space-1));
+  width: var(--control-h-sm);
   padding: 0;
 }
 .digest-pane__tools > .ac-btn:not(.ac-btn--icon) {
@@ -1328,7 +1338,7 @@ html:not([data-pointer]) .wiki-link:focus-visible {
 .digest-pane__tools > .ac-btn[data-state="open"] {
   background: var(--raised);
   color: var(--ink);
-  box-shadow: var(--e1);
+  box-shadow: var(--glass-float-shadow-hover);
 }
 .digest-pane__tools > .ac-btn:active:not(:disabled) {
   transform: scale(0.95);

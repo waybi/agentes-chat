@@ -76,13 +76,13 @@
   text-overflow: ellipsis;
   color: var(--muted);
 }
-/* The header's tools: independent 36px circular frosted-glass buttons & pills spaced 8px apart. */
+/* The header's tools: sleek 32px independent circular frosted-glass buttons & pills spaced 6px apart. */
 .channel__acts {
   box-sizing: border-box;
   flex: none;
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 6px;
   height: auto;
   padding: 0;
   border-radius: 0;
@@ -90,17 +90,22 @@
   box-shadow: none;
 }
 .channel__acts > .ac-btn {
-  height: calc(var(--control-h-sm) + var(--space-1));
+  height: var(--control-h-sm);
   border-radius: var(--radius-full);
-  background: var(--glass-ctl);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
-  box-shadow: var(--e1);
+  background: var(--glass-float-bg);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: var(--glass-float-shadow);
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.12s ease;
 }
 .channel__acts > .ac-btn.ac-btn--icon {
-  width: calc(var(--control-h-sm) + var(--space-1));
+  width: var(--control-h-sm);
   padding: 0;
-  color: var(--muted);
+  color: var(--ink2);
 }
 .channel__acts > .ac-btn:not(.ac-btn--icon) {
   padding: 0 var(--space-3);
@@ -110,13 +115,13 @@
 .channel__acts > .ac-btn[data-state="open"] {
   background: var(--raised);
   color: var(--ink);
-  box-shadow: var(--e1);
+  box-shadow: var(--glass-float-shadow-hover);
 }
 .channel__acts > .ac-btn[aria-pressed="true"],
 .channel__acts > .ac-btn[aria-pressed="true"]:hover {
   background: var(--accent-soft);
   color: var(--accent);
-  box-shadow: var(--e1);
+  box-shadow: var(--glass-float-shadow);
 }
 .channel__acts > .ac-btn:active:not(:disabled) {
   transform: scale(0.95);
@@ -187,7 +192,7 @@
 }
 @starting-style {
   .channel__search.search-box {
-    width: calc(var(--control-h-sm) + var(--space-1));
+    width: var(--control-h-sm);
   }
 }
 .channel__search.search-box:focus-within {
@@ -203,18 +208,19 @@
 }
 .channel__search .search-box__field {
   flex-wrap: nowrap;
-  min-height: calc(var(--control-h-sm) + var(--space-1));
-  padding: 2px 10px 2px 34px;
+  min-height: var(--control-h-sm);
+  padding: 2px 10px 2px 32px;
   border-color: transparent;
   border-radius: var(--radius-full);
-  background: var(--glass-ctl);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
-  box-shadow: var(--e1);
+  background: var(--glass-float-bg);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: var(--glass-float-shadow);
   overflow: hidden;
 }
 .channel__search .search-box__field:hover {
   background: var(--raised);
+  box-shadow: var(--glass-float-shadow-hover);
 }
 .channel__search .search-box__field:focus-within {
   background: var(--field-bg);
@@ -322,18 +328,20 @@
   }
 }
 
-/* ── The header as prototype v2 draws it: who pill, 36px switch, a capsule of tools (all aligned to 36px) ─────── */
-/* A DM's who: the face, the name and its role on one line, in a glass pill. */
+/* ── The header as prototype v2 draws it: who pill, 32px switch, independent 32px glass tools ─────────────────── */
+/* A DM's who: the face, the name and its role on one line, in a 32px floating glass pill with concentric circular avatar. */
 .channel__line:has(> .channel__views) > .dm-who {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
-  height: calc(var(--control-h-sm) + var(--space-1));
+  height: var(--control-h-sm);
   margin: 0;
   padding: 0 var(--space-3) 0 var(--space-1);
   border-radius: var(--radius-full);
-  background: var(--glass-ctl);
-  box-shadow: var(--e1);
+  background: var(--glass-float-bg);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: var(--glass-float-shadow);
 }
 .channel__line:has(> .channel__views) > .dm-who > .dm-who__text {
   display: flex;
@@ -346,8 +354,23 @@
   flex: none;
   float: none;
   margin: 0;
-  width: var(--control-h-xs);
-  height: var(--control-h-xs);
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+.channel__line:has(> .channel__views) > .dm-who .ac-avatar.ac-avatar--framed {
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+.channel__line:has(> .channel__views) > .dm-who .ac-avatar--framed.ac-avatar--agent {
+  background: color-mix(in srgb, var(--av-top, var(--agent)) 10%, transparent);
+}
+.channel__line:has(> .channel__views) > .dm-who .ac-avatar--framed::before {
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--ink) 8%, transparent);
+}
+[data-theme="dark"] .channel__line:has(> .channel__views) > .dm-who .ac-avatar--framed::before {
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14);
 }
 .channel__line:has(> .channel__views) > .dm-who > .dm-who__text > .channel__title {
   flex: 0 1 auto;
@@ -369,18 +392,25 @@
   line-height: 1;
   color: var(--muted);
 }
-/* A channel's name: the same pill, its # on an accent tile. */
+/* A channel's name: the same 32px glass pill, its # on a concentric circular accent badge. */
 .channel__line:has(> .channel__views) > .channel__head-text {
   /* The pill hugs its words; the switch's own spring takes the rest of the line. */
   box-sizing: border-box;
   flex: 0 1 auto;
   align-items: center;
   column-gap: var(--space-2);
-  height: calc(var(--control-h-sm) + var(--space-1));
+  height: var(--control-h-sm);
   padding: 0 var(--space-3) 0 var(--space-1);
   border-radius: var(--radius-full);
-  background: var(--glass-ctl);
-  box-shadow: var(--e1);
+  background: var(--glass-float-bg);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: var(--glass-float-shadow);
+}
+.channel__line:has(> .channel__views) > .channel__head-text .channel__title-hash.ac-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-full);
 }
 .channel__line:has(> .channel__views) > .channel__head-text .channel__title {
   align-items: center;
@@ -408,22 +438,38 @@
   line-height: 16px;
   color: var(--muted);
 }
-/* The model picker beside the circular tools: its own 36px frosted-glass pill. */
+/* The model picker beside the circular tools: its own 32px frosted-glass pill with vertically centered content. */
 .channel__acts > .mp-trigger.channel__brain {
-  height: calc(var(--control-h-sm) + var(--space-1));
-  min-height: calc(var(--control-h-sm) + var(--space-1));
+  align-items: center;
+  height: var(--control-h-sm);
+  min-height: var(--control-h-sm);
   padding: 0 var(--space-3);
   border-radius: var(--radius-full);
-  background: var(--glass-ctl);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
-  box-shadow: var(--e1);
+  background: var(--glass-float-bg);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: var(--glass-float-shadow);
   color: var(--ink);
   font-size: var(--text-sm);
+  line-height: 1;
+  transition:
+    background-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.channel__acts > .mp-trigger.channel__brain > :not(.mp-label__text) {
+  translate: none;
+}
+.channel__acts > .mp-trigger.channel__brain .mp-label__text {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .channel__acts > .mp-trigger.channel__brain:hover,
 .channel__acts > .mp-trigger.channel__brain[aria-expanded="true"],
 .channel__acts > .mp-trigger.channel__brain[data-state="open"] {
   background: var(--raised);
-  box-shadow: var(--e1);
+  box-shadow: var(--glass-float-shadow-hover);
 }

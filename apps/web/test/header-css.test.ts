@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { atRule, builtCss, declarations, topLevel } from "./built-css";
 
-test("the channel header's tools are the kit's 28px round tools in a capsule, and a phone keeps the search as an icon", async () => {
+test("the channel header's tools are 32px floating glass controls with centered model picker and circular avatar fusion, and a phone keeps the search as an icon", async () => {
   const css = await builtCss("src/styles.css", "src/components/channel-header.css", "src/components/search/search.css");
   const shipped = topLevel(css);
   const phone = atRule(css, "@media (max-width: 760px)");
@@ -10,11 +10,26 @@ test("the channel header's tools are the kit's 28px round tools in a capsule, an
       .filter(([p]) => p === property)
       .at(-1)?.[1];
 
-  // The tools are the kit's `tool` buttons (28px round, no plate until the pointer is on it) in a capsule of glass.
-  expect(last(shipped, ".channel__acts", "gap")).toBe("0");
-  expect(last(shipped, ".channel__acts", "padding")).toBe("var(--space-1)");
-  expect(last(shipped, ".channel__acts", "border-radius")).toBe("var(--radius-full)");
-  expect(last(shipped, ".channel__acts", "background")).toBe("var(--glass-ctl)");
+  // The tools are independent 32px floating frosted-glass circular buttons spaced 6px apart.
+  expect(last(shipped, ".channel__acts", "gap")).toBe("6px");
+  expect(last(shipped, ".channel__acts", "padding")).toBe("0");
+  expect(last(shipped, ".channel__acts", "border-radius")).toBe("0");
+  expect(last(shipped, ".channel__acts", "background")).toBe("0 0");
+  expect(last(shipped, ".channel__acts>.ac-btn", "height")).toBe("var(--control-h-sm)");
+  expect(last(shipped, ".channel__acts>.ac-btn", "border-radius")).toBe("var(--radius-full)");
+  expect(last(shipped, ".channel__acts>.ac-btn", "background")).toBe("var(--glass-float-bg)");
+  expect(last(shipped, ".channel__acts>.ac-btn.ac-btn--icon", "width")).toBe("var(--control-h-sm)");
+  // Model picker pill: 32px height, vertically centered, and child vertical translate reset.
+  expect(last(shipped, ".channel__acts>.mp-trigger.channel__brain", "height")).toBe("var(--control-h-sm)");
+  expect(last(shipped, ".channel__acts>.mp-trigger.channel__brain", "align-items")).toBe("center");
+  expect(last(shipped, ".channel__acts>.mp-trigger.channel__brain>:not(.mp-label__text)", "translate")).toBe("none");
+  // DM who pill: 32px height with concentric 24px circular avatar.
+  expect(last(shipped, ".channel__line:has(>.channel__views)>.dm-who", "height")).toBe("var(--control-h-sm)");
+  expect(last(shipped, ".channel__line:has(>.channel__views)>.dm-who>.dm-who__text>:first-child", "width")).toBe("24px");
+  expect(last(shipped, ".channel__line:has(>.channel__views)>.dm-who>.dm-who__text>:first-child", "height")).toBe("24px");
+  expect(
+    last(shipped, ".channel__line:has(>.channel__views)>.dm-who>.dm-who__text>:first-child", "border-radius"),
+  ).toBe("var(--radius-full)");
   // At rest no plate and quiet words; hover shows the plate every icon button shows; held on, the system's accent.
   expect(last(shipped, ".ac-btn--tool", "background")).toBe("0 0");
   expect(last(shipped, ".ac-btn--tool", "color")).toBe("var(--muted)");
@@ -55,13 +70,13 @@ test("the channel header's tools are the kit's 28px round tools in a capsule, an
   expect(last(shipped, ".channel__head-text .channel__topic>span", "white-space")).toBe("nowrap");
   expect(last(shipped, ".channel__head-text .channel__topic>span", "text-overflow")).toBe("ellipsis");
 
-  // The field: a soft plate with no line at rest, and it grows while it is used.
+  // The field: a soft floating glass plate with no line at rest, and it grows while it is used.
   expect(last(shipped, ".channel__search.search-box", "width")).toBe("220px");
   expect(last(shipped, ".channel__search.search-box:focus-within", "width")).toBe("300px");
   // Short of room the open field gives way, never the model's chip beside it (its words would wrap).
   expect(last(shipped, ".channel__acts>.channel__search.search-box", "min-width")).toBe("120px");
   expect(last(shipped, ".channel__acts:has(>.channel__search)>:not(.channel__search)", "flex-shrink")).toBe("0");
-  expect(last(shipped, ".channel__search .search-box__field", "background")).toBe("var(--plate-soft)");
+  expect(last(shipped, ".channel__search .search-box__field", "background")).toBe("var(--glass-float-bg)");
   // The minifier writes `transparent` as `#0000`.
   expect(last(shipped, ".channel__search .search-box__field", "border-color")).toBe("#0000");
   // The topic follows the title with no line between them.

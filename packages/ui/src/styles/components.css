@@ -6413,39 +6413,68 @@ html:not([data-pointer]) .ac-btn--primary:focus-visible {
   color: var(--faint);
 }
 /*
- * A group of tools (`.ac-toolgroup`): independent 36px circular frosted-glass `tool` buttons spaced 8px apart.
+ * Floating glass header tokens & tool group (`.ac-toolgroup`): sleek 32px circular frosted-glass buttons spaced 6px apart.
  */
+:root {
+  --glass-float-bg: color-mix(in srgb, var(--raised) 86%, transparent);
+  --glass-float-shadow:
+    0 0 0 0.5px rgba(15, 23, 42, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 2px 8px rgba(15, 23, 42, 0.06),
+    0 1px 2px rgba(15, 23, 42, 0.04);
+  --glass-float-shadow-hover:
+    0 0 0 0.5px rgba(15, 23, 42, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 3px 10px rgba(15, 23, 42, 0.08),
+    0 1px 2px rgba(15, 23, 42, 0.05);
+}
+[data-theme="dark"] {
+  --glass-float-bg: color-mix(in srgb, var(--raised) 76%, transparent);
+  --glass-float-shadow:
+    0 0 0 0.5px rgba(255, 255, 255, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 2px 8px rgba(0, 0, 0, 0.3);
+  --glass-float-shadow-hover:
+    0 0 0 0.5px rgba(255, 255, 255, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 3px 10px rgba(0, 0, 0, 0.38);
+}
 .ac-toolgroup {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 6px;
   padding: 0;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
 }
 .ac-toolgroup > .ac-btn.ac-btn--icon {
-  width: calc(var(--control-h-sm) + var(--space-1));
-  height: calc(var(--control-h-sm) + var(--space-1));
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
   border-radius: var(--radius-full);
-  background: var(--glass-ctl);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
-  box-shadow: var(--e1);
-  color: var(--muted);
+  background: var(--glass-float-bg);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: var(--glass-float-shadow);
+  color: var(--ink2);
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.12s ease;
 }
 .ac-toolgroup > .ac-btn.ac-btn--icon:hover,
 .ac-toolgroup > .ac-btn.ac-btn--icon[aria-expanded="true"],
 .ac-toolgroup > .ac-btn.ac-btn--icon[data-state="open"] {
   background: var(--raised);
   color: var(--ink);
-  box-shadow: var(--e1);
+  box-shadow: var(--glass-float-shadow-hover);
 }
 .ac-toolgroup > .ac-btn.ac-btn--icon[aria-pressed="true"],
 .ac-toolgroup > .ac-btn.ac-btn--icon[aria-pressed="true"]:hover {
   background: var(--accent-soft);
   color: var(--accent);
-  box-shadow: var(--e1);
+  box-shadow: var(--glass-float-shadow);
 }
 .ac-toolgroup > .ac-btn.ac-btn--icon:active:not(:disabled) {
   transform: scale(0.95);
@@ -6989,25 +7018,25 @@ html:not([data-pointer]) .ac-seg__item:focus-visible {
 }
 /* Liquid Glass segmented capsule (macOS/iOS 26 style): frosted translucent track + luminous floating pill */
 .ac-seg--glass {
-  --seg-h: calc(var(--control-h-sm) + var(--space-1));
+  --seg-h: var(--control-h-sm);
   --seg-r: var(--radius-full);
-  --seg-in: 3px;
+  --seg-in: 2.5px;
   box-sizing: border-box;
   height: var(--seg-h);
   gap: 2px;
   padding: var(--seg-in);
   border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--glass-ctl) 74%, color-mix(in srgb, var(--ink) 6%, transparent));
+  background: color-mix(in srgb, var(--glass-ctl) 74%, color-mix(in srgb, var(--ink) 5%, transparent));
   -webkit-backdrop-filter: blur(20px) saturate(1.8);
   backdrop-filter: blur(20px) saturate(1.8);
   box-shadow:
-    inset 0 0 0 0.5px color-mix(in srgb, var(--ink) 10%, transparent),
-    inset 0 1px 1.5px rgba(15, 23, 42, 0.05),
-    0 1px 0 rgba(255, 255, 255, 0.72);
+    0 0 0 0.5px rgba(15, 23, 42, 0.07),
+    inset 0 1px 1.5px rgba(15, 23, 42, 0.04),
+    0 2px 8px rgba(15, 23, 42, 0.05);
 }
 .ac-seg--glass .ac-seg__item {
   height: calc(var(--seg-h) - 2 * var(--seg-in));
-  padding: 0 12px;
+  padding: 0 11px;
   gap: 5px;
   border-radius: var(--radius-full);
   font-size: var(--text-sm);
