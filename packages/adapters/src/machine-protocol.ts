@@ -8,7 +8,7 @@ import type { PageLayout, PageLayoutRequest, PageSnapshot } from "./page-layout"
  */
 
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
-export const MACHINE_PROTOCOL_VERSION = 107;
+export const MACHINE_PROTOCOL_VERSION = 113;
 export const MIN_RUNNER_PROTOCOL = 1;
 /** From this protocol on, requests carry `agent` and each agent works in its own folder. */
 export const AGENT_FOLDERS_PROTOCOL = 2;
@@ -1002,6 +1002,72 @@ export const BROWSER_LAYOUT_PROTOCOL = 106;
  * (`not_logged_in`), so the server asks none of them for one.
  */
 export const GROK_OWN_PROTOCOL = 107;
+/**
+ * From this protocol on (ADR 0215 §3): `mission.worktree` `ensure` takes `startFrom: "remote"`, and a branch it makes
+ * then starts at the tip of the remote's default branch (`origin/HEAD`) as the last fetch left it, not at the
+ * checkout's branch; when that tip can't be read or the worktree can't be added there, at the checkout's branch as
+ * before. `startedFrom` answers which. The server asks it only for a hosted session with no `baseSha` yet; an older
+ * runner makes the branch from the checkout.
+ */
+export const WORKTREE_START_PROTOCOL = 107;
+/**
+ * From this protocol on (ADR 0215 §17): `mission.worktree` `remove` takes `save`, and what wasn't committed in the
+ * worktree is first kept as a commit on `save.ref` (under `refs/agentes/`, never pushed), answered in `saved` (null:
+ * there was nothing to keep). When it can't be kept, `save_failed` leaves the worktree as it was. An older runner
+ * removes the worktree with what wasn't committed in it, as before.
+ */
+export const WORKTREE_SAVE_PROTOCOL = 107;
+/**
+ * From this protocol on (ADR 0215 §4): a terminal's `stream.open` carries `group`, a code session's id or
+ * `OWN_TERMINAL_GROUP`, and the computer counts an agent's terminals by group: `STREAM_LIMITS.terminalsPerSession` in a
+ * session's, `terminalsPerAgent` in its own folder's and `terminalsPerMachine` in all, refusing one more with
+ * `terminals_session_full`, `terminals_own_full` or `terminals_machine_full` (`TERMINAL_FULL_CODES`). `terminal.list`
+ * lists a group's terminals and `terminal.end` ends one. The server sends none of these to an older runner, which
+ * counts terminals by agent alone.
+ */
+export const TERMINAL_GROUP_PROTOCOL = 107;
+/**
+ * From this protocol on (ADR 0040 §22): `browser.picture` answers a small JPEG of the page the agent's browser is on,
+ * for its computer's card, or null: nothing open, a person's turn, a private window, or a page that shows a secret's
+ * field or a frame it can't check. It never starts a browser. The server asks no computer below it.
+ */
+export const BROWSER_PICTURE_PROTOCOL = 108;
+/**
+ * From this protocol on: `exec` takes `maxOutputBytes`, and a process a command leaves running in the background
+ * outlives it (its output pipes are drained, no longer closed). An older runner keeps `MAX_OUTPUT_BYTES` per stream,
+ * and a background process that prints after the command ends dies there.
+ */
+export const EXEC_BACKGROUND_PROTOCOL = 109;
+/**
+ * From this protocol on, a `brain.turn` asked to resume also carries the whole conversation (`promptFresh`): a runner
+ * that starts a new CLI session all the same (the stored thread gone, none stored) sends it instead of `prompt`, and
+ * says so with a `session_fresh` event. An older runner ignores the field; the server sends it to no older runner.
+ */
+export const FRESH_PROMPT_PROTOCOL = 110;
+/**
+ * `executors.claude.models` and `executors.codex.models`: what the CLI itself lists (Claude Code's stream-json
+ * `initialize`, Codex's app-server `model/list`), so a model newer than our catalog shows. An older runner sends none,
+ * and the pickers show the catalog's; the server gates nothing on it.
+ */
+export const CLI_MODEL_LISTS_PROTOCOL = 111;
+/**
+ * From this protocol on, a Claude login for all agents that ran on Claude's own login (`cli_login`) may sign in again
+ * with a token (`begin` with `again` and `method: "setup_token"`): its sign-in's user and store go, and the folder
+ * starts over the token's way. The server asks only for a login signed out on a computer that doesn't offer `cli_login`;
+ * the runner refuses it with `SHARED_LOGIN_STARTING` while its check settles. A `cli_login` sign-in it can't run is
+ * refused with `SHARED_LOGIN_STARTING` or `SHARED_LOGIN_OFF`. An older runner refuses a switch ("signs in another
+ * way"); the server asks no older runner, and tells a person signing in again on one to update it.
+ */
+export const CLAUDE_RELOGIN_TOKEN_PROTOCOL = 112;
+/**
+ * From this protocol on: `search` looks for a pattern in the files under a path, on the computer, with `read`'s checks
+ * on every file it reaches. The server asks no computer below it.
+ */
+export const SEARCH_PROTOCOL = 113;
+/** `search`: the most matching lines one call answers, and the most lines of context around each. */
+export const SEARCH_LIMITS = { maxResults: 200, contextLines: 5 } as const;
+/** `browser.picture`: its width, its JPEG quality, and the most bytes it takes (a larger one isn't sent). */
+export const BROWSER_PICTURE = { width: 640, quality: 50, maxBytes: 64 * 1024 } as const;
 /** Most servers a computer reports, most Vault keys one server takes, and most tools reported or hidden per server. */
 export const LOCAL_MCP_LIMITS = { servers: 40, keys: 10, needs: 20, tools: 200 } as const;
 /** A server's name as `claude mcp add` takes it, and a variable's name. */
@@ -1827,6 +1893,10 @@ export interface PlanUsage {
   limited?: boolean;
   source: "turn" | "probe";
   at: string;
+  /** A ChatGPT plan's credits. Absent: its runner doesn't read them, or nothing said yet. */
+  credits?: PlanCredits;
+  /** Server-side: its sign-in's owner turned on going on into the credits (`withCreditsSwitch`); never the runner's. */
+  creditsOn?: true;
   /**
    * The models at a limit of their own (`PlanModelLimit`), by model id: the usage views show it to people, and the
    * engine uses it so "Automático" and its own turns don't pick an exhausted model (never a switch on its own).
@@ -1834,6 +1904,18 @@ export interface PlanUsage {
   models?: Record<string, PlanModelLimit>;
   /** Server side only, on a plan whose models have their own limits: the model that last answered with this key. */
   answered?: string;
+}
+
+/**
+ * A ChatGPT plan's credits (Codex's `rateLimits.credits`), which OpenAI spends by itself once a window is full.
+ * `left`: a turn can use them now (some left, no workspace spend cap reached). `ended`: they ran out with the plan's
+ * window full. `balance` only where OpenAI says it, and only for the account's owner (`usageFor`).
+ */
+export interface PlanCredits {
+  left: boolean;
+  unlimited?: true;
+  balance?: number;
+  ended?: true;
 }
 
 /**
@@ -2222,7 +2304,13 @@ export const STREAM_LIMITS = {
   clientFrameMax: 1 << 20,
   clientBytesPerSecond: 512 << 10,
   viewersPerDesktop: 4,
+  /** An agent's terminals; from `TERMINAL_GROUP_PROTOCOL` on, those in its own folder (`OWN_TERMINAL_GROUP`). */
   terminalsPerAgent: 3,
+  /**
+   * `TERMINAL_GROUP_PROTOCOL`: a code session's terminals, per session group. The agent's own folder keeps
+   * `terminalsPerAgent`, and every group stays within `terminalsPerMachine`.
+   */
+  terminalsPerSession: 3,
   terminalsPerMachine: 10,
   terminalIdleMs: 30 * 60_000,
   terminalMaxMs: 12 * 3_600_000,
@@ -2278,6 +2366,12 @@ export const STREAM_CLOSE = {
 } as const;
 
 /**
+ * The terminal group of the agent's own folder (`StreamRequest`'s `group`, `TERMINAL_GROUP_PROTOCOL`): any other
+ * group is a code session's id, whose terminals start in its worktree.
+ */
+export const OWN_TERMINAL_GROUP = "own";
+
+/**
  * What a stream shows: one viewer of the agent's desktop, or one terminal as the agent with its size. An older
  * server may add a desktop's `keyboard` (a layout): it is ignored, as Xvnc types what the person's own layout made
  * (ADR 0058 §16).
@@ -2286,9 +2380,10 @@ export type StreamRequest =
   | { kind: "desktop"; mode: DesktopMode }
   /**
    * `cwd` (`TERMINAL_CWD_PROTOCOL`): where the shell starts, a folder relative to the agent's own (ADR 0215). `keep`
-   * (`TERMINAL_KEEP_PROTOCOL`): the terminal's name, whose shell outlives the viewer.
+   * (`TERMINAL_KEEP_PROTOCOL`): the terminal's name, whose shell outlives the viewer. `group`
+   * (`TERMINAL_GROUP_PROTOCOL`): the terminals it counts among, a code session's id or `OWN_TERMINAL_GROUP`.
    */
-  | { kind: "terminal"; cols: number; rows: number; cwd?: string; keep?: string }
+  | { kind: "terminal"; cols: number; rows: number; cwd?: string; keep?: string; group?: string }
   /** A phone's screen (`PHONES_PROTOCOL`): `stream.open` carries the phone itself as `phone`, its holder the person. */
   | { kind: "phone"; mode: DesktopMode; phoneId: string };
 
@@ -2304,6 +2399,41 @@ export type DesktopMode = "watch" | "control";
  * it did. The server leaves it out while the agent may start nothing (held).
  */
 export type StreamOpenRequest = StreamRequest & { streamId: string; start?: boolean; phone?: PhoneTarget };
+
+/** One of an agent's terminals in a group, as `terminal.list` (`TERMINAL_GROUP_PROTOCOL`) answers it. */
+export interface TerminalListed {
+  /** What `terminal.end` takes: 12 characters of base64url (`isTerminalId`). */
+  id: string;
+  /** Its number in the group ("1", "2"…): the lowest free one when it opened, kept while it lives. */
+  label: string;
+  /** The name it is kept under (`StreamRequest`'s `keep`, which starts with the person's id), or null. */
+  keep: string | null;
+  /** When it opened (epoch ms). */
+  openedAt: number;
+  /** A viewer shows it now. */
+  watched: boolean;
+}
+
+/** `terminal.list`'s answer: a group's terminals and its cap, and every terminal open on the computer and its cap. */
+export interface TerminalList {
+  terminals: TerminalListed[];
+  /** The group's cap: `STREAM_LIMITS.terminalsPerSession` for a session's, `terminalsPerAgent` for the own folder's. */
+  max: number;
+  /** Terminals open on the computer, every agent's in every group, and its cap (`terminalsPerMachine`). */
+  computer: { open: number; max: number };
+}
+
+/** `TERMINAL_GROUP_PROTOCOL`: a code session's terminals here are at `STREAM_LIMITS.terminalsPerSession`. */
+export const TERMINALS_SESSION_FULL = "terminals_session_full";
+/** `TERMINAL_GROUP_PROTOCOL`: the agent's terminals in its own folder are at `STREAM_LIMITS.terminalsPerAgent`. */
+export const TERMINALS_OWN_FULL = "terminals_own_full";
+/** `TERMINAL_GROUP_PROTOCOL`: the computer's terminals are at `STREAM_LIMITS.terminalsPerMachine`. */
+export const TERMINALS_MACHINE_FULL = "terminals_machine_full";
+/**
+ * Why a computer refused one more terminal, as `stream.open`'s error code: the server closes the viewer with
+ * `STREAM_CLOSE.tooMany` and that code as the reason, so the apps say which cap it met.
+ */
+export const TERMINAL_FULL_CODES = [TERMINALS_SESSION_FULL, TERMINALS_OWN_FULL, TERMINALS_MACHINE_FULL] as const;
 
 /**
  * A data socket's first frame (runner → server, text): the machine's token
@@ -2405,8 +2535,24 @@ export type BrowserInputEvent =
   /** Whole text into the focused field (CDP `Input.insertText`): accents, paste, the app's own text field. */
   | { kind: "text"; text: string };
 
-/** What the agent's pointer does where it arrives: `type` stays there while the keys go in. */
-export const AGENT_POINTER_ACTS = ["move", "click", "double", "type"] as const;
+/**
+ * What the agent's pointer does where it arrives: `type` stays there while the keys go in, a scroll says its way,
+ * `drag` moves with the button held, `wait` and `open` stay on its last point while a page loads. An app that doesn't
+ * know an act drops that gesture.
+ */
+export const AGENT_POINTER_ACTS = [
+  "move",
+  "click",
+  "double",
+  "type",
+  "scroll-up",
+  "scroll-down",
+  "scroll-left",
+  "scroll-right",
+  "drag",
+  "wait",
+  "open",
+] as const;
 export type AgentPointerAct = (typeof AGENT_POINTER_ACTS)[number];
 
 /** A point the agent's pointer goes to, in the pixels of a surface `width`×`height` (the page's viewport). */
@@ -2518,6 +2664,20 @@ export const GIT_SYNC_LIMITS = {
  * `remove`: `git worktree remove --force` on `path`, then `git branch -D`
  * when `deleteBranch` is set. A folder that is already gone is not an error.
  *
+ * `ensure` with `startFrom: "remote"` (`WORKTREE_START_PROTOCOL`): a branch
+ * created now (both missing, no `baseSha`) starts at the tip of the remote's
+ * default branch instead, which `baseBranch` then names; when that tip can't
+ * be read or the worktree can't be added there, it is created from `repo`'s
+ * checked-out branch as before. `startedFrom` says which.
+ *
+ * `remove` with `save` (`WORKTREE_SAVE_PROTOCOL`): what wasn't committed in
+ * `path`, untracked files too (not the files `ensure` copied), is first
+ * committed on top of its HEAD and kept on `save.ref` (under `refs/agentes/`)
+ * with `save.message`; `saved` answers that commit and how many files it
+ * changes, or null when there was nothing to keep. Calls for one path run one
+ * after another, and one whose folder is already gone answers the ref's
+ * commit again. `save_failed`: nothing was removed.
+ *
  * Errors: `not_git` when `repo` is in no git repository (the mission then
  * works in `repo` itself, with no branch); `outside_workspace` when `repo`
  * only sits inside a repository whose top level is outside the agent's
@@ -2525,17 +2685,28 @@ export const GIT_SYNC_LIMITS = {
  *
  * The files `ensure` copies are listed in the worktree's own git dir
  * (`<git-dir>/agentes-copied`, one path per line, never the shared
- * `info/exclude`), and a task's end-of-item commit leaves them out.
+ * `info/exclude`), and a task's end-of-item commit and `remove`'s `save`
+ * leave them out.
  */
 export type MissionWorktreeRequest =
-  | { action: "ensure"; repo: string; path: string; branch: string; baseSha?: string }
-  | { action: "remove"; repo: string; path: string; branch: string; deleteBranch?: boolean };
+  | { action: "ensure"; repo: string; path: string; branch: string; baseSha?: string; startFrom?: "remote" }
+  | {
+      action: "remove";
+      repo: string;
+      path: string;
+      branch: string;
+      deleteBranch?: boolean;
+      save?: { ref: string; message: string };
+    };
 
 /** `mission.worktree` `ensure` answer. */
 export interface MissionWorktreeEnsured {
   path: string;
   branch: string;
-  /** The branch the mission started from (`repo`'s checked-out branch when it was created). */
+  /**
+   * The branch the mission started from: `repo`'s checked-out branch when it was created, or the remote's default
+   * branch with `startedFrom: "remote"`.
+   */
   baseBranch: string;
   baseSha: string;
   /** The folder was (re)made now: the server runs `setupCommand` before any item. */
@@ -2551,6 +2722,18 @@ export interface MissionWorktreeEnsured {
   setupCommand: string | null;
   /** Files copied from `repo`, relative to the folder. */
   copied: string[];
+  /**
+   * `WORKTREE_START_PROTOCOL`, answered when `startFrom` was asked: where the branch started, at the remote's
+   * default-branch tip (`remote`) or at `repo`'s checked-out branch (`checkout`: that tip couldn't be used).
+   */
+  startedFrom?: "remote" | "checkout";
+}
+
+/** `mission.worktree` `remove` with `save` (`WORKTREE_SAVE_PROTOCOL`): the commit that keeps what wasn't committed. */
+export interface WorktreeSaved {
+  sha: string;
+  /** Files it changes from the worktree's HEAD. */
+  files: number;
 }
 
 /** `git.sync` (protocol 11): clone or update an agent's checkouts through our proxy. */
@@ -2605,6 +2788,8 @@ export const MACHINE_CLOSE = {
   timeout: 4408,
   replaced: 4409,
   outdated: 4426,
+  /** Standard "try again later": too many hellos at once here; the reason carries `retry-after=`. */
+  busy: 1013,
 } as const;
 /** The close code a runner sends when it stops for good (its service stopped, the app quit), not a lost link. */
 export const RUNNER_STOPPED_CLOSE = 4000;
@@ -2781,6 +2966,7 @@ export interface RunnerExecutorInfo {
    * says. Protocol 39, `opencode`: the models `opencode models` lists (`provider/model`), `free` on OpenCode's free tier.
    * Protocol 43, `grok`: the models `grok models` lists. Protocol 44, `antigravity`: the models `agy models` lists.
    * Protocol 89, `devin`: the model families `devin models list` lists to the accounts signed in here.
+   * `CLI_MODEL_LISTS_PROTOCOL`, `claude` and `codex`: what the CLI itself lists.
    */
   models?: CursorModelInfo[];
   /** `LOCAL_MCP_PROTOCOL`, `claude`: the owner's user-scope MCP servers (`~/.claude.json`), names only. */
@@ -2810,6 +2996,10 @@ export interface CursorModelInfo {
   contextWindow?: number;
   /** Devin, on the runner only (never sent): its variants' ids, the CLI's default first (`devinVariant`). */
   variants?: string[];
+  /** Claude Code (`CLI_MODEL_LISTS_PROTOCOL`): the model an alias runs now (`opus` → `claude-opus-5-5`). */
+  resolved?: string;
+  /** Claude Code: one of its older models, listed apart from its main ones. */
+  overflow?: boolean;
 }
 
 /** Most models kept from `agent models` (and a Devin account's families, ADR 0253), and their longest id and label. */
@@ -2978,12 +3168,20 @@ export type WireBrainEvent =
   | { type: "answer"; text: string }
   /** Protocol 46: Fast failed (`message`: the provider's words) and this turn answered at standard speed. */
   | { type: "speed_fallback"; message: string }
+  /** `FRESH_PROMPT_PROTOCOL`: resume was asked, but the CLI started a new session, given `promptFresh`. */
+  | { type: "session_fresh" }
   /**
    * A call the brain starts on its own (Claude Code's Read, Bash, Task): its `tool_call` follows once it ended.
    * `input`: what it was given, masked (a code session shows the call's line while it runs, ADR 0215); an older runner
    * sends none, an older server drops it.
    */
   | { type: "tool_started"; id: string; name: string; input?: unknown }
+  /**
+   * What a command of the brain's own prints while it runs (Codex's), by its call's id, redacted, in pieces sent at
+   * most every `BRAIN_OUTPUT_EVERY_MS` and at most `BRAIN_LIMITS.toolOutput` for one call: a code session shows it
+   * under the command's line (ADR 0215). An older server drops it.
+   */
+  | { type: "tool_output"; id: string; stream: "stdout" | "stderr"; text: string }
   /**
    * A file a tool of the brain's own made (Codex's image generation), kept in the agent's folder (`path`, relative
    * to it): the server sends it to the Drive and its card goes with the reply. An older server drops the event.
@@ -3116,6 +3314,11 @@ export interface BrainTurnRequest {
   /** What this turn says (the new user message). */
   prompt: string;
   /**
+   * `FRESH_PROMPT_PROTOCOL`, with `session.resume`: the turn as a new session reads it (the conversation so far, then
+   * the trigger), for a runner that has no session to resume after all (`freshPromptOf`).
+   */
+  promptFresh?: string;
+  /**
    * The MCP bridge for this run: `token` identifies the run to the server (per run). `tools`: the names of the run's
    * tools, space-separated; a kept-alive Codex, which lists them once when its thread opens, starts again when one is new.
    */
@@ -3191,16 +3394,27 @@ export interface BrainTurnRequest {
  */
 export const ASKS_PROTOCOL = 59;
 
+/** The whole-conversation prompt of a turn asked to resume (`promptFresh`), for a CLI that starts a new session. */
+export const freshPromptOf = (req: { session?: { resume?: unknown }; promptFresh?: unknown }): string | undefined =>
+  req.session?.resume === true && typeof req.promptFresh === "string" && req.promptFresh.trim()
+    ? req.promptFresh
+    : undefined;
+
 /** Largest strings of a `brain.event` (tool inputs and results are cut, text deltas are small). */
 export const BRAIN_LIMITS = {
   delta: 16_000,
   toolText: 4000,
+  /** What one command's live output may add up to (`tool_output`): the rest is in its result. */
+  toolOutput: 64 * 1024,
   toolName: 128,
   doneText: 100_000,
   message: 2000,
   evidenceLines: 60,
   evidenceLine: 300,
 } as const;
+
+/** How often a command's live output goes out (`tool_output`): a burst of lines is one event. */
+export const BRAIN_OUTPUT_EVERY_MS = 250;
 
 /**
  * From this protocol on (ADR 0074): `brain.route`, a person's own Claude or
@@ -3519,6 +3733,8 @@ export interface MachineAgent {
   handle: string;
   name: string;
   look?: { color?: string; eyes?: string; accessory?: string };
+  /** The workspace's accent "#rrggbb" (ADR 0193), the color of an agent with none of its own. Absent: the default blue. */
+  accent?: string;
   /** Protocol 33: language of the responsible person; absent falls back to English. */
   locale?: string;
   /** Protocol 20: the account on this machine it thinks with (system mode lends its folder to the agent's user). */
@@ -3686,6 +3902,14 @@ export interface RunnerHolds {
   ended: { id: string; reason: HoldEnd }[];
 }
 
+/** A line `search` found (`context`: one shown around a match). `path` as `list` gives it. */
+export interface FileMatch {
+  path: string;
+  line: number;
+  text: string;
+  context?: true;
+}
+
 export interface FileEntry {
   /** Relative to the workspace. */
   path: string;
@@ -3757,11 +3981,24 @@ export type MachineRequest = (
       vault?: ExecVault;
       /** What the person's Activity says it ran, in place of the command line (run_code: its language and first line). */
       label?: string;
+      /** `EXEC_BACKGROUND_PROTOCOL`: bytes kept per stream (head and tail), in place of the runner's default. */
+      maxOutputBytes?: number;
     }
   | { op: "read"; path: string; maxBytes: number }
   /** `internal`: the platform's own file (the script run_code writes before running it), kept out of the Activity. */
   | { op: "write"; path: string; base64: string; internal?: boolean }
   | { op: "list"; path: string; depth: number }
+  /** `SEARCH_PROTOCOL`: `pattern` as written, or a JavaScript regular expression with `regex`; `glob` on file names. */
+  | {
+      op: "search";
+      path: string;
+      pattern: string;
+      regex?: boolean;
+      glob?: string;
+      caseInsensitive?: boolean;
+      maxResults: number;
+      contextLines: number;
+    }
   | ({ op: "secret" } & SecretRequest)
   /** Protocol 13: sign-ins and accounts of the computer brains (ADR 0041). Not per agent. */
   | ({ op: "account" } & AccountRequest)
@@ -3882,6 +4119,8 @@ export type MachineRequest = (
   | { op: "browser.layout"; request: PageLayoutRequest; desktop?: boolean }
   /** Protocol 106 (ADR 0276): the agent's tab as markup, when its page is on the allowed sites (as `browser.capture`). */
   | { op: "browser.snapshot"; allowedDomains?: string[] }
+  /** Protocol 107 (ADR 0040 §22): a small picture of the agent's page, or null; never starts its browser. */
+  | { op: "browser.picture"; allowedDomains?: string[] }
   /** Protocol 34: stops a browser profile's Chrome and removes its folder (the profile was deleted). */
   | { op: "browser.profile.delete" }
   /** Protocol 18: starts the agent's desktop; when it runs already, only marks it used (idempotent). */
@@ -3891,6 +4130,16 @@ export type MachineRequest = (
   | { op: "desktop.session.status" }
   /** Protocol 18: answered once the data socket for `streamId` got `stream.ready`. */
   | ({ op: "stream.open" } & StreamOpenRequest)
+  /**
+   * `TERMINAL_GROUP_PROTOCOL` (ADR 0215 §4): `agent`'s terminals in `group` (a code session's id, or
+   * `OWN_TERMINAL_GROUP`), with the group's cap and the computer's count.
+   */
+  | { op: "terminal.list"; agent: AgentScope; group: string }
+  /**
+   * `TERMINAL_GROUP_PROTOCOL`: ends `agent`'s terminal `terminalId` in `group`; its viewers see it closed. Not `id`: the
+   * request frame's own `id` is spread over the request, and a field of that name would replace it.
+   */
+  | { op: "terminal.end"; agent: AgentScope; group: string; terminalId: string }
   /** Protocol 21: what the agent's desktop shows now (it starts when it isn't running). */
   | { op: "desktop.look" }
   /** Protocol 21: one action on the agent's desktop; with `settle`, the screen settles and the answer has a look. */
@@ -4009,6 +4258,7 @@ export const MACHINE_OPS: readonly MachineOp[] = [
   "read",
   "write",
   "list",
+  "search",
   "push",
   "pull",
   "secret",
@@ -4037,11 +4287,14 @@ export const MACHINE_OPS: readonly MachineOp[] = [
   "browser.warm",
   "browser.layout",
   "browser.snapshot",
+  "browser.picture",
   "browser.profile.delete",
   "desktop.session.start",
   "desktop.session.stop",
   "desktop.session.status",
   "stream.open",
+  "terminal.list",
+  "terminal.end",
   "browser.view.open",
   "desktop.look",
   "desktop.act",
@@ -4100,6 +4353,8 @@ export interface MachineReplies {
   read: { base64: string | null; size: number };
   write: { size: number };
   list: { entries: FileEntry[] };
+  /** Matching lines and the context around them, in file order; `truncated`: more were left out (the cap, or time). */
+  search: { hits: FileMatch[]; truncated: boolean };
   /** What was sent: the uploaded name (`report.pdf`, or `folder.zip`), bytes and SHA-256 (hex). */
   push: { name: string; size: number; sha256: string; contentType: string };
   /** What landed at the path: its bytes and SHA-256 (hex). */
@@ -4149,8 +4404,11 @@ export interface MachineReplies {
   "brain.route": BrainRouteReply;
   "brain.warm": BrainWarmReply;
   "git.sync": { repos: GitSyncRepo[] };
-  /** `remove` answers `{ removed }` (`false`: the folder was already gone). */
-  "mission.worktree": Partial<MissionWorktreeEnsured> & { removed?: boolean };
+  /**
+   * `remove` answers `{ removed }` (`false`: the folder was already gone) and, with `save` (`WORKTREE_SAVE_PROTOCOL`),
+   * `saved` (null: there was nothing to keep; read it with `parseWorktreeSaved`).
+   */
+  "mission.worktree": Partial<MissionWorktreeEnsured> & { removed?: boolean; saved?: WorktreeSaved | null };
   "access.request": { requestId: string; status: "pending" | "granted" };
   "access.reduce": { access: RunnerAccess };
   "access.allow": { access: RunnerAccess };
@@ -4207,6 +4465,8 @@ export interface MachineReplies {
   "browser.layout": { layout: PageLayout };
   /** Protocol 106: the agent's tab as markup (ADR 0276 §3). */
   "browser.snapshot": { snapshot: PageSnapshot };
+  /** Protocol 107: base64. Null when there is nothing to show, or nothing that may be kept (ADR 0040 §22). */
+  "browser.picture": { picture: { data: string; width: number; height: number } | null };
   /** `started`: it wasn't running (a fresh desktop: whatever the agent saw on it before is gone). */
   "desktop.session.start": { display: number; width: number; height: number; startedAt: string; started: boolean };
   /** `false`: it wasn't running. */
@@ -4214,6 +4474,10 @@ export interface MachineReplies {
   /** `streams`: the agent's open desktop and terminal streams. */
   "desktop.session.status": { running: boolean; startedAt?: string; lastUsedAt?: string; streams: number };
   "stream.open": { opened: true };
+  /** `TERMINAL_GROUP_PROTOCOL`: read it with `parseTerminalList`. */
+  "terminal.list": TerminalList;
+  /** `false`: that agent had no terminal with that id open in that group (it had already ended). */
+  "terminal.end": { ended: boolean };
   "browser.view.open": { opened: true };
   "desktop.look": DesktopLookReply;
   /** `look` with `settle`; `settled: false`: the screen kept changing until the wait's cap. */
@@ -4316,6 +4580,11 @@ export type MachineErrorCode =
    */
   | "not_git"
   /**
+   * `WORKTREE_SAVE_PROTOCOL`: `mission.worktree` `remove` couldn't keep what wasn't committed (`save`): nothing was
+   * removed, and the worktree stays as it was; the message says why.
+   */
+  | "save_failed"
+  /**
    * The agent's browser isn't open (never opened, idle shutdown, Stop): a
    * stream can't start until a command opens it. Older runners say
    * `bad_request` instead.
@@ -4333,6 +4602,12 @@ export type MachineErrorCode =
   | "terminal_unavailable"
   /** Protocol 18: the agent's (or the computer's) streams of that kind are at their cap. */
   | "too_many_streams"
+  /** `TERMINAL_GROUP_PROTOCOL`: a terminal in a code session's group, which is full (`TERMINALS_SESSION_FULL`). */
+  | "terminals_session_full"
+  /** `TERMINAL_GROUP_PROTOCOL`: a terminal in the agent's own folder, which is full (`TERMINALS_OWN_FULL`). */
+  | "terminals_own_full"
+  /** `TERMINAL_GROUP_PROTOCOL`: a terminal on a computer whose terminals are at its cap (`TERMINALS_MACHINE_FULL`). */
+  | "terminals_machine_full"
   /**
    * The agent's process on the computer went away while the request ran (its worker stopped, the runner is
    * stopping): it may have stopped partway. Older servers read it like `internal`.
@@ -4676,7 +4951,10 @@ export function parseBaseBehind(data: unknown): number | undefined {
   return typeof n === "number" && Number.isInteger(n) && n >= 0 ? n : undefined;
 }
 
-/** Protocol 14: a `mission.worktree` `ensure` answer, checked (null when it isn't one). */
+/**
+ * Protocol 14: a `mission.worktree` `ensure` answer, checked (null when it isn't one). `startedFrom`
+ * (`WORKTREE_START_PROTOCOL`) stays only when it is one of its two values.
+ */
 export function parseMissionWorktreeEnsured(data: unknown): MissionWorktreeEnsured | null {
   if (!isObject(data) || !isString(data.path) || !isString(data.branch) || typeof data.created !== "boolean") {
     return null;
@@ -4695,7 +4973,19 @@ export function parseMissionWorktreeEnsured(data: unknown): MissionWorktreeEnsur
           .slice(0, 100)
           .map((p) => p.slice(0, 300))
       : [],
+    ...(data.startedFrom === "remote" || data.startedFrom === "checkout" ? { startedFrom: data.startedFrom } : {}),
   };
+}
+
+/**
+ * `WORKTREE_SAVE_PROTOCOL`: a `mission.worktree` `remove` answer's `saved`, checked: the commit that keeps what wasn't
+ * committed, and how many files it changes (0 when the count isn't one). Null when nothing was kept (the worktree was
+ * clean, or an older runner answered) or it isn't one.
+ */
+export function parseWorktreeSaved(data: unknown): WorktreeSaved | null {
+  const saved = isObject(data) ? data.saved : undefined;
+  if (!isObject(saved) || !isSha(saved.sha)) return null;
+  return { sha: saved.sha, files: inRange(saved.files, [0, Number.MAX_SAFE_INTEGER]) ? saved.files : 0 };
 }
 
 /** `task.done.denials`: at most `TASK_LIMITS.denials`, each cut, duplicates dropped. */
@@ -4740,6 +5030,8 @@ export function parseCursorModels(v: unknown): CursorModelInfo[] {
       ...(m.inPlan === true ? { inPlan: true } : {}),
       ...(m.free === true ? { free: true } : {}),
       ...devinModelFields(m),
+      ...(isString(m.resolved) && /^[\w.:/-]{1,80}$/.test(m.resolved) ? { resolved: m.resolved } : {}),
+      ...(m.overflow === true ? { overflow: true } : {}),
     });
     if (out.length >= CURSOR_MODEL_LIMITS.models) break;
   }
@@ -4768,7 +5060,7 @@ export function parseExecutors(v: Record<string, unknown>): NonNullable<RunnerIn
       ...(authMethod ? { authMethod } : {}),
       ...(plan ? { plan } : {}),
     };
-    const models = name === "claude" || name === "codex" ? [] : parseCursorModels(e.models);
+    const models = parseCursorModels(e.models);
     if (models.length) out[name] = { ...out[name], models } as RunnerExecutorInfo;
     const mcpServers = name === "claude" ? parseLocalMcpServers(e.mcpServers) : [];
     if (mcpServers.length) out[name] = { ...out[name], mcpServers } as RunnerExecutorInfo;
@@ -4858,6 +5150,17 @@ export function parseAccounts(v: unknown[]): RunnerAccountInfo[] {
 const isoOf = (v: unknown) =>
   isString(v) && v.length <= 40 && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : undefined;
 
+function parsePlanCredits(v: unknown): PlanCredits | undefined {
+  if (!isObject(v) || typeof v.left !== "boolean") return undefined;
+  const balance = finite(v.balance);
+  return {
+    left: v.left,
+    ...(v.unlimited === true ? { unlimited: true as const } : {}),
+    ...(balance !== undefined && balance >= 0 ? { balance } : {}),
+    ...(v.ended === true && !v.left ? { ended: true as const } : {}),
+  };
+}
+
 /** A usage snapshot (protocol 19), checked: known window kinds only, percentages 0–100, short labels. */
 export function parsePlanUsage(v: unknown): PlanUsage | undefined {
   if (!isObject(v) || !Array.isArray(v.windows)) return undefined;
@@ -4885,9 +5188,11 @@ export function parsePlanUsage(v: unknown): PlanUsage | undefined {
       ...(read && read < at ? { at: read } : {}),
     });
   }
+  const credits = parsePlanCredits(v.credits);
   return {
     windows,
     ...(v.limited === true ? { limited: true } : {}),
+    ...(credits ? { credits } : {}),
     source: v.source === "probe" ? "probe" : "turn",
     at,
   };
@@ -5027,6 +5332,8 @@ export function parseBrainEvent(v: unknown): WireBrainEvent | null {
         : null;
     case "speed_fallback":
       return { type: "speed_fallback", message: (isString(v.message) ? v.message : "").slice(0, BRAIN_LIMITS.message) };
+    case "session_fresh":
+      return { type: "session_fresh" };
     case "tool_started":
       return isString(v.id) && isString(v.name)
         ? {
@@ -5035,6 +5342,10 @@ export function parseBrainEvent(v: unknown): WireBrainEvent | null {
             name: v.name.slice(0, BRAIN_LIMITS.toolName),
             ...(v.input !== undefined ? { input: cutJson(v.input, BRAIN_LIMITS.toolText) } : {}),
           }
+        : null;
+    case "tool_output":
+      return isString(v.id) && v.id && isString(v.text) && v.text && (v.stream === "stdout" || v.stream === "stderr")
+        ? { type: "tool_output", id: v.id.slice(0, 128), stream: v.stream, text: v.text.slice(0, BRAIN_LIMITS.delta) }
         : null;
     case "file":
       return isString(v.path) && v.path.length > 0 && v.path.length <= 1024 ? { type: "file", path: v.path } : null;
@@ -6006,6 +6317,37 @@ export function parseStreamHello(raw: string): StreamHello | null {
 /** A terminal's size within `STREAM_LIMITS` (whole columns and rows). */
 export const isTerminalSize = (cols: unknown, rows: unknown) =>
   inRange(cols, STREAM_LIMITS.cols) && inRange(rows, STREAM_LIMITS.rows);
+
+/** A terminal group (`TERMINAL_GROUP_PROTOCOL`): `OWN_TERMINAL_GROUP`, or a code session's id. */
+export const isTerminalGroup = (v: unknown): v is string => v === OWN_TERMINAL_GROUP || isUuid(v);
+
+/** A terminal's id, as `terminal.list` answers it and `terminal.end` takes it: 12 characters of base64url. */
+export const isTerminalId = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{12}$/.test(v);
+
+/** Most terminals one `terminal.list` answer carries, a label's characters, and the counts it may say. */
+const TERMINAL_LIST = { rows: 50, label: 40, count: [0, 1000] } as const;
+
+/**
+ * A `terminal.list` answer (`TERMINAL_GROUP_PROTOCOL`), checked: at most 50 terminals, and a row that isn't one (or
+ * repeats an id) dropped; null when the answer itself isn't one.
+ */
+export function parseTerminalList(data: unknown): TerminalList | null {
+  if (!isObject(data) || !Array.isArray(data.terminals) || !isObject(data.computer)) return null;
+  const { open, max: machineMax } = data.computer;
+  if (!inRange(data.max, TERMINAL_LIST.count) || !inRange(open, TERMINAL_LIST.count)) return null;
+  if (!inRange(machineMax, TERMINAL_LIST.count)) return null;
+  const terminals: TerminalListed[] = [];
+  for (const t of data.terminals) {
+    if (terminals.length >= TERMINAL_LIST.rows) break;
+    if (!isObject(t) || !isTerminalId(t.id) || terminals.some((x) => x.id === t.id)) continue;
+    const label = cut(t.label, TERMINAL_LIST.label)?.trim();
+    const openedAt = finite(t.openedAt);
+    const keep = isTerminalKeep(t.keep) ? t.keep : null;
+    if (!label || openedAt === undefined || openedAt < 0 || (keep === null && t.keep != null)) continue;
+    terminals.push({ id: t.id, label, keep, openedAt, watched: t.watched === true });
+  }
+  return { terminals, max: data.max, computer: { open, max: machineMax } };
+}
 
 /** A text frame on a ready stream (either side); null when it isn't one or a size is out of bounds. */
 export function parseStreamControl(raw: string): StreamControl | null {

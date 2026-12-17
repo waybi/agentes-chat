@@ -13,6 +13,7 @@ import {
   sql,
   tryXactLock,
 } from "@agenteschat/db";
+import { OWN_SIGN_IN } from "@agenteschat/providers/plans";
 import { managesAgentSql, ownsAgentSql } from "./audience";
 import type { BrainPlan } from "./brains/select";
 import { TtlCache } from "./cache";
@@ -151,7 +152,7 @@ export interface SignInSlot {
 export function signInSlotOf(plan: Pick<BrainPlan, "kind" | "account">, cap: number): SignInSlot | undefined {
   if (plan.kind === "claude_code") {
     if (plan.account?.provider || cap <= 0) return undefined;
-    return { key: plan.account?.id ?? "own", cap };
+    return { key: plan.account?.id ?? OWN_SIGN_IN, cap };
   }
   if (plan.kind === "antigravity") {
     if (plan.account?.provider && plan.account.provider !== "enterprise") return undefined;
@@ -163,7 +164,7 @@ export function signInSlotOf(plan: Pick<BrainPlan, "kind" | "account">, cap: num
 }
 
 /** A computer's own sign-in is that computer's; an account is the workspace's, whichever computer its runs think on. */
-const ownSignIn = (key: string) => key === "own" || key.endsWith(":own");
+const ownSignIn = (key: string) => key === OWN_SIGN_IN || key.endsWith(":own");
 
 /**
  * The sign-in a run in line waits to think with (`signInWait`), whatever held it (its cap, the line, the spacing):
@@ -188,7 +189,13 @@ export async function fullSignIns(db: Executor, orgId: string, cap: number, rank
   const rows = await db
     .select({ key })
     .from(agentRuns)
-    .where(and(holdsSlot(orgId, Date.now()), sql`${key} is not null`, sql`${key} <> 'own' and ${key} not like '%:own'`))
+    .where(
+      and(
+        holdsSlot(orgId, Date.now()),
+        sql`${key} is not null`,
+        sql`${key} <> ${OWN_SIGN_IN} and ${key} not like '%:own'`,
+      ),
+    )
     .groupBy(key)
     .having(sql`count(*) >= ${effectiveCap}`);
   return new Set(rows.map((r) => r.key));
@@ -425,6 +432,8 @@ export interface QueueWaiting extends QueueAccess {
   estimatedStartAt: string | null;
   /** Who it waits for: for the head, the running turn expected to end first; behind it, the agents ahead in line. */
   after: string[];
+  /** When it started waiting for room (ISO); null when not known. */
+  since: string | null;
 }
 
 export interface ComputerQueue {
@@ -436,6 +445,11 @@ export interface ComputerQueue {
   maintenance: ShownMaintenance | null;
   working: QueueWorking[];
   waiting: QueueWaiting[];
+  /**
+   * A provider's computer (`managed`), not away, where a run waits because its memory is short: a bigger computer would
+   * shorten the wait. Never for a sign-in's limit, the spacing between agents' asks, or a line held by either.
+   */
+  full: boolean;
 }
 
 /**
@@ -649,7 +663,11 @@ export async function computerQueue(
         ),
       )
       .orderBy(askAt),
-    lineRows({ people: sql<boolean>`${peopleSql}` })
+    lineRows({
+      people: sql<boolean>`${peopleSql}`,
+      roomSince: sql<string | null>`${runState}->>'roomWaitSince'`,
+      room: sql<string | null>`${runState}->'waitingForBrain'->>'room'`,
+    })
       .where(and(eq(agentRuns.orgId, orgId), shownInLine(machineId)))
       .orderBy(rankSql(now), sinceSql, agentRuns.id),
     typicalTurns(db, orgId),
@@ -678,10 +696,12 @@ export async function computerQueue(
     canOpen: r.sees,
     canStop: r.manages === true || r.owns === true || r.authorUserId === actorId,
   });
+  const moving = shownMoving(machine);
+  const full = machine.kind === "managed" && !moving && waitingRows.some((r) => r.room === "memory");
   return {
     machineId,
     name: machine.name,
-    moving: shownMoving(machine),
+    moving,
     maintenance: shownMaintenance(machine),
     working: working.map((r, i) => ({
       runId: r.runId,
@@ -702,8 +722,10 @@ export async function computerQueue(
       position: i + 1,
       estimatedStartAt: iso(est.starts[i]),
       after: est.after[i] ?? [],
+      since: r.roomSince === null ? null : iso(Number(r.roomSince)),
       ...access(r),
     })),
+    full,
   };
 }
 
