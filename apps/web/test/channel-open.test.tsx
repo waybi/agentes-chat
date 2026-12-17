@@ -29,7 +29,10 @@ const pills = () => document.querySelectorAll(".channel__older").length;
  * the size before the list is on screen, and a list it cannot measure asks until the history ends.
  */
 let restoreListSize: (() => void) | null = null;
+/** Latest page (MESSAGES_PAGE = 100) rows at 10px fill 1000px: 1100px leaves it short, one older page makes 1300+. */
+const LIST_HEIGHT = 1100;
 const listSizeFromTheStart = () => {
+  if (restoreListSize) return;
   const real = {
     clientHeight: Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientHeight"),
     scrollHeight: Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollHeight"),
@@ -38,7 +41,7 @@ const listSizeFromTheStart = () => {
   Object.defineProperty(HTMLElement.prototype, "clientHeight", {
     configurable: true,
     get(this: HTMLElement) {
-      return isList(this) ? 500 : (real.clientHeight?.get?.call(this) ?? 0);
+      return isList(this) ? LIST_HEIGHT : (real.clientHeight?.get?.call(this) ?? 0);
     },
   });
   Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
@@ -55,12 +58,12 @@ const listSizeFromTheStart = () => {
   };
 };
 
-/** Sixty short messages: the latest page (30) cannot fill a 500px screen, the one older page can only with all 30. */
+/** 130 short messages: the latest page (100) cannot fill an 1100px screen, the 30 older ones make it scroll. */
 const shortHistory = () => {
   const base = seedState().messages[0];
   if (!base) throw new Error("seed has no message");
   const now = Date.now();
-  return Array.from({ length: 60 }, (_, i) => ({
+  return Array.from({ length: 130 }, (_, i) => ({
     ...base,
     id: `m-${i}`,
     body: `nota ${i}`,
@@ -68,16 +71,16 @@ const shortHistory = () => {
     agentRunId: null,
     threadId: null,
     meta: undefined,
-    createdAt: new Date(now - (60 - i) * 60_000).toISOString(),
+    createdAt: new Date(now - (130 - i) * 60_000).toISOString(),
   }));
 };
 
-/** 120 short messages: after the latest page (30) and one older page (50) there is still history to read. */
+/** 190 short messages: after the latest page (100) and one older page (50) there is still history to read. */
 const longHistory = () => {
   const base = seedState().messages[0];
   if (!base) throw new Error("seed has no message");
   const now = Date.now();
-  return Array.from({ length: 120 }, (_, i) => ({
+  return Array.from({ length: 190 }, (_, i) => ({
     ...base,
     id: `m-${i}`,
     body: `nota ${i}`,
@@ -85,7 +88,7 @@ const longHistory = () => {
     agentRunId: null,
     threadId: null,
     meta: undefined,
-    createdAt: new Date(now - (120 - i) * 60_000).toISOString(),
+    createdAt: new Date(now - (190 - i) * 60_000).toISOString(),
   }));
 };
 
@@ -103,11 +106,13 @@ const openWith = async (history: ReturnType<typeof shortHistory>, failOlder = fa
     }
     return original(...args);
   }) as typeof api.chat.messages;
+  // From the first frame the list has a readable height: the first screen's fill runs as it does in the browser.
+  listSizeFromTheStart();
   const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
   await settle(6);
   const log = screen().getByRole("region", { name: "Mensagens" });
-  Object.defineProperty(log, "clientHeight", { configurable: true, value: 500 });
-  // The rows only take a tenth of a screen each: thirty leave it short, sixty scroll.
+  Object.defineProperty(log, "clientHeight", { configurable: true, value: LIST_HEIGHT });
+  // The rows only take a tenth of a screen each: the latest 100 leave it short, with the older page it scrolls.
   Object.defineProperty(log, "scrollHeight", {
     configurable: true,
     get: () => document.querySelectorAll(".ac-msg").length * 10,
@@ -173,7 +178,7 @@ describe("a first page shorter than the list", () => {
     await waitFor(() => expect(rowsOf("m-0")).toBeGreaterThan(0), {
       timeout: 3000,
     });
-    // The list scrolls now (sixty rows × 10px), so a scroll-only guard would let the trim clear them and ask again.
+    // The list scrolls now (130 rows × 10px > 1100px), so a scroll-only guard would let the trim clear them and ask again.
     await act(() => new Promise((r) => setTimeout(r, 500)));
     expect(olderCalls()).toBe(1);
     expect(rowsOf("m-0")).toBeGreaterThan(0);
@@ -211,7 +216,7 @@ describe("a first page shorter than the list", () => {
       timeout: 3000,
     });
     scrolledBackToEnd(log);
-    // Sixty rows scroll, and the fill no longer protects them: the trim clears them, and only the short list that
+    // 130 rows scroll, and the fill no longer protects them: the trim clears them, and only the short 100-row list that
     // leaves behind asks for them again (the scroll itself asks nothing: the older page was read whole).
     await waitFor(() => expect(olderCalls()).toBe(2), { timeout: 3000 });
   });
@@ -377,8 +382,8 @@ describe("a person reading further up", () => {
     // page around `m-10` goes to `older` (and under the older-pages key), never here: a list that held the newest
     // message without being the latest page would make a confirmation skip the read it still needs.
     const list = services.queryClient.getQueryData<{ id: string }[]>(keys.messages(ORG_ID, ENG_ID));
-    expect(list).toHaveLength(30);
-    expect(list?.at(-1)?.id).toBe("m-119");
+    expect(list).toHaveLength(100);
+    expect(list?.at(-1)?.id).toBe("m-189");
     expect(list?.some((m) => m.id === "m-10")).toBe(false);
     // And it was read: the page around the message is on screen.
     expect(rowsOf("m-10")).toBe(1);
@@ -399,7 +404,7 @@ describe("a person reading further up", () => {
     );
     // The list the cursor's hit stands for is still the newest page: what the fill read went beside it.
     const list = services.queryClient.getQueryData<{ id: string }[]>(keys.messages(ORG_ID, ENG_ID));
-    expect(list).toHaveLength(30);
-    expect(list?.at(-1)?.id).toBe("m-119");
+    expect(list).toHaveLength(100);
+    expect(list?.at(-1)?.id).toBe("m-189");
   });
 });
