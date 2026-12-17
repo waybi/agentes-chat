@@ -71,14 +71,27 @@ export function SidePanel({
   // The desktop's reading pane: the sidebar keeps working beside it, so a conversation opens on the first click there
   // instead of the scrim eating it. The phone keeps the full-screen sheet (a dialog over the app).
   const wide = useMediaQuery("(min-width: 861px)");
-  const pagesEl =
-    docked && wide && !container && typeof document !== "undefined"
-      ? document.querySelector<HTMLElement>(".shell__pages")
-      : null;
+  const wantsSplit = docked && wide && !container;
+  const [pagesState, setPagesState] = useState<{ resolved: boolean; el: HTMLElement | null }>(() => {
+    if (!wantsSplit || typeof document === "undefined") return { resolved: true, el: null };
+    const found = document.querySelector<HTMLElement>(".shell__pages");
+    return found ? { resolved: true, el: found } : { resolved: false, el: null };
+  });
+  useLayoutEffect(() => {
+    if (!wantsSplit) {
+      setPagesState((prev) => (prev.resolved && prev.el === null ? prev : { resolved: true, el: null }));
+      return;
+    }
+    const found = document.querySelector<HTMLElement>(".shell__pages");
+    setPagesState((prev) => (prev.resolved && prev.el === found ? prev : { resolved: true, el: found }));
+  }, [wantsSplit]);
+  const pagesEl = wantsSplit ? pagesState.el : null;
+  const awaitingPages = wantsSplit && !pagesState.resolved;
   const isSplitDocked = Boolean(pagesEl);
   const modal = !isSplitDocked && (!wide || Boolean(container));
-  useModalSheet(ref, ".thread-panel__scrim", { modal });
+  useModalSheet(ref, ".thread-panel__scrim", { modal, enabled: !isSplitDocked && !awaitingPages });
   useLayoutEffect(() => {
+    if (awaitingPages) return;
     if (isSplitDocked) {
       // Close any open digest split pane so the two docked columns never stack side-by-side.
       window.dispatchEvent(new CustomEvent("digest-pane:open", { detail: "__thread_panel__" }));
@@ -88,7 +101,7 @@ export function SidePanel({
     const dim = scrim.current;
     if (takeOverLeaving([panel, dim])) for (const el of [panel, dim]) el?.setAttribute("data-swap", "");
     return () => leaveAnimated([dim, panel]);
-  }, [ref, isSplitDocked]);
+  }, [ref, isSplitDocked, awaitingPages]);
   // A non-modal pane dims the work area only: the scrim starts at the sidebar's right edge and follows its width.
   useLayoutEffect(() => {
     const dim = scrim.current;
@@ -149,6 +162,8 @@ export function SidePanel({
       // Ignore storage failures.
     }
   };
+
+  if (awaitingPages) return null;
 
   if (isSplitDocked && pagesEl) {
     return createPortal(

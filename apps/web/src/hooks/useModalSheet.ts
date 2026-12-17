@@ -17,8 +17,13 @@ const OVER_SHEETS = ".ac-toasts, .ni-wrap";
  * conversation opens on the first one instead of the scrim swallowing it), and the focus is left where it was — Esc and
  * the panel's own buttons close it, as any other pane. The phone keeps the full-screen sheet.
  */
-export function useModalSheet(sheet: RefObject<HTMLElement | null>, keep?: string, options?: { modal?: boolean }) {
+export function useModalSheet(
+  sheet: RefObject<HTMLElement | null>,
+  keep?: string,
+  options?: { modal?: boolean; enabled?: boolean },
+) {
   const modal = options?.modal ?? true;
+  const enabled = options?.enabled ?? true;
   // Read on the first render, before a field inside takes the focus (`autoFocus`). The page itself (a sheet the URL
   // opened, after a menu let the focus go) is no opener: the one it replaced, or the composer, is.
   const [opener] = useState(() => {
@@ -26,6 +31,7 @@ export function useModalSheet(sheet: RefObject<HTMLElement | null>, keep?: strin
     return now instanceof HTMLElement && now !== document.body ? now : null;
   });
   useEffect(() => {
+    if (!enabled) return;
     const el = sheet.current;
     if (!el) return;
     if (!modal) {
@@ -78,5 +84,5 @@ export function useModalSheet(sheet: RefObject<HTMLElement | null>, keep?: strin
         if (handedOver === back) handedOver = null;
       });
     };
-  }, [sheet, keep, opener, modal]);
+  }, [sheet, keep, opener, modal, enabled]);
 }

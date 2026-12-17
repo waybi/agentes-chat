@@ -1058,14 +1058,14 @@ html:not([data-pointer]) .wiki-link:focus-visible {
 .thread-panel.thread-panel--split[data-dragging] .digest-pane__grip::after {
   background: var(--agent);
 }
-/* Thread split pane: unified transparent canvas header + sleek 32px circular glass tool buttons */
+/* Thread pane: unified circular glass tool buttons across both split and floating panels */
 .thread-panel.thread-panel--split .thread-head--panel {
   padding: var(--space-2) var(--space-4);
   background: var(--chat-canvas);
   box-shadow: none;
   border-bottom: 0;
 }
-.thread-panel.thread-panel--split .thread-head__tools {
+.thread-panel .thread-head__tools {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1077,10 +1077,10 @@ html:not([data-pointer]) .wiki-link:focus-visible {
   -webkit-backdrop-filter: none;
   box-shadow: none;
 }
-.thread-panel.thread-panel--split .thread-head__tools > .ac-btn + .ac-btn {
+.thread-panel .thread-head__tools > .ac-btn + .ac-btn {
   margin-inline-start: 0;
 }
-.thread-panel.thread-panel--split .thread-head__tools > .ac-btn.ac-btn--icon {
+.thread-panel .thread-head__tools > .ac-btn.ac-btn--icon {
   width: var(--control-h-sm);
   height: var(--control-h-sm);
   border-radius: var(--radius-full);
@@ -1095,20 +1095,20 @@ html:not([data-pointer]) .wiki-link:focus-visible {
     box-shadow 0.15s ease,
     transform 0.12s ease;
 }
-.thread-panel.thread-panel--split .thread-head__tools > .ac-btn.ac-btn--icon:hover,
-.thread-panel.thread-panel--split .thread-head__tools > .ac-btn.ac-btn--icon[aria-expanded="true"],
-.thread-panel.thread-panel--split .thread-head__tools > .ac-btn.ac-btn--icon[data-state="open"] {
+.thread-panel .thread-head__tools > .ac-btn.ac-btn--icon:hover,
+.thread-panel .thread-head__tools > .ac-btn.ac-btn--icon[aria-expanded="true"],
+.thread-panel .thread-head__tools > .ac-btn.ac-btn--icon[data-state="open"] {
   background: var(--raised);
   color: var(--ink);
   box-shadow: var(--glass-float-shadow-hover);
 }
-.thread-panel.thread-panel--split .thread-head__tools > .ac-btn.ac-btn--icon[aria-pressed="true"],
-.thread-panel.thread-panel--split .thread-head__tools > .ac-btn.ac-btn--icon[aria-pressed="true"]:hover {
+.thread-panel .thread-head__tools > .ac-btn.ac-btn--icon[aria-pressed="true"],
+.thread-panel .thread-head__tools > .ac-btn.ac-btn--icon[aria-pressed="true"]:hover {
   background: var(--accent-soft);
   color: var(--accent);
   box-shadow: var(--glass-float-shadow);
 }
-.thread-panel.thread-panel--split .thread-head__tools > .ac-btn.ac-btn--icon:active:not(:disabled) {
+.thread-panel .thread-head__tools > .ac-btn.ac-btn--icon:active:not(:disabled) {
   transform: scale(0.95);
   background: color-mix(in srgb, var(--ink) 8%, var(--raised));
   color: var(--ink);
