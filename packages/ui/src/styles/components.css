@@ -6960,6 +6960,76 @@ html:not([data-pointer]) .ac-seg__item:focus-visible {
     0 1px 2px rgba(0, 0, 0, 0.5),
     var(--top);
 }
+/* Liquid Glass segmented capsule (macOS/iOS 26 style): frosted translucent track + luminous floating pill */
+.ac-seg--glass {
+  --seg-h: calc(var(--control-h-sm) + var(--space-1));
+  --seg-r: var(--radius-full);
+  --seg-in: 3px;
+  box-sizing: border-box;
+  height: var(--seg-h);
+  gap: 2px;
+  padding: var(--seg-in);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--glass-ctl) 74%, color-mix(in srgb, var(--ink) 6%, transparent));
+  -webkit-backdrop-filter: blur(20px) saturate(1.8);
+  backdrop-filter: blur(20px) saturate(1.8);
+  box-shadow:
+    inset 0 0 0 0.5px color-mix(in srgb, var(--ink) 10%, transparent),
+    inset 0 1px 1.5px rgba(15, 23, 42, 0.05),
+    0 1px 0 rgba(255, 255, 255, 0.72);
+}
+.ac-seg--glass .ac-seg__item {
+  height: calc(var(--seg-h) - 2 * var(--seg-in));
+  padding: 0 12px;
+  gap: 5px;
+  border-radius: var(--radius-full);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--muted);
+}
+.ac-seg--glass .ac-seg__item[data-on] {
+  color: var(--ink);
+  font-weight: 600;
+}
+.ac-seg--glass .ac-seg__item .ac-countchip {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--muted);
+}
+.ac-seg--glass .ac-seg__item[data-on] .ac-countchip {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink2);
+}
+.ac-seg--glass .ac-seg__pill {
+  border-radius: var(--radius-full);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.84) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    inset 0 -0.5px 0 rgba(15, 23, 42, 0.05),
+    0 0 0 0.5px rgba(15, 23, 42, 0.06),
+    0 2px 6px rgba(15, 23, 42, 0.09),
+    0 1px 2px rgba(15, 23, 42, 0.05);
+  transition:
+    transform 0.28s var(--spring),
+    width 0.28s var(--spring);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ac-seg--glass .ac-seg__pill {
+    transition: none;
+  }
+}
+[data-theme="dark"] .ac-seg--glass {
+  background: color-mix(in srgb, rgba(255, 255, 255, 0.07) 100%, var(--bg));
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.12),
+    inset 0 1px 2px rgba(0, 0, 0, 0.34);
+}
+[data-theme="dark"] .ac-seg--glass .ac-seg__pill {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.13) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 0 0 0.5px rgba(255, 255, 255, 0.14),
+    0 2px 8px rgba(0, 0, 0, 0.38);
+}
 
 /* Tool review pixels: swatch, subject strip, proportion bar, marks. */
 .ac-toolpx-swatch {

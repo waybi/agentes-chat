@@ -19,6 +19,7 @@ export function Tabs<V extends string>({
   label,
   variant = "line",
   size = "md",
+  surface = "default",
   after,
   children,
 }: {
@@ -29,6 +30,8 @@ export function Tabs<V extends string>({
   variant?: "line" | "segmented";
   /** `segmented` only: the switch's step (`xs` 24px choices, `sm` 32, the default 40). */
   size?: "md" | "sm" | "xs";
+  /** `segmented` only: `glass` draws the macOS/iOS 26 Liquid Glass pill switch. */
+  surface?: "default" | "glass";
   /** At the end of the list, after the tabs: a menu of the tabs that don't fit ("More"). */
   after?: ReactNode;
   /** The panels; a switch between views a page draws itself has none. */
@@ -70,7 +73,11 @@ export function Tabs<V extends string>({
   return (
     <RTabs.Root value={value} onValueChange={(v) => onValueChange(v as V)} style={{ display: "contents" }}>
       <RTabs.List
-        className={seg ? `ac-seg ac-tabs--seg${size !== "md" ? ` ac-seg--${size}` : ""}` : "ac-tabs"}
+        className={
+          seg
+            ? `ac-seg ac-tabs--seg${size !== "md" ? ` ac-seg--${size}` : ""}${surface === "glass" ? " ac-seg--glass" : ""}`
+            : "ac-tabs"
+        }
         aria-label={label}
       >
         {seg && pill && (

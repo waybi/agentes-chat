@@ -27,6 +27,8 @@ export function ConversationViewSwitch({
       onValueChange={onView}
       label={t("threads.workbench.viewLabel")}
       variant="segmented"
+      size="xs"
+      surface="glass"
       items={[
         { value: "messages", label: t("threads.workbench.messages") },
         {

@@ -3927,6 +3927,7 @@ function ChannelView({
                   ) : (panel && !docked) || searchOpen ? (
                     <SidePanel
                       inAddress={Boolean(panel)}
+                      docked={Boolean(panel && !searchOpen)}
                       label={t(panel ? "threads.side.label" : "searchPage.panel.label")}
                       onClose={() => {
                         setPanel(null);

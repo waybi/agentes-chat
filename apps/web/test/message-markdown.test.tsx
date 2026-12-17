@@ -712,4 +712,68 @@ describe("structured message callouts, details, and digest cards", () => {
     expect(fallback.container.querySelector(".digest-card")).toBeNull();
     expect(fallback.container.textContent).toContain("{not-json");
   });
+
+  test("opens the docked right content pane inside .shell__pages for rich digest items and prefills composer on followup click", () => {
+    const source = [
+      "```digest",
+      JSON.stringify({
+        title: "每日分诊日报",
+        subtitle: "12-16 21:34",
+        summary: "绿灯 3 项结单。",
+        sections: [
+          {
+            title: "今日已收口",
+            tone: "ok",
+            items: [
+              {
+                text: "**#333 畅销榜**：补齐 5 类目",
+                label: "#333 畅销榜",
+                meta: ["已结单", "277,277 行"],
+                detail: "完整核验日志：`run_bestsell_daily.sh` 零失败。",
+              },
+            ],
+          },
+        ],
+        followups: ["查系统盘 15GB 波动日志"],
+      }),
+      "```",
+    ].join("\n");
+
+    const { container } = render(
+      <div className="shell__pages">
+        <div className="shell__main">
+          <header className="channel__header" />
+          <div className="channel__col">
+            <Markdown source={source} variant="message" />
+            <div className="channel__composer">
+              <textarea aria-label="composer" defaultValue="" />
+            </div>
+          </div>
+        </div>
+      </div>,
+    );
+
+    const detailBtn = container.querySelector(".digest-card__detail-btn") as HTMLButtonElement | null;
+    expect(detailBtn?.textContent).toContain("详情 →");
+    if (!detailBtn) throw new Error("detailBtn not found");
+    fireEvent.click(detailBtn);
+
+    const pane = container.querySelector(".shell__pages > .digest-pane");
+    expect(pane).toBeTruthy();
+    expect(pane?.querySelector(".digest-pane__title")?.textContent).toBe("#333 畅销榜 · 详情");
+    expect(pane?.textContent).toContain("run_bestsell_daily.sh");
+    expect(pane?.querySelector('[role="separator"]')).toBeTruthy();
+
+    const closeBtn = pane?.querySelector('button[aria-label="关闭右侧内容栏"]') as HTMLButtonElement | null;
+    if (!closeBtn) throw new Error("closeBtn not found");
+    fireEvent.click(closeBtn);
+    expect(container.querySelector(".digest-pane")).toBeNull();
+
+    const chip = container.querySelector(".digest-card__chip") as HTMLButtonElement | null;
+    expect(chip?.textContent).toContain("查系统盘 15GB 波动日志");
+    if (!chip) throw new Error("chip not found");
+    fireEvent.click(chip);
+    const ta = container.querySelector("textarea") as HTMLTextAreaElement;
+    expect(ta.value).toBe("查系统盘 15GB 波动日志");
+  });
 });

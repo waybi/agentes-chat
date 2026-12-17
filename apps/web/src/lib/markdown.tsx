@@ -442,7 +442,26 @@ export function Markdown({
         const lang = b.lang.toLowerCase();
         if (lang === "chart") return <ChartOrCode key={k} text={b.text} />;
         if ((lang === "digest" || lang === "brief") && !excerpt) {
-          return <DigestOrCode key={k} text={b.text} renderInline={(t, ik) => inline(t, `${k}-${ik}`)} />;
+          return (
+            <DigestOrCode
+              key={k}
+              text={b.text}
+              renderInline={(t, ik) => inline(t, `${k}-${ik}`)}
+              renderMarkdown={(src) => (
+                <Markdown
+                  source={src}
+                  variant={variant}
+                  mention={mention}
+                  channel={channel}
+                  wikiLink={wikiLink}
+                  embed={embed}
+                  idRef={idRef}
+                  excerpt={excerpt}
+                  bare
+                />
+              )}
+            />
+          );
         }
         if (lang === "mermaid" && !excerpt) return <MermaidOrCode key={k} text={b.text} />;
         return <CodeBlock key={k} lang={b.lang} text={b.text} />;

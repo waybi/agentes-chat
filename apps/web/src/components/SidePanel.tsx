@@ -1,5 +1,13 @@
 import { cx } from "@agenteschat/ui";
-import { type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  type PointerEvent as ReactPointerEvent,
+  type RefObject,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useMediaQuery } from "@/components/NavDrawer";
@@ -8,20 +16,32 @@ import { endLanding, leaveAnimated, takeOverLeaving } from "@/lib/leave";
 
 /** How long rows arriving in a pane that just opened still rise in turn (a thread's replies loading after it lands). */
 const LANDING_MS = 1200;
+const THREAD_PANE_STORAGE_KEY = "agentes.threadPanePct";
+const DEFAULT_THREAD_PANE_PCT = 48;
+const MIN_THREAD_PANE_PCT = 32;
+const MAX_THREAD_PANE_PCT = 68;
+
+function clampThreadPct(v: number): number {
+  return Math.min(MAX_THREAD_PANE_PCT, Math.max(MIN_THREAD_PANE_PCT, Math.round(v * 10) / 10));
+}
+
+function readSavedThreadPct(): number {
+  try {
+    const raw = window.localStorage.getItem(THREAD_PANE_STORAGE_KEY);
+    if (!raw) return DEFAULT_THREAD_PANE_PCT;
+    const parsed = Number.parseFloat(raw);
+    return Number.isFinite(parsed) ? clampThreadPct(parsed) : DEFAULT_THREAD_PANE_PCT;
+  } catch {
+    return DEFAULT_THREAD_PANE_PCT;
+  }
+}
 
 /**
  * Every side pane (a thread, search's results, an agent's page, a task's conversation or steps, Auditoria's details, a
  * DM's side on a narrow window): a card floating 8px in from the window's right and bottom, its top on the sheet's,
- * over a scrim that dims the work area (`.thread-panel` in threads.css; the geometry guard's `floating` rule). On the
- * phone the scrim covers the whole window and everything behind is inert; on a wide window the sidebar stays live and
- * a click there opens its conversation at once — the scrim starts at the sidebar's right edge and the pane does not
- * take the focus. A click on the scrim closes it; Esc is the pane's own (`useEscClose`): a pane with steps inside
- * (search, then a thread) goes back a step first. It slides in from the right and out again; a pane replacing another
- * in the same commit just swaps.
- * `className` sizes it (`thread-panel--wide`, `tm-panel`, `dm-side--float`). `inAddress`: the URL holds it open (a
- * thread's `?thread=`, an agent's `?agent=`), so a history Back closes it by moving the URL (`useBackCloses`).
- * `container`: what it floats over when that is not the window, a dialog it opens from (a file over the viewer): it
- * hangs inside it, which keeps it in the dialog's focus and clicks, and its scrim dims only the dialog.
+ * over a scrim that dims the work area (`.thread-panel` in threads.css; the geometry guard's `floating` rule). When
+ * `docked` is true on a desktop viewport, it mounts directly inside `.shell__pages` as a resizable split column beside
+ * `.shell__main` with no overlay scrim (matching `.digest-pane`).
  */
 export function SidePanel({
   label,
@@ -30,6 +50,7 @@ export function SidePanel({
   panelRef,
   inAddress,
   container,
+  docked = false,
   children,
 }: {
   label: string;
@@ -38,28 +59,41 @@ export function SidePanel({
   panelRef?: RefObject<HTMLElement | null>;
   inAddress?: boolean;
   container?: Element | undefined;
+  docked?: boolean;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
   const own = useRef<HTMLElement>(null);
   const ref = panelRef ?? own;
   const scrim = useRef<HTMLButtonElement>(null);
+  const [panePct, setPanePct] = useState<number>(readSavedThreadPct);
+  const [dragging, setDragging] = useState(false);
   // The desktop's reading pane: the sidebar keeps working beside it, so a conversation opens on the first click there
   // instead of the scrim eating it. The phone keeps the full-screen sheet (a dialog over the app).
   const wide = useMediaQuery("(min-width: 861px)");
-  const modal = !wide || Boolean(container);
+  const pagesEl =
+    docked && wide && !container && typeof document !== "undefined"
+      ? document.querySelector<HTMLElement>(".shell__pages")
+      : null;
+  const isSplitDocked = Boolean(pagesEl);
+  const modal = !isSplitDocked && (!wide || Boolean(container));
   useModalSheet(ref, ".thread-panel__scrim", { modal });
   useLayoutEffect(() => {
+    if (isSplitDocked) {
+      // Close any open digest split pane so the two docked columns never stack side-by-side.
+      window.dispatchEvent(new CustomEvent("digest-pane:open", { detail: "__thread_panel__" }));
+      return;
+    }
     const panel = ref.current;
     const dim = scrim.current;
     if (takeOverLeaving([panel, dim])) for (const el of [panel, dim]) el?.setAttribute("data-swap", "");
     return () => leaveAnimated([dim, panel]);
-  }, [ref]);
+  }, [ref, isSplitDocked]);
   // A non-modal pane dims the work area only: the scrim starts at the sidebar's right edge and follows its width.
   useLayoutEffect(() => {
     const dim = scrim.current;
     const nav = document.querySelector<HTMLElement>(".sidebar");
-    if (modal || !dim || !nav) {
+    if (isSplitDocked || modal || !dim || !nav) {
       if (dim) dim.style.removeProperty("left");
       return;
     }
@@ -75,11 +109,11 @@ export function SidePanel({
       window.removeEventListener("resize", place);
       dim.style.removeProperty("left");
     };
-  }, [modal]);
+  }, [modal, isSplitDocked]);
   // Landing: what is inside rises in turn (threads.css), replies that load meanwhile too; after it, rows just appear.
   useLayoutEffect(() => {
     const panel = ref.current;
-    if (!panel || panel.hasAttribute("data-swap")) return;
+    if (!panel || isSplitDocked || panel.hasAttribute("data-swap")) return;
     panel.setAttribute("data-landing", "");
     let stop = () => {};
     const timer = setTimeout(() => {
@@ -89,7 +123,58 @@ export function SidePanel({
       clearTimeout(timer);
       stop();
     };
-  }, [ref]);
+  }, [ref, isSplitDocked]);
+
+  const onGripDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!pagesEl) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDragging(true);
+  };
+  const onGripMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!dragging || !pagesEl) return;
+    const rect = pagesEl.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    setPanePct(clampThreadPct(((rect.right - e.clientX) / rect.width) * 100));
+  };
+  const onGripUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!dragging) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    setDragging(false);
+    try {
+      window.localStorage.setItem(THREAD_PANE_STORAGE_KEY, String(panePct));
+    } catch {
+      // Ignore storage failures.
+    }
+  };
+
+  if (isSplitDocked && pagesEl) {
+    return createPortal(
+      <aside
+        ref={ref}
+        tabIndex={-1}
+        className={cx("thread-panel thread-panel--split", className)}
+        aria-label={label}
+        data-in-address={inAddress ? "" : undefined}
+        data-dragging={dragging || undefined}
+        style={{ "--thread-pane-w": `${panePct}%` } as CSSProperties}
+      >
+        <div
+          className="digest-pane__grip"
+          aria-hidden="true"
+          onPointerDown={onGripDown}
+          onPointerMove={onGripMove}
+          onPointerUp={onGripUp}
+          onPointerCancel={onGripUp}
+        />
+        {children}
+      </aside>,
+      pagesEl,
+    );
+  }
+
   // In <body>: `fixed` is the window's whatever the page does (a page's entrance holds a transform that would keep the
   // scrim off the sidebar), and everything else, #root, goes inert under it.
   return createPortal(

@@ -76,13 +76,15 @@
   text-overflow: ellipsis;
   color: var(--muted);
 }
-/* The header's tools (prototype v2): one glass capsule, 28px round buttons in it (the kit's `tool`), none apart. */
+/* The header's tools (prototype v2): one glass capsule, 28px round buttons centered in a 36px pill. */
 .channel__acts {
+  box-sizing: border-box;
   flex: none;
   display: flex;
   align-items: center;
   gap: 0;
-  padding: var(--space-1);
+  height: calc(var(--control-h-sm) + var(--space-1));
+  padding: 0 var(--space-1);
   border-radius: var(--radius-full);
   background: var(--glass-ctl);
   box-shadow: var(--e1);
@@ -284,14 +286,15 @@
   }
 }
 
-/* ── The header as prototype v2 draws it: who pill, 28px switch, a capsule of tools ──────────────────────────── */
+/* ── The header as prototype v2 draws it: who pill, 36px switch, a capsule of tools (all aligned to 36px) ─────── */
 /* A DM's who: the face, the name and its role on one line, in a glass pill. */
 .channel__line:has(> .channel__views) > .dm-who {
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
-  height: var(--control-h-sm);
+  height: calc(var(--control-h-sm) + var(--space-1));
   margin: 0;
-  padding: 0 var(--space-2) 0 var(--space-1);
+  padding: 0 var(--space-3) 0 var(--space-1);
   border-radius: var(--radius-full);
   background: var(--glass-ctl);
   box-shadow: var(--e1);
@@ -307,31 +310,38 @@
   flex: none;
   float: none;
   margin: 0;
+  width: var(--control-h-xs);
+  height: var(--control-h-xs);
 }
 .channel__line:has(> .channel__views) > .dm-who > .dm-who__text > .channel__title {
   flex: 0 1 auto;
   min-width: 0;
+  display: inline-flex;
+  align-items: center;
   margin-block-start: 0;
   font-size: var(--text-base);
   font-weight: 600;
-  line-height: 19px;
+  line-height: 1;
   white-space: nowrap;
 }
 .channel__line:has(> .channel__views) > .dm-who > .dm-who__text > .channel__topic {
   flex: 0 1 auto;
   min-width: 0;
+  display: inline-flex;
+  align-items: center;
   font-size: var(--text-fine);
-  line-height: 16px;
+  line-height: 1;
   color: var(--muted);
 }
 /* A channel's name: the same pill, its # on an accent tile. */
 .channel__line:has(> .channel__views) > .channel__head-text {
   /* The pill hugs its words; the switch's own spring takes the rest of the line. */
+  box-sizing: border-box;
   flex: 0 1 auto;
   align-items: center;
   column-gap: var(--space-2);
-  height: var(--control-h-sm);
-  padding: 0 var(--space-2) 0 var(--space-1);
+  height: calc(var(--control-h-sm) + var(--space-1));
+  padding: 0 var(--space-3) 0 var(--space-1);
   border-radius: var(--radius-full);
   background: var(--glass-ctl);
   box-shadow: var(--e1);
@@ -343,7 +353,7 @@
   font-size: var(--text-base);
   font-weight: 600;
   letter-spacing: 0;
-  line-height: 19px;
+  line-height: 1;
 }
 .channel__line:has(> .channel__views) > .channel__head-text .channel__topic {
   flex: 0 1 auto;
@@ -353,7 +363,7 @@
   max-width: 36vw;
   height: auto;
   font-size: var(--text-fine);
-  line-height: 16px;
+  line-height: 1;
 }
 .channel__line:has(> .channel__views) > .channel__head-text .channel__topic::before {
   display: none;

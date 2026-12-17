@@ -27,18 +27,65 @@ export function ChannelPinnedBar(props: {
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const pins = pinsIn(usePins(org.id, props.channelId, props.enabled !== false).data ?? [], props.threadId);
-  const latest = pins[0];
-  if (!latest) return null;
+  const [index, setIndex] = useState(0);
+  if (pins.length === 0) return null;
+  const activeIndex = index < pins.length ? index : 0;
+  const current = pins[activeIndex] ?? pins[0];
+  if (!current) return null;
+  const multi = pins.length > 1;
+  const railCount = Math.min(pins.length, 4);
+  const activeRail =
+    pins.length <= 4 ? activeIndex : Math.min(railCount - 1, Math.floor((activeIndex / pins.length) * railCount));
   return (
-    <PinsPopover {...props} align="start">
-      <button type="button" className="pinbar" aria-label={t("channel.pins.button", { count: pins.length })}>
-        <Icon name="pin" size={14} />
-        <span className="pinbar__text">
-          <b>{dir.authorName(latest.message.author, latest.message.meta)}</b> {pinPreview(t, latest)}
-        </span>
-        {pins.length > 1 && <CountChip>{pins.length}</CountChip>}
-      </button>
-    </PinsPopover>
+    <div className="pinbar-wrap" data-multi={multi ? "true" : undefined}>
+      <div className="pinbar-shell">
+        <div className="pinbar-card">
+          {multi && (
+            <span className="pinbar__rails" aria-hidden="true">
+              {Array.from({ length: railCount }, (_, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: fixed visual step segments
+                <span key={i} className="pinbar__rail" data-active={i === activeRail || undefined} />
+              ))}
+            </span>
+          )}
+          <PinsPopover {...props} align="start">
+            <button type="button" className="pinbar" aria-label={t("channel.pins.button", { count: pins.length })}>
+              <Icon name="pin" size={14} />
+              <span className="pinbar__text">
+                <b>{dir.authorName(current.message.author, current.message.meta)}</b> {pinPreview(t, current)}
+              </span>
+              {multi && (
+                <CountChip>
+                  {activeIndex + 1}/{pins.length}
+                </CountChip>
+              )}
+            </button>
+          </PinsPopover>
+          {multi && (
+            <div className="pinbar__nav">
+              <Button
+                variant="tool"
+                size="xs"
+                iconOnly
+                icon="chevronLeft"
+                className="pinbar__step"
+                aria-label={t("common.previous", "上一条置顶")}
+                onClick={() => setIndex((i) => (i - 1 + pins.length) % pins.length)}
+              />
+              <Button
+                variant="tool"
+                size="xs"
+                iconOnly
+                icon="chevronRight"
+                className="pinbar__step"
+                aria-label={t("common.next", "下一条置顶")}
+                onClick={() => setIndex((i) => (i + 1) % pins.length)}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
 
