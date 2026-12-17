@@ -126,15 +126,29 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
   // A new tab or filter starts a new selection.
   // biome-ignore lint/correctness/useExhaustiveDependencies: resets when the list's filters change
   useEffect(() => setPicked(new Set()), [tab, channel, agent, needsYou, mine, query]);
-  // Esc clears the selection (the details dialog closes itself first).
+  // Esc clears selection; Up/Down steps through topics when the split reading pane is open.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || (e.target instanceof Element && e.target.closest("[role=dialog], [role=menu]"))) return;
-      if (!openId) setPicked(new Set());
+      const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest("[role=dialog], [role=menu]")) return;
+      if (e.key === "Escape") {
+        if (!openId) setPicked(new Set());
+        return;
+      }
+      if ((e.key === "ArrowDown" || e.key === "ArrowUp") && openId && !missions && threads.length > 0) {
+        if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
+        const idx = threads.findIndex((item) => item.id === openId);
+        if (idx === -1) return;
+        e.preventDefault();
+        const nextIdx =
+          e.key === "ArrowDown" ? (idx + 1) % threads.length : (idx - 1 + threads.length) % threads.length;
+        const nextThread = threads[nextIdx];
+        if (nextThread) setOpenId(nextThread.id);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [openId]);
+  }, [openId, missions, threads, setOpenId]);
   const go = (thread: ThreadInfo) =>
     void navigate({ to: "/org/$orgId/threads/$threadId", params: { orgId: org.id, threadId: thread.id } });
   const toggle = (id: string) =>
@@ -169,7 +183,7 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
   );
 
   return (
-    <div className="page page--list threads">
+    <div className="page page--list threads" data-panel-open={openId ? "" : undefined}>
       <div className="threads__main ac-bulkbar-room">
         <PageHeader
           title={missions ? t("missions.title") : t("threads.title")}
@@ -410,11 +424,22 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
         )}
       </div>
       {openId && (
-        // The thread itself, as a channel opens one beside its conversation: no details to go through first.
-        <SidePanel label={t("threads.side.label")} onClose={() => setOpenId(null)}>
+        // Master-detail workbench: docked resizable reading pane (default 68%, 42%–78%) beside the compact topic list.
+        <SidePanel
+          label={t("threads.side.label")}
+          onClose={() => setOpenId(null)}
+          inAddress
+          docked
+          defaultPct={68}
+          minPct={42}
+          maxPct={78}
+          storageKey="agentes.threadsPagePanePct"
+          className="thread-panel--workbench"
+        >
           <ThreadPage
             key={openId}
             threadId={openId}
+            allowExpand
             onClose={() => setOpenId(null)}
             onGone={() => {
               setOpenId(null);

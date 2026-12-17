@@ -1044,6 +1044,21 @@ html:not([data-pointer]) .wiki-link:focus-visible {
   flex-basis: var(--thread-pane-w, 48%);
   max-width: 68%;
 }
+/* Global Threads master-detail workbench: wider resizable reading pane (up to 78%) beside a compact topic rail */
+.shell__pages:has(> .thread-panel--workbench) > .shell__main {
+  flex: 1 1 0;
+  min-width: 280px;
+}
+.thread-panel.thread-panel--split.thread-panel--workbench {
+  flex-basis: var(--thread-pane-w, 68%);
+  min-width: 420px;
+  max-width: 78%;
+}
+.thread-panel.thread-panel--workbench .channel__messages > article,
+.thread-panel.thread-panel--workbench .channel__composer > * {
+  max-width: 900px;
+  margin-inline: auto;
+}
 [data-theme="dark"] .digest-pane,
 [data-theme="dark"] .thread-panel.thread-panel--split {
   --chat-canvas: var(--bg);

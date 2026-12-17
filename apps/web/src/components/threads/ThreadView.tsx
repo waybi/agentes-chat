@@ -121,11 +121,13 @@ export function ThreadHeader({
   onClose,
   onBack,
   onSeeInChannel,
+  allowExpand,
 }: {
   thread: ThreadInfo;
   onClose?: () => void;
   onBack?: (() => void) | undefined;
   onSeeInChannel?: (messageId: string, channelId: string) => boolean;
+  allowExpand?: boolean;
 }) {
   const { t } = useTranslation();
   const actors = useActors();
@@ -244,8 +246,8 @@ export function ThreadHeader({
           </MoreMenu>
           {onClose && (
             <>
-              {/* A mission's thread has a page of its own (its plan on top); any other opens right here. */}
-              {!opensInConversation(thread) && (
+              {/* A mission's thread has a page of its own (its plan on top); workbench mode exposes expand for all threads. */}
+              {(allowExpand || !opensInConversation(thread)) && (
                 <Button
                   size="xs"
                   variant="tool"

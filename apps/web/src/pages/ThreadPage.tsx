@@ -30,6 +30,7 @@ export function ThreadPage({
   onSeeInChannel,
   escInside,
   headless,
+  allowExpand,
 }: {
   threadId: string;
   reply?: boolean;
@@ -47,6 +48,8 @@ export function ThreadPage({
   escInside?: boolean;
   /** No header of its own: the viewer around a file's comments (ADR 0208) has the file's name and its toggle. */
   headless?: boolean;
+  /** Always expose the expand-to-full-page button in the panel header (e.g. Threads master-detail workbench). */
+  allowExpand?: boolean;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -123,7 +126,13 @@ export function ThreadPage({
         ) : mission && !onClose ? (
           <MissionThreadHeader thread={thread} mission={mission} />
         ) : (
-          <ThreadHeader thread={thread} onClose={onClose} onBack={onBack} onSeeInChannel={onSeeInChannel} />
+          <ThreadHeader
+            thread={thread}
+            onClose={onClose}
+            onBack={onBack}
+            onSeeInChannel={onSeeInChannel}
+            allowExpand={allowExpand}
+          />
         ),
         top: isFile ? (
           file && <FileOrigin artifactId={file.artifactId} kind={file.kind} />

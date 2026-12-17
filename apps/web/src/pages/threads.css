@@ -376,3 +376,39 @@ html:not([data-pointer]) .thread-row__resolved:focus-visible {
     }
   }
 }
+
+/* Master-detail compact rail: when a topic is open in the docked split reading pane, highlight the active row and keep
+   the narrow list clean for rapid scanning and switching. */
+.threads[data-panel-open] .thread-row.is-open {
+  --stack-ring: color-mix(in srgb, var(--accent) 8%, var(--raised));
+  background: var(--stack-ring);
+}
+.threads[data-panel-open] .thread-row.is-open::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
+  pointer-events: none;
+}
+.threads[data-panel-open] .thread-row.is-open .thread-row__actions {
+  background: var(--stack-ring);
+}
+@container threads (max-width: 560px) {
+  .threads[data-panel-open] .ac-pagehead__meta {
+    display: none;
+  }
+  .threads[data-panel-open] .thread-row__last {
+    display: none;
+  }
+  .threads[data-panel-open] .thread-row__name {
+    font-size: 13.5px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+}

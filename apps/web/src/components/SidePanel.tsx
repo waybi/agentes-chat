@@ -21,18 +21,18 @@ const DEFAULT_THREAD_PANE_PCT = 48;
 const MIN_THREAD_PANE_PCT = 32;
 const MAX_THREAD_PANE_PCT = 68;
 
-function clampThreadPct(v: number): number {
-  return Math.min(MAX_THREAD_PANE_PCT, Math.max(MIN_THREAD_PANE_PCT, Math.round(v * 10) / 10));
+function clampThreadPct(v: number, minPct = MIN_THREAD_PANE_PCT, maxPct = MAX_THREAD_PANE_PCT): number {
+  return Math.min(maxPct, Math.max(minPct, Math.round(v * 10) / 10));
 }
 
-function readSavedThreadPct(): number {
+function readSavedThreadPct(storageKey: string, defaultPct: number, minPct: number, maxPct: number): number {
   try {
-    const raw = window.localStorage.getItem(THREAD_PANE_STORAGE_KEY);
-    if (!raw) return DEFAULT_THREAD_PANE_PCT;
+    const raw = window.localStorage.getItem(storageKey);
+    if (!raw) return defaultPct;
     const parsed = Number.parseFloat(raw);
-    return Number.isFinite(parsed) ? clampThreadPct(parsed) : DEFAULT_THREAD_PANE_PCT;
+    return Number.isFinite(parsed) ? clampThreadPct(parsed, minPct, maxPct) : defaultPct;
   } catch {
-    return DEFAULT_THREAD_PANE_PCT;
+    return defaultPct;
   }
 }
 
@@ -51,6 +51,10 @@ export function SidePanel({
   inAddress,
   container,
   docked = false,
+  defaultPct = DEFAULT_THREAD_PANE_PCT,
+  minPct = MIN_THREAD_PANE_PCT,
+  maxPct = MAX_THREAD_PANE_PCT,
+  storageKey = THREAD_PANE_STORAGE_KEY,
   children,
 }: {
   label: string;
@@ -60,13 +64,17 @@ export function SidePanel({
   inAddress?: boolean;
   container?: Element | undefined;
   docked?: boolean;
+  defaultPct?: number;
+  minPct?: number;
+  maxPct?: number;
+  storageKey?: string;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
   const own = useRef<HTMLElement>(null);
   const ref = panelRef ?? own;
   const scrim = useRef<HTMLButtonElement>(null);
-  const [panePct, setPanePct] = useState<number>(readSavedThreadPct);
+  const [panePct, setPanePct] = useState<number>(() => readSavedThreadPct(storageKey, defaultPct, minPct, maxPct));
   const [dragging, setDragging] = useState(false);
   // The desktop's reading pane: the sidebar keeps working beside it, so a conversation opens on the first click there
   // instead of the scrim eating it. The phone keeps the full-screen sheet (a dialog over the app).
@@ -148,7 +156,7 @@ export function SidePanel({
     if (!dragging || !pagesEl) return;
     const rect = pagesEl.getBoundingClientRect();
     if (rect.width <= 0) return;
-    setPanePct(clampThreadPct(((rect.right - e.clientX) / rect.width) * 100));
+    setPanePct(clampThreadPct(((rect.right - e.clientX) / rect.width) * 100, minPct, maxPct));
   };
   const onGripUp = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!dragging) return;
@@ -157,7 +165,7 @@ export function SidePanel({
     }
     setDragging(false);
     try {
-      window.localStorage.setItem(THREAD_PANE_STORAGE_KEY, String(panePct));
+      window.localStorage.setItem(storageKey, String(panePct));
     } catch {
       // Ignore storage failures.
     }
