@@ -2,7 +2,12 @@ import { expect, test } from "bun:test";
 import { atRule, builtCss, declarations, topLevel } from "./built-css";
 
 test("the channel header's tools are 32px floating glass controls with centered model picker and circular avatar fusion, and a phone keeps the search as an icon", async () => {
-  const css = await builtCss("src/styles.css", "src/components/channel-header.css", "src/components/search/search.css");
+  const css = await builtCss(
+    "src/styles.css",
+    "src/components/channel-header.css",
+    "src/components/stretch-status-pill.css",
+    "src/components/search/search.css",
+  );
   const shipped = topLevel(css);
   const phone = atRule(css, "@media (max-width: 760px)");
   const last = (sheet: string, selector: string, property: string) =>
@@ -19,12 +24,28 @@ test("the channel header's tools are 32px floating glass controls with centered 
   expect(last(shipped, ".channel__acts>.ac-btn", "border-radius")).toBe("var(--radius-full)");
   expect(last(shipped, ".channel__acts>.ac-btn", "background")).toBe("var(--glass-float-bg)");
   expect(last(shipped, ".channel__acts>.ac-btn.ac-btn--icon", "width")).toBe("var(--control-h-sm)");
-  // Model picker pill: 32px height, vertically centered, and child vertical translate reset.
+  // Stretch status pill: unified 32px floating glass pill.
+  expect(last(shipped, ".stretch-pill", "height")).toBe("var(--control-h-sm)");
+  expect(last(shipped, ".stretch-pill", "background")).toBe("var(--glass-float-bg)");
+  // Model picker pill: 32px height, vertically centered, child vertical translate reset, and collapses to a 32px circle when busy.
   expect(last(shipped, ".channel__acts>.mp-trigger.channel__brain", "height")).toBe("var(--control-h-sm)");
   expect(last(shipped, ".channel__acts>.mp-trigger.channel__brain", "align-items")).toBe("center");
   expect(last(shipped, ".channel__acts>.mp-trigger.channel__brain>:not(.mp-label__text)", "translate")).toBe("none");
-  // DM who pill: 32px height with concentric 24px circular avatar.
+  expect(
+    last(shipped, ".channel__acts:has(>.stretch-pill,>.tm-pill)>.mp-trigger.channel__brain", "width"),
+  ).toBe("var(--control-h-sm)");
+  expect(
+    last(shipped, ".channel__acts:has(>.stretch-pill,>.tm-pill)>.mp-trigger.channel__brain", "padding"),
+  ).toBe("0");
+  // DM who pill: 32px height, concentric 24px circular avatar, locked title, and single-line ellipsis topic without overlap.
   expect(last(shipped, ".channel__line:has(>.channel__views)>.dm-who", "height")).toBe("var(--control-h-sm)");
+  expect(last(shipped, ".channel__line:has(>.channel__views)>.dm-who", "overflow")).toBe("hidden");
+  expect(last(shipped, ".channel__line:has(>.channel__views)>.dm-who>.dm-who__text>.channel__title", "flex")).toBe(
+    "none",
+  );
+  expect(
+    last(shipped, ".channel__line:has(>.channel__views)>.dm-who>.dm-who__text>.channel__topic", "text-overflow"),
+  ).toBe("ellipsis");
   expect(last(shipped, ".channel__line:has(>.channel__views)>.dm-who>.dm-who__text>:first-child", "width")).toBe("24px");
   expect(last(shipped, ".channel__line:has(>.channel__views)>.dm-who>.dm-who__text>:first-child", "height")).toBe("24px");
   expect(

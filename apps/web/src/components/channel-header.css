@@ -1,4 +1,8 @@
 /* A channel's header (ChannelHeader.tsx): the name, then icon buttons of one size and the search field. */
+.channel__header {
+  container-type: inline-size;
+  container-name: ch-head;
+}
 .channel__header:has(.channel__head-text) {
   flex-wrap: nowrap;
 }
@@ -334,9 +338,11 @@
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
+  max-width: 100%;
   height: var(--control-h-sm);
   margin: 0;
   padding: 0 var(--space-3) 0 var(--space-1);
+  overflow: hidden;
   border-radius: var(--radius-full);
   background: var(--glass-float-bg);
   -webkit-backdrop-filter: blur(18px) saturate(1.4);
@@ -349,6 +355,7 @@
   column-gap: var(--space-2);
   height: 100%;
   min-width: 0;
+  overflow: hidden;
 }
 .channel__line:has(> .channel__views) > .dm-who > .dm-who__text > :first-child {
   flex: none;
@@ -373,8 +380,7 @@
   box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14);
 }
 .channel__line:has(> .channel__views) > .dm-who > .dm-who__text > .channel__title {
-  flex: 0 1 auto;
-  min-width: 0;
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   margin-block-start: 0;
@@ -386,10 +392,12 @@
 .channel__line:has(> .channel__views) > .dm-who > .dm-who__text > .channel__topic {
   flex: 0 1 auto;
   min-width: 0;
-  display: inline-flex;
-  align-items: center;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: var(--text-fine);
-  line-height: 1;
+  line-height: 16px;
   color: var(--muted);
 }
 /* A channel's name: the same 32px glass pill, its # on a concentric circular accent badge. */
@@ -399,8 +407,10 @@
   flex: 0 1 auto;
   align-items: center;
   column-gap: var(--space-2);
+  max-width: 100%;
   height: var(--control-h-sm);
   padding: 0 var(--space-3) 0 var(--space-1);
+  overflow: hidden;
   border-radius: var(--radius-full);
   background: var(--glass-float-bg);
   -webkit-backdrop-filter: blur(18px) saturate(1.4);
@@ -443,7 +453,9 @@
   align-items: center;
   height: var(--control-h-sm);
   min-height: var(--control-h-sm);
+  max-width: 240px;
   padding: 0 var(--space-3);
+  overflow: hidden;
   border-radius: var(--radius-full);
   background: var(--glass-float-bg);
   -webkit-backdrop-filter: blur(18px) saturate(1.4);
@@ -460,8 +472,9 @@
   translate: none;
 }
 .channel__acts > .mp-trigger.channel__brain .mp-label__text {
-  display: inline-flex;
-  align-items: center;
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
   line-height: 1;
   white-space: nowrap;
   overflow: hidden;
@@ -472,4 +485,42 @@
 .channel__acts > .mp-trigger.channel__brain[data-state="open"] {
   background: var(--raised);
   box-shadow: var(--glass-float-shadow-hover);
+}
+/* When status pills (stretch/tasks) crowd the action bar, collapse the model picker into a crisp 32px circular icon button. */
+.channel__acts:has(> .stretch-pill, > .tm-pill) > .mp-trigger.channel__brain {
+  width: var(--control-h-sm);
+  min-width: var(--control-h-sm);
+  padding: 0;
+  justify-content: center;
+  gap: 0;
+}
+.channel__acts:has(> .stretch-pill, > .tm-pill) > .mp-trigger.channel__brain .mp-label {
+  gap: 0;
+  justify-content: center;
+}
+.channel__acts:has(> .stretch-pill, > .tm-pill) > .mp-trigger.channel__brain .mp-label__text,
+.channel__acts:has(> .stretch-pill, > .tm-pill) > .mp-trigger.channel__brain .mp-trigger__chevron {
+  display: none;
+}
+@container ch-head (max-width: 820px) {
+  .channel__acts > .mp-trigger.channel__brain {
+    width: var(--control-h-sm);
+    min-width: var(--control-h-sm);
+    padding: 0;
+    justify-content: center;
+    gap: 0;
+  }
+  .channel__acts > .mp-trigger.channel__brain .mp-label {
+    gap: 0;
+    justify-content: center;
+  }
+  .channel__acts > .mp-trigger.channel__brain .mp-label__text,
+  .channel__acts > .mp-trigger.channel__brain .mp-trigger__chevron {
+    display: none;
+  }
+}
+@container ch-head (max-width: 640px) {
+  .channel__line:has(> .channel__views) > :is(.dm-who, .channel__head-text) .channel__topic {
+    display: none;
+  }
 }
