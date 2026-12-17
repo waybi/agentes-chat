@@ -1,7 +1,8 @@
 import { useLinkPreview } from "@agenteschat/client";
 import { previewLinks } from "@agenteschat/client/lib/preview-links";
 import { siteName } from "@agenteschat/client/lib/sites";
-import { type MouseEvent, useContext, useMemo, useState } from "react";
+import { useNearScreen } from "@agenteschat/ui";
+import { type MouseEvent, useContext, useMemo, useRef, useState } from "react";
 import { TopicDrawerContext } from "@/components/artifacts/viewer-context";
 import { SiteIcon } from "@/components/browser/SiteIcon";
 import { useOrgIfAny } from "@/components/org-context";
@@ -20,11 +21,20 @@ const hostOf = (href: string) => /^https:\/\/([^/?#:@]+)/i.exec(href)?.[1]?.toLo
 export function LinkPreviews({ body, messageId }: { body: string; messageId: string }) {
   const links = useMemo(() => previewLinks(body, ownOrigins()), [body]);
   if (links.length === 0) return null;
+  return <LinkPreviewList links={links} messageId={messageId} />;
+}
+
+/**
+ * The cards ask for their pages once the message comes near the screen (`useNearScreen`), as a file's cover does: a
+ * conversation opens with its last hundred messages, and asking for every link in them at once was dozens of requests
+ * on each open, past the server's limit by the second or third conversation.
+ */
+function LinkPreviewList({ links, messageId }: { links: string[]; messageId: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const near = useNearScreen(box);
   return (
-    <div className="link-previews">
-      {links.map((href) => (
-        <LinkPreviewCard key={href} href={href} messageId={messageId} />
-      ))}
+    <div ref={box} className="link-previews">
+      {near && links.map((href) => <LinkPreviewCard key={href} href={href} messageId={messageId} />)}
     </div>
   );
 }
@@ -49,7 +59,14 @@ export function LinkPreviewCard({ href, messageId }: { href: string; messageId: 
   const site = preview.siteName || siteName(host);
   const image = preview.image && preview.image !== broken ? preview.image : null;
   return (
-    <a className="link-preview" href={href} target="_blank" rel="noopener noreferrer" title={href} onClick={onClick}>
+    <a
+      className="link-preview ac-msgcard"
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={href}
+      onClick={onClick}
+    >
       <span className="link-preview__words">
         <span className="link-preview__site ac-iconline">
           <SiteIcon host={host} />
@@ -64,6 +81,7 @@ export function LinkPreviewCard({ href, messageId }: { href: string; messageId: 
           src={image}
           alt=""
           loading="lazy"
+          decoding="async"
           referrerPolicy="no-referrer"
           draggable={false}
           onError={() => setBroken(image)}
