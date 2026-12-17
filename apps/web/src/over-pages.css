@@ -968,13 +968,19 @@ html:not([data-pointer]) .wiki-link:focus-visible {
 
 /* Docked split-pane layout inside .shell__pages (pushes .shell__main left with zero overlay/backdrop) */
 .shell__pages:has(> :is(.digest-pane, .thread-panel--split)) > .shell__main {
+  order: 0;
   flex: 1 1 0;
   min-width: 340px;
 }
+/* Yield any docked members/info column while a split reading pane occupies the right half */
+.shell__pages:has(> :is(.digest-pane, .thread-panel--split)) > :is(.members-side, .side-col-grip) {
+  display: none;
+}
 /* Keep left header strictly single-line at its original height when split-pane narrows .shell__main */
 .shell__pages:has(> :is(.digest-pane, .thread-panel--split)) .channel__header {
+  box-sizing: border-box;
   flex-wrap: nowrap;
-  padding-inline: var(--space-4);
+  padding-inline: var(--space-3);
 }
 .shell__pages:has(> :is(.digest-pane, .thread-panel--split)) .channel__line {
   flex-wrap: nowrap;
@@ -985,6 +991,10 @@ html:not([data-pointer]) .wiki-link:focus-visible {
   flex: 0 1 auto;
   min-width: 0;
 }
+.shell__pages:has(> :is(.digest-pane, .thread-panel--split))
+  .channel__line:has(> .channel__views)
+  > :is(.dm-who, .channel__head-text)
+  .channel__topic,
 .shell__pages:has(> :is(.digest-pane, .thread-panel--split)) :is(.dm-who, .channel__head-text) .channel__topic {
   display: none;
 }
@@ -1018,6 +1028,38 @@ html:not([data-pointer]) .wiki-link:focus-visible {
 .shell__pages:has(> :is(.digest-pane, .thread-panel--split)) .channel__acts .mp-trigger .mp-trigger__chevron {
   display: none;
 }
+@container ch-head (max-width: 680px) {
+  .shell__pages:has(> :is(.digest-pane, .thread-panel--split)) .channel__acts {
+    gap: 4px;
+  }
+  .shell__pages:has(> :is(.digest-pane, .thread-panel--split)) .tm-pill__words,
+  .shell__pages:has(> :is(.digest-pane, .thread-panel--split)) .tm-pill__chevron {
+    display: none;
+  }
+  .shell__pages:has(> :is(.digest-pane, .thread-panel--split)) .tm-pill__count {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .shell__pages:has(> :is(.digest-pane, .thread-panel--split)) .stretch-pill {
+    flex-shrink: 1;
+    min-width: 0;
+    max-width: 170px;
+    padding: 0 4px 0 8px;
+    gap: 4px;
+    font-size: 11px;
+  }
+  .shell__pages:has(> :is(.digest-pane, .thread-panel--split)) .stretch-pill__label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .shell__pages:has(> :is(.digest-pane, .thread-panel--split)) .stretch-pill__stop {
+    flex-shrink: 0;
+  }
+}
 /* Remove reserved right scrollbar gutter in left chat column so cards sit symmetrically beside the split divider */
 .shell__pages:has(> :is(.digest-pane, .thread-panel--split)) .channel__messages {
   scrollbar-gutter: auto;
@@ -1025,6 +1067,7 @@ html:not([data-pointer]) .wiki-link:focus-visible {
 .digest-pane,
 .thread-panel.thread-panel--split {
   --chat-canvas: #f4f5f7;
+  order: 1;
   position: relative;
   inset: auto;
   z-index: auto;
