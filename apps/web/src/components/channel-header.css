@@ -76,18 +76,52 @@
   text-overflow: ellipsis;
   color: var(--muted);
 }
-/* The header's tools (prototype v2): one glass capsule, 28px round buttons centered in a 36px pill. */
+/* The header's tools: independent 36px circular frosted-glass buttons & pills spaced 8px apart. */
 .channel__acts {
   box-sizing: border-box;
   flex: none;
   display: flex;
   align-items: center;
-  gap: 0;
+  gap: var(--space-2);
+  height: auto;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.channel__acts > .ac-btn {
   height: calc(var(--control-h-sm) + var(--space-1));
-  padding: 0 var(--space-1);
   border-radius: var(--radius-full);
   background: var(--glass-ctl);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
   box-shadow: var(--e1);
+}
+.channel__acts > .ac-btn.ac-btn--icon {
+  width: calc(var(--control-h-sm) + var(--space-1));
+  padding: 0;
+  color: var(--muted);
+}
+.channel__acts > .ac-btn:not(.ac-btn--icon) {
+  padding: 0 var(--space-3);
+}
+.channel__acts > .ac-btn:hover,
+.channel__acts > .ac-btn[aria-expanded="true"],
+.channel__acts > .ac-btn[data-state="open"] {
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: var(--e1);
+}
+.channel__acts > .ac-btn[aria-pressed="true"],
+.channel__acts > .ac-btn[aria-pressed="true"]:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: var(--e1);
+}
+.channel__acts > .ac-btn:active:not(:disabled) {
+  transform: scale(0.95);
+  background: color-mix(in srgb, var(--ink) 8%, var(--raised));
+  color: var(--ink);
 }
 /* A conversation's switch between its two views, beside its name: the prototype's header reads who, the switch, a
    spring, then the tools. The spring is the switch's own end margin, so the tools keep the line's end. */
@@ -147,13 +181,13 @@
 /* The header's search field, opened in place of its icon: a soft plate with no line at rest, narrow, the field's own
    look and wider while used. It grows out of the icon's box. */
 .channel__search.search-box {
-  margin-left: 8px;
+  margin-left: 0;
   width: 220px;
   transition: width 0.2s var(--out);
 }
 @starting-style {
   .channel__search.search-box {
-    width: var(--control-h-sm);
+    width: calc(var(--control-h-sm) + var(--space-1));
   }
 }
 .channel__search.search-box:focus-within {
@@ -169,16 +203,18 @@
 }
 .channel__search .search-box__field {
   flex-wrap: nowrap;
-  min-height: var(--control-h-sm);
-  padding: 2px 8px 2px 32px;
+  min-height: calc(var(--control-h-sm) + var(--space-1));
+  padding: 2px 10px 2px 34px;
   border-color: transparent;
-  border-radius: var(--control-r-sm);
-  background: var(--plate-soft);
-  box-shadow: none;
+  border-radius: var(--radius-full);
+  background: var(--glass-ctl);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  box-shadow: var(--e1);
   overflow: hidden;
 }
 .channel__search .search-box__field:hover {
-  background: var(--plate);
+  background: var(--raised);
 }
 .channel__search .search-box__field:focus-within {
   background: var(--field-bg);
@@ -372,18 +408,22 @@
   line-height: 16px;
   color: var(--muted);
 }
-/* The model picker inside the capsule: a plain item, 28px, the plate on hover. */
+/* The model picker beside the circular tools: its own 36px frosted-glass pill. */
 .channel__acts > .mp-trigger.channel__brain {
-  height: var(--control-h-xs);
-  min-height: var(--control-h-xs);
-  padding: 0 var(--space-2);
+  height: calc(var(--control-h-sm) + var(--space-1));
+  min-height: calc(var(--control-h-sm) + var(--space-1));
+  padding: 0 var(--space-3);
   border-radius: var(--radius-full);
-  background: transparent;
-  box-shadow: none;
+  background: var(--glass-ctl);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  box-shadow: var(--e1);
   color: var(--ink);
   font-size: var(--text-sm);
 }
-.channel__acts > .mp-trigger.channel__brain:hover {
-  background: var(--plate);
-  box-shadow: none;
+.channel__acts > .mp-trigger.channel__brain:hover,
+.channel__acts > .mp-trigger.channel__brain[aria-expanded="true"],
+.channel__acts > .mp-trigger.channel__brain[data-state="open"] {
+  background: var(--raised);
+  box-shadow: var(--e1);
 }

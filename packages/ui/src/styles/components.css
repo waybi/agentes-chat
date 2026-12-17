@@ -6413,17 +6413,44 @@ html:not([data-pointer]) .ac-btn--primary:focus-visible {
   color: var(--faint);
 }
 /*
- * A capsule of tools (`.ac-toolgroup`): the glass plate and card hairline around a row of `tool` buttons, its
- * corner a circle so it follows them.
+ * A group of tools (`.ac-toolgroup`): independent 36px circular frosted-glass `tool` buttons spaced 8px apart.
  */
 .ac-toolgroup {
   display: inline-flex;
   align-items: center;
-  gap: 0;
-  padding: var(--space-1);
+  gap: var(--space-2);
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.ac-toolgroup > .ac-btn.ac-btn--icon {
+  width: calc(var(--control-h-sm) + var(--space-1));
+  height: calc(var(--control-h-sm) + var(--space-1));
   border-radius: var(--radius-full);
   background: var(--glass-ctl);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
   box-shadow: var(--e1);
+  color: var(--muted);
+}
+.ac-toolgroup > .ac-btn.ac-btn--icon:hover,
+.ac-toolgroup > .ac-btn.ac-btn--icon[aria-expanded="true"],
+.ac-toolgroup > .ac-btn.ac-btn--icon[data-state="open"] {
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: var(--e1);
+}
+.ac-toolgroup > .ac-btn.ac-btn--icon[aria-pressed="true"],
+.ac-toolgroup > .ac-btn.ac-btn--icon[aria-pressed="true"]:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: var(--e1);
+}
+.ac-toolgroup > .ac-btn.ac-btn--icon:active:not(:disabled) {
+  transform: scale(0.95);
+  background: color-mix(in srgb, var(--ink) 8%, var(--raised));
+  color: var(--ink);
 }
 /*
  * A ghost button on a dark or agent-colored surface (`.ac-on-dark`: an agent's frame, a graphite bar): its own white

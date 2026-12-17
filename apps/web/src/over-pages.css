@@ -205,7 +205,7 @@ html:not([data-pointer]) .wiki-link:focus-visible {
   > * {
   pointer-events: auto;
 }
-.shell__main--chat:has(> .channel__body > .channel__col) :is(.dm-who, .channel__head-text, .channel__acts) {
+.shell__main--chat:has(> .channel__body > .channel__col) :is(.dm-who, .channel__head-text) {
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
 }
@@ -1058,7 +1058,7 @@ html:not([data-pointer]) .wiki-link:focus-visible {
 .thread-panel.thread-panel--split[data-dragging] .digest-pane__grip::after {
   background: var(--agent);
 }
-/* Thread split pane: unified transparent canvas header + 36px frosted glass tool capsule */
+/* Thread split pane: unified transparent canvas header + independent 36px circular glass tool buttons */
 .thread-panel.thread-panel--split .thread-head--panel {
   padding: var(--space-2) var(--space-4);
   background: var(--chat-canvas);
@@ -1068,14 +1068,45 @@ html:not([data-pointer]) .wiki-link:focus-visible {
 .thread-panel.thread-panel--split .thread-head__tools {
   display: inline-flex;
   align-items: center;
-  gap: 0;
+  gap: var(--space-2);
+  height: auto;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+.thread-panel.thread-panel--split .thread-head__tools > .ac-btn + .ac-btn {
+  margin-inline-start: 0;
+}
+.thread-panel.thread-panel--split .thread-head__tools > .ac-btn.ac-btn--icon {
+  width: calc(var(--control-h-sm) + var(--space-1));
   height: calc(var(--control-h-sm) + var(--space-1));
-  padding: 0 var(--space-1);
   border-radius: var(--radius-full);
   background: var(--glass-ctl);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   box-shadow: var(--e1);
+  color: var(--muted);
+}
+.thread-panel.thread-panel--split .thread-head__tools > .ac-btn.ac-btn--icon:hover,
+.thread-panel.thread-panel--split .thread-head__tools > .ac-btn.ac-btn--icon[aria-expanded="true"],
+.thread-panel.thread-panel--split .thread-head__tools > .ac-btn.ac-btn--icon[data-state="open"] {
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: var(--e1);
+}
+.thread-panel.thread-panel--split .thread-head__tools > .ac-btn.ac-btn--icon[aria-pressed="true"],
+.thread-panel.thread-panel--split .thread-head__tools > .ac-btn.ac-btn--icon[aria-pressed="true"]:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: var(--e1);
+}
+.thread-panel.thread-panel--split .thread-head__tools > .ac-btn.ac-btn--icon:active:not(:disabled) {
+  transform: scale(0.95);
+  background: color-mix(in srgb, var(--ink) 8%, var(--raised));
+  color: var(--ink);
 }
 /* Docked agent-to-agent consultation split pane: floating Gemini gradient header + unified 36px glass capsules */
 .consult-pane__head {
@@ -1267,14 +1298,42 @@ html:not([data-pointer]) .wiki-link:focus-visible {
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-2);
+  height: auto;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+.digest-pane__tools > .ac-btn {
   height: calc(var(--control-h-sm) + var(--space-1));
-  padding: 0 var(--space-1);
   border-radius: var(--radius-full);
   background: var(--glass-ctl);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   box-shadow: var(--e1);
+  color: var(--muted);
+}
+.digest-pane__tools > .ac-btn.ac-btn--icon {
+  width: calc(var(--control-h-sm) + var(--space-1));
+  padding: 0;
+}
+.digest-pane__tools > .ac-btn:not(.ac-btn--icon) {
+  padding: 0 var(--space-3);
+}
+.digest-pane__tools > .ac-btn:hover,
+.digest-pane__tools > .ac-btn[aria-expanded="true"],
+.digest-pane__tools > .ac-btn[data-state="open"] {
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: var(--e1);
+}
+.digest-pane__tools > .ac-btn:active:not(:disabled) {
+  transform: scale(0.95);
+  background: color-mix(in srgb, var(--ink) 8%, var(--raised));
+  color: var(--ink);
 }
 .digest-pane__tool {
   font-size: var(--text-fine);
