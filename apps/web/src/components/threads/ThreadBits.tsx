@@ -306,7 +306,6 @@ export function useThreadControls() {
           ? t("threads.work.titleOne", { title: threadTitle(working[0], dir.mentionName) })
           : t("threads.work.titleMany", { count: working.length })
       }
-      description={t(`threads.work.text.${asking?.action ?? "close"}`)}
       closeLabel={t("common.close")}
     >
       <DialogFooter>
