@@ -1,7 +1,8 @@
 import { ISSUES_VIEW_DEFAULT } from "@agenteschat/client/lib/issues-view";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
-import { ORG_ID, screen } from "../app";
+import { ATLAS_ID, NOW, ORG_ID, screen } from "../app";
+import { onPage } from "../plays";
 
 const meta = {
   title: "Web/Work/Tasks",
@@ -70,3 +71,36 @@ export const TaskDetailsMenu: StoryObj = {
   }),
   parameters: { layout: "fullscreen", covers: { route: "/org/$orgId/issues/", files: ["pages/IssuePage.tsx"] } },
 };
+
+/** Ada's and Atlas's work stopped. */
+const stalledWork: Parameters<typeof screen>[1] = {
+  prepare: (api) => {
+    const list = api.issues.list;
+    const since = new Date(NOW.getTime() - 40 * 60_000).toISOString();
+    api.issues.list = async (orgId, filters) =>
+      (await list(orgId, filters)).map((i) =>
+        i.work
+          ? { ...i, work: { ...i.work, state: "stalled" as const } }
+          : i.number === 131
+            ? { ...i, work: { agentId: ATLAS_ID, runId: null, state: "stalled" as const, since, steps: [] } }
+            : i,
+      );
+  },
+};
+
+/** Stopped work is a quiet count among the page's counts, never a strip over the board; each card says it quietly. */
+export const Stalled: StoryObj = screen(path, {
+  ...stalledWork,
+  play: async () => {
+    await expect(await onPage(".issues-stalledcount")).toBeVisible();
+  },
+});
+
+/** The count opened: each stopped task, when it stopped and its own Continue, one Continue all at the foot. */
+export const StalledOpen: StoryObj = screen(path, {
+  ...stalledWork,
+  play: async () => {
+    await userEvent.click(await onPage(".issues-stalledcount"));
+    await expect(await page().findByRole("dialog", {}, { timeout: 5000 })).toBeVisible();
+  },
+});

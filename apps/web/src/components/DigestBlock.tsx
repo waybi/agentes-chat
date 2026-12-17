@@ -430,7 +430,7 @@ function DigestBlock({
             {spec.subtitle ? <span className="digest-card__sub">{renderInline(spec.subtitle, "ds")}</span> : null}
           </div>
           {hasPane ? (
-            <Button kind="ghost" size="sm" className="digest-card__open-btn" onClick={() => openPane("full")}>
+            <Button variant="ghost" size="sm" className="digest-card__open-btn" onClick={() => openPane("full")}>
               右侧看完整台账 →
             </Button>
           ) : null}
@@ -489,7 +489,7 @@ function DigestBlock({
                         <span className="digest-card__li-text">{renderInline(item.text, `sc${i}-${j}`)}</span>
                         {item.detail ? (
                           <Button
-                            kind="ghost"
+                            variant="ghost"
                             size="sm"
                             className="digest-card__detail-btn"
                             onClick={() => openPane(entryId)}
@@ -518,7 +518,7 @@ function DigestBlock({
                         <span className="digest-card__li-text">{renderInline(item.text, `s${i}-${j}`)}</span>
                         {item.detail ? (
                           <Button
-                            kind="ghost"
+                            variant="ghost"
                             size="sm"
                             className="digest-card__detail-btn"
                             onClick={() => openPane(entryId)}
@@ -560,7 +560,7 @@ function DigestBlock({
             <Button
               // biome-ignore lint/suspicious/noArrayIndexKey: static parsed digest
               key={i}
-              kind="ghost"
+              variant="ghost"
               size="sm"
               className="digest-card__chip"
               onClick={() => onFollowupClick(i, f.prompt)}
@@ -618,7 +618,7 @@ function DigestBlock({
                 <div className="digest-pane__tools">
                   {isDocked ? (
                     <Button
-                      kind="ghost"
+                      variant="ghost"
                       size="sm"
                       className="digest-pane__tool"
                       aria-label={isWide ? "恢复默认宽度" : "加宽右侧内容栏"}
@@ -628,7 +628,7 @@ function DigestBlock({
                     </Button>
                   ) : null}
                   <Button
-                    kind="ghost"
+                    variant="ghost"
                     size="sm"
                     className="digest-pane__tool"
                     aria-label="复制当前内容"
@@ -643,7 +643,7 @@ function DigestBlock({
               {drillItems.length > 0 ? (
                 <nav className="digest-pane__tabs" aria-label="详情切换">
                   <Button
-                    kind="ghost"
+                    variant="ghost"
                     size="sm"
                     className="digest-pane__tab"
                     data-active={paneTab === "full" || undefined}
@@ -654,7 +654,7 @@ function DigestBlock({
                   {drillItems.map((entry) => (
                     <Button
                       key={entry.id}
-                      kind="ghost"
+                      variant="ghost"
                       size="sm"
                       className="digest-pane__tab"
                       data-active={paneTab === entry.id || undefined}

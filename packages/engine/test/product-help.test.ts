@@ -27,6 +27,14 @@ afterEach(async () => {
 const links = (answer: string) => [...answer.matchAll(/^Link: (\S+)$/gm)].map((m) => m[1]);
 
 describe("product_help: the help pages for agents", () => {
+  test("the .agentes extension finds the package skill, including in Portuguese", () => {
+    for (const edition of ["cloud", "selfhost"] as const) {
+      const result = productHelp(".agentes", "pt-BR", edition);
+      expect(links(result)[0]).toBe("https://agentes.chat/pt/docs/agent-packages#skill");
+      expect(result).toContain("name: create-agent-package");
+      expect(productHelp("manifest.json mcps", "en", edition, "agent-packages")).toContain("agents");
+    }
+  });
   test("finds the sections a question is about, with their public links, at most three", () => {
     const vps = productHelp("connect a VPS server", "en", "cloud");
     expect(links(vps)[0]).toBe("https://agentes.chat/docs/computers#web");
@@ -38,6 +46,15 @@ describe("product_help: the help pages for agents", () => {
     );
     expect(links(productHelp("Devin one sign-in per agent", "pt-BR", "cloud"))).toContain(
       "https://agentes.chat/docs/ai-plans#per-agent",
+    );
+  });
+
+  test("where departments are managed and how duplicates are merged, in Portuguese and English", () => {
+    expect(links(productHelp("onde ficam os setores? tem setor duplicado", "pt-BR", "cloud"))[0]).toBe(
+      "https://agentes.chat/pt/docs/overview#sectors",
+    );
+    expect(links(productHelp("merge two duplicate departments", "en", "selfhost"))[0]).toBe(
+      "https://agentes.chat/docs/overview#sectors",
     );
   });
 

@@ -335,7 +335,8 @@ export const SKILL_CREATE_LIMITS = { perRun: 2, perDay: 6 };
 export async function createSkillAsAgent(
   deps: { db: Database; judge?: Judge },
   ctx: RunCtx & { db: Database },
-  input: { name: string; description: string; body: string; person?: string | null },
+  /** `on: false`: made off for the agent, with no receipt; a settings row turns it on (`create_skill`). */
+  input: { name: string; description: string; body: string; person?: string | null; on?: boolean },
 ): Promise<SkillRow> {
   const name = input.name.trim().toLowerCase();
   const description = input.description.trim();
@@ -392,17 +393,19 @@ export async function createSkillAsAgent(
       })
       .returning();
     if (!skill) throw new Error("skill insert returned nothing");
-    await db.insert(agentSkills).values({ orgId: ctx.orgId, agentId: ctx.agentId, skillId: skill.id, enabled: true });
+    const on = input.on !== false;
+    await db.insert(agentSkills).values({ orgId: ctx.orgId, agentId: ctx.agentId, skillId: skill.id, enabled: on });
     await queueSkillDescribe(db, ctx.orgId, skill.id);
-    await recordAgentActions(db, ctx, [
-      {
-        kind: "skill.created",
-        target: { type: "skill", id: skill.id, title: name },
-        params: { name, asked: true },
-        before: null,
-        after: { skillId: skill.id, noteIds: [] },
-      },
-    ]);
+    if (on)
+      await recordAgentActions(db, ctx, [
+        {
+          kind: "skill.created",
+          target: { type: "skill", id: skill.id, title: name },
+          params: { name, asked: true },
+          before: null,
+          after: { skillId: skill.id, noteIds: [] },
+        },
+      ]);
     return skill;
   });
   // Product analytics: under the person who asked for it; none (the agent on its own), nothing is sent.

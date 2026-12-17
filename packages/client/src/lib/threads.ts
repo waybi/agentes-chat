@@ -1,7 +1,7 @@
 import type { ApiClient } from "../api/client";
-import type { Message, ThreadInfo, ThreadStartMeta } from "../api/types";
+import type { ActiveRun, Message, ThreadInfo, ThreadStartMeta } from "../api/types";
 import { clockHour } from "./format";
-import { plainLine } from "./markdown";
+import { namedMentions, plainLine } from "./markdown";
 
 /**
  * Threads in the web (ADR 0029): the range suggested by "Criar thread a partir daqui", the
@@ -87,9 +87,17 @@ export function timeSpan(locale: string, fromIso: string, toIso: string): string
   return `${full.format(from)} – ${full.format(to)}`;
 }
 
-/** The name a thread shows: its title, else its root's text. */
-/** A thread's name: its title, else its first message in plain words. */
-export const threadTitle = (t: Pick<ThreadInfo, "title" | "rootText">) => t.title?.trim() || plainLine(t.rootText);
+/**
+ * A thread's name: its title, else its first message in plain words. With `nameOf`, its mentions by the names they
+ * stand for, as the message shows them ("@Ada", not "@ada").
+ */
+export const threadTitle = (
+  t: Pick<ThreadInfo, "title" | "rootText">,
+  nameOf?: (handle: string) => string | null | undefined,
+) => {
+  const title = t.title?.trim() || plainLine(t.rootText);
+  return nameOf ? namedMentions(title, nameOf) : title;
+};
 
 // ── "Ajustar trecho": the selection on the channel ───────────────────────────
 
@@ -281,9 +289,16 @@ export function threadAnchor(t: Pick<ThreadInfo, "id" | "channelId" | "state" | 
  */
 export const hasThreadWork = (t: Pick<ThreadInfo, "working" | "wait">) => t.working || Boolean(t.wait);
 
+/**
+ * The active-run list carries the root even for a channel reply (ADR 0214). Only an ask at the root can
+ * answer in the channel. An ask inside an existing thread stays there regardless of the channel setting.
+ */
+export const activeRunThreadId = (run: ActiveRun) =>
+  run.replyInThread === false && run.threadId === run.triggerMessageId ? null : run.threadId;
+
 /** Stops the agent runs still on in these threads (the chat's "Parar"), before "Parar e fechar" closes them. */
 export async function stopThreadWork(
-  api: Pick<ApiClient, "agents">,
+  api: { agents: Pick<ApiClient["agents"], "activeRuns" | "cancelRun"> },
   orgId: string,
   threads: Pick<ThreadInfo, "id" | "channelId" | "working" | "wait">[],
 ) {
@@ -291,7 +306,7 @@ export async function stopThreadWork(
     const runs = (await api.agents.activeRuns(orgId, thread.channelId).catch(() => null)) ?? [];
     await Promise.all(
       runs
-        .filter((r) => r.threadId === thread.id)
+        .filter((r) => activeRunThreadId(r) === thread.id)
         .map((r) => api.agents.cancelRun(orgId, r.runId).catch(() => undefined)),
     );
   }

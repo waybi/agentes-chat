@@ -17,71 +17,150 @@
   min-height: 0;
   height: auto;
 }
+/* Who the agent is, at the column's top (`AgentHead`): its page's head in small. Its sky edge to edge under the column's
+   header, the face on the sky's foot cut out by a ring of the column, its name and role under the face, all on the
+   column's margin of 16. */
+.dm-side__head {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: var(--space-2);
+}
+.dm-side__sky.agp-cover {
+  height: 72px;
+}
+.dm-side__who {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
+}
+.dm-side__portrait {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  flex: none;
+  /* Half its 56 over the sky. */
+  margin-top: calc(-1 * (var(--space-6) + var(--space-1)));
+  /* The avatar's own tile (radius 30%) is the face: the ring follows it. */
+  border-radius: 30%;
+  box-shadow: 0 0 0 4px var(--pane);
+}
+.dm-side__portrait .opens-agent {
+  display: grid;
+  border-radius: inherit;
+}
+/* The column's width, so a long line under the name ends in "…" at its edge. */
+.dm-side__ident {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  min-width: 0;
+}
+.dm-side__name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-h3);
+  font-weight: 650;
+  line-height: 24px;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.dm-side__role {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 18px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
 /* The sections (`Sections`), one block, so the scrollbar's room comes back out of its end (threads.css): laid out but
    unseen until each has its data, then shown together. */
 .dm-side__secs[data-pending] > * {
   visibility: hidden;
 }
-/* The picture: the screen from its top left corner, a click opens the computer. Its corner glyph shows only for a
-   pointer on it or the keyboard on it (under a finger the picture itself says it opens): unseen until then, so the
-   picture is never read as a button that is only an icon. */
+/* The computer, always the computer itself: its screen whole (1280 by 900, the desktops' size), the way in as the
+   frame's bottom edge. Under the picture, the computer at rest (`DESKTOP_AT_REST`: the desktops' wallpaper and dock),
+   which shows with no picture or behind one of one colour (`ScreenPicture`: a screen that draws nothing yet, or went
+   dark). Never words saying the screen is off. */
+.dm-side__frame {
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--raised);
+  box-shadow: 0 0 0 1px var(--line);
+}
+/* The screen fills the frame, which clips, and its picture covers it: the frame draws the screen's ring. */
+html:not([data-pointer]) .dm-side__screen:focus-visible {
+  outline: none;
+}
+html:not([data-pointer]) .dm-side__frame:has(> .dm-side__screen:focus-visible) {
+  box-shadow:
+    0 0 0 1px var(--line),
+    var(--focus-ring);
+}
 .dm-side__screen {
   position: relative;
   display: block;
   width: 100%;
-  aspect-ratio: 16 / 10;
+  aspect-ratio: 1280 / 900;
   padding: 0;
   overflow: hidden;
   border: 0;
-  border-radius: 10px;
-  background: var(--raised-2);
-  box-shadow: 0 0 0 1px var(--line);
+  background: #a6cbff;
+  box-shadow: 0 1px 0 var(--line);
   cursor: pointer;
 }
-html:not([data-pointer]) .dm-side__screen:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-.dm-side__screen img {
+.dm-side__screen > img {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
   object-position: left top;
 }
-.dm-side__open {
+/* Its computer is away: what it showed last (or the agent on its sky), dimmed. */
+.dm-side__screen[data-away] :is(img, .cmp-sky, .dm-side__face) {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+/* Away with no picture kept: the agent itself on its still sky. */
+.dm-side__face {
   position: absolute;
-  right: 8px;
-  bottom: 8px;
+  inset: 0;
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
-  color: #fff;
-  background: rgba(9, 20, 34, 0.55);
-  opacity: 0;
+}
+.dm-side__shot[data-blank] {
   visibility: hidden;
 }
-.dm-side__screen:hover .dm-side__open,
-html:not([data-pointer]) .dm-side__screen:focus-visible .dm-side__open {
-  opacity: 1;
-  visibility: visible;
+/* Watching and taking control share the edge, each as wide as its words and a hairline between them; what the agent
+   asks of the viewer is the one button, inset on it. */
+.dm-side__ways {
+  display: flex;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .dm-side__open {
-    transition:
-      opacity var(--dur-fast),
-      visibility var(--dur-fast);
-  }
+.dm-side__way {
+  flex: 1 1 auto;
+  justify-content: center;
+  height: 40px;
+  border-radius: 0;
 }
+.dm-side__way + .dm-side__way {
+  border-inline-start: 1px solid var(--line);
+}
+html:not([data-pointer]) .dm-side__way:focus-visible {
+  box-shadow: var(--focus-ring-inset);
+}
+.dm-side__ways--ask {
+  padding: var(--space-2);
+}
+.dm-side__ways--ask > .dm-side__way {
+  height: revert-layer;
+  border-radius: revert-layer;
+}
+/* Kept while its facts come, unseen (`Sections`). */
 .dm-side__noscreen {
-  display: grid;
-  place-items: center;
-  aspect-ratio: 16 / 10;
-  border-radius: 10px;
-  background: var(--raised-2);
-  box-shadow: 0 0 0 1px var(--line);
+  aspect-ratio: 1280 / 900;
 }
 /* Nothing can show (`ComputerCover`): the computer dialog's cover in small, on the picture's frame. The agent's sky
    fades out under the words; its portrait, its state at 14 and why at 13, and the way out, centered. */
@@ -121,12 +200,12 @@ html:not([data-pointer]) .dm-side__screen:focus-visible .dm-side__open {
   justify-content: center;
   margin-top: 0;
 }
-/* Under the picture: what it is doing (14, ink), and under that, quiet, where and since when, why the screen is off,
-   or how fresh the picture is. */
+/* Under the frame, only when something is going on: what it is doing (14, ink), and under that, quiet, where and since
+   when. */
 .dm-side__using {
   display: flex;
   flex-direction: column;
-  margin: var(--space-2) 0 0;
+  margin: var(--space-3) 0 0;
   font-size: 14px;
   line-height: 20px;
   color: var(--ink);
@@ -146,16 +225,4 @@ html:not([data-pointer]) .dm-side__screen:focus-visible .dm-side__open {
 }
 .dm-side__acts:empty {
   display: none;
-}
-/* The right hand's AI for this person is a row that opens, as the column's other pressable rows: its plate reaches 8
-   past the section's sides, so its icon starts on the heading's edge and stays 8 inside the plate. */
-.dm-side .side-sec .ac-setrow--open {
-  width: calc(100% + 2 * var(--space-2));
-  margin: 0 calc(-1 * var(--space-2));
-  padding: var(--space-2);
-  border-top: 0;
-  border-radius: 8px;
-}
-.dm-side .side-sec .ac-setrow--open:hover {
-  background: var(--side-hover);
 }

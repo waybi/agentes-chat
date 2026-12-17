@@ -21,12 +21,7 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {
   args: {
-    children: (
-      <>
-        <CardHeader icon="wallet" title="Budget" subtitle="US$ 12.40 of US$ 40 this month" />
-        <p>Ada stops and tells you when the month's budget runs out.</p>
-      </>
-    ),
+    children: <CardHeader icon="wallet" title="Budget" subtitle="US$ 12.40 of US$ 40 this month" />,
   },
 };
 export const WithAction: Story = {
@@ -40,7 +35,7 @@ export const WithAction: Story = {
           hint={{ name: "About API keys", text: "Keys let a script post as an agent." }}
           action={<Button size="sm">New key</Button>}
         />
-        <CardFooter>Keys are shown once, when they are made.</CardFooter>
+        <CardFooter icon={null}>Keys are shown once, when they are made.</CardFooter>
       </>
     ),
   },

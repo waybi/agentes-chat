@@ -17,15 +17,18 @@ const last = (sheet: string, selector: string, property: string) =>
     .at(-1)?.[1];
 
 describe("a request card on the compact rhythm", () => {
-  test("16 around, the agent's words 8 under the first line, the decision on the card's own padding (no band), its buttons 32 tall and 8 apart, their targets 44 on touch", () => {
-    expect(last(top, ".rq", "padding")).toBe("var(--space-4)");
+  test("the agent's words 8 under the first line, the decision on the card's own padding (no band), its buttons 32 tall and 8 apart, their targets 44 on touch", () => {
     expect(last(top, ".rq__lead", "margin")).toBe("var(--space-2) 0 0");
     expect(last(top, ".rq__foot", "margin")).toBe("14px 0 0");
     expect(last(top, ".rq__foot", "padding")).toBeUndefined();
     expect(last(top, ".rq__foot", "min-height")).toBeUndefined();
-    expect(last(top, ".rq:not(.rq--ask) .rq__foot > .ac-btn", "height")).toBe("32px");
+    expect(last(top, ".rq:not(.rq--ask) .rq__foot > .ac-btn:not(.ac-btn--wrap)", "height")).toBe("32px");
     expect(last(top, ".rq__foot", "column-gap")).toBe("var(--space-2)");
-    expect(last(top, ".rq__item-acts", "column-gap")).toBe("var(--space-2)");
+    // An item's buttons are a kit `.ac-acts`: its gap and its plated pair's margin set them 8 apart, never the app.
+    expect(last(top, ".rq__item-acts", "column-gap")).toBeUndefined();
+    // A request's ⋯ beside the decision is never one of its halves; those two share what is left.
+    expect(last(top, ".rq--ask .rq__foot > .ap-more", "flex")).toBe("none");
+    expect(last(top, ".rq--ask .rq__foot:has(> .ap-more) > :not(.ap-more)", "flex-basis")).toBe("0");
     // A ghost keeps its own padding: no reach into the gap, so its plate never meets the button before it.
     expect(declarations(top, ".rq__foot > .ac-btn--ghost")).toEqual([]);
     const touch = atRule(shipped, "@media (pointer: coarse)");
@@ -59,6 +62,26 @@ describe("a request card on the compact rhythm", () => {
     // The old column beside the words, and the grouped card's own narrow rule, are gone.
     expect(shipped).not.toContain("@container (max-width:520px)");
     expect(shipped).not.toContain(".rq__well>.rq__more");
+  });
+
+  test("the agent's words on a card are a message's words", () => {
+    for (const p of ["font-size", "line-height"]) expect(last(top, ".rq__lead", p)).toBe(last(top, ".ac-msg__text", p));
+  });
+
+  test("in a message every request is one width in the one frame: its own, and in Bolhas never past the widest bubble, on a narrow window too", () => {
+    // Its corners, face, edge and width are the frame's (`.ac-msgcard`), never its own.
+    for (const p of ["background", "border-radius", "box-shadow", "width"]) expect(last(top, ".rq", p)).toBeUndefined();
+    // In Bolhas a request's own width (the addendum's second round), never past the bubbles' widest (chat/looks.css).
+    const look = '.ac-msg[data-look="bubbles"]';
+    const request = `:where(${look} .ac-msg__body) > .rq`;
+    const width = last(top, request, "width") ?? "";
+    expect(["--bubble-w", "--msg-ask-bubble-w"].every((v) => width.includes(v))).toBe(true);
+    expect(last(top, `${look}:not(.ac-msg--own) .ac-msg__text`, "max-width")?.includes("--bubble-w")).toBe(true);
+    expect(last(top, request, "--bubble-w")).toBe(last(top, `${look} .ac-msg__text`, "--bubble-w"));
+    const narrow = atRule(shipped, "@media (max-width: 600px)");
+    expect(last(narrow, request, "--bubble-w")).toBe(last(narrow, `${look} .ac-msg__text`, "--bubble-w"));
+    // No request is as wide as its own words: an ask and a note under it ended on two edges.
+    expect(declarations(top, ".ac-msg__body > :is(.rq--ask, .rq--note:has(> .rq__lead))")).toEqual([]);
   });
 
   test("a grouped request is an action line: its decision beside its words while they fit on one line, else under them", () => {

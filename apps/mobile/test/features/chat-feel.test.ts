@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { workAuraWidth } from "@agenteschat/ui/agent/aura";
 import { keepSameRows, sameItems } from "../../src/features/chat/logic";
+import { replyArmed, replyOnRelease, returnVelocity } from "../../src/features/chat/pull";
+import { swipeInsets } from "../../src/ui/swipe";
 import { weightOn, weights } from "../../src/ui/type-scale";
 import { chatScreenSource } from "./chat-screen-source";
 
@@ -17,48 +19,57 @@ const between = (text: string, from: string, to?: string) => {
 describe("swiping a message to answer it", () => {
   const swipe = src("features/chat/SwipeReply.tsx");
 
-  test("the reply goes on letting go, armed or flicked past the line; crossing it only arms it, with its tap", () => {
-    const update = between(swipe, "onUpdate: (e) => {", "onDeactivate:");
-    expect(update).toContain("scheduleOnRN(tap);");
-    expect(update).not.toContain("reply");
-    // Pulled back under the line's lower mark, it is off again: a wobble at the line never flickers it.
-    expect(update).toContain("} else if (armed.value && tx < UNARM) {");
-    expect(swipe).toContain("const COMMIT = 52;");
-    expect(swipe).toContain("const UNARM = 40;");
-    const release = between(swipe, "onDeactivate: (e) => {", "const slide =");
-    expect(release).toContain("const flicked = tx + Math.max(0, e.velocityX) * FLICK_S >= COMMIT;");
-    expect(release).toContain("if (!e.canceled && (wasArmed || flicked)) scheduleOnRN(reply, wasArmed);");
+  test("crossing once arms once, even if the finger trembles near the threshold", () => {
+    let armed = false;
+    const states = [20, 51, 52, 49, 53, 40, 39, 49, 52].map((x) => {
+      armed = replyArmed(x, armed);
+      return armed;
+    });
+    expect(states).toEqual([false, false, true, true, true, true, false, false, true]);
+  });
+
+  test("only a committed release or a forward flick answers, including the final sample", () => {
+    expect(replyOnRelease(45, 0, true, false)).toBe(true);
+    expect(replyOnRelease(39, -400, true, false)).toBe(false);
+    expect(replyOnRelease(21, 400, false, false)).toBe(true);
+    expect(replyOnRelease(21, 300, false, false)).toBe(false);
+    expect(replyOnRelease(21, -900, false, false)).toBe(false);
+    expect(replyOnRelease(-1, 900, false, false)).toBe(false);
+    expect(replyOnRelease(80, 900, true, true)).toBe(false);
+    expect(replyOnRelease(21, 900, false, true)).toBe(false);
+  });
+
+  test("sideways pulls leave room for system gestures and release toward rest", () => {
+    expect(swipeInsets(false)).toEqual({ left: -24 });
+    expect(swipeInsets(true)).toEqual({ left: -32, right: -32 });
+    expect(returnVelocity(2000)).toBe(0);
+    expect(returnVelocity(-400)).toBe(-400);
+    expect(returnVelocity(-5000)).toBe(-1200);
   });
 
   test("off or on, the same views stand around the row: a message turning sent isn't drawn again", () => {
     expect(swipe).not.toContain("if (!enabled)");
     // One config for the row's life, `enabled` in it: a render (a touch's, which mounts the mark) never rebuilds it.
     expect(swipe).toMatch(/useMemo\(\(\): PanGestureConfig => \{[\s\S]*?return \{\s*enabled,/);
-    expect(swipe).toContain("}, [enabled, onReply, reducedMotion, x, armed]);");
+    expect(swipe).toContain("}, [enabled, onReply, waitFor, reducedMotion, x, armed]);");
     expect(swipe).toContain("const pan = usePanGesture(config);");
-    // The mark under the row mounts only once a finger lands on it.
+    // The swipe starts once the row's hold failed: a finger dragged sideways from a held message never answers it.
+    expect(swipe).toContain("...(waitFor ? { requireToFail: waitFor } : {}),");
+    // The mark under the row mounts only on the first swipe.
     expect(swipe).toContain("{marked ? <ReplyMark x={x} armed={armed} /> : null}");
     const chat = chatScreenSource();
-    expect(chat).toContain("<SwipeReply enabled={canReply && !m.local} onReply={reply}>");
-    expect(chat).toMatch(/\{NATIVE_MENU \? \(?\s*<MessageMenuFor/);
-    expect(chat).not.toContain("NATIVE_MENU && !m.local");
-    // Its menu then holds what works before the server has it: no reactions, no empty palette.
-    const menu = src("features/chat/MessageMenu.tsx");
-    expect(menu).toContain("items: context.message.local ? NO_REACTIONS : QUICK_REACTIONS,");
-    const system = src("ui/SystemMenu.tsx");
-    expect(system).toContain("{palette && palette.items.length > 0 ? (");
-    // Built once a finger lands on the row (or with a screen reader on), never for every row a scroll mounts: until
-    // then the row has the menu's frame and none of its views, nor what they read.
-    expect(menu).toContain("onArm={armed ? undefined : arm}");
-    expect(menu).toContain("actions={armed ? <BuiltMenu context={context} /> : null}");
-    const shell = menu.slice(menu.indexOf("export function MessageMenuFor("), menu.indexOf("function BuiltMenu("));
-    for (const read of ["useRowEnv()", "useQueryClient()", "useToast()", "useRowDirectory()"])
-      expect({ read, beforeTouch: shell.includes(read) }).toEqual({ read, beforeTouch: false });
-    // A plain box around the row, never expo-router's Link: its native view takes `display: contents`, and in there the
-    // row's frames went stale as its words changed size (a long message's bubble drew empty space under its words).
-    expect(menu).toContain("<SystemMenu actions=");
-    expect(system).toContain("<NativeLinkPreview previewActivationPath={undefined}>");
-    for (const file of [menu, system]) expect(file).not.toMatch(/<Link[\s.>]/);
+    // The swipe answers where I can write, never a message on its way; every row is held ("Select text" opens a sheet
+    // of its own, nothing in the row takes the finger).
+    expect(chat).toContain("<SwipeReply enabled={canReply && !m.local} onReply={reply} waitFor={hold.gesture}>");
+    expect(chat).toContain("const hold = useMessageHold({ context: menu, mine: m.author.id === meId });");
+    // The hold is the row's own gesture, made once for the row's life; its menu's views and actions are built only
+    // once a message is held (ADR 0310).
+    const hold = src("features/chat/hold/useMessageHold.ts");
+    expect(hold).toContain("activateAfterLongPress: HOLD_DELAY,");
+    expect(hold).toMatch(/const config = useMemo\(\s*\(\): PanGestureConfig => \(\{\s*enabled: on,/);
+    expect(hold).toContain("[on, lift],");
+    const host = src("features/chat/hold/HoldMenu.tsx");
+    expect(host).toContain('const { HoldView } = require("./HoldView") as typeof import("./HoldView");');
   });
 });
 
@@ -68,7 +79,7 @@ describe("the conversation's rows", () => {
     // Each message row is one memoized piece, handed what is its own and callbacks that keep their identity.
     expect(chat).toContain("const ChatMessage = memo(function ChatMessage({");
     expect(chat).toMatch(
-      /const hands = useMemo<RowHands>\(\s*\(\) => \(\{\s*onReply,\s*onSelectText,\s*onMission,\s*onRemind,\s*onLongPress,/,
+      /const hands = useMemo<RowHands>\(\s*\(\) => \(\{\s*onReply,\s*onSelectText,\s*onMission,\s*onRemind,\s*onMoreReactions,/,
     );
     expect(chat).toContain("lit={item.message.id === flashId}");
     expect(chat).toContain("markReceipt={item.message.id === markAt ? receipt : undefined}");
@@ -138,9 +149,7 @@ describe("the conversation's rows", () => {
     expect(messages).not.toContain("waits");
     // Nor the DM and channel lists, read again with each message: only the thread head's words and count, and the
     // consulted agents' words folded into their askers' quotes, kept until a fold changes (`relaysKey`).
-    expect(messages).toContain(
-      "}, [isThread, threadId, list, startedText, replyCount, superseded, timeLines, relays, t]);",
-    );
+    expect(messages).toContain("}, [isThread, threadId, list, replyCount, superseded, style, relays, t]);");
     expect(chat).toContain("const relays = useMemo(() => relaysNow, [relaysKey]);");
     expect(chat).toContain("[browsing, held, making, waits],");
     expect(chat).toContain('() => messageRows.flatMap((r) => (r.kind === "message" ? [r.message] : [])),');
@@ -186,7 +195,6 @@ describe("older pages", () => {
     expect(chat).toContain("router.push(chatHref(channelId, null, seek));");
     // Away from the latest page: newer pages as the person scrolls down, never pinned to that end.
     expect(chat).toContain("onEndReached={gap ? loadNewer : undefined}");
-    expect(chat).toContain("maintainScrollAtEnd={readHold || gap ? false : GLIDE}");
   });
 });
 
@@ -339,20 +347,22 @@ describe("the working line", () => {
     expect(lines).toContain(
       "hitSlop={{ top: (TOUCH - seeLine) / 2, bottom: (TOUCH - seeLine) / 2, left: 12, right: 12 }}",
     );
-    // Its line: a caption's, or the small text's beside agents talking to one another.
+    // Its line: the working line's words', or the small text's beside agents talking to one another.
     expect(lines).toContain("const seeLine = talk ? TALK_LINE : SEE_LINE;");
-    expect(lines).toContain("const SEE_LINE = 16;");
+    expect(lines).toContain("const SEE_LINE = LINE_LINE;");
+    expect(lines).toContain("const LINE_LINE = 20;");
     expect(lines).toContain("const TALK_LINE = 20;");
   });
 
   test("on Android the line and the return resting in its place are one 48-point row: the dock never jumps", () => {
-    // The 28-point line in the middle of a finger's row on Android; iOS keeps 6 under it. Both the same, so the dock
-    // above the composer keeps its height as one replaces the other.
-    const row = 'dock: Platform.OS === "android" ? { paddingVertical: (TOUCH - 28) / 2 } : { paddingBottom: 6 },';
+    // The 28-point line in the middle of a finger's row on Android; iOS keeps 8 under it, over the field. Both the
+    // same, so the dock above the composer keeps its height as one replaces the other.
+    const row = 'dock: Platform.OS === "android" ? { paddingVertical: (TOUCH - 28) / 2 } : { paddingBottom: 8 },';
     expect(lines).toContain(row);
     const returns = src("features/chat/Returns.tsx");
     expect(returns).toContain(row);
-    for (const file of [lines, returns]) expect(file).toContain("<View style={[styles.dock, style]}>");
+    expect(lines).toContain("<Animated.View style={[styles.dock, style]}>");
+    expect(returns).toContain("<View style={[styles.dock, style]}>");
   });
 
   test("its names in ink are semibold on iOS and Material's medium on Android, inside a caption's raw text too", () => {
@@ -375,7 +385,7 @@ describe("small targets", () => {
     expect(quote).toContain("const X = 16;");
     // Android: slop past the bar never reached the ×, so the bar is a finger's target tall and the × a square of it at
     // the bar's end, pressed with Material's round ripple instead of a fade.
-    expect(quote).toContain("<View style={[styles.bar, ANDROID && styles.barTall, linePlate(c, glass)]}>");
+    expect(quote).toContain("<View style={[styles.bar, ANDROID && styles.barTall, { backgroundColor: c.sunken }]}>");
     expect(quote).toContain("barTall: { minHeight: TOUCH },");
     expect(quote).toContain(
       'xBox: { width: TOUCH, height: TOUCH, marginRight: -BAR_X, alignItems: "center", justifyContent: "center" },',
@@ -470,7 +480,7 @@ describe("a voice message's row", () => {
 
   test("it plays at once with its button spinning; only a failed player asks the server whether the audio is gone", () => {
     expect(row).toContain("const starting = useSyncExternalStore(subscribePlayback, startingId) === clipId;");
-    expect(row).toContain('<ActivityIndicator size="small" color={c.bg} />');
+    expect(row).toContain('<ActivityIndicator size="small" color={own?.fill ?? c.bg} />');
     const toggle = between(row, "const toggle = () => {", "const seek =");
     expect(toggle.indexOf("const failed = (reason?: unknown) => {")).toBeGreaterThan(-1);
     expect(toggle.indexOf("isGone?.()")).toBeGreaterThan(toggle.indexOf("const failed = (reason?: unknown) => {"));

@@ -19,8 +19,8 @@ const between = (source: string, from: string, to: string) => {
 const fn = (source: string, name: string) => {
   const start = source.indexOf(`function ${name}(`);
   expect({ name, found: start >= 0 }).toEqual({ name, found: true });
-  const end = source.indexOf("\nfunction ", start + 1);
-  return source.slice(start, end < 0 ? undefined : end);
+  const end = source.slice(start + 1).search(/\n(?:export )?function /);
+  return source.slice(start, end < 0 ? undefined : start + 1 + end);
 };
 
 describe("the phone's request, read in the order it is decided (ADR 0273)", () => {
@@ -64,34 +64,33 @@ describe("the phone's request, read in the order it is decided (ADR 0273)", () =
     expect(row).toContain("approvalDoingLine(t, name, approvalDoing(t, request, i18n.language), i18n.language)");
   });
 
-  test("the card: what it asks in words, why in three lines, what it does, warning, the text it writes, the whole request a push away, no fuse", () => {
+  test("the request shows its reason before the decision and keeps its risk and details on its sheet", () => {
     const cards = read("chat/cards.tsx");
     const ask = fn(cards, "ApprovalAsk");
     expect(cards).not.toContain("ExpiryLine");
-    // Its first line says what it asks ("Asks for your approval"), of whom it's asked or who decided it.
     expect(ask).not.toMatch(/\bheadless\b/);
-    expect(ask).toContain("mine={a.canDecide || (meId !== null && a.decidedByUserId === meId)}");
+    expect(ask).toContain("mine={a.canDecide}");
     // The service's mark at the text's size, on the line of where it acts, and only for a connector.
     expect(ask).toContain("mark: where.marked ? <ApprovalMark approval={a} size={WHERE_MARK} bare /> : null,");
     expect(ask).toContain("where: where.card,");
     expect(ask).toContain("const where = useApprovalWhere(a, title);");
-    expect(ask).toContain('lead={decided ? "" : (approvalWords(a) ?? "")}');
-    expect(ask).toContain("notice={<ApprovalWarningLine approval={a} />}");
-    expect(ask).toContain("<ApprovalChangePreview change={change} />");
-    // "See the whole request" pushes the request's screen: nothing opens inside the conversation.
+    expect(ask).toContain('lead={approvalWords(a) ?? ""}');
+    // No risk line on the card's face: its one warning, the email or text it writes and "Always approve" wait on its
+    // sheet.
+    for (const gone of ["preview=", "ApprovalChangePreview", "kindNote", "notice=", "ApprovalWarningLine"])
+      expect([gone, ask.includes(gone)]).toEqual([gone, false]);
+    // "See details" pushes the request's sheet: nothing opens inside the conversation.
     // biome-ignore lint/suspicious/noTemplateCurlyInString: the component's own template, read as source text
-    expect(ask).toContain('see={{ label: t("approval.seeRequest"), onPress: () => router.push(`/approval/${a.id}`) }}');
-    expect(ask).not.toContain("approval.seeDetails");
-    expect(ask).not.toContain("kindNote");
+    expect(ask).toContain('see={{ label: t("approval.seeDetails"), onPress: () => router.push(`/approval/${a.id}`) }}');
     const asks = read("chat/asks.tsx");
     const card = fn(asks, "AskCard");
-    // The agent's words first, as a message, three lines at most with the whole request a push away; what it asks
-    // for under them, quieter.
-    expect(card).toContain("numberOfLines={see ? 3 : undefined}");
-    expect(card).toContain("{see ? (");
-    expect(card.indexOf("{lead ? (")).toBeLessThan(card.indexOf("{heading ? ("));
-    expect(card.indexOf("{notice && !ended ? notice : null}")).toBeLessThan(card.indexOf("{preview && !open ? ("));
-    expect(card.indexOf("{see ? (")).toBeLessThan(card.indexOf("{answer ? ("));
+    // What it asks for first, its title line with "Details" at its end, then where it acts and the agent's why under
+    // it, quiet, two lines at most (the whole of it on its sheet); how it ended last.
+    const top = between(card, "<View style={styles.heading}>\n        {titleLine}", "</View>");
+    expect(top.indexOf("{titleLine}")).toBeLessThan(top.indexOf("{whereLine}"));
+    expect(top.indexOf("{whereLine}")).toBeLessThan(top.indexOf("{why}"));
+    expect(between(card, "const titleLine =", "const whereLine =")).toContain("{chevron}");
+    expect(card.indexOf("{top}")).toBeLessThan(card.indexOf("{last}"));
     // The text is the app's markdown at the card's size, never the conversation's.
     expect(read("approvals/parts.tsx")).toContain("<MessageText body={change.text} card selectable={false} />");
     expect(read("chat/MessageText.tsx")).toContain('const variant = card ? "small" : small ? "footnote" : "body";');
@@ -116,6 +115,9 @@ describe("the phone's request, read in the order it is decided (ADR 0273)", () =
     const open = request.slice(request.indexOf("const lead = pending"));
     expect(open.indexOf("<Spans inline={parseInline(lead)} />")).toBeLessThan(open.indexOf("{heading}"));
     expect(open.indexOf("{heading}")).toBeLessThan(open.indexOf("<ApprovalWarningLine"));
+    // What led to it: the message its run answers, read on its own, opening its conversation at that message.
+    expect(request).toContain("useApprovalTrigger(orgId, a.id, Boolean(a.runId)).data");
+    expect(open).toContain("router.push(chatHref(trigger.channelId, trigger.threadId, trigger.messageId))");
     const heading = fn(sheet, "Heading");
     expect(heading).toContain("approval={a} size={MARK} bare />");
     expect(fn(sheet, "Request")).toContain("approvalHeadline(t, a, i18n.language)");
@@ -158,15 +160,24 @@ describe("the phone's request, read in the order it is decided (ADR 0273)", () =
     // The Vault in one line naming the agent that asked, its box on the words' first line, nothing to choose.
     expect(card).toContain('t("vault.card.saveFor", { agent: agentName })');
     expect(card).toContain('<LineIcon variant="footnote" size={18} mark>');
-    for (const gone of ["vault.card.change", "AgentPickSheet", "Segmented", "setScope", "setUsername"])
+    for (const gone of ["vault.card.change", "AgentPickSheet", "Segmented", "setScope"])
       expect([gone, card.includes(gone)]).toEqual([gone, false]);
-    // Send, in the agent's color, then Decline as words, each its own width: the request cards' decision.
-    const foot = card.slice(card.indexOf("<AskButtons"), card.indexOf("</AskFoot>"));
+    // A username only where the agent named no account for a site's login, and what the Vault keeps before any field.
+    expect(card).toContain("const withUsername = asksUsername(r);");
+    expect(card).toContain("{typing && withUsername ? (");
+    expect(card).toContain('t("vault.card.already", { agent: agentName })');
+    // Send, the card's one strong button, then Decline beside it, a key of the card: the request cards' decision. With
+    // what the Vault keeps to pick from, "Use another" is the last of those lines and Decline stands alone.
+    const foot = card.slice(card.indexOf("<AskButtons"), card.indexOf("</AskFoot>")).replace("typing ? (", "");
     expect(foot).toMatch(/^<AskButtons\s+request\s/);
     expect(foot.indexOf('label={t("secret.send")}')).toBeLessThan(foot.indexOf('label={t("secret.decline")}'));
     expect(foot).not.toContain(" wide");
-    expect(foot).toContain("tint={tint}");
+    expect(foot).not.toContain("tint=");
+    expect(foot).not.toContain("vault.card.another");
     expect(foot).toContain('variant="ghost"');
+    expect(card).toContain(
+      'other={another ? null : { label: t("vault.card.another"), onPress: () => setAnother(true) }}',
+    );
   });
 
   test("the phases the web and the phone read a request by live in the client, one word each", () => {

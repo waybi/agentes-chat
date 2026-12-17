@@ -109,12 +109,12 @@ describe("directory.ts: multi-harness prefixes and use_tool aliases", () => {
   test("returns a clear corrective error when use_tool has an empty or missing tool name", () => {
     const empty = resolveCall(shown, all, { name: "use_tool", input: { tool: "" } });
     expect(empty).toEqual({
-      error: 'Missing "tool" name for use_tool. Pass {"tool": "<exact_tool_name>", "arguments": {...}}.',
+      error: 'Name the tool in "tool" and give its input in "arguments". Find the exact name with find_tools.',
     });
 
     const missing = resolveCall(shown, all, { name: "use_tool", input: { arguments: { q: "x" } } });
     expect(missing).toEqual({
-      error: 'Missing "tool" name for use_tool. Pass {"tool": "<exact_tool_name>", "arguments": {...}}.',
+      error: 'Name the tool in "tool" and give its input in "arguments". Find the exact name with find_tools.',
     });
   });
 });

@@ -57,36 +57,95 @@ const labels: VoicePlayerProps["labels"] = {
   seek: "Posição",
   speed: (s) => `Velocidade ${s}`,
   expired: "Áudio expirado",
-  showText: "Ver texto",
-  hideText: "Ocultar texto",
   cantPlay: "Não deu para tocar o áudio.",
   retry: "Tentar de novo",
+  more: "Ver mais",
+  less: "Mostrar menos",
 };
 const player = (props: Partial<VoicePlayerProps> = {}) =>
   render(<VoicePlayer src="/a" peaks={[0.2, 0.8]} durationMs={12_000} labels={labels} {...props} />);
 
 describe("VoicePlayer", () => {
-  test("one line of the words under the wave, opened in place and closed again", () => {
-    player({ words: "as palavras" });
-    expect(screen.getByRole("button", { name: "Ver texto" }).textContent).toBe("as palavras");
-    fireEvent.click(screen.getByRole("button", { name: "Ver texto" }));
-    expect(screen.queryByRole("button", { name: "Ver texto" })).toBeNull();
-    expect(document.querySelector(".ac-voice__words p")?.textContent).toBe("as palavras");
-    fireEvent.click(screen.getByRole("button", { name: "Ocultar texto" }));
-    expect(screen.getByRole("button", { name: "Ver texto" })).toBeTruthy();
+  test("words that fit their fold show whole, with nothing to open them", () => {
+    player({ words: "as palavras\nem duas linhas" });
+    const bar = document.querySelector(".ac-voice__bar");
+    const words = document.querySelector(".ac-voice__words");
+    expect(words?.textContent).toBe("as palavras\nem duas linhas");
+    expect(bar?.nextElementSibling).toBe(words);
+    // Play and speed are the player's only keys: the words aren't one.
+    expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Ouvir", "Velocidade 1"]);
   });
 
-  test("no words, no button", () => {
+  test("words longer than their fold: its first lines, then Ver mais opens the rest and Mostrar menos folds it again", () => {
+    // happy-dom lays nothing out: the fold's box is shorter than what it holds, as three lines of a long take are.
+    const proto = HTMLElement.prototype;
+    const was = ["scrollHeight", "clientHeight"].map((k) => [k, Object.getOwnPropertyDescriptor(proto, k)] as const);
+    Object.defineProperty(proto, "scrollHeight", { configurable: true, get: () => 132 });
+    Object.defineProperty(proto, "clientHeight", { configurable: true, get: () => 66 });
+    try {
+      player({ words: "um áudio comprido" });
+      const words = document.querySelector(".ac-voice__words") as HTMLElement;
+      expect(words.hasAttribute("data-open")).toBe(false);
+      const more = screen.getByRole("button", { name: "Ver mais" });
+      expect(more.getAttribute("aria-expanded")).toBe("false");
+      fireEvent.click(more);
+      expect(words.hasAttribute("data-open")).toBe(true);
+      const less = screen.getByRole("button", { name: "Mostrar menos" });
+      expect(less.getAttribute("aria-expanded")).toBe("true");
+      fireEvent.click(less);
+      expect(words.hasAttribute("data-open")).toBe(false);
+      expect(screen.getByRole("button", { name: "Ver mais" })).toBeTruthy();
+    } finally {
+      for (const [k, d] of was) {
+        if (d) Object.defineProperty(proto, k, d);
+        else Reflect.deleteProperty(proto, k);
+      }
+    }
+  });
+
+  test("words that grow past their fold after the first show get Ver mais", () => {
+    const proto = HTMLElement.prototype;
+    const was = ["scrollHeight", "clientHeight"].map((k) => [k, Object.getOwnPropertyDescriptor(proto, k)] as const);
+    let scroll = 66;
+    Object.defineProperty(proto, "scrollHeight", { configurable: true, get: () => scroll });
+    Object.defineProperty(proto, "clientHeight", { configurable: true, get: () => 66 });
+    try {
+      const props = { src: "/a", peaks: [0.2, 0.8], durationMs: 12_000, labels };
+      const { rerender } = render(<VoicePlayer {...props} words="curto" />);
+      expect(screen.queryByRole("button", { name: "Ver mais" })).toBeNull();
+      scroll = 132;
+      rerender(<VoicePlayer {...props} words="curto, e agora bem mais comprido" />);
+      expect(screen.getByRole("button", { name: "Ver mais" })).toBeTruthy();
+    } finally {
+      for (const [k, d] of was) {
+        if (d) Object.defineProperty(proto, k, d);
+        else Reflect.deleteProperty(proto, k);
+      }
+    }
+  });
+
+  test("no words, no line for them", () => {
     player({ words: null });
-    expect(screen.queryByRole("button", { name: "Ver texto" })).toBeNull();
+    expect(document.querySelector(".ac-voice__words")).toBeNull();
+    player({ words: "  " });
+    expect(document.querySelector(".ac-voice__words")).toBeNull();
   });
 
-  test("expired: no play, no seek, says so, and the words still open", () => {
+  test("expired: no play, no seek, says so, and its words still read", () => {
     player({ expired: true, words: "as palavras" });
     expect(screen.queryByRole("button", { name: "Ouvir" })).toBeNull();
     expect(screen.queryByRole("slider")).toBeNull();
     expect(document.body.textContent).toContain("Áudio expirado");
-    expect(screen.getByRole("button", { name: "Ver texto" })).toBeTruthy();
+    expect(document.querySelector(".ac-voice__words")?.textContent).toBe("as palavras");
+  });
+
+  test("in its message's bubble the bubble is its card: no card of its own", () => {
+    const { container } = player({ bubble: true, words: "as palavras" });
+    expect(container.querySelector(".ac-voice.ac-voice--bubble")).not.toBeNull();
+    expect(container.querySelector(".ac-msgcard")).toBeNull();
+    expect(container.querySelector(".ac-voice__words")?.textContent).toBe("as palavras");
+    const { container: card } = player({ words: "as palavras" });
+    expect(card.querySelector(".ac-voice__card.ac-msgcard")).not.toBeNull();
   });
 
   test("one that didn't load says so, and trying again loads it anew", async () => {

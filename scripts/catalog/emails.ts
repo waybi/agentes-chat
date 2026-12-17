@@ -45,6 +45,14 @@ export const EMAILS: Record<string, Sample | ((locale: EmailLocale) => Sample)> 
     support: "help@example.com",
     url: APP,
   },
+  sign_in_code: {
+    kind: "sign_in_code",
+    locale: "en",
+    code: "482913",
+    email: "walter@example.com",
+    support: "help@example.com",
+    url: APP,
+  },
   email_change_link: { kind: "email_change_link", locale: "en", url: `${APP}/api/auth/verify-email?token=${TOKEN}` },
   email_changed: {
     kind: "email_changed",
@@ -144,7 +152,7 @@ export const EMAILS: Record<string, Sample | ((locale: EmailLocale) => Sample)> 
     orgName: LONG_ORG,
     inviterName: "",
     url: `${APP}/invite/T7xQ2mVb9KpL`,
-    role: "admin",
+    role: "owner",
   },
   invite_request: {
     kind: "invite_request",
@@ -232,12 +240,30 @@ export const EMAILS: Record<string, Sample | ((locale: EmailLocale) => Sample)> 
     percent: 100,
     url: `${ORG_URL}/agents/a2?tab=settings&sec=budget`,
   },
+  disk_full: {
+    kind: "disk_full",
+    level: "warning",
+    computerName: "Acme's computer",
+    orgName: "Acme",
+    usedGb: 172.4,
+    sizeGb: 200,
+    url: `${ORG_URL}/settings/storage`,
+  },
+  "disk_full-last": {
+    kind: "disk_full",
+    level: "last",
+    computerName: "Acme's computer",
+    orgName: "Acme",
+    usedGb: 478,
+    sizeGb: 500,
+    biggerGb: 1000,
+    url: `${ORG_URL}/settings/storage`,
+  },
   approval_digest: {
     kind: "approval_digest",
     orgName: "Acme",
     items: [{ agentName: "Ada", agentColor: "green", title: "Merge pull request #42: new order form", ageHours: 5 }],
     url: `${ORG_URL}/approvals?open=ap_91`,
-    afterHours: 4,
   },
   "approval_digest-many": {
     kind: "approval_digest",
@@ -255,7 +281,6 @@ export const EMAILS: Record<string, Sample | ((locale: EmailLocale) => Sample)> 
       { agentName: "", title: "Refund order #10293 for joao@example.com", ageHours: 4 },
     ],
     url: `${ORG_URL}/approvals`,
-    afterHours: 4,
   },
   workspace_deleting: {
     kind: "workspace_deleting",
@@ -281,7 +306,6 @@ export const EMAILS: Record<string, Sample | ((locale: EmailLocale) => Sample)> 
   computer_ready: {
     kind: "computer_ready",
     orgName: "Acme",
-    specs: { cpus: 4, memoryGb: 8, diskGb: 100 },
     needsAi: true,
     hasAgents: true,
     crew: [THEO, ADA, LIA, ATLAS],
@@ -290,7 +314,6 @@ export const EMAILS: Record<string, Sample | ((locale: EmailLocale) => Sample)> 
   "computer_ready-no-agents": {
     kind: "computer_ready",
     orgName: "Acme",
-    specs: null,
     needsAi: false,
     hasAgents: false,
     url: ORG_URL,
@@ -320,15 +343,6 @@ export const EMAILS: Record<string, Sample | ((locale: EmailLocale) => Sample)> 
     now: { mode: "everyone", names: [] },
     url: `${ORG_URL}/settings/usage`,
   },
-  plan_lent: {
-    kind: "plan_lent",
-    locale: "en",
-    orgName: "Acme",
-    byName: "João",
-    agentName: "Ada",
-    plan: "Claude",
-    url: `${ORG_URL}/notifications`,
-  },
   plan_waiting: {
     kind: "plan_waiting",
     locale: "en",
@@ -354,7 +368,7 @@ export const EMAILS: Record<string, Sample | ((locale: EmailLocale) => Sample)> 
       ai: "Claude",
     },
   },
-  // The second reminder lists the day's deliveries, which the first one only counts.
+  // The second reminder, three days on: the deliveries still waiting.
   "plan_waiting-later": {
     kind: "plan_waiting",
     locale: "en",
@@ -394,6 +408,37 @@ export const EMAILS: Record<string, Sample | ((locale: EmailLocale) => Sample)> 
     surface: "Example Chat",
     display: "+1 202 555 0123",
     url: `${ORG_URL}/settings/notifications?link=1`,
+  },
+  surface_code: {
+    kind: "surface_code",
+    locale: "en",
+    surface: "Example Chat",
+    display: "+1 202 555 0123",
+    code: "482913",
+    url: APP,
+  },
+  surface_code_account: {
+    kind: "surface_code",
+    locale: "en",
+    surface: "Example Chat",
+    display: "+1 202 555 0123",
+    code: "482913",
+    url: APP,
+    account: true,
+  },
+  surface_unavailable: {
+    kind: "surface_unavailable",
+    locale: "en",
+    surface: "Example Chat",
+    display: "+1 202 555 0123",
+    url: APP,
+  },
+  surface_shared: {
+    kind: "surface_shared",
+    locale: "en",
+    surface: "Example Chat",
+    display: "+1 202 555 0123",
+    url: `${APP}/email-undo?kind=surface&token=${TOKEN}`,
   },
 
   // To the people who run the server

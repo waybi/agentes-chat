@@ -126,20 +126,13 @@ describe("one dialog frame", () => {
     expect(body().getByRole("button", { name: "Fechar dois" }).className).toContain("ac-close");
   });
 
-  test("a size names its width; the old number still works until every caller moves", () => {
+  test("a size names its width", () => {
     render(
       <Dialog open onOpenChange={() => {}} title="Confirmar" size="sm">
         <p>a</p>
       </Dialog>,
     );
     expect(body().getByRole("dialog", { name: "Confirmar" }).classList.contains("ac-dialog--sm")).toBe(true);
-    cleanup();
-    render(
-      <Dialog open onOpenChange={() => {}} title="Antigo" width={480}>
-        <p>b</p>
-      </Dialog>,
-    );
-    expect(body().getByRole("dialog", { name: "Antigo" }).getAttribute("style")).toContain("--ac-dialog-width: 480px");
   });
 
   test("a list keeps its floor only under a search: a short list with none ends at its last row", () => {
@@ -282,6 +275,31 @@ describe("Section, SettingRow and the one fold", () => {
     fireEvent.click(back);
     expect(reset).toBe(1);
   });
+
+  test("a header fold controls a separate body and leaves the other action independent", () => {
+    function Header() {
+      const [open, setOpen] = useState(true);
+      return (
+        <>
+          <Disclosure summary="Conversas" controls="recent" open={open} onOpenChange={setOpen} />
+          <Button>Ver tudo</Button>
+          <div id="recent" hidden={!open}>
+            Reunião
+          </div>
+        </>
+      );
+    }
+    render(<Header />);
+    const toggle = body().getByRole("button", { name: "Conversas", expanded: true });
+    expect(toggle.getAttribute("aria-controls")).toBe("recent");
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(document.getElementById("recent")?.hidden).toBe(true);
+    fireEvent.click(body().getByRole("button", { name: "Ver tudo" }));
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle);
+    expect(document.getElementById("recent")?.hidden).toBe(false);
+  });
 });
 
 describe("MoreMenu", () => {
@@ -329,6 +347,24 @@ describe("BulkBar and useSelection", () => {
     expect(bar.querySelector("[class*='__sep']")).toBeNull();
     fireEvent.click(within(bar).getByRole("button", { name: "Limpar" }));
     expect(cleared).toBe(1);
+  });
+
+  test("the last visible toolbar releases the room under the list and toasts", () => {
+    const show = () =>
+      render(
+        <BulkBar label="Conversas" count="1" clear={{ label: "Limpar", onClear: () => {} }}>
+          <Button>Fechar</Button>
+        </BulkBar>,
+      );
+    const reserved = () => document.documentElement.hasAttribute("data-bulkbar");
+    expect(reserved()).toBe(false);
+    const first = show();
+    const next = show();
+    expect(reserved()).toBe(true);
+    first.unmount();
+    expect(reserved()).toBe(true);
+    next.unmount();
+    expect(reserved()).toBe(false);
   });
 });
 

@@ -2,6 +2,7 @@ import type { Adapters } from "@agenteschat/adapters";
 import { type Config, connectorOAuthApps } from "@agenteschat/config";
 import type { Database } from "@agenteschat/db";
 import {
+  type ActionServices,
   type AiStatusDeps,
   baseUrlFor,
   type ConnectorTriggerDeps,
@@ -14,6 +15,7 @@ import {
   MisconfiguredError,
   OrgDeletingError,
   orgStanding,
+  type RoutineDeps,
   type RoutineHookConfig,
   type RoutineHookDeps,
   requireAgentDetails,
@@ -51,7 +53,7 @@ export const hookConfig = (config: Config): RoutineHookConfig => ({
 export const routineHookDeps = (deps: AppDeps): RoutineHookDeps => ({
   db: deps.db,
   hooks: hookConfig(deps.config),
-  keyWrappers: [deps.adapters.keyWrapper, ...deps.adapters.legacyKeyWrappers],
+  keyWrappers: [deps.adapters.keyWrapper],
   rateLimiter: deps.adapters.rateLimiter,
   pubsub: deps.adapters.pubsub,
 });
@@ -61,13 +63,41 @@ export const routineConnectorDeps = (deps: AppDeps): ConnectorTriggerDeps => {
   const composio = composioConnectorsOf(deps.adapters.mail);
   return {
     db: deps.db,
-    keyWrappers: [deps.adapters.keyWrapper, ...deps.adapters.legacyKeyWrappers],
+    keyWrappers: [deps.adapters.keyWrapper],
     oauthApps: connectorOAuthApps(deps.config),
     publicUrl: deps.config.PUBLIC_URL,
     http: deps.extras?.http,
     resolveHost: deps.extras?.resolveHost,
     connect: withComposio(deps.extras?.mcpConnect ?? connectOverHttp, composio),
     composio,
+  };
+};
+
+/** What a routine's changes need from the server, as its page's route passes them. */
+export const routineDepsOf = (deps: AppDeps): RoutineDeps => ({
+  db: deps.db,
+  pubsub: deps.adapters.pubsub,
+  context: deps.extras?.context,
+  mail: deps.adapters.mail,
+  hooks: hookConfig(deps.config),
+  connectors: routineConnectorDeps(deps),
+});
+
+/** What the right hand's catalog actions need from the server, as each screen's route passes it (`ActionServices`). */
+export const actionServices = (deps: AppDeps): ActionServices => {
+  const connectors = routineConnectorDeps(deps);
+  return {
+    hooks: routineHookDeps(deps),
+    routines: { context: deps.extras?.context, mail: deps.adapters.mail, hooks: hookConfig(deps.config), connectors },
+    connectors,
+    mail: {
+      keyWrappers: connectors.keyWrappers,
+      mail: deps.adapters.mail,
+      publicUrl: deps.config.PUBLIC_URL,
+      resolveHost: deps.extras?.resolveHost,
+    },
+    ...(deps.extras?.artifacts ? { artifacts: deps.extras.artifacts } : {}),
+    hub: deps.extras?.sandbox?.machines?.hub ?? null,
   };
 };
 
@@ -106,6 +136,14 @@ export function allowedOrigins(config: Config): Set<string> {
  */
 export const APP_CLIENT_HEADER = "x-agentes-client";
 export const MOBILE_CLIENT = "mobile";
+/** The phone app's version, on each of its requests (`appVersionOf`). */
+export const APP_VERSION_HEADER = "x-agentes-app-version";
+
+/** The phone app's version from its header, or null when absent or not shaped like one (`0.1.30`, `1.2.0-rc.1`). */
+export function appVersionOf(headers: Headers): string | null {
+  const version = headers.get(APP_VERSION_HEADER);
+  return version && /^[0-9A-Za-z.+-]{1,32}$/.test(version) ? version : null;
+}
 
 /**
  * CSRF rule for state-changing requests and WebSocket upgrades: with an

@@ -84,7 +84,14 @@ const webhookOf = (s: { webhooks: Map<WebhookProvider, WebhookSetup> }, provider
 };
 
 const hookOf = (s: { hooks: Map<string, RoutineHook> }, routineId: string) => {
-  const hook = s.hooks.get(routineId) ?? { url: hookUrl(), signed: false, methods: ["POST"], groupBy: null, calls: [] };
+  const hook = s.hooks.get(routineId) ?? {
+    url: hookUrl(),
+    signed: false,
+    methods: ["POST"],
+    groupBy: null,
+    trusted: false,
+    calls: [],
+  };
   s.hooks.set(routineId, hook);
   return hook;
 };
@@ -161,14 +168,6 @@ export function parseSchedulePhrase(phrase: string, timezone = "America/Sao_Paul
   return { ok: true, cron: cronOf(rule), description: describeOf(rule), timezone };
 }
 
-/** A schedule's next run: by its rule, in the rule's zone, like the server; an old cron-only one by its cron. */
-function nextScheduleRun(trigger: Routine["trigger"], from: Date): string | null {
-  if (trigger.type !== "schedule") return null;
-  if (trigger.rule)
-    return nextOccurrences(fromApiRule(trigger.rule, localYmd(from)), from, 1)[0]?.toISOString() ?? null;
-  return nextCronRun(trigger.cron, from)?.toISOString() ?? null;
-}
-
 /** Next time a `m h dom * dow` cron fires after `from` (local time). */
 export function nextCronRun(cron: string, from: Date): Date | null {
   const [m, h, dom, , dow] = cron.split(" ");
@@ -188,6 +187,16 @@ export function nextCronRun(cron: string, from: Date): Date | null {
     if (c > from && okDay(c)) return c;
   }
   return null;
+}
+
+/**
+ * When a schedule runs next after `from`, as the server reads it: by its rule, in the routine's own zone (as
+ * `describe-rule`'s next runs), else by its cron in the machine's zone.
+ */
+function nextScheduleRun(trigger: Routine["trigger"], from: Date): Date | null {
+  if (trigger.type !== "schedule") return null;
+  if (!trigger.rule) return nextCronRun(trigger.cron, from);
+  return nextOccurrences(fromApiRule(trigger.rule, localYmd(from)), new Date(from.getTime() + 1), 1)[0] ?? null;
 }
 
 export function startOfWeek(d: Date) {
@@ -333,10 +342,10 @@ export function createMockPlanning(
         labels: ["produto", "agendamento"],
         dueDate: day(4),
         description:
-          "31 reviews da semana pedem confirmação por WhatsApp; 12 citam faltas de pacientes. Enviar uma mensagem 24 h antes da consulta com botões para confirmar ou remarcar.",
+          "31 reviews da semana pedem confirmação por WhatsApp e 12 citam faltas de pacientes. Enviar uma mensagem 24 h antes da consulta com botões para confirmar ou remarcar.",
         criteria: [
           "Mensagem enviada 24 h antes da consulta, no fuso da clínica",
-          "Botões “Confirmar” e “Remarcar”; a resposta atualiza a agenda",
+          "Botões “Confirmar” e “Remarcar”, e a resposta atualiza a agenda",
           "Paciente sem WhatsApp recebe SMS",
           "Relatório semanal de faltas no Drive",
         ].map((text) => ({ id: mockId("crit"), text, done: false })),
@@ -375,7 +384,7 @@ export function createMockPlanning(
         ...over,
       };
       if (!r.active) r.state = "paused";
-      if (r.active) r.nextRunAt = nextScheduleRun(r.trigger, now);
+      if (r.active) r.nextRunAt = nextScheduleRun(r.trigger, now)?.toISOString() ?? null;
       return r;
     };
     const sched = (phrase: string) => {
@@ -856,7 +865,6 @@ export function createMockPlanning(
     },
     routines: {
       list: async (orgId) => clone((await store(orgId)).routines),
-      parseSchedule: async (_orgId, phrase, timezone) => parseSchedulePhrase(phrase, timezone),
       parseRule: async (_orgId, phrase, timezone = "America/Sao_Paulo") => {
         const rule = PHRASES[phrase.trim().toLowerCase()];
         if (!rule) return { ok: false, error: UNREADABLE };
@@ -882,6 +890,7 @@ export function createMockPlanning(
             signed: false,
             methods: input.trigger.methods ?? ["POST"],
             groupBy: input.trigger.groupBy ?? null,
+            trusted: input.trigger.trusted ?? false,
           };
         else if (input.trigger.type === "connector") trigger = { ...input.trigger, status: "active", lastError: null };
         else trigger = input.trigger;
@@ -900,7 +909,7 @@ export function createMockPlanning(
           target: input.target,
           trigger,
           active: true,
-          nextRunAt: nextScheduleRun(trigger, ctx.now()),
+          nextRunAt: nextScheduleRun(trigger, ctx.now())?.toISOString() ?? null,
           createdAt: ctx.now().toISOString(),
           access: "act",
           report: input.report ?? "when_new",
@@ -930,11 +939,19 @@ export function createMockPlanning(
           const hook = hookOf(await store(orgId), id);
           if (patch.trigger.methods) hook.methods = patch.trigger.methods;
           if (patch.trigger.groupBy !== undefined) hook.groupBy = patch.trigger.groupBy?.trim() || null;
-          r.trigger = { type: "webhook", url: hook.url, signed: false, methods: hook.methods, groupBy: hook.groupBy };
+          if (patch.trigger.trusted !== undefined) hook.trusted = patch.trigger.trusted;
+          r.trigger = {
+            type: "webhook",
+            url: hook.url,
+            signed: false,
+            methods: hook.methods,
+            groupBy: hook.groupBy,
+            trusted: hook.trusted,
+          };
         } else if (patch.trigger?.type === "connector")
           r.trigger = { ...patch.trigger, status: "active", lastError: null };
         else if (patch.trigger) r.trigger = patch.trigger;
-        r.nextRunAt = r.active ? nextScheduleRun(r.trigger, ctx.now()) : null;
+        r.nextRunAt = (r.active && nextScheduleRun(r.trigger, ctx.now())?.toISOString()) || null;
         return clone(r);
       },
       remove: async (orgId, id) => {
@@ -964,7 +981,7 @@ export function createMockPlanning(
         record("routines.setActive", id, active);
         const r = await findRoutine(orgId, id);
         setActive(r, active);
-        r.nextRunAt = active ? nextScheduleRun(r.trigger, ctx.now()) : null;
+        r.nextRunAt = (active && nextScheduleRun(r.trigger, ctx.now())?.toISOString()) || null;
         return clone(r);
       },
       runNow: async (orgId, id) => {
@@ -1073,7 +1090,7 @@ export function createMockPlanning(
         const routines: Awaited<ReturnType<ApiClient["calendar"]["range"]>>["routines"] = [];
         for (const r of s.routines) {
           if (!r.active || r.trigger.type !== "schedule") continue;
-          let next = nextCronRun(r.trigger.cron, new Date(a.getTime() - 60_000));
+          let next = nextScheduleRun(r.trigger, new Date(a.getTime() - 60_000));
           while (next && next < b) {
             routines.push({
               routineId: r.id,
@@ -1082,7 +1099,7 @@ export function createMockPlanning(
               at: next.toISOString(),
               target: r.target,
             });
-            next = nextCronRun(r.trigger.cron, next);
+            next = nextScheduleRun(r.trigger, next);
           }
         }
         const day = (d: string) => new Date(`${d}T12:00:00`);

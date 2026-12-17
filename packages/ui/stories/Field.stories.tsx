@@ -70,11 +70,21 @@ export const LabelAside: Story = {
 export const Disabled: Story = { args: { children: <Input defaultValue="Acme" disabled /> } };
 export const NearLimit: Story = {
   name: "Near the limit",
-  args: { label: "Description", children: <Textarea readOnly value={"A".repeat(112)} limit={limit} /> },
+  args: { label: "Description", children: <Textarea value={"A".repeat(112)} onChange={() => {}} limit={limit} /> },
 };
 export const OverLimit: Story = {
   name: "Over the limit",
-  args: { label: "Description", children: <Textarea readOnly value={"A".repeat(134)} limit={limit} /> },
+  args: { label: "Description", children: <Textarea value={"A".repeat(134)} onChange={() => {}} limit={limit} /> },
+};
+export const Small: Story = {
+  name: "Small, in a bar",
+  render: () => (
+    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+      <Input size="sm" placeholder="Message to Ada" aria-label="Message to Ada" />
+      <Button size="sm" variant="primary" icon="send" iconOnly aria-label="Send" />
+      <Button size="sm">Take control</Button>
+    </div>
+  ),
 };
 export const LongValue: Story = {
   name: "Long value",

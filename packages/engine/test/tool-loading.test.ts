@@ -15,14 +15,16 @@ import {
   JudgeGroup,
   KEEP_LOADED_MS,
   noteConfidentialRun,
+  operatorRunTrace,
   PLATFORM_CAP,
   postPersonMessage,
   presentTools,
   ROLE_FALLBACK_MAX_GROUPS,
   type ToolContext,
   type ToolDefinition,
+  useToolInput,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, SECRET, setup } from "./fixtures";
 
 let f: Fixture;
 afterEach(async () => {
@@ -68,7 +70,7 @@ test("tools on demand: core and loaded groups as they are, the rest behind find_
     "use_tool",
   ]);
   const find = shown.find((t) => t.name === "find_tools");
-  expect(find?.description).toContain("Organization wiki (writing) (1), Browser (1), Sentry (1)");
+  expect(find?.description).toContain("Organization wiki (1), Browser (1), Sentry (1)");
   // Everything loaded: no directory.
   expect(
     presentTools(tools(), undefined, ["issues", "wiki", "browser", "sentry"]).some((t) => t.name === "find_tools"),
@@ -81,14 +83,16 @@ test("find_tools ranks the loaded tools too: those that match best come first, t
   expect(text).toStartWith(
     'Already in your tool list for "list issues": call them directly (if your list doesn\'t show them yet, use_tool runs them too).\n- list_issues: list issues.\n- create_issue: create issue.',
   );
-  expect(text).toContain('\n\nother tools for "list issues" (call one with use_tool):\n- sentry_search_issues');
+  expect(text).toContain(
+    '\n\nother tools for "list issues" (run one with use_tool: {"tool": "<its name>", "arguments": {…}}):\n- sentry_search_issues',
+  );
 });
 
 test("find_tools never puts a loaded tool that matches less before a better match: it keeps its rank", async () => {
   const find = presentTools(tools(), undefined, ["issues"]).find((t) => t.name === "find_tools");
   const text = (await find?.execute({ query: "create a wiki page" }, {} as ToolContext))?.content ?? "";
   expect(text).toStartWith(
-    'other tools for "create a wiki page" (call one with use_tool):\n- create_wiki_page: create',
+    'other tools for "create a wiki page" (run one with use_tool: {"tool": "<its name>", "arguments": {…}}):\n- create_wiki_page: create',
   );
   expect(text).toContain(
     "\n- read_wiki_page (already in your tool list: call it directly): read wiki page.\n- create_issue (already in your tool list: call it directly): create issue.",
@@ -97,7 +101,7 @@ test("find_tools never puts a loaded tool that matches less before a better matc
 
 test("the prompt names the loaded tools only by name and the on-demand groups in one line", () => {
   const text = describeCapabilities(presentTools(tools(), undefined, []));
-  expect(text).toContain("- On demand: Organization wiki (writing) (1), Issues (2), Browser (1), Sentry (1).");
+  expect(text).toContain("- On demand: Organization wiki (1), Issues (2), Browser (1), Sentry (1).");
   expect(text).toContain("Find the one you need with `find_tools` and run it with `use_tool`");
   expect(text).not.toContain("`create_issue`");
   expect(text).not.toContain("`find_tools` (");
@@ -169,7 +173,7 @@ test("find_tools finds a tool not loaded; use_tool and its real name run it, as 
   const found = await call("find_tools", { query: "create an issue" });
   const text = found.type === "result" ? found.output.content : "";
   expect(text).toContain("- create_issue");
-  expect(text).toContain("call one with use_tool");
+  expect(text).toContain("run one with use_tool");
   expect(await call("use_tool", { tool: "create_issue", arguments: {} })).toMatchObject({
     output: { content: "create_issue ok" },
   });
@@ -186,6 +190,67 @@ test("find_tools finds a tool not loaded; use_tool and its real name run it, as 
     "list_issues",
     "use_tool",
   ]);
+});
+
+test("use_tool reads the other spellings of its keys, and arguments given as a JSON string", async () => {
+  f = await setup();
+  const ran: { name: string; input: Record<string, unknown> }[] = [];
+  const gateway = createToolGateway({
+    sources: [
+      {
+        name: "fake",
+        tools: async () =>
+          tools().map((t) => ({
+            ...t,
+            inputSchema: { type: "object", properties: { title: { type: "string" } }, additionalProperties: false },
+            execute: async (input: Record<string, unknown>) => {
+              ran.push({ name: t.name, input });
+              return { content: `${t.name} ok` };
+            },
+          })),
+      },
+    ],
+  });
+  await grantScopes(f.db, f.org.id, f.agent.id, [
+    { connectionId: null, scope: "issues:read" },
+    { connectionId: null, scope: "issues:write" },
+  ]);
+  const ctx = await ctxOf(f, []);
+  const call = (input: Record<string, unknown>) =>
+    gateway.invoke(ctx, { toolUseId: `tu_${Math.random()}`, name: "use_tool", input });
+  const spellings: Record<string, unknown>[] = [
+    { ToolName: "create_issue", Arguments: { title: "a" } },
+    { toolName: "create_issue", args: { title: "b" } },
+    { tool_name: "create_issue", input: { title: "c" } },
+    { name: "create_issue", parameters: { title: "d" } },
+    { tool: "create_issue", arguments: '{"title": "e"}' },
+  ];
+  for (const input of spellings) expect(await call(input)).toMatchObject({ output: { content: "create_issue ok" } });
+  expect(ran).toEqual(["a", "b", "c", "d", "e"].map((title) => ({ name: "create_issue", input: { title } })));
+  // A name nowhere still says so, and no name by any spelling says how to give one, never a tool named "".
+  expect(await call({ ToolName: "nope", Arguments: {} })).toMatchObject({
+    output: { isError: true, content: expect.stringContaining('No other tool named "nope"') },
+  });
+  expect(await call({ function: "create_issue", Arguments: { title: "f" } })).toMatchObject({
+    output: {
+      isError: true,
+      content: expect.stringContaining('Name the tool in "tool" and give its input in "arguments"'),
+    },
+  });
+  expect(ran).toHaveLength(5);
+});
+
+test("useToolInput: the name and the input by any of their spellings", () => {
+  expect(useToolInput({ ToolName: " read_conversation ", Arguments: { id: 1 } })).toEqual({
+    named: "read_conversation",
+    args: { id: 1 },
+  });
+  expect(useToolInput({ tool: "x", ToolName: "y", arguments: "[1]", args: { a: 1 } })).toEqual({
+    named: "x",
+    args: { a: 1 },
+  });
+  expect(useToolInput({ tool: "x", arguments: "not json {" })).toEqual({ named: "x", args: {} });
+  expect(useToolInput({})).toEqual({ named: "", args: {} });
 });
 
 test("chooseToolGroups for a routine: the judge's pick for the same prompt and groups stands, a failure is never kept", async () => {
@@ -358,6 +423,8 @@ test("a run lists what the judge expects it to need, keeps it for the whole run,
   expect((run?.transcript as { toolGroups?: string[] } | null)?.toolGroups).toEqual([]);
   const [context] = await f.db.select().from(schema.agentRunSteps).where(eq(schema.agentRunSteps.kind, "context"));
   expect(context?.data.toolGroups).toMatchObject({ groups: [], source: "judge", scores: { issues: 0 } });
+  const trace = await operatorRunTrace(f.db, run?.id ?? "", { limit: 200, secret: SECRET });
+  expect(trace?.steps.flatMap((s) => (s.toolGroupsSource ? [s.toolGroupsSource] : []))).toEqual(["judge"]);
 
   // Used by the previous run here: the next run lists it as it is, without asking.
   await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {

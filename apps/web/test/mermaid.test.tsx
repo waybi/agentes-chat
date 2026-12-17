@@ -340,6 +340,8 @@ describe("the frame mermaid draws in", () => {
     await answerProbe(false);
     await settle();
     expect(thumbnail.querySelector(".artifact-diagram--failed code")?.textContent).toBe(FLOW);
+    // A thumbnail's code is held to the thumbnail's box (and fades at its foot), never a block of its own height.
+    expect(thumbnail.querySelector(".artifact-diagram--failed.artifact-diagram--compact")).not.toBeNull();
     expect(thumbnail.textContent).not.toContain("Não foi possível");
     const view = render(<MermaidDiagram source={FLOW} label="Diagrama: Fluxo" />);
     await settle();

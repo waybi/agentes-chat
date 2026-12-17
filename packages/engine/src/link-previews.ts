@@ -174,14 +174,15 @@ async function readPreview(key: string, deps: LinkPreviewDeps): Promise<LinkPrev
 /**
  * A GET of an https address, following up to `maxHops` redirects by hand: every hop is checked again (https, no user
  * or password, a public address) before it is asked. A preview carries nothing of the person's, so a hop to another
- * site is fine. Null for anything but a 2xx at the end.
+ * site is fine. Null for anything but a 2xx (or a 304, when `more` makes the request conditional) at the end.
  */
-async function getFollowing(
+export async function getFollowing(
   raw: string,
   accept: string,
   http: typeof fetch,
-  deps: LinkPreviewDeps,
+  deps: Pick<LinkPreviewDeps, "resolveHost">,
   signal: AbortSignal,
+  more: Record<string, string> = {},
 ): Promise<{ url: URL; res: Response } | null> {
   let next = raw;
   for (let hop = 0; hop <= LINK_PREVIEW_LIMITS.maxHops; hop++) {
@@ -196,13 +197,14 @@ async function getFollowing(
       res = await http(at.toString(), {
         method: "GET",
         redirect: "manual",
-        headers: { "user-agent": USER_AGENT, accept, "accept-language": "en;q=0.9, *;q=0.5" },
+        headers: { "user-agent": USER_AGENT, accept, "accept-language": "en;q=0.9, *;q=0.5", ...more },
         signal,
       });
     } catch {
       return null;
     }
     const location = res.headers.get("location");
+    if (res.status === 304) return { url: at, res };
     if (res.status >= 300 && res.status < 400) {
       await res.body?.cancel().catch(() => undefined);
       if (!location) return null;
@@ -228,7 +230,7 @@ const HEAD_END = /<\/head\s*>|<body[\s>]/i;
  * A page's head as text: read until `</head>` (or the body's start) or `pageBytes`, whichever comes first, then
  * decoded with the charset its headers or its `<meta charset>` name (UTF-8 otherwise).
  */
-async function readHead(res: Response, signal: AbortSignal): Promise<string> {
+export async function readHead(res: Response, signal: AbortSignal): Promise<string> {
   const reader = res.body?.getReader();
   if (!reader) return "";
   const stop = abortedBy(signal);
@@ -320,7 +322,7 @@ function attributes(tag: string): Record<string, string> {
 }
 
 /** The largest side an icon says it has (`sizes="180x180"`), 0 when it says none. */
-function iconSide(sizes: string | undefined): number {
+export function iconSide(sizes: string | undefined): number {
   let side = 0;
   for (const s of (sizes ?? "").split(/\s+/)) {
     const m = /^(\d{1,4})x(\d{1,4})$/i.exec(s);
@@ -329,17 +331,24 @@ function iconSide(sizes: string | undefined): number {
   return side;
 }
 
+/** A head without its comments, scripts, styles and noscript: a tag written inside one is never read. */
+export const tagsOnly = (html: string) =>
+  html
+    .replace(/<!--[\s\S]*?--!?>/g, " ")
+    .replace(/<script\b[\s\S]*?<\/script\b[^>]*>/gi, " ")
+    .replace(/<style\b[\s\S]*?<\/style\b[^>]*>/gi, " ")
+    .replace(/<noscript\b[\s\S]*?<\/noscript\b[^>]*>/gi, " ");
+
+/** The attributes of each `<link>` of a head (`tagsOnly`). */
+export const linkTags = (head: string) => [...head.matchAll(/<link\b[^>]*>/gi)].map(([tag]) => attributes(tag));
+
 /**
  * What a page's head says about it: Open Graph first, then its Twitter card, then its own `<title>` and description;
  * its icon (`apple-touch-icon` first, else the largest `icon`); where its oEmbed answer is. Scripts, styles and
  * comments are left out first, so a tag written inside one is never read.
  */
 function headSays(html: string, base: URL): Said {
-  const head = html
-    .replace(/<!--[\s\S]*?--!?>/g, " ")
-    .replace(/<script\b[\s\S]*?<\/script\b[^>]*>/gi, " ")
-    .replace(/<style\b[\s\S]*?<\/style\b[^>]*>/gi, " ")
-    .replace(/<noscript\b[\s\S]*?<\/noscript\b[^>]*>/gi, " ");
+  const head = tagsOnly(html);
   const meta = new Map<string, string>();
   for (const [tag] of head.matchAll(/<meta\b[^>]*>/gi)) {
     const a = attributes(tag);
@@ -358,8 +367,7 @@ function headSays(html: string, base: URL): Said {
   const titleTag = /<title\b[^>]*>([\s\S]*?)<\/title\b[^>]*>/i.exec(head)?.[1];
   let icon: { href: string; touch: boolean; side: number } | undefined;
   let oembed: string | undefined;
-  for (const [tag] of head.matchAll(/<link\b[^>]*>/gi)) {
-    const a = attributes(tag);
+  for (const a of linkTags(head)) {
     const rel = (a.rel ?? "").toLowerCase().split(/\s+/);
     const href = a.href?.trim();
     if (!href) continue;
@@ -429,7 +437,7 @@ async function readOembed(
 }
 
 /** The whole body when it fits in `max` bytes, else null. */
-async function readCappedBytes(res: Response, max: number, signal: AbortSignal): Promise<Uint8Array | null> {
+export async function readCappedBytes(res: Response, max: number, signal: AbortSignal): Promise<Uint8Array | null> {
   const reader = res.body?.getReader();
   if (!reader) return new Uint8Array();
   const stop = abortedBy(signal);
@@ -455,7 +463,7 @@ async function readCappedBytes(res: Response, max: number, signal: AbortSignal):
   return out;
 }
 
-const absolute = (href: string, base: URL): string | undefined => {
+export const absolute = (href: string, base: URL): string | undefined => {
   try {
     return new URL(href, base).toString();
   } catch {

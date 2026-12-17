@@ -150,14 +150,9 @@ test("confirm makes the link active, tells the apps, and writes one linked deliv
   expect(await errorOf(confirmLink(deps(), f.owner.id, link.id))).toBe("surface.link_gone");
 });
 
-test("a sender active for one account: another's claim is taken (code unspent); the owner's second claim moves it", async () => {
-  const bea = await addMember(f.db, f.org.id, "member", "bea");
+test("a sender active for one account: the owner's second claim moves its link to the code's workspace", async () => {
   const first = await claim(await codeOf());
   await confirmLink(deps(), f.owner.id, first.link.id);
-  const beaCode = await codeOf(bea.id);
-  expect(await errorOf(claim(beaCode))).toBe("surface.taken");
-  // Still unspent: the same code works for a sender nobody holds.
-  expect(await errorOf(claim(beaCode, "sender-bea"))).toBe("ok");
 
   const { organization: other } = await createOrganization(f.db, f.owner.id, { name: "Beta", context: "Beta." });
   const second = await claim(await codeOf(f.owner.id, other.id));
@@ -339,7 +334,7 @@ test("an identity change emails the account and posts one line in its DM with th
   );
 });
 
-test("two confirms racing for one sender: one links, the other is surface.taken, never an internal error", async () => {
+test("two confirms racing for one sender, each from its own account: both link, never an internal error", async () => {
   const bea = await addMember(f.db, f.org.id, "member", "bea");
   const mine = await claim(await codeOf());
   const hers = await claim(await codeOf(bea.id));
@@ -347,9 +342,21 @@ test("two confirms racing for one sender: one links, the other is surface.taken,
     confirmLink(deps(), f.owner.id, mine.link.id),
     confirmLink(deps(), bea.id, hers.link.id),
   ]);
-  expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
-  const refused = results.find((r) => r.status === "rejected");
-  expect((refused as PromiseRejectedResult | undefined)?.reason?.code).toBe("surface.taken");
+  expect(results.map((r) => r.status)).toEqual(["fulfilled", "fulfilled"]);
+  const active = await f.db.select().from(schema.surfaceLinks).where(eq(schema.surfaceLinks.status, "active"));
+  expect(active.map((l) => l.userId).sort()).toEqual([f.owner.id, bea.id].sort());
+});
+
+test("two confirms racing for one account, each from another sender: one link is left, never an internal error", async () => {
+  const mine = await claim(await codeOf());
+  const other = await claim(await codeOf(), "sender-new-phone");
+  const results = await Promise.allSettled([
+    confirmLink(deps(), f.owner.id, mine.link.id),
+    confirmLink(deps(), f.owner.id, other.link.id),
+  ]);
+  // The later one replaces the earlier, which may read that its link is gone by the time it answers.
+  expect(results.some((r) => r.status === "fulfilled")).toBe(true);
+  for (const r of results) if (r.status === "rejected") expect(r.reason?.code).toBe("surface.link_gone");
   expect(await f.db.select().from(schema.surfaceLinks).where(eq(schema.surfaceLinks.status, "active"))).toHaveLength(1);
 });
 

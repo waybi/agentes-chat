@@ -41,9 +41,9 @@ export type ThisMacRequest =
   | { kind: "localNetwork" };
 
 export type PrefsTab = "folders" | "tools" | "updates" | "servers";
-/** The microphone (a voice message), the Local Network list (Wi-Fi pairing of a phone). */
-type PrivacyPane = "microphone" | "network";
-const PRIVACY_PANES: readonly string[] = ["microphone", "network"] satisfies PrivacyPane[];
+/** The microphone (a call or a voice message), the camera (a call), the Local Network list (Wi-Fi pairing of a phone). */
+type PrivacyPane = "microphone" | "camera" | "network";
+const PRIVACY_PANES: readonly string[] = ["microphone", "camera", "network"] satisfies PrivacyPane[];
 
 export interface ThisMacStatus {
   orgs: { orgId: string; machineId: string | null; connection: string }[];
@@ -262,13 +262,14 @@ export function whenPaired(
 ) {
   const off = store.onEvent((id, event) => {
     if (id !== homeId || (event.kind !== "pair.done" && event.kind !== "pair.failed")) return;
+    clearTimeout(timer);
     off();
     if (event.kind !== "pair.done") return;
     if (chosen) void firstTools(store, homeId, chosen);
     onDone?.(event.org.name);
   });
   // A code nobody confirms expires; stop listening well after.
-  setTimeout(off, 30 * 60_000);
+  const timer = setTimeout(off, 30 * 60_000);
 }
 
 /**

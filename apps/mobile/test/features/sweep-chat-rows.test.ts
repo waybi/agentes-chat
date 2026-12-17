@@ -37,7 +37,8 @@ describe("two agents' conversation", () => {
     expect(screen.split("<SheetSurface>").length - 1).toBe(1);
     expect(screen).not.toContain("ActivityIndicator");
     expect(screen).toContain("<ChatSkeleton look={look} top={0} bottom={0} />");
-    expect(screen).toContain('<EmptyState size="inline" title={t("chat.consultPanel.missing")} />');
+    expect(screen).toContain('title={t("chat.consultPanel.missing")}');
+    expect(screen).toContain('subtitle={t("chat.consultPanel.missingWhy")}');
     // At the sides every screen and sheet keeps.
     expect(screen).toContain("pad: { paddingHorizontal: SCREEN_X },");
     expect(screen).toMatch(/foot: \{[^}]*paddingHorizontal: SCREEN_X,/);
@@ -92,7 +93,9 @@ describe("buttons in the rows show what they do", () => {
     expect(handed).toContain("<AgentTalkCard");
     expect(handed).toContain("const state = talkStateOfWork(w, meId);");
     expect(handed).toContain("foot={talkCardWorkFoot(t, state)}");
-    expect(handed).toContain("talk ? () => router.push(consultationHref(talk, message.channelId)) : undefined");
+    // Its screen offers each exchange the card stands for, the ones right above included (`ConsultPlaces.earlier`).
+    expect(handed).toContain("onOpen={talk ? () => openConsultLine(talk, message.channelId, group) : undefined}");
+    expect(handed).toContain("one(row.work, row.earlier, i === 0 ? before : [])");
     // Two or more that failed for one reason are one line (`handedRows`), its tap lists them.
     expect(handed).toContain("handedRows(t, works)");
   });

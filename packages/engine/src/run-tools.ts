@@ -9,8 +9,13 @@ import { readableChannelIds } from "./channels";
 import { codeSessionContext } from "./code-sessions";
 import { type CodeSuggestion, codeSuggestionOf } from "./code-suggestions";
 import { isConfidential, threadIsConfidential } from "./confidential";
-import { announceConsultationChange, consultationCardThread, consultationOrigin } from "./consultations";
-import { getChannelCached } from "./context";
+import {
+  announceConsultationChange,
+  asksThroughAsker,
+  consultationCardThread,
+  consultationOrigin,
+} from "./consultations";
+import { APPROVAL_PAUSE_NEXT, getChannelCached } from "./context";
 import { NotFoundError } from "./errors";
 import { type MemoryUpdate, publishChannelEvent, publishMessageCreated, takeStepWords } from "./events";
 import { type PendingFeedbackOffer, pendingFeedbackOfferOf } from "./feedback-offers";
@@ -38,6 +43,7 @@ import type { BridgeIdentity } from "./run-tool-tokens";
 import { type AgentRun, replyThreadOf } from "./runs";
 import { isSayNow, type SaidNow } from "./say-now";
 import { publishSecret, type SecretRequestRow, secretLabelOf, secretRequestView, syncSecretMessage } from "./secrets";
+import type { SurfaceViewRef } from "./surfaces/views";
 import { artifactToolDetail, promptAnswer, promptPoll, toolCode, toolCommand, toolDetail } from "./tool-detail";
 import { directoryRole, HARNESS_PREFIX, ON_DEMAND_USE, resolveDirectoryTool } from "./tools/directory";
 import { type Approval, type InvokeResult, isSensitive, type ToolGateway } from "./tools/gateway";
@@ -138,14 +144,29 @@ export interface ToolSideEffects {
   browser?: BrowserTrailStep[];
   /** Its desktop calls since the last post (`meta.desktop`, ADR 0062), the same shape: the app an open started. */
   desktop?: BrowserTrailStep[];
+  /** Its phone calls since the last post (`meta.phone`, ADR 0215 §18), the same shape: the phone each one reached. */
+  phone?: BrowserTrailStep[];
   /** Tasks the right hand handed to an agent (`create_issue`), shown as chips on its reply (`meta.tasks`). */
   tasks?: HandedTask[];
+  /** Routine runs it started (`run_routine_now`): each one's card on its reply (`meta.routineRuns`). */
+  routineRuns?: StartedRoutineRun[];
   /** A report it offered about the app (`offer_feedback`, ADR 0160 §12), for its next reply (`meta.feedbackOffer`). */
   feedbackOffer?: PendingFeedbackOffer;
   /** A call refused for a switch off on its computer (`ToolOffError`): its reply's one-click card (`meta.toolOff`). */
   toolOff?: { machineId: string; tool: string };
   /** The line it told them on the way (`say_now`, ADR 0207): never its reply, which it still owes. */
   saidNow?: SaidNow[];
+  /** Views it sent a link to on the outside chat (`send_view_link`): the reply's buttons in the app (`meta.views`). */
+  views?: SurfaceViewRef[];
+}
+
+/**
+ * A routine run an agent started from a conversation (`run_routine_now`): the routine works in its own room (ADR 0053
+ * §4), so its card under the reply is all the conversation sees of it until it reports.
+ */
+export interface StartedRoutineRun {
+  routineId: string;
+  runId: string;
 }
 
 /** A task handed on, as a reply's chip reads it: the task, its agent and its conversation's root (the thread). */
@@ -172,25 +193,32 @@ export interface BrowserTrailStep {
   /** It ran in a shared browser profile (ADR 0110): its id and its name then (a renamed one still reads). */
   profileId?: string;
   profileName?: string;
+  /** A phone's call: the phone it reached (its result's `data.phoneId`, ADR 0215 §18). */
+  phoneId?: string;
 }
 
-/** The most browser steps one message keeps (the latest ones); as many desktop steps. */
+/** The most browser steps one message keeps (the latest ones); as many desktop steps, and phone steps. */
 export const BROWSER_TRAIL_MAX = 200;
 
 /** The screens whose calls a message keeps as a trail, by their tools' prefix. */
-type TrailScreen = "browser" | "desktop";
+type TrailScreen = "browser" | "desktop" | "phone";
 
-/** A plan's result carries its steps (`browserTrail`, `desktopTrail`): the plan call itself isn't one. */
-const TRAIL_DATA: Record<TrailScreen, { data: string; plan: string }> = {
+/**
+ * A plan's result carries its steps (`browserTrail`, `desktopTrail`): the plan call itself isn't one. The phone tools
+ * have no plan: each call is one step.
+ */
+const TRAIL_DATA = {
   browser: { data: "browserTrail", plan: "browser_do" },
   desktop: { data: "desktopTrail", plan: "desktop_do" },
-};
+  phone: { data: null, plan: null },
+} as const satisfies Record<TrailScreen, { data: string | null; plan: string | null }>;
 
 /** A computer brain's call carries the bridge's prefix (`mcp__agentes__browser_open`); the screen whose trail it joins. */
 const screenTool = (name: string): { tool: string; screen: TrailScreen } | null => {
   const tool = name.replace(HARNESS_PREFIX, "");
   if (tool.startsWith("browser_")) return { tool, screen: "browser" };
   if (tool.startsWith("desktop_")) return { tool, screen: "desktop" };
+  if (tool.startsWith("phone_")) return { tool, screen: "phone" };
   return null;
 };
 
@@ -198,10 +226,10 @@ const withTrail = (list: BrowserTrailStep[] | undefined, more: BrowserTrailStep[
   [...(list ?? []), ...more].slice(-BROWSER_TRAIL_MAX);
 
 /**
- * Adds a browser or desktop call to `t`'s trail of that screen; any other tool
- * leaves it as it is. A plan (`browser_do`, `desktop_do`) isn't one step: its
- * steps come in its result (`absorbToolData`), each as the tool it stands for.
- * `failed` null: it hasn't run (it waits for a person).
+ * Adds a browser, desktop or phone call to `t`'s trail of that screen; any
+ * other tool leaves it as it is. A plan (`browser_do`, `desktop_do`) isn't one
+ * step: its steps come in its result (`absorbToolData`), each as the tool it
+ * stands for. `failed` null: it hasn't run (it waits for a person).
  */
 export function absorbBrowserCall(
   t: ToolSideEffects,
@@ -237,7 +265,15 @@ export type ArtifactLink = {
   /** A picture's size (`pictureSize`): its card's box before it loads. */
   width?: number;
   height?: number;
+  /** A phone's recording or screenshot (ADR 0215 §6): in a code session it opens as one of the session's tabs. */
+  capture?: ArtifactCapture;
 };
+
+/**
+ * Which phone took a recording or screenshot (ADR 0215 §6), on its file's link: the device tools set it, and the
+ * reply's `meta.artifacts` keeps it as it is. `device`: the phone's name; `seconds`: a recording's length.
+ */
+export type ArtifactCapture = { kind: "video" | "screenshot"; phoneId: string; device: string; seconds?: number };
 
 /**
  * Most files one reply carries as cards. A run that saves more (a hundred uploads, a batch of pictures) leaves the rest
@@ -246,7 +282,7 @@ export type ArtifactLink = {
 export const REPLY_FILES_MAX = 10;
 
 /** Adds files to the reply's cards: one per file, its newest version in the first one's place, up to `REPLY_FILES_MAX`. */
-function withArtifacts(list: ArtifactLink[] | undefined, more: ArtifactLink[]): ArtifactLink[] {
+export function withArtifacts(list: ArtifactLink[] | undefined, more: ArtifactLink[]): ArtifactLink[] {
   const out = [...(list ?? [])];
   for (const a of more) {
     const i = out.findIndex((x) => x.id === a.id);
@@ -292,7 +328,9 @@ export function absorbToolData(t: ToolSideEffects, data: Record<string, unknown>
   if (data.reacted) t.reacted = true;
   if (data.mediaSent) t.mediaSent = true;
   if (data.reported) t.reported = true;
-  const passed = data.passed as { reason?: unknown } | undefined;
+  // Only the `pass` tool's `{ reason }` (reply-policy.ts) ends the run without a message: a phone flow's `passed` says
+  // whether its test did, and never swallows the reply.
+  const passed = typeof data.passed === "object" ? (data.passed as { reason?: unknown } | null) : undefined;
   if (passed) t.passed = { reason: typeof passed.reason === "string" ? passed.reason : "" };
   if (typeof data.repo === "string") t.repo = data.repo;
   if (typeof data.deniedRepo === "string") t.deniedRepo = data.deniedRepo;
@@ -324,14 +362,25 @@ export function absorbToolData(t: ToolSideEffects, data: Record<string, unknown>
       step.profileName = profile.name;
     }
   }
+  // The call reached a phone (ADR 0215 §18): its step, absorbed just before, says which. A step that already says
+  // one keeps it: a simulator's start or stop names its phone too, but adds no step of its own.
+  const reached = t.phone?.at(-1);
+  if (typeof data.phoneId === "string" && reached && !reached.phoneId) reached.phoneId = data.phoneId;
   const task = data.handedTask as HandedTask | undefined;
   if (task && typeof task.issueId === "string" && typeof task.rootId === "string")
     t.tasks = [...(t.tasks ?? []).filter((x) => x.issueId !== task.issueId), task];
+  const started = data.routineRun as Partial<StartedRoutineRun> | undefined;
+  if (typeof started?.routineId === "string" && typeof started.runId === "string") {
+    const ref = { routineId: started.routineId, runId: started.runId };
+    t.routineRuns = [...(t.routineRuns ?? []).filter((r) => r.runId !== ref.runId), ref];
+  }
   const offer = pendingFeedbackOfferOf(data.feedbackOffer);
   if (offer) t.feedbackOffer = offer;
   const off = data.toolOff as { machineId?: unknown; tool?: unknown } | undefined;
   if (off && typeof off.machineId === "string" && typeof off.tool === "string")
     t.toolOff = { machineId: off.machineId, tool: off.tool };
+  const view = data.appView as SurfaceViewRef | undefined;
+  if (view && typeof view.kind === "string" && typeof view.id === "string") t.views = withView(t.views ?? [], view);
   const said = data.saidNow as { text?: unknown; messageId?: unknown } | undefined;
   if (said && typeof said.text === "string" && typeof said.messageId === "string")
     t.saidNow = [...(t.saidNow ?? []), { text: said.text, messageId: said.messageId }];
@@ -339,6 +388,10 @@ export function absorbToolData(t: ToolSideEffects, data: Record<string, unknown>
   if (update) t.memoryUpdates = [...(t.memoryUpdates ?? []), update];
   return update ?? null;
 }
+
+/** One button per page, where it was first asked for, as the outside chat's delivery keeps them (`viewLinksOf`). */
+const withView = (list: SurfaceViewRef[], view: SurfaceViewRef) =>
+  list.some((v) => v.kind === view.kind && v.id === view.id) ? list : [...list, view];
 
 /** Adds side effects gathered elsewhere (the bridge's) onto `t`. */
 export function mergeToolEffects(t: ToolSideEffects, e: ToolSideEffects | null | undefined) {
@@ -355,10 +408,13 @@ export function mergeToolEffects(t: ToolSideEffects, e: ToolSideEffects | null |
   if (e.deniedRepo) t.deniedRepo = e.deniedRepo;
   if (e.browser?.length) t.browser = withTrail(t.browser, e.browser);
   if (e.desktop?.length) t.desktop = withTrail(t.desktop, e.desktop);
+  if (e.phone?.length) t.phone = withTrail(t.phone, e.phone);
   if (e.tasks?.length) t.tasks = [...(t.tasks ?? []), ...e.tasks];
+  if (e.routineRuns?.length) t.routineRuns = [...(t.routineRuns ?? []), ...e.routineRuns];
   if (e.feedbackOffer) t.feedbackOffer = e.feedbackOffer;
   if (e.toolOff) t.toolOff = e.toolOff;
   if (e.saidNow?.length) t.saidNow = [...(t.saidNow ?? []), ...e.saidNow];
+  if (e.views?.length) t.views = e.views.reduce(withView, t.views ?? []);
 }
 
 const hasEffects = (e: ToolSideEffects) =>
@@ -375,10 +431,13 @@ const hasEffects = (e: ToolSideEffects) =>
       e.deniedRepo ||
       e.browser?.length ||
       e.desktop?.length ||
+      e.phone?.length ||
       e.tasks?.length ||
+      e.routineRuns?.length ||
       e.feedbackOffer ||
       e.toolOff ||
-      e.saidNow?.length,
+      e.saidNow?.length ||
+      e.views?.length,
   );
 
 /** The transcript key where the bridge leaves a computer-brain turn's side effects for the engine. */
@@ -530,6 +589,7 @@ type ChipEnd = {
   refusal?: string;
   requestId?: string;
   autoApproved?: { by: string | null; reads: boolean };
+  phoneId?: string;
 };
 
 /** The end's fields that say something. */
@@ -541,11 +601,16 @@ const endFields = (end: ChipEnd) => ({
   ...(end.refusal ? { refusal: end.refusal } : {}),
   ...(end.requestId ? { requestId: end.requestId } : {}),
   ...(end.autoApproved ? { autoApproved: end.autoApproved } : {}),
+  ...(end.phoneId ? { phoneId: end.phoneId } : {}),
 });
 
 /** The Tool Gateway's own refusal of a call (`data.refusal`), for the apps' words under its line. */
 const gatewayRefusal = (output: ToolOutput): Pick<ChipEnd, "refusal"> =>
   output.isError && typeof output.data?.refusal === "string" ? { refusal: output.data.refusal.slice(0, 40) } : {};
+
+/** The phone a call reached (`data.phoneId`, ADR 0215 §18): its line opens that phone's screen in a code session. */
+const reachedPhone = (output: ToolOutput): Pick<ChipEnd, "phoneId"> =>
+  typeof output.data?.phoneId === "string" ? { phoneId: output.data.phoneId } : {};
 
 /**
  * A permission check's end as the chat shows it: refused (the policy's own reason, and its code for the apps'
@@ -610,8 +675,11 @@ export async function invokeWithChip(
   const connector = def?.connectorLabel;
   // A short label for the UI (skill, issue, file); built-in tools only, never connector inputs.
   const builtIn = scope.turnTools !== null && !(connector || def?.connectionId);
-  // The agent's browser and desktop are ours on every brain (a computer brain's open names its site too), and so
-  // is the computer's permission check, which only exists on the bridge: its line says the command it checked.
+  // Taken before anything awaits: of reads started side by side, the first one called carries the words.
+  const words = takeStepWords(where.runId);
+  // The agent's browser, desktop and phones are ours on every brain (a computer brain's open names its site too, its
+  // phone call the phone), and so is the computer's permission check, which only exists on the bridge: its line says
+  // the command it checked.
   const screen = screenTool(use.name)?.tool;
   const prompt = use.name === PERMISSION_TOOL;
   const detail = screen
@@ -626,7 +694,6 @@ export async function invokeWithChip(
   const command = toolCommand(use.name, input);
   // The agent's line follows what it does now (ADR 0084 §10), beside the call, never in its way.
   if (def) void followWork(deps, ctx, def).catch(() => {});
-  const words = takeStepWords(where.runId);
   // What it wrote before staying quiet was never meant for people: shown, it would vanish with the pass. Before its line
   // on the way (`say_now`) it is that line again, which the chat already shows.
   const said = use.name === PASS_TOOL || isSayNow(use.name) ? undefined : words;
@@ -665,6 +732,7 @@ export async function invokeWithChip(
                 slip: outcome.output.isError === true && codeOf(outcome.output.content) === "tool.invalid_input",
                 ...gatewayRefusal(outcome.output),
                 autoApproved: outcome.autoApproved,
+                ...reachedPhone(outcome.output),
               },
       );
       // An action approved ahead went out (or couldn't): its cards, Aprovações and its routine's page show it.
@@ -684,11 +752,18 @@ type Located = { ctx: ToolContext; run: RunRow | null };
 
 /**
  * The code session of a conversation, for a tool context (ADR 0215): read only in a session's conversation, the same
- * place the run's own turn got.
+ * place the run's own turn got. `as`: the run or the task behind the call, so its tools know whether it writes there
+ * now (ADR 0215 §15), never claiming the write (only a run starting does).
  */
-const codeSessionOf = async (db: Database, orgId: string, channelId: string, agentId: string) =>
+const codeSessionOf = async (
+  db: Database,
+  orgId: string,
+  channelId: string,
+  agentId: string,
+  as: { runId: string } | { taskId: string },
+) =>
   (await getChannelCached(db, orgId, channelId))?.kind === "code"
-    ? await codeSessionContext(db, orgId, channelId, agentId)
+    ? await codeSessionContext(db, orgId, channelId, agentId, as)
     : null;
 
 /**
@@ -705,7 +780,7 @@ async function locate(db: Database, id: BridgeIdentity): Promise<Located> {
         and(eq(machineTasks.id, id.taskId), eq(machineTasks.orgId, id.orgId), eq(machineTasks.agentId, id.agentId)),
       );
     if (!task) throw new NotFoundError("Task not found");
-    const codeSession = await codeSessionOf(db, task.orgId, task.channelId, task.agentId);
+    const codeSession = await codeSessionOf(db, task.orgId, task.channelId, task.agentId, { taskId: task.id });
     return {
       run: null,
       ctx: {
@@ -726,7 +801,7 @@ async function locate(db: Database, id: BridgeIdentity): Promise<Located> {
     .from(agentRuns)
     .where(and(eq(agentRuns.id, id.runId), eq(agentRuns.orgId, id.orgId), eq(agentRuns.agentId, id.agentId)));
   if (!run) throw new NotFoundError("Run not found");
-  const codeSession = await codeSessionOf(db, run.orgId, run.channelId, run.agentId);
+  const codeSession = await codeSessionOf(db, run.orgId, run.channelId, run.agentId, { runId: run.id });
   return {
     run,
     ctx: {
@@ -740,6 +815,7 @@ async function locate(db: Database, id: BridgeIdentity): Promise<Located> {
       ...(codeSession ? { codeSession } : {}),
       replyInThread: run.replyInThread,
       ...(id.machineId ? { bridge: { machineId: id.machineId } } : {}),
+      ...(id.askOnly ? { askOnly: true } : {}),
       ...(run.brain ? { thinksWith: run.brain } : {}),
       // Tools on demand (ADR 0043): the same list the run's turns see.
       loadedGroups: loadedGroupsOf(run.state),
@@ -963,10 +1039,13 @@ export async function postPauseCards(tx: Executor, run: RunRow, requests: PauseR
   // root. The message that asked carries the thread's mark, and only then is the thread's row read.
   const confidential = isConfidential(trigger?.meta) && (await threadIsConfidential(tx, run.orgId, run.threadRootId));
   const home = brief?.deliverTo ?? { channelId: run.channelId, threadId: replyThreadOf({ ...run, confidential }) };
-  // A consulted run asks from the agents' DM, which no person reads: its questions and secret requests go where
-  // the person behind it asked, like its approvals (the gateway already placed those). Only a DM run answers one.
+  // A consulted run asks from the agents' DM, or a handed task's conversation the person isn't in
+  // (`asksThroughAsker`), which no person reads: its questions and secret requests go where the person behind it
+  // asked, like its approvals (the gateway already placed those).
   const origin =
-    !brief && run.trigger === "dm" && requests.questions.length + requests.secretRequestIds.length > 0
+    !brief &&
+    requests.questions.length + requests.secretRequestIds.length > 0 &&
+    (run.trigger === "dm" || (await asksThroughAsker(tx, run)))
       ? await consultationOrigin(tx, run.orgId, run.id)
       : null;
   const asked = origin ? { channelId: origin.channelId, threadId: origin.threadId } : home;
@@ -1276,13 +1355,14 @@ export async function suspendRunForTool(
 
   if (gated.type === "approval") {
     return {
-      content: `Waiting for a person to approve: ${gated.approval.title}. Stop now and end your turn; you'll be resumed with the decision.`,
+      content: `Asked a person to approve: ${gated.approval.title}.${gated.offers ? ` ${gated.offers}` : ""} ${APPROVAL_PAUSE_NEXT}`,
       pause: { kind: "approval", id: gated.approval.id },
     };
   }
   if (gated.type === "secret") {
     return {
-      content: "Waiting for a person to provide the secret. Stop now and end your turn; you'll be resumed.",
+      content:
+        "Waiting for a person to provide the secret: its card shows under your reply. Stop now and end your turn; you'll be resumed.",
       pause: { kind: "input", id: gated.requestId },
     };
   }

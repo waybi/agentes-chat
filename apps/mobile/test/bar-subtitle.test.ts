@@ -41,8 +41,16 @@ test("a title in words is always the system's own, however long and whatever sta
   expect(parts).not.toContain("titleFitsCentred");
 });
 
+test("a settings page keeps the system's title alone in its bar and says its line at the top of the page", () => {
+  // A drawn title with a line under it floated over the content scrolling under the bar (a skill's page).
+  const parts = read("src/features/settings/parts.tsx");
+  const page = parts.slice(parts.indexOf("function CompactPage({"), parts.indexOf("export function useUnsavedGuard"));
+  expect(page).toMatch(/<PushedHeader\s+title=\{title\}\s+solid=\{false\}\s+grouped/);
+  expect(page).not.toContain("subtitle={subtitle}");
+  expect(page).toMatch(/\{subtitle \? \(\s+<Text variant="footnote" tone="muted" style=\{styles\.line\}>/);
+});
+
 test("the screens hand their line to the bar", () => {
-  expect(read("src/features/settings/parts.tsx")).toMatch(/<PushedHeader\s+title=\{title\}\s+subtitle=\{subtitle\}/);
   expect(read("src/features/dashboards/ShareScreen.tsx")).toContain("subtitle={board.title}");
   expect(read("src/features/dashboards/OrganizeScreen.tsx")).toContain(
     'subtitle={home ? t("dashboards.home") : board.title}',

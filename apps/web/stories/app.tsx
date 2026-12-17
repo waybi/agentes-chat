@@ -1,19 +1,24 @@
-import type { ApiClient } from "@agenteschat/client";
+import type { ApiClient, SocketFactory } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { shownWhole } from "@agenteschat/client/lib/message-length";
 import { isAppLocale } from "@agenteschat/i18n/locale";
 import { redrawSkies, SKY_FRAME_MS, seededRandom, trackInput } from "@agenteschat/ui";
 import type { StoryContext, StoryObj } from "@storybook/react-vite";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
+import { createPortal } from "react-dom";
 import { AppProviders, type AppServices } from "@/app/providers";
 import { createQueryClient } from "@/app/query-client";
+import { DesktopWindowButtons } from "@/components/DesktopWindowButtons";
 import { type LocaleCode, loadI18n, rememberLocale } from "@/i18n";
+import { desktopWindowButtons } from "@/lib/desktop";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
 import { createToastStore } from "@/lib/toast";
 import { routeTree } from "@/routeTree.gen";
 import { createFakeApi, type FakeState, fakeLiveOf, NOW, seedState } from "../test/fake-api";
 import { createFakeAuth } from "../test/fake-auth";
 import { FakeSocket, fakeSockets } from "../test/fake-socket";
+import { fakeCallMedia } from "../test/fakes/calls";
+import { withAgentScreen } from "./agent-screen";
 import { type DesktopApp, openInDesktopApp } from "./desktop";
 import { englishAnswers, inEnglish } from "./english";
 import { forgetStorage } from "./fresh";
@@ -34,6 +39,10 @@ type ScreenOptions = {
   play?: StoryObj["play"];
   /** The story pictures the root's crash or not-found screen: any other story that lands on one fails. */
   notice?: boolean;
+  /** Writes the play leaves in flight (a row's loader while it invites), which the screen settles around. */
+  writes?: number;
+  /** Agents' desktops show a still picture, their browsers a still page (`agent-screen.ts`); else neither answers. */
+  agentScreen?: boolean;
   /** The page inside the desktop app's main window (`desktop.ts`), on a Mac with `{}`. */
   desktop?: DesktopApp;
 };
@@ -63,10 +72,19 @@ function fixClock() {
  * story's own changes, which may look a seeded name up, and after them, for what a fake's helper added.
  */
 const seeded = (option: ScreenOptions["state"]) => {
-  if (typeof option !== "function") return inEnglish(seedState(option));
-  const state = inEnglish(seedState());
+  if (typeof option !== "function") return inEnglish(asShipped(seedState(option)));
+  const state = inEnglish(asShipped(seedState()));
   return inEnglish(option(state) ?? state);
 };
+
+/**
+ * The tests' Walter sees every agent's work (`showActivity`). A person's account starts without it: the pictures show
+ * what a new account sees, and a story about the work turns it on.
+ */
+function asShipped(state: FakeState) {
+  for (const org of state.me?.organizations ?? []) org.showActivity = false;
+  return state;
+}
 
 async function startApp(path: string, options: ScreenOptions, globals: StoryContext["globals"]) {
   fixClock();
@@ -109,27 +127,46 @@ async function startApp(path: string, options: ScreenOptions, globals: StoryCont
   queryClient.setDefaultOptions({ ...defaults, queries: { ...defaults.queries, retry: false } });
   // The fake server is always reachable: every socket opens at once (a live file's goes to the fake live server).
   const sockets = fakeSockets({ live: fakeLiveOf.get(api)?.server });
+  const opened: SocketFactory = (url) => {
+    const socket = sockets.factory(url);
+    if (socket instanceof FakeSocket) queueMicrotask(() => socket.open());
+    return socket;
+  };
   const services: AppServices = {
     api,
     auth: createFakeAuth().auth,
     queryClient,
     i18n,
     toasts,
-    createSocket: (url) => {
-      const socket = sockets.factory(url);
-      if (socket instanceof FakeSocket) queueMicrotask(() => socket.open());
-      return socket;
-    },
+    createSocket: options.agentScreen ? withAgentScreen(opened) : opened,
+    connectCall: fakeCallMedia(api),
   };
   const router = createRouter({
     routeTree,
     history: createMemoryHistory({ initialEntries: [path] }),
     context: { queryClient, api },
   });
-  return { services, router };
+  return { services, router, sockets };
 }
 
 type App = Awaited<ReturnType<typeof startApp>>;
+
+/** Query a control by the accessible name the running story gives it, including a locale picked in the catalog. */
+export function storyI18n(context: { loaded: Record<string, unknown> }) {
+  return (context.loaded.app as App).services.i18n;
+}
+
+/** The server sends this tab an event for me or the workspace (a call ringing me), as its socket would. */
+export function serverSays(context: { loaded: Record<string, unknown> }, scope: "user" | "org", event: unknown) {
+  const { sockets } = context.loaded.app as App;
+  for (const socket of sockets.sockets)
+    if (socket.url.includes("/api/ws")) socket.push({ type: "event", scope, event });
+}
+
+/** Goes to another page of the app, as the sidebar would where it is open (a phone's is closed). */
+export async function goTo(context: { loaded: Record<string, unknown> }, path: string) {
+  await (context.loaded.app as App).router.navigate({ to: path });
+}
 
 const frame = () => new Promise((ok) => requestAnimationFrame(ok));
 // Taken before any story runs: a story may stop `performance.now` to hold its skies still.
@@ -153,7 +190,7 @@ const imageLoading = () =>
  * Waits until the router has arrived at the path and no read, write, picture or font has been in flight for `quietMs`: a
  * page's code split off or a dialog loaded on demand leaves a gap between one read and the next.
  */
-async function settled({ router, services }: App, quietMs = 300, timeoutMs = 15_000) {
+async function settled({ router, services }: App, writes = 0, quietMs = 300, timeoutMs = 15_000) {
   const until = clock() + timeoutMs;
   let quietSince = clock();
   // A smooth scroll to a section is a move too: it lands after the reads.
@@ -169,7 +206,7 @@ async function settled({ router, services }: App, quietMs = 300, timeoutMs = 15_
         !isLoading &&
         resolvedLocation?.href === location.href &&
         services.queryClient.isFetching() === 0 &&
-        services.queryClient.isMutating() === 0 &&
+        services.queryClient.isMutating() <= writes &&
         !imageLoading() &&
         // A canvas asks for its font only when it draws, and draws again once it has it.
         document.fonts.status === "loaded";
@@ -199,8 +236,8 @@ function rootNotice({ services: { i18n } }: App) {
 }
 
 /** Settles, then fails a story that landed on the root's crash or not-found screen without naming it, or the reverse. */
-async function arrived(app: App, notice = false) {
-  await settled(app);
+async function arrived(app: App, notice = false, writes = 0) {
+  await settled(app, writes);
   const shown = rootNotice(app);
   if (shown && !notice) throw new Error(`The page shows "${shown}" in place of its screen`);
   if (!shown && notice) throw new Error("The root's crash or not-found screen is not on the page");
@@ -239,6 +276,9 @@ export function screen(path: string, options: ScreenOptions = {}): StoryObj {
         <div data-whole-window="" style={{ position: "fixed", inset: 0, overflow: "hidden" }}>
           <AppProviders services={services}>
             <RouterProvider router={router} />
+            {/* On Windows the window's buttons, beside the app's root as `mountWindowButtons` puts them: over its
+                dialogs, which open in the page's body too. */}
+            {desktopWindowButtons() && createPortal(<DesktopWindowButtons />, document.body)}
           </AppProviders>
         </div>
       );
@@ -248,7 +288,7 @@ export function screen(path: string, options: ScreenOptions = {}): StoryObj {
       await arrived(app, options.notice);
       await options.play?.(context);
       // What the play opened may load its data late: it is pictured loaded.
-      await arrived(app, options.notice);
+      await arrived(app, options.notice, options.writes);
       await holdStill();
     },
   };

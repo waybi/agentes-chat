@@ -103,7 +103,7 @@ test("every refusal of linking says its cause in the person's words", () => {
     "surface.no_assistant": en.errors.surface.noAssistant,
     "surface.no_workspace": en.errors.surface.noWorkspace,
     "surface.link_gone": en.errors.surface.linkGone,
-    "surface.taken": en.errors.surface.taken,
+    "surface.accounts_full": en.errors.surface.accountsFull,
     "surface.undo_gone": en.errors.surface.undoGone,
     "surface.code_gone": en.errors.surface.codeGone,
   };

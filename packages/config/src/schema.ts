@@ -117,6 +117,18 @@ export const envVars = {
     section: "Server",
     example: "https://chat.example.com",
   },
+  DRIVE_PUBLIC_URL: {
+    schema: z
+      .string()
+      .trim()
+      .transform((url) => url.replace(/\/+$/, ""))
+      .refine(isOrigin, "must be an http or https origin such as https://files.example.com, with no path")
+      .optional(),
+    description:
+      "Optional origin for anonymous Drive links, including direct file URLs for agents. Point this host at the same server's /api/public-drive/, /s/ and /assets/ without a sign-in gate. It grants no app access. Unset: use the workspace's registered host or PUBLIC_URL.",
+    section: "Server",
+    example: "https://files.example.com",
+  },
   EXTRA_TRUSTED_ORIGINS: {
     schema: z
       .string()
@@ -200,6 +212,12 @@ export const envVars = {
     schema: z.coerce.number().int().min(0).default(4_000),
     description:
       "Load shedding: at this many of the apps' open sockets in one process, it is overloaded (see `LOAD_SHED_EVENT_LOOP_MS`): a new one is turned away until some close, and behind a proxy goes to another process. Each person has at most 50 per process. 0: no cap.",
+    section: "Server",
+  },
+  MACHINE_HELLOS_AT_ONCE: {
+    schema: z.coerce.number().int().min(0).default(16),
+    description:
+      "How many connected computers' hellos (the first message after each reconnect: a dozen database reads and writes) one process works on at once. One more is turned away and its computer tries again 2 to 10 seconds later, a moment of its own, so a restart that drops every computer at once doesn't take the whole database pool when they come back. One computer has at most one hello in the count; keep it under `DATABASE_POOL_MAX`. The process's vitals count the ones turned away. 0: no cap.",
     section: "Server",
   },
   OUTBOX_MAX_IN_FLIGHT: {
@@ -287,6 +305,12 @@ export const envVars = {
     schema: z.stringbool().default(false),
     description:
       "Forces sign-up open: anyone can create an account. When off (default), the **first** account can sign up (it becomes owner of the installation), and after it sign-up is by invitation only until the operator API's sign-up mode is set to open, live, with no restart (ADR 0078). Keep it off on a self-hosted instance reachable from the internet.",
+    section: "Sign-in",
+  },
+  SESSION_IDLE_DAYS: {
+    schema: z.coerce.number().int().min(0).max(400).optional(),
+    description:
+      "Days a sign-in lasts without use (at most 400, the longest a browser keeps a cookie); each day it is used starts the count again. 0 = as long as a browser allows: only 400 days with no use at all end it (signing out, a new password, a block or deleting the account still end it at once). Unset: 0 on a self-hosted server, 90 on agentes.chat Cloud.",
     section: "Sign-in",
   },
   OWNER_CLAIM_SHA256: {
@@ -478,28 +502,6 @@ export const envVars = {
       "Jev model for judgments over images (an agent finding a target on a screenshot of its browser or desktop). Needs a release that takes images.",
     section: "Agents",
   },
-  SCREEN_JUDGMENTS: {
-    schema: z.enum(["full", "small", "shadow"]).default("small"),
-    description:
-      "What an agent's screen checks and finds send the judge. `small` (default): what matters of a long page (its top, what changed, the lines with the check's words), and no judgment when the quoted words a check names are on the screen. `full`: the whole page, up to 60k characters. `shadow`: both at once; `full` decides, `small` is only compared, and each judgment writes a `screen judgment shadow` log line (a warning when they disagree) with both decisions and sizes, never the page's text. `shadow` asks the judge twice. Applies to `SCREEN_JUDGMENTS_ORGS`.",
-    section: "Agents",
-  },
-  SCREEN_JUDGMENTS_ORGS: {
-    schema: z
-      .string()
-      .optional()
-      .transform((value) =>
-        value
-          ?.split(",")
-          .map((entry) => entry.trim())
-          .filter(Boolean),
-      )
-      .pipe(z.array(z.uuid()).optional()),
-    description:
-      "The organization ids (separated by commas) that get `SCREEN_JUDGMENTS`; every other organization gets `full`. Unset (default): every organization gets it.",
-    section: "Agents",
-    example: "00000000-0000-4000-8000-000000000000",
-  },
   OPENAI_CHEAP_MODEL: {
     schema: modelId.default("gpt-6-luna"),
     description:
@@ -532,7 +534,7 @@ export const envVars = {
   AGENT_MAX_TOOL_TURNS: {
     schema: z.coerce.number().int().min(1).max(200).default(200),
     description:
-      "Maximum model calls in one agent run (each tool round trip is one, browser and desktop steps included). A backstop for runaway runs: a run that goes in circles stops long before it. Near it the agent wraps up, and a conversation run ends with Continuar.",
+      "Maximum model calls in one agent run (each tool round trip is one, browser and desktop steps included). A backstop for runaway runs: a run that goes in circles stops long before it. Near it a run whose last steps still bring something new goes on by itself with a fresh count, up to twice; otherwise the agent wraps up, and a conversation run ends with Continuar.",
     section: "Agents",
   },
   AGENT_WORK_MAX_PER_ORG: {
@@ -1363,7 +1365,7 @@ export const envVars = {
   OPERATOR_API_PORT: {
     schema: z.coerce.number().int().min(1).max(65535).default(3001),
     description:
-      "Port of the operator API's listener, on the same `HOST`; only with `OPERATOR_API_TOKEN` or `SURFACE_BRIDGE_TOKEN`. The compose file doesn't publish it: containers on the same Docker network reach it as `agentes:3001`.",
+      "Port of the operator API's listener, on the same `HOST`; only with `OPERATOR_API_TOKEN`, `SURFACE_BRIDGE_TOKEN` or `VOICE_BRIDGE_TOKEN`. The compose file doesn't publish it: containers on the same Docker network reach it as `agentes:3001`.",
     section: "Operator",
   },
   SURFACE_BRIDGE_TOKEN: {
@@ -1376,6 +1378,85 @@ export const envVars = {
     section: "Chat surfaces",
     example: "<output of openssl rand -base64 48>",
     secret: true,
+  },
+  VOICE_SERVICE_URL: {
+    schema: z.url().optional(),
+    description:
+      "Turns on calls with agents (ADR 0298): the address of a voice service that hosts the calls' media and gives agents a voice. The server asks it which workspaces may call, opens a room per call and invites agents. It must speak the voice-service protocol in the ADR. Needs `VOICE_SERVICE_TOKEN` and `VOICE_BRIDGE_TOKEN`. Unset (default): no calls, and nothing about them shows in the apps.",
+    section: "Chat",
+    example: "http://voice.internal:7890",
+  },
+  VOICE_SERVICE_TOKEN: {
+    schema: z
+      .string()
+      .min(32, "must be at least 32 characters. Generate one with `openssl rand -base64 48`")
+      .optional(),
+    description:
+      "What the server sends the voice service as `Authorization: Bearer`. Only with `VOICE_SERVICE_URL`. Generate with `openssl rand -base64 48`.",
+    section: "Chat",
+    example: "<output of openssl rand -base64 48>",
+    secret: true,
+  },
+  VOICE_BRIDGE_TOKEN: {
+    schema: z
+      .string()
+      .min(32, "must be at least 32 characters. Generate one with `openssl rand -base64 48`")
+      .optional(),
+    description:
+      "What the voice service sends back as `Authorization: Bearer` to `/api/voice/v1` on the operator API's listener (`OPERATOR_API_PORT`): what was said in a call, who came and went, an agent's spoken answers and the work it hands over. It opens nothing else there, and no other token opens it. Only with `VOICE_SERVICE_URL`, and must differ from every other token. Generate with `openssl rand -base64 48`.",
+    section: "Chat",
+    example: "<output of openssl rand -base64 48>",
+    secret: true,
+  },
+  VOICE_REPLY_URL: {
+    schema: z.url().optional(),
+    description:
+      "The calls' reply model (ADR 0298): the base address of an endpoint speaking `VOICE_REPLY_STYLE`'s API that agents' spoken answers in calls, the choice of who answers each turn (`VOICE_WHO_MODEL`) and the calls' recaps use, ahead of the workspace's own models, so a workspace with no API key of its own can still talk in a call. Only calls use it: never the chat's routing, agents' runs or anything else, and workspaces are never offered it. Each call goes through the Model Gateway and is recorded with the workspace and the agent at `VOICE_REPLY_PRICES`. On agentes.chat Cloud it must be a public https address, like workspaces' own endpoints. Needs `VOICE_REPLY_API_KEY`, `VOICE_REPLY_MODEL` and `VOICE_REPLY_PRICES`. Unset (default): calls use the workspace's own models.",
+    section: "Chat",
+    example: "https://api.example.com/v1",
+  },
+  VOICE_REPLY_STYLE: {
+    schema: z.enum(["openai", "anthropic"]).optional(),
+    description:
+      "The API the calls' reply model endpoint speaks, as for workspaces' own endpoints: `openai` (default), Chat Completions, with `VOICE_REPLY_URL` the address requests go to `/chat/completions` under, version path included (`https://api.example.com/v1`); or `anthropic`, the Messages API, with `VOICE_REPLY_URL` the address without `/v1` (`https://api.example.com`; requests go to `/v1/messages`), which caches the prompt and turns thinking off for spoken answers where the model allows. Only with `VOICE_REPLY_URL`.",
+    section: "Chat",
+    example: "openai",
+  },
+  VOICE_REPLY_API_KEY: {
+    schema: z.string().min(1).optional(),
+    description:
+      "The key the calls' reply model endpoint asks for, sent as `Authorization: Bearer` (`openai`) or `x-api-key` (`anthropic`). Only with `VOICE_REPLY_URL`.",
+    section: "Chat",
+    secret: true,
+  },
+  VOICE_REPLY_MODEL: {
+    schema: z.string().trim().min(1).max(200).optional(),
+    description: "The model id sent to the calls' reply model endpoint. Only with `VOICE_REPLY_URL`.",
+    section: "Chat",
+  },
+  VOICE_REPLY_PRICES: {
+    schema: z
+      .string()
+      .regex(
+        /^\s*\d+(\.\d+)?\s*,\s*\d+(\.\d+)?\s*(,\s*\d+(\.\d+)?\s*,\s*\d+(\.\d+)?\s*)?$/,
+        "must be two prices in US dollars per million tokens, input then output, such as 0.1,0.4, or four with a cache read and a cache write after them, such as 0.1,0.4,0.01,0.125",
+      )
+      .transform((value) => {
+        const [input = 0, output = 0, cacheRead, cacheWrite] = value.split(",").map(Number);
+        return { input, output, ...(cacheRead === undefined ? {} : { cacheRead, cacheWrite }) };
+      })
+      .optional(),
+    description:
+      "What the calls' reply model costs, in US dollars per million tokens: input, then output, then optionally a cache read and a cache write, comma-separated. Its calls' usage is recorded at these prices. Without the cache prices, the `anthropic` style records a cache read at a tenth of the input price and a cache write at 1.25 times it (that API's 5-minute cache), and the `openai` style both at the input price. Only with `VOICE_REPLY_URL`.",
+    section: "Chat",
+    example: "0.1,0.4",
+  },
+  VOICE_WHO_MODEL: {
+    schema: z.enum(["reply", "router"]).optional(),
+    description:
+      "Which model decides who answers each person's turn in a call (ADR 0298): `reply`, the calls' reply model (`VOICE_REPLY_*`, else the workspace's small model), or `router`, the router's fast judge. Each decision goes through the Model Gateway, recorded as router usage with the workspace and the agent. No answer in time means no agent answers that turn. Default: `reply`. `router` needs a calibrated router judge.",
+    section: "Chat",
+    example: "reply",
   },
   SURFACE_NAME: {
     schema: z.string().trim().min(1).max(32).optional(),
@@ -1440,6 +1521,26 @@ export const envVars = {
     schema: z.url().default("https://app.agentes.chat/api/feedback/inbox"),
     description: "Where `FEEDBACK_RELAY` sends a feedback (as JSON in a POST).",
     section: "Operator",
+  },
+  SUPPORT_CHAT_URL: {
+    schema: z.url().optional(),
+    description:
+      "A Chatwoot-compatible support chat (optional): the address of its server. With `SUPPORT_CHAT_WEBSITE_TOKEN` and `SUPPORT_CHAT_HMAC_TOKEN`, the apps show Chat with us, which opens that server's chat page (`/widget`) in a panel, signed in as the person (their id, name and email, the workspace's id, their role and the app's version). Any of the three unset (default): no chat, and no page loads anything from it.",
+    section: "Operator",
+    example: "https://chat.example.com",
+  },
+  SUPPORT_CHAT_WEBSITE_TOKEN: {
+    schema: z.string().min(1).optional(),
+    description:
+      "The support chat's website inbox token (`SUPPORT_CHAT_URL`). Public: every signed-in browser and phone gets it.",
+    section: "Operator",
+  },
+  SUPPORT_CHAT_HMAC_TOKEN: {
+    schema: z.string().min(1).optional(),
+    description:
+      "The support chat's identity validation key (`SUPPORT_CHAT_URL`): this server signs each person's id with it (HMAC-SHA256), so the chat knows who they are and nobody can open another person's conversations. Never sent to an app.",
+    section: "Operator",
+    secret: true,
   },
   OPS_REPORT_EMAIL: {
     schema: z
@@ -1544,13 +1645,13 @@ export const envVars = {
     section: "Usage report",
   },
   ANALYTICS_API_URL: {
-    schema: z.url().optional(),
+    schema: z.url().optional().catch(undefined),
     description:
-      "Where product analytics goes: a collector this server forwards to, never the apps. It takes two things by `POST`: the apps' tracker calls at `<url>/t/<call>` (`e` a page or screen view, `ce` an event, `i` the signed-in person, `b` a view's duration, `h` a visit coming back; JSON bodies as `@agenteschat/analytics` defines them, forwarded at once as each app sends them to this server), and what happens inside the workspaces at `<url>` itself (a JSON batch in the Segment spec's shape, `{ batch: [...] }` of `identify` and `track` calls, and a `delete` for a person whose account is deleted, from the job queue). Views are routes' templates (`/org/$orgId/c/$channelId`), events come from a closed list with ids, counts and choices, and a signed-in person is said by account id, e-mail and language; never a name or anything anyone writes. On by default for each person; the onboarding says so, and each person turns it off there or under Settings › Your account. In the EEA, the UK and Switzerland, and wherever the country isn't known (it is read from Cloudflare's `CF-IPCountry`), it is off until the person allows it. Unset (default): nothing is sent, and the apps neither track nor show the switch.",
+      "Where product analytics goes: a collector this server forwards to, never the apps. It takes two things by `POST`: the apps' tracker calls at `<url>/t/<call>` (`e` a page or screen view, `ce` an event, `i` the signed-in person, `b` a view's duration, `h` a visit coming back; JSON bodies as `@agenteschat/analytics` defines them, forwarded at once as each app sends them to this server), and what happens inside the workspaces at `<url>` itself (a JSON batch in the Segment spec's shape, `{ batch: [...] }` of `identify` and `track` calls, and a `delete` for a person whose account is deleted, from the job queue). Views are routes' templates (`/org/$orgId/c/$channelId`), events come from a closed list with ids, counts and choices, and a signed-in person is said by account id, e-mail and language; never a name or anything anyone writes. On by default for each person; the onboarding says so, and each person turns it off there or under Settings › Your account. In the EEA, the UK and Switzerland, and wherever the country isn't known (it is read from Cloudflare's `CF-IPCountry`), it is off until the person allows it. Unset (default): nothing is sent, and the apps neither track nor show the switch. No `ANALYTICS_*` value ever stops the server: one that isn't valid, or set without this one, is left unused, with a warning at start.",
     section: "Product analytics",
   },
   ANALYTICS_API_KEY: {
-    schema: z.string().min(1).max(500).optional(),
+    schema: z.string().min(1).max(500).optional().catch(undefined),
     description:
       "The collector's key (`ANALYTICS_API_URL`), sent as `Authorization: Bearer <key>`. This server's alone: no app ever gets it.",
     section: "Product analytics",
@@ -1560,7 +1661,8 @@ export const envVars = {
     schema: z
       .string()
       .regex(/^[A-Za-z0-9_]{1,16}$/)
-      .default("pa_"),
+      .default("pa_")
+      .catch("pa_"),
     description:
       "The prefix of the web tracker's cookies and stored keys: `<prefix>vid` (the visitor, a year), `<prefix>sid` and `<prefix>sts` (the session, half an hour without anything), `<prefix>ref` and `<prefix>utm` (where the visit came from and its campaign). With `ANALYTICS_COOKIE_DOMAIN`, a website on that domain whose tracker uses the same names shares its visitor with the app, so a visit before sign-up joins the account.",
     section: "Product analytics",
@@ -1569,10 +1671,21 @@ export const envVars = {
     schema: z
       .string()
       .regex(/^\.?[a-z0-9-]+(\.[a-z0-9-]+)+$/)
-      .optional(),
+      .optional()
+      .catch(undefined),
     description:
       "The parent domain the web tracker's cookies go on (`.example.com`), shared with a website there. Unset: the browser's own storage, for this server's site alone.",
     section: "Product analytics",
+  },
+  ANALYTICS_WEB_SCRIPT_URL: {
+    schema: z
+      .url({ protocol: /^https$/ })
+      .optional()
+      .catch(undefined),
+    description:
+      "An extra analytics script for the web app (an https address), loaded only for signed-in people with analytics on. Unset (default): none.",
+    section: "Product analytics",
+    example: "https://example.com/analytics.js",
   },
   LOG_LEVEL: {
     schema: z.enum(["debug", "info", "warn", "error"]).default("info"),

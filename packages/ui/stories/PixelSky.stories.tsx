@@ -20,15 +20,13 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
-export const Violet: Story = { args: { options: glowOptions("violet") } };
+export const Violet: Story = { args: { options: () => glowOptions("violet") } };
 export const SeeThrough: Story = { name: "See-through (bare)", args: { options: glowOptions("amber", "--bg", true) } };
 export const Narrow: Story = {
   args: { options: glowOptions("green") },
-  decorators: [
-    (Story) => (
-      <div style={{ width: 96 }}>
-        <Story />
-      </div>
-    ),
-  ],
+  render: (args) => (
+    <div style={{ ...box, width: 96 }}>
+      <PixelSky {...args} />
+    </div>
+  ),
 };

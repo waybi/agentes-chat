@@ -65,6 +65,8 @@ export function linkPreviewRoutes(deps: AppDeps) {
       // An app from before `messageId` gets no card: only a message's own link is ever read.
       const allowed = messageId ? await mayPreviewLink(deps.db, user.id, orgId, messageId, url) : false;
       const preview = allowed ? await previews.preview(url) : null;
+      // A link no agent made up: its site's icon is kept too (ADR 0278 §9).
+      if (allowed) void deps.extras?.siteIcons?.name([new URL(url).hostname]);
       // The app keeps it for as long: a conversation scrolled back and forth asks once.
       c.header("Cache-Control", "private, max-age=3600");
       return c.json({ preview }, 200);

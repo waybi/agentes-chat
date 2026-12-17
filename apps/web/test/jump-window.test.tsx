@@ -45,5 +45,5 @@ test("a quote above the mounted window is brought into it and lit", async () => 
 
   const early = document.querySelector<HTMLElement>('[data-message-id="m-early"]');
   expect(early).toBeTruthy();
-  expect(early?.classList.contains("ac-msg--focus")).toBe(true);
+  expect(early?.hasAttribute("data-message-focus")).toBe(true);
 });

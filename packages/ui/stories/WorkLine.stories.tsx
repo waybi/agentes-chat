@@ -15,7 +15,7 @@ const meta = {
   title: "Kit/Chat/WorkLine",
   component: WorkLine,
   subcomponents: { WorkLineAction, WorkPlan },
-  args: { tone: "working", text: "In the background · 12 min · next update in ~8 min" },
+  args: { tone: "working", text: "In the background · 12 min" },
   decorators: [
     (Story) => (
       <div style={{ maxWidth: 480 }}>
@@ -46,7 +46,13 @@ export const Done: Story = {
   },
 };
 export const Failed: Story = {
-  args: { tone: "failed", text: "Failed after 3 min", update: "The Acme calendar refused the connection.", actions },
+  args: {
+    tone: "failed",
+    text: "Failed after 3 min",
+    update: "The Acme calendar refused the connection.",
+    // Over: nothing left to stop, only the way to the task.
+    actions: <WorkLineAction onClick={fn()}>Task #42</WorkLineAction>,
+  },
 };
 export const Stopped: Story = { args: { tone: "stopped", text: "Stopped by Walter" } };
 export const WithUpdate: Story = {

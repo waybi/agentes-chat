@@ -13,7 +13,7 @@ const meta = {
 export default meta;
 
 /** `#jev` brings the card into view, as the desktop app's row does. */
-const PATH = `/org/${ORG_ID}/settings/usage#jev`;
+const PATH = `/org/${ORG_ID}/settings/usage?tab=accounts#jev`;
 const body = () => within(document.body);
 
 const KEY: JevKey = {
@@ -70,6 +70,6 @@ export const RemoveKey: StoryObj = screen(PATH, {
   state: jev({}),
   play: async () => {
     await userEvent.click(within(await card()).getByRole("button", { name: "Delete" }));
-    await body().findByRole("dialog", { name: "Remove the Jev key?" }, { timeout: 5000 });
+    await body().findByRole("dialog", { name: "Delete the Jev key?" }, { timeout: 5000 });
   },
 });

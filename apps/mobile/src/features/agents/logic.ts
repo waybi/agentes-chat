@@ -14,14 +14,15 @@ import type {
   PreviewMeta,
   Proposal,
 } from "@agenteschat/client";
-import { asksAt, levelOf, resourcesOf } from "@agenteschat/client/lib/access-levels";
+import { asksAt, type Level, levelOf, resourcesOf } from "@agenteschat/client/lib/access-levels";
 import { agentSections } from "@agenteschat/client/lib/agent-groups";
 import { ownsAgentAs } from "@agenteschat/client/lib/agent-owner";
+import { lowerFirst } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { planLabel, planOfAccount } from "@agenteschat/client/lib/no-ai";
 import { can } from "@agenteschat/client/lib/permissions";
 import { isOutOfOffice } from "@agenteschat/client/lib/presence";
-import { reviewWords } from "@agenteschat/client/lib/proposals";
+import { type ChangeState, changeState, removalOf, reviewWords } from "@agenteschat/client/lib/proposals";
 import { isAuto, providerLabel } from "@agenteschat/client/lib/providers";
 import { splitPinned } from "@agenteschat/client/lib/sidebar-view";
 import { type WorkItem, workByAgent } from "@agenteschat/client/lib/working";
@@ -458,6 +459,8 @@ export interface UseLine {
   /** The app's connection, for its mark (`ConnectorIcon`); null for built-in areas. */
   connectionId: string | null;
   level: "read" | "write" | "some";
+  /** The levels it offers, for the picker that changes it in its row (an area may have no reading of its own). */
+  levels: readonly Level[];
   /** The viewer's own personal connection (the agent's tree holds no one else's): it works only when they ask. */
   personal: boolean;
 }
@@ -477,10 +480,45 @@ export function usesOf(access: AgentAccess | null | undefined): { lines: UseLine
       label: r.kind === "connector" || !r.area ? { text: r.label } : { area: r.area },
       connectionId: r.connectionId,
       level: level === "custom" ? "some" : level,
+      levels: r.levels,
       personal: r.connectionId !== null && personal.has(r.connectionId),
     });
   }
   return { lines: lines.sort((a, b) => Number(a.personal) - Number(b.personal)), asks };
+}
+
+/**
+ * A line as it shows while a level picked in its row saves: the level asked for, so the row never shows the old one
+ * in between. "No access" keeps the row until the save is done (it leaves the list then).
+ */
+export function lineAsked(line: UseLine, asked: Record<string, Level> | undefined): UseLine {
+  const level = asked?.[line.key];
+  return level && level !== "none" ? { ...line, level } : line;
+}
+
+/** One of the workspace's apps the agent doesn't use yet, for "Add an app". */
+export interface FreeApp {
+  key: string;
+  name: string;
+  /** The app's connection, for its mark. */
+  connectionId: string | null;
+  /** Where it starts: its first level past "No access", reading where it has one (as the web's overview). */
+  first: Level;
+}
+
+/** The workspace's apps (the viewer's own personal ones after the team's) the agent has no access to yet. */
+export function freeAppsOf(access: AgentAccess | null | undefined): FreeApp[] {
+  if (!access) return [];
+  const personal = new Set(access.connectors.filter((c) => c.ownerUserId).map((c) => c.connectionId));
+  return resourcesOf(access)
+    .filter((r) => r.kind === "connector" && levelOf(r) === "none")
+    .sort((a, b) => Number(personal.has(a.connectionId ?? "")) - Number(personal.has(b.connectionId ?? "")))
+    .map((r) => ({
+      key: r.id,
+      name: r.label,
+      connectionId: r.connectionId,
+      first: r.levels.includes("read") ? "read" : "write",
+    }));
 }
 
 /**
@@ -535,6 +573,7 @@ export function proposalOutcome(
     Proposal,
     | "status"
     | "stale"
+    | "askedAt"
     | "decidedBy"
     | "decidedByAgent"
     | "reviewed"
@@ -557,7 +596,13 @@ export function proposalOutcome(
   });
   if (p.stale) return { ...ended(t("proposals.stale")), why: null };
   if (p.status === "pending")
-    return { reviewing: true, applied: false, words: t("mobile.proposals.reviewing"), why: null, at: null };
+    return {
+      reviewing: true,
+      applied: false,
+      words: t(p.askedAt ? "proposals.waitingAdmin" : "mobile.proposals.reviewing"),
+      why: null,
+      at: null,
+    };
   if (p.status === "undone") {
     const by = p.undoneBy;
     const words = !by
@@ -588,4 +633,59 @@ export function proposalOutcome(
       true,
     );
   return ended(agent ? t("mobile.proposals.leftOutBy", agentGrammar(agent)) : t("mobile.proposals.leftOut"));
+}
+
+/** A change whose words are a text (instructions, the workspace's context, a skill), not a setting's values. */
+export const changesText = (p: Pick<Proposal, "target">) =>
+  p.target.type === "agent_instructions" || p.target.type === "org_context" || p.target.type === "skill";
+
+/** How a change's bubble in a conversation reads its rows (ADR 0092, amendment of 2026-12-08), as on the web. */
+export interface ChangeBubbleWords {
+  states: ChangeState[];
+  /** The viewer may make every row: the bubble asks, with the request's button. */
+  asking: boolean;
+  /** Every row was made (or made and undone): the sentence says it as the agent's receipt. */
+  made: boolean;
+  undone: boolean;
+  /** Asking to delete an agent: "Delete" and what goes with it. */
+  deleting: boolean;
+  /** A line per row: they ended apart, or each changes a setting of its own. */
+  each: boolean;
+  /** How the whole change stands, in the foot line ("Reviewing…", "Left out: why"), when the rows agree. */
+  state: string | null;
+  /** Each row's words on its own line; a made row says who made it. */
+  rows: (string | null)[];
+}
+
+export function changeBubbleWords(
+  t: TFunction,
+  locale: string,
+  rows: Proposal[],
+  meId: string | null,
+): ChangeBubbleWords {
+  const states = rows.map(changeState);
+  const asking = states.every((s) => s === "ask");
+  const deleting = asking && removalOf(rows) === "delete";
+  // How one row stands, or null when the sentence says it all (made, or the viewer's to make).
+  const said = rows.map((p, i) => {
+    const state = states[i];
+    if (state === "made" || state === "ask") return null;
+    if (state === "stale") return t(changesText(p) ? "proposals.line.stale" : "proposals.line.staleAgent");
+    const why = state === "leftOut" ? reviewWords(t, p) : null;
+    return why
+      ? t("proposals.line.leftOut", { why: lowerFirst(why, p.reviewLocale ?? locale) })
+      : proposalOutcome(t, p, meId).words;
+  });
+  const settings = rows.some((p) => !changesText(p));
+  const each = rows.length > 1 && (said.some((w) => w !== said[0]) || (settings && !deleting));
+  return {
+    states,
+    asking,
+    made: states.every((s) => s === "made" || s === "undone"),
+    undone: states.every((s) => s === "undone"),
+    deleting,
+    each,
+    state: each ? null : (said[0] ?? null),
+    rows: rows.map((p, i) => said[i] ?? (states[i] === "made" ? proposalOutcome(t, p, meId).words : null)),
+  };
 }

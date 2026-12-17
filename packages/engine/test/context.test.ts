@@ -6,9 +6,9 @@ import {
   type AgentRun,
   agentSystemText,
   buildRunContext,
-  CODE_SESSION_LINE,
   CONTINUE_THE_CONVERSATION,
   changedForSession,
+  computerPrompt,
   conversationText,
   createAgent,
   deviceRoster,
@@ -17,7 +17,9 @@ import {
   handOffsBlock,
   insertMessage,
   type Message,
+  messageLink,
   nowLine,
+  OLDER_MESSAGES_NOTE,
   openAgentDm,
   ownFolderPath,
   PLAIN_WORDS_LINE,
@@ -244,16 +246,24 @@ test("every brain is told to say what it does in plain words, not the names of i
   expect(text).not.toContain("Tool names, ids and code stay as they are");
 });
 
-test("a new top-level message reads the replies shown under earlier messages, not only the top level", async () => {
+test("a reply from another thread is linked background, never the assistant's last answer here", async () => {
   const post = (body: string) =>
     postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body });
   const earlier = await post("@dev clone the repo");
-  await insertMessage(f.db, {
+  const reply = await insertMessage(f.db, {
     orgId: f.org.id,
     channelId: f.general.id,
     threadId: earlier.id,
     author: { type: "agent", agentId: f.agent.id, runId: null, hop: 1, stretchId: null },
     body: "The clone hung.",
+  });
+  await insertMessage(f.db, {
+    orgId: f.org.id,
+    channelId: f.general.id,
+    threadId: earlier.id,
+    author: { type: "agent", agentId: f.agent.id, runId: null, hop: 1, stretchId: null },
+    body: "A private reminder",
+    meta: { notice: { kind: "follow_up", text: "Check the old clone" } },
   });
   // That run answered: it ended (a new message in the channel would otherwise join it while it works).
   await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.triggerMessageId, earlier.id));
@@ -261,10 +271,71 @@ test("a new top-level message reads the replies shown under earlier messages, no
   const runs = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, trigger.id));
   const ctx = await buildRunContext(f.db, runs[0] as NonNullable<(typeof runs)[0]>, f.agent, { maxMessages: 10 });
   expect(ctx.messages).toEqual([
-    { role: "user", content: "[ana]: @dev clone the repo" },
-    { role: "assistant", content: "The clone hung." },
-    { role: "user", content: "[ana]: @dev why did it hang?" },
+    {
+      role: "user",
+      content: [
+        "[ana]: @dev clone the repo",
+        `[You, in another thread (${messageLink(f.org.id, reply)})]: The clone hung.`,
+        "(current message) [ana]: @dev why did it hang?",
+      ].join("\n\n"),
+    },
   ]);
+  expect(systemText(ctx.system)).toContain("Answer the current request here");
+});
+
+test("the main timeline reads a hand-off result once and still sees later replies with their source", async () => {
+  const write = (body: string, threadId?: string, meta?: Record<string, unknown>) =>
+    insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      author: { type: "agent", agentId: f.agent.id, runId: null, hop: 1, stretchId: null },
+      body,
+      threadId,
+      meta,
+    });
+  const root = await insertMessage(f.db, {
+    orgId: f.org.id,
+    channelId: f.general.id,
+    author: { type: "person", userId: f.owner.id },
+    body: "Check staging.",
+  });
+  await write("I asked for a check.", root.id);
+  const detail = await insertMessage(f.db, {
+    orgId: f.org.id,
+    channelId: f.general.id,
+    threadId: root.id,
+    author: { type: "person", userId: f.owner.id },
+    body: "Use the beta build.",
+  });
+  const reply = await write("All checks passed.", root.id);
+  await write(reply.body, undefined, { handOffResult: { fromMessageId: reply.id }, replyTo: { messageId: root.id } });
+  const later = await write("There is a new build.", root.id);
+  const trigger = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+    body: "@dev what is the latest?",
+  });
+  const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, trigger.id));
+  if (!run) throw new Error("no run");
+  const context = await buildRunContext(f.db, run, f.agent, { maxMessages: 10 });
+  const history = context.messages.map((m) => m.content).join("\n");
+  expect(history).not.toContain("I asked for a check.");
+  expect(history).toContain(`[ana, in another thread (${messageLink(f.org.id, detail)})]: ${detail.body}`);
+  expect(history.split(reply.body)).toHaveLength(2);
+  expect(context.messages.at(-1)?.content).toContain(messageLink(f.org.id, later));
+  // The session in the main timeline hasn't seen the answer written by a different session in the thread.
+  const resumed = computerPrompt({
+    runId: run.id,
+    orgId: f.org.id,
+    agentId: f.agent.id,
+    channelId: f.general.id,
+    threadRootId: null,
+    system: "",
+    tools: [],
+    session: { id: "s", machineId: "m", resume: true, cwd: "" },
+    trigger: trigger.body,
+    messages: context.messages.map((m) => ({ role: m.role, content: String(m.content) })),
+  });
+  expect(resumed.split(reply.body)).toHaveLength(2);
+  expect(resumed).toContain("You, result returned to this conversation");
 });
 
 test("history is capped at maxMessages, keeping the most recent", async () => {
@@ -287,6 +358,19 @@ test("history is capped at maxMessages, keeping the most recent", async () => {
   const runs = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, trigger.id));
   const ctx = await buildRunContext(f.db, runs[0] as NonNullable<(typeof runs)[0]>, f.agent, { maxMessages: 3 });
   expect(ctx.messages[0]?.content).toBe("[ana]: m3\n\n[ana]: m4\n\n(current message) [ana]: @dev go");
+  // Older messages were left out: the agent is told they exist and how to read them, only when it has tools to.
+  expect(ctx.stats).toMatchObject({ truncated: false, earlierCut: true });
+  expect(systemText(ctx.system)).not.toContain(OLDER_MESSAGES_NOTE);
+  const run = runs[0] as NonNullable<(typeof runs)[0]>;
+  const withTools = await buildRunContext(f.db, run, f.agent, { maxMessages: 3, toolsAvailable: true });
+  expect(systemText(withTools.system)).toContain(OLDER_MESSAGES_NOTE);
+  expect(withTools.system.find((b) => b.text === OLDER_MESSAGES_NOTE)?.conversation).toBe(true);
+  // Everything fits: no such line.
+  const whole = await buildRunContext(f.db, run, f.agent, { maxMessages: 30, toolsAvailable: true });
+  expect(whole.stats.earlierCut).toBe(false);
+  expect(systemText(whole.system)).not.toContain(OLDER_MESSAGES_NOTE);
+  // "How you work" says to read back when a message continues something not explained above.
+  expect(systemText(whole.system)).toContain("read back first (`read_conversation`, `search_context`)");
 });
 
 test("the hand-offs block: where each colleague is, an answer's start until it was heard, and no @ to copy", () => {
@@ -499,7 +583,6 @@ test("a computer brain's system text is the agent's: what a run gets by its tool
     maxMessages: 10,
     toolsAvailable: true,
     sayNow: true,
-    codeSessions: true,
     work: true,
     capabilities: Promise.resolve("# What you can do\n- Calendar: `list_events`"),
   });
@@ -512,15 +595,12 @@ test("a computer brain's system text is the agent's: what a run gets by its tool
   expect(agentSystemText(asked.system)).toBe(agentSystemText(handed.system));
   expect(agentSystemText(asked.system)).toContain("# How you work");
   const conversation = conversationText(asked.system);
-  for (const line of [SAY_NOW_LINE, CODE_SESSION_LINE, WORK_IN_BACKGROUND_LINE])
-    expect(agentSystemText(asked.system)).not.toContain(line);
-  expect(conversation).toContain(
-    `## How you work here\n${SAY_NOW_LINE}\n${CODE_SESSION_LINE}\n${WORK_IN_BACKGROUND_LINE}`,
-  );
+  for (const line of [SAY_NOW_LINE, WORK_IN_BACKGROUND_LINE]) expect(agentSystemText(asked.system)).not.toContain(line);
+  expect(conversation).toContain(`## How you work here\n${SAY_NOW_LINE}\n${WORK_IN_BACKGROUND_LINE}`);
   expect(conversation).toContain("## What you can do\n- Calendar: `list_events`");
   expect(conversationText(handed.system)).not.toContain("## How you work here");
   // The model brain reads every block where it always was: the lines stay in "How you work".
-  expect(systemText(asked.system)).toContain(`\n${SAY_NOW_LINE}\n${CODE_SESSION_LINE}\n${WORK_IN_BACKGROUND_LINE}`);
+  expect(systemText(asked.system)).toContain(`\n${SAY_NOW_LINE}\n${WORK_IN_BACKGROUND_LINE}`);
   // Nor does the session's key follow them: the same session goes on, and reads them again (`changedForSession`).
   expect(asked.sessionPrompt).toEqual(handed.sessionPrompt);
 });

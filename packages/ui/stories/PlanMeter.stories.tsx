@@ -13,9 +13,13 @@ const text: PlanMeterText = {
   resets: (iso) => `resets at ${hm(iso)}`,
   almost: "Almost at the limit",
   limited: (until) => (until ? `At the limit until ${hm(until)}` : "At the limit"),
+  paid: (by) => (by === "credits" ? "Using credits" : "Using extra usage"),
+  credits: (c) =>
+    c.left ? { name: "Credits", amount: c.unlimited ? "Unlimited" : String(c.balance ?? "Available") } : null,
   updated: (iso) => `Updated at ${hm(iso)}`,
   ago: (iso) => `updated at ${hm(iso)}`,
   stale: (iso) => `out of date, from ${hm(iso)}`,
+  lastRead: (windows, iso) => `${windows}: last read at ${hm(iso)}`,
   group: (name) => (name ? `Only ${name}` : "All models"),
 };
 
@@ -54,6 +58,17 @@ export const Almost: Story = {
       { kind: "five_hour", usedPercent: 84, resetsAt: at(HOUR) },
       { kind: "seven_day", usedPercent: 41, resetsAt: at(48 * HOUR) },
     ]),
+  },
+};
+export const Credits: Story = {
+  args: {
+    usage: usage(
+      [
+        { kind: "seven_day", usedPercent: 100, resetsAt: at(48 * HOUR) },
+        { kind: "five_hour", usedPercent: 12, resetsAt: at(HOUR) },
+      ],
+      { credits: { left: true, balance: 1250 }, creditsOn: true },
+    ),
   },
 };
 export const Critical: Story = {
@@ -118,7 +133,8 @@ export const ModelGroups: Story = {
     usage: usage([
       { kind: "five_hour", usedPercent: 40, resetsAt: at(2 * HOUR) },
       { kind: "seven_day", usedPercent: 55, resetsAt: at(48 * HOUR) },
-      { kind: "seven_day_opus", usedPercent: 75, resetsAt: at(48 * HOUR) },
+      { kind: "other", label: "Claude and GPT models · 7d", usedPercent: 75, resetsAt: at(48 * HOUR) },
+      { kind: "other", label: "Gemini models · 7d", usedPercent: 10, resetsAt: at(96 * HOUR) },
     ]),
   },
 };
@@ -135,6 +151,25 @@ export const WithChildren: Story = {
   },
 };
 export const Compact: Story = { args: { compact: true, label: "Acme account" } };
+export const CompactSegments: Story = {
+  name: "Compact, split by agent",
+  args: {
+    compact: true,
+    label: "Acme account",
+    usage: usage([
+      {
+        kind: "seven_day",
+        usedPercent: 46,
+        resetsAt: at(48 * HOUR),
+        segments: [
+          { key: "ada", value: 23, light: "#ae8cf7", deep: "#6e45d1" },
+          { key: "atlas", value: 13, light: "#5fcf8b", deep: "#1f8a4c" },
+          { key: "lodi", value: 8, light: "#f58aa6", deep: "#c9406a" },
+        ],
+      },
+    ]),
+  },
+};
 export const CompactAlmost: Story = {
   name: "Compact, almost",
   args: {

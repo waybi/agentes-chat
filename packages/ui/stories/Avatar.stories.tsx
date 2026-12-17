@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { gradientOf } from "../src/agent/engine.js";
 import { Avatar, AvatarStack } from "../src/components/Avatar";
 import { encodeRecipe, PORTRAIT_MARK, randomPerson } from "../src/person/engine.js";
+import { TEAM_NIGHT } from "../src/sky/math";
 
 // A drawn portrait travels as a photo address with its recipe after the mark; seeded, so the face never changes.
 const portrait = (seed: string) => `https://example.com/p.png${PORTRAIT_MARK}${encodeRecipe(randomPerson(seed))}`;
@@ -69,6 +71,41 @@ export const AgentStates: Story = {
     </div>
   ),
 };
+/**
+ * Unframed on a ground of its own that stays one lightness in either theme (a cover's light glow, the team's night):
+ * the ink beside its body, the headset's band and the zz, follows that ground. Asleep, the band keeps clear of the zz.
+ */
+export const OwnGround: Story = {
+  name: "On its own ground",
+  render: () => (
+    <div style={row}>
+      {(["light", "dark"] as const).map((ground) => (
+        <div
+          key={ground}
+          style={{
+            ...row,
+            padding: "32px 24px 16px",
+            borderRadius: 12,
+            background: ground === "light" ? gradientOf("violet")[0] : TEAM_NIGHT[2],
+          }}
+        >
+          {(["idle", "sleeping"] as const).map((state) => (
+            <Avatar
+              key={state}
+              kind="agent"
+              size="lg"
+              framed={false}
+              ground={ground}
+              state={state}
+              name="Iris"
+              appearance={{ color: "violet", eyes: "round", accessory: "headset" }}
+            />
+          ))}
+        </div>
+      ))}
+    </div>
+  ),
+};
 export const Presence: Story = {
   render: () => (
     <div style={row}>
@@ -81,6 +118,19 @@ export const Presence: Story = {
   ),
 };
 export const Badge: Story = { args: { badge: "12" } };
+/** In a call, while its voice is heard: the ring follows the face's shape. */
+export const Speaking: Story = {
+  render: () => (
+    <div style={row}>
+      {(["xs", "sm", "md"] as const).map((size) => (
+        <Avatar key={size} size={size} name="Walter" speaking />
+      ))}
+      {(["xs", "sm", "md"] as const).map((size) => (
+        <Avatar key={size} kind="agent" size={size} name="Ada" speaking />
+      ))}
+    </div>
+  ),
+};
 export const Stack: Story = {
   render: () => (
     <AvatarStack>

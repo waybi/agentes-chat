@@ -324,11 +324,15 @@ export type BrainEvent =
   | { type: "answer"; text: string }
   /** Fast failed (`message`: the provider's words) and this turn answered at standard speed. */
   | { type: "speed_fallback"; message: string }
+  /** Resume was asked, but the computer's CLI started a new session, given the whole conversation (`promptFresh`). */
+  | { type: "session_fresh" }
   /**
    * A computer brain started a call of its own: shown only, its `tool_call` with `executed` follows. `input`: what it
    * was given, from a newer runner (a code session shows its line while it runs, ADR 0215).
    */
   | { type: "tool_started"; id: string; name: string; input?: unknown }
+  /** What a command of the brain's own prints while it runs (Codex's), by its call: shown live in a code session. */
+  | { type: "tool_output"; id: string; stream: "stdout" | "stderr"; text: string }
   /** A file a tool of the brain's own made, in the agent's folder (Codex's image generation): shown with the reply. */
   | { type: "file"; path: string }
   /**

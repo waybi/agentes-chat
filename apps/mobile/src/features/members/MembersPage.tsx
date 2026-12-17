@@ -10,7 +10,6 @@ import {
 } from "@agenteschat/client";
 import { settingsFrozen } from "@agenteschat/client/lib/deletion";
 import { knownErrorText } from "@agenteschat/client/lib/errors";
-import { namesText } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
 import { removalLines } from "@agenteschat/client/lib/removal";
 import { isBelow, leaves, removes } from "@agenteschat/client/lib/roles";
@@ -21,13 +20,13 @@ import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
 import { useOrg } from "@/providers/org";
 import {
-  GroupedFooter,
   GroupedHeader,
   GroupedList,
   GroupedRow,
   Locked,
   PersonAvatar,
   type RowMenuItem,
+  rowFace,
   useRevealCount,
   useToast,
 } from "@/ui";
@@ -41,7 +40,7 @@ import { Face } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useMeId } from "../shared/hooks";
 import { errorHaptic, Loaded, successHaptic, useLatest } from "../shared/parts";
-import { invitersOf, memberActions, memberLine, membersByName, outsideLine, whenWords } from "./logic";
+import { memberActions, memberLine, membersByName, outsideLine, whenWords } from "./logic";
 
 /** What leads each of a person's actions in their row's menu. */
 const ACT_ICON = { roles: "shield", leave: "out", remove: "trash" } as const;
@@ -207,8 +206,10 @@ const MemberRow = memo(function MemberRow({
   ];
   return (
     <GroupedRow
-      leading={<Face who={{ type: "person", id: m.userId }} size={30} live={false} presence ring={ring} />}
+      leading={<Face who={{ type: "person", id: m.userId }} size={rowFace(30)} live={false} presence ring={ring} />}
       label={mine ? `${m.name}${t("common.youSuffix")}` : m.name}
+      // A long name wraps: the row is the only place it is read whole.
+      labelLines={2}
       sub={sub}
       {...(outside ? { belowText: outside } : {})}
       {...(mine ? {} : { onPress: () => onMessage(m) })}
@@ -286,18 +287,15 @@ export function useRemoveFlow() {
 }
 
 /**
- * A member who may not invite (ADR 0090 §7): "Sugerir pessoa", which reaches the people who invite as a request, who
- * they are, and the suggestions still waiting, each to take back.
+ * A member who may not invite (ADR 0090 §7): "Sugerir pessoa", which reaches the people who invite as a request, and
+ * the suggestions still waiting, each to take back.
  */
 function Suggestions() {
   const { t, i18n } = useTranslation();
   const { orgId } = useOrg();
   const toast = useToast();
-  const people = usePeople(orgId).data ?? [];
-  const roles = useRoles(orgId).data?.roles ?? [];
   const waiting = useMySuggestions(orgId).data ?? [];
   const cancel = useCancelSuggestion(orgId);
-  const inviters = invitersOf(people, roles);
 
   const cancelIt = async (id: string) => {
     try {
@@ -320,11 +318,6 @@ function Suggestions() {
       <GroupedList>
         <GroupedRow icon="plus" label={t("members.suggest.button")} onPress={() => router.push("/suggest-person")} />
       </GroupedList>
-      <GroupedFooter>
-        {inviters.length > 0
-          ? t("members.suggest.lead", { count: inviters.length, names: namesText(t, inviters, 2) })
-          : t("members.suggest.leadNoNames")}
-      </GroupedFooter>
       {waiting.length > 0 ? (
         <>
           <GroupedHeader>{t("members.suggest.mine")}</GroupedHeader>
@@ -332,7 +325,7 @@ function Suggestions() {
             {waiting.map((s) => (
               <GroupedRow
                 key={s.id}
-                leading={<PersonAvatar name={s.email} size={30} />}
+                leading={<PersonAvatar name={s.email} size={rowFace(30)} />}
                 label={s.email}
                 labelLines={2}
                 sub={t("members.suggest.waiting", { when: whenWords(t, i18n.language, s.createdAt) })}

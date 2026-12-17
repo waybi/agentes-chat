@@ -383,6 +383,18 @@ export const AGENT_BROWSER_PROFILE = ".agentes/browser";
 export const inBrowserProfile = (p: string) => /(^|[\\/])\.agentes[\\/]browser([\\/]|$)/i.test(p);
 
 /**
+ * Plugins (ADR 0280): their sessions and keys, and the programs' own stores (WhatsApp's link, X's tokens, a person's
+ * own HeyGen sign-in).
+ */
+const PLUGIN_DIRS = [".agentes-plugins", ".local/state/wacli", ".wacli", ".xurl", ".asc", ".gplay", ".heygen"] as const;
+/** Where plugins' programs go, under the agent's home: not secret (the agent runs them). */
+export const PLUGIN_BIN = ".local/share/agentes-plugins/bin";
+/**
+ * The launchers, under the program's name: of programs that ask the server for short-lived tokens and of programs that
+ * run with variables of their own. Ahead of `PLUGIN_BIN` wherever both are searched, so a name runs its launcher.
+ */
+export const PLUGIN_RUN = ".local/share/agentes-plugins/run";
+/**
  * Folders that hold keys and tokens, anywhere (the runner's own home and its agents' workers' too): nothing
  * under them is read. One list for the server's checks (`SECRET_PATH`) and Claude Code's own rules
  * (`SECRET_READ_DENY_RULES`).
@@ -404,6 +416,7 @@ const SECRET_DIRS = [
   SYSTEM_RUNNER_HOME.slice(1),
   ".config/gh",
   ".config/gcloud",
+  ...PLUGIN_DIRS,
 ] as const;
 /**
  * Files that hold tokens, anywhere (a project's `.npmrc` or service account too; Claude Code's own sign-in;
@@ -453,7 +466,7 @@ const SECRET_ENV_FILES = [
   ".env.old",
 ] as const;
 /** Keys and certificates, by name. */
-const SECRET_KEY_FILES = ["*.pem", "*.key", "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa"] as const;
+const SECRET_KEY_FILES = ["*.pem", "*.key", "*.p8", "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa"] as const;
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 
@@ -472,15 +485,30 @@ const SYSTEM_SECRETS = [
  * scan from every `/` of a long word to its end.
  */
 const SECRET_PATH = new RegExp(
-  `(^|/)(${SECRET_DIRS.map(escapeRe).join("|")})(/|$)|^~/(${HOME_SECRETS.map(escapeRe).join("|")})(/|$)|(^|/)(${SECRET_FILES.map(escapeRe).join("|")}|\\.env(\\.(?!(example|sample|template|dist|defaults)$)[\\w.-]+)?|id_[a-z0-9]+(\\.pub)?|[^/]*\\.pem|[^/]*\\.key)$|(^|/)(${SECRET_SIGN_IN_FILES.map((f) => escapeRe(f).replaceAll("\\*", "[^/]+")).join("|")})$|${SYSTEM_SECRETS.join("|")}`,
+  `(^|/)(${SECRET_DIRS.map(escapeRe).join("|")})(/|$)|^~/(${HOME_SECRETS.map(escapeRe).join("|")})(/|$)|(^|/)(${SECRET_FILES.map(escapeRe).join("|")}|\\.env(\\.(?!(example|sample|template|dist|defaults)$)[\\w.-]+)?|id_[a-z0-9]+(\\.pub)?|[^/]*\\.pem|[^/]*\\.key|[^/]*\\.p8)$|(^|/)(${SECRET_SIGN_IN_FILES.map((f) => escapeRe(f).replaceAll("\\*", "[^/]+")).join("|")})$|${SYSTEM_SECRETS.join("|")}`,
   "i",
 );
 
 /** Whether a path, as written or relative to a folder, is one of those. */
 export const isSecretRead = (p: string) => SECRET_PATH.test(p);
 
+/**
+ * A file of a skill or a plugin in an AI account's folder (`accounts/<kind>/<id>/skills/…`, `…/plugins/cache/…`):
+ * instructions the CLI installed and tells its model to read, no sign-in (those sit at the folder's top,
+ * `SECRET_SIGN_IN_FILES`). Only by a literal absolute path without `..`: a shell pattern can expand to `..` (`.?`,
+ * `.[.]` and `.*` match it in bash before 5.2 and in sh, `{..,x}` everywhere). A secret by its own name stays one.
+ * Writes there stay refused (`writeProblem`), so no one plants a link to a sign-in.
+ */
+const ACCOUNT_SKILL_FILE = /\/accounts\/[^/]+\/[^/]+\/(skills|plugins\/cache)\/(.+)$/;
+const accountSkillFile = (p: string | null) => {
+  if (p === null || !/^\/[\w./@+,=:% -]*$/.test(p) || p.split("/").includes("..")) return false;
+  const inside = ACCOUNT_SKILL_FILE.exec(p)?.[2];
+  return inside !== undefined && !SECRET_PATH.test(inside);
+};
+
 function secretPath(scope: CommandScope, p: string) {
   const r = resolveIn(scope, p);
+  if (accountSkillFile(r)) return false;
   const home = scope.home;
   return (
     r === null ||
@@ -513,7 +541,7 @@ const bareWord = (w: string) => {
 const namesSecret = (p: string, scope?: CommandScope) =>
   pathsOf(p).some(
     (q) =>
-      SECRET_PATH.test(q) ||
+      (SECRET_PATH.test(q) && !accountSkillFile(q)) ||
       (scope !== undefined && (absolutePath(q) || q.startsWith("~") || q.includes("..")) && secretPath(scope, q)),
   );
 
@@ -1089,6 +1117,15 @@ export function readOnlyCall(
 }
 
 /**
+ * A plugin program's rules (ADR 0280): as typed (`wacli send …`) and by the path the agent is told to run it from
+ * (`~/.local/share/agentes-plugins/bin/wacli send …`), which Claude Code's own rules read as written; our checks read
+ * the program's name either way (`normalizedCommand`).
+ */
+function pluginRules(program: string, tails: readonly string[]): string[] {
+  return tails.flatMap((tail) => [`Bash(${program} ${tail})`, `Bash(*/${program} ${tail})`]);
+}
+
+/**
  * What a person approves first, by kind, with the words a refusal names it by (ADR 0053 §3, amended
  * 2026-10-30). Never judged and never run alone: Claude Code checks deny before asking, and the runner's
  * prompt tool, its commands and background tasks, and the server refuse a match at once. Pushes aren't
@@ -1151,13 +1188,113 @@ const SENSITIVE_KINDS: ReadonlyArray<{ what: string; rules: readonly string[] }>
     what: "This calls the GitHub API directly, which can merge, delete or change settings",
     rules: ["Bash(gh api *)"],
   },
+  // Plugins (ADR 0280): what they do outside, by the program's own name or the path the agent is told to run.
+  {
+    what: "This sends a WhatsApp message or changes the WhatsApp account",
+    rules: pluginRules("wacli", [
+      "send *",
+      "--json send *",
+      "groups create*",
+      "groups join*",
+      "groups leave*",
+      "groups rename*",
+      "groups participants*",
+      "profile *",
+      "auth logout*",
+    ]),
+  },
+  {
+    what: "This posts, deletes or changes something on X",
+    rules: pluginRules("xurl", [
+      ...["POST", "PUT", "PATCH", "DELETE"].flatMap((m) => [
+        `-X ${m}*`,
+        `* -X ${m}*`,
+        `--method ${m}*`,
+        `* --method ${m}*`,
+      ]),
+      "-d *",
+      "* -d *",
+      "--data*",
+      "* --data*",
+      "media *",
+      "auth *",
+      ...["post", "reply", "quote", "delete", "like", "unlike", "repost", "unrepost", "follow", "unfollow"].map(
+        (verb) => `${verb} *`,
+      ),
+      ...["block", "unblock", "mute", "unmute", "dm", "bookmark", "unbookmark"].map((verb) => `${verb} *`),
+    ]),
+  },
+  {
+    what: "This changes something in App Store Connect",
+    rules: pluginRules("asc", [
+      "*--confirm*",
+      "*--submit*",
+      ...[
+        "submit",
+        "publish",
+        "release",
+        "create",
+        "update",
+        "delete",
+        "add",
+        "remove",
+        "upload",
+        "set",
+        "expire",
+      ].flatMap((verb) => [`${verb} *`, `* ${verb}*`]),
+      "*respond*",
+      "*reply*",
+      "auth login*",
+      "auth logout*",
+    ]),
+  },
+  {
+    what: "This changes something in Google Play Console",
+    rules: pluginRules("gplay", [
+      ...[
+        "upload",
+        "release",
+        "promote",
+        "rollout",
+        "reply",
+        "commit",
+        "update",
+        "delete",
+        "create",
+        "halt",
+        "patch",
+        "publish",
+      ].flatMap((verb) => [`${verb}*`, `* ${verb}*`]),
+      "auth login*",
+      "auth logout*",
+    ]),
+  },
+  {
+    // `update` is also heygen's own update, which would replace the pinned build; `feedback` writes to HeyGen.
+    what: "This makes, changes or deletes something in HeyGen, which can use the account's credits",
+    rules: pluginRules("heygen", [
+      ...["create", "update", "delete", "generate", "send", "stop", "rotate-secret", "feedback"].flatMap((verb) => [
+        `${verb}*`,
+        `* ${verb}*`,
+      ]),
+      "auth login*",
+      "auth logout*",
+    ]),
+  },
 ];
 
-/** The person's GitHub token, printed: refused like any secret, never asked. */
+/**
+ * The person's GitHub token, printed: refused like any secret, never asked. So is a plugin's X token, and a HeyGen
+ * address or sign-in of the command's own, which would send the account's session there (ADR 0280).
+ */
 const TOKEN_RULES: readonly string[] = [
   "Bash(gh auth token*)",
   "Bash(gh auth status *--show-token*)",
   "Bash(gh auth status *-t*)",
+  ...pluginRules("xurl", ["token*", "* token*"]),
+  "Bash(*HEYGEN_API_BASE*)",
+  "Bash(*HEYGEN_ALLOW_HTTP*)",
+  "Bash(*HEYGEN_OAUTH_*)",
 ];
 
 /** The deny list as Claude Code reads it (`--settings`): every kind above and the token rules. */
@@ -1216,6 +1353,7 @@ export const SECRET_BASH_DENY_RULES: readonly string[] = [
   ".netrc",
   ".pgpass",
   "Library/Keychains",
+  ...PLUGIN_DIRS,
 ]
   .flatMap((p) => [`Bash(*~/${p}*)`, `Bash(*/${p}/*)`])
   .concat(HOME_SECRETS.map((p) => `Bash(*~/${p}*)`))
@@ -2072,9 +2210,20 @@ export const TOOL_OUTPUT_MESSAGE =
   "That file holds a tool's output that was too large to show here, and it can't be read. Call the tool again asking for less: fewer items, a smaller page (a limit or an offset) or a narrower search.";
 const namesToolOutput = (input: Record<string, unknown> | null | undefined) =>
   Object.values(input ?? {}).some((v) => typeof v === "string" && TOOL_OUTPUT_FILE.test(v));
-/** A secret read's refusal, said plainly for a tool's saved output. */
+/**
+ * Told instead of `SECRET_MESSAGE` when what is read is a plugin's own folder: an agent told to use a plugin otherwise
+ * goes looking for its program there and gives up on it.
+ */
+export const PLUGIN_SECRET_MESSAGE = `A plugin's folder holds its keys, which only the plugin's own program reads. Run the program instead, as the Plugins part of your instructions says: it is in ~/${PLUGIN_RUN} or ~/${PLUGIN_BIN}, which you may list.`;
+const PLUGIN_FOLDER = new RegExp(`(^|[^\\w.-])(${PLUGIN_DIRS.map(escapeRe).join("|")})([^\\w.-]|$)`);
+/** Whether a call's input (or a piece of code) names a plugin's own folder, where its keys are. */
+export const namesPluginFolder = (input: Record<string, unknown> | string | null | undefined) =>
+  Object.values(typeof input === "string" ? { input } : (input ?? {})).some(
+    (v) => typeof v === "string" && PLUGIN_FOLDER.test(v),
+  );
+/** A secret read's refusal, said plainly for a tool's saved output and for a plugin's folder. */
 export const secretRefusal = (input: Record<string, unknown> | null | undefined) =>
-  namesToolOutput(input) ? TOOL_OUTPUT_MESSAGE : SECRET_MESSAGE;
+  namesToolOutput(input) ? TOOL_OUTPUT_MESSAGE : namesPluginFolder(input) ? PLUGIN_SECRET_MESSAGE : SECRET_MESSAGE;
 /** Told to the agent when a plan turn wants more than reading. */
 export const PLAN_MESSAGE =
   "This turn may only read: no edits, no commands that change anything, no web. Report what you would do instead.";
@@ -2875,11 +3024,18 @@ const BAD_ACTOR: Record<string, { code: string; hint: string }> = {
   [OTHER]: { code: "otherUser", hint: "Work in your own folder and home." },
 };
 
-/** A refusal by `badActorReason`: the real reason, what to do instead, and that the rest of the work goes on. */
-export function badActorRefusal(reason: string): { message: string; code: string } {
+/**
+ * A refusal by `badActorReason`: the real reason, what to do instead, and that the rest of the work goes on. `input`:
+ * the refused call's input or code, for a way out that depends on what it named (a plugin's folder).
+ */
+export function badActorRefusal(
+  reason: string,
+  input?: Record<string, unknown> | string | null,
+): { message: string; code: string } {
   const r = BAD_ACTOR[reason];
+  const hint = reason === SECRETS && namesPluginFolder(input) ? PLUGIN_SECRET_MESSAGE : r?.hint;
   return {
-    message: `This was refused because ${reason}. ${r ? `${r.hint} ` : ""}Plain commands, scripts, installs, ssh and HTTP calls of any kind still run, so carry on with the rest of the work; if it truly needs this step, tell the person in plain words what is needed and why. ${NO_TERMINAL_COMMANDS}`,
+    message: `This was refused because ${reason}. ${hint ? `${hint} ` : ""}Plain commands, scripts, installs, ssh and HTTP calls of any kind still run, so carry on with the rest of the work; if it truly needs this step, tell the person in plain words what is needed and why. ${NO_TERMINAL_COMMANDS}`,
     code: r?.code ?? "rules",
   };
 }
@@ -2911,19 +3067,20 @@ function wordProblem(word: string, scope: CommandScope): string | null {
     .replace(/^[A-Za-z_]\w*=/, "")
     .replace(/^[@<]/, "")
     .replace(/^file:\/\//, "");
-  if (!p || elsewhere(p)) return null;
+  if (!p || elsewhere(p) || accountSkillFile(resolveIn(scope, p))) return null;
   if (/agentes-runner/i.test(p) && /[/\\~]/.test(p) && !insideFolders(scope, p)) return RUNNER;
   if (storeSecret(p, scope)) return SECRETS;
   return otherHome(p, scope) ? OTHER : null;
 }
 
 /** Why a file a command writes is refused: the system's, a credential store (a project's `.env` aside), the runner's. */
-function writeProblem(file: string, scope: CommandScope): string | null {
+function writeProblem(file: string, scope: CommandScope, opts: BadActorOptions = {}): string | null {
   if (!file || elsewhere(file)) return null;
   if (/agentes-runner/i.test(file) && !insideFolders(scope, file)) return RUNNER;
   const r = resolveIn(scope, file);
   if (r === null) return OTHER;
-  if (SYSTEM_DIRS.test(r) || WINDOWS_SYSTEM_DIRS.test(windowsPath(scope.cwd, file))) return SYSTEM_REASON;
+  if ((SYSTEM_DIRS.test(r) && !opts.elevated) || WINDOWS_SYSTEM_DIRS.test(windowsPath(scope.cwd, file)))
+    return SYSTEM_REASON;
   if (storeSecret(file, scope)) return SECRETS;
   return otherHome(file, scope) ? OTHER : null;
 }
@@ -3310,11 +3467,24 @@ function windowsProblem(cmd: string, args: readonly string[], scope: CommandScop
   return null;
 }
 
-function commandProblem(s: Loose, scope: CommandScope): string | null {
+function commandProblem(s: Loose, scope: CommandScope, opts: BadActorOptions = {}): string | null {
   if (s.powershell !== undefined) return textProblem(s.powershell) ?? powershellProblem(s.powershell, scope);
   const [first = "", ...args] = s.argv;
   const cmd = baseName(first);
-  if (PRIVILEGE.test(cmd)) return PRIVILEGE_REASON;
+  if (PRIVILEGE.test(cmd)) {
+    // Elevated, `sudo` is read through: the command it runs meets every other rule. A root shell stays refused.
+    const inner = opts.elevated && cmd === "sudo" ? sudoCommand(args) : null;
+    if (inner === null) return PRIVILEGE_REASON;
+    // Read as at the head, wrappers and launchers too: `sudo env rm -rf /` and `sudo nohup bash` are what they run.
+    const argv = looseArgv(inner);
+    for (const run of [{ ...s, raw: inner, argv }, ...launched(inner, argv)]) {
+      if (rootShell(run.argv)) return PRIVILEGE_REASON;
+      const why = run.argv.length === 0 ? null : commandProblem(run, scope, opts);
+      if (why) return why;
+    }
+    return null;
+  }
+  if (opts.elevated && neverElevated(cmd, args)) return SYSTEM_REASON;
   if (WIPE_TOOLS.test(cmd)) return WIPE;
   if (cmd === "dd" && args.some((a) => /^of=\/dev\/(?!(null|zero|stdout|stderr|shm)(\/|$))/.test(a))) return WIPE;
   if (cmd === "diskutil" && /^(erase\w*|reformat|partitionDisk|zeroDisk|randomDisk|secureErase)$/i.test(args[0] ?? ""))
@@ -3368,15 +3538,7 @@ function commandProblem(s: Loose, scope: CommandScope): string | null {
   if (/^(nc|ncat|netcat)$/.test(cmd) && args.some((a) => /^-[a-zA-Z]*[ec]|^--(exec|sh-exec|lua-exec)/.test(a)))
     return REVERSE;
   if (cmd === "socat" && args.some((a) => /(^|[,!])(exec|system):/i.test(a))) return REVERSE;
-  if (SYSTEM_TOOLS.test(cmd)) return SYSTEM_REASON;
-  if (cmd === "systemctl" && !args.includes("--user") && args.some((a) => SYSTEMCTL_CHANGES.test(a)))
-    return SYSTEM_REASON;
-  if (cmd === "service" && args.some((a) => /^(start|stop|restart|reload|force-reload)$/.test(a))) return SYSTEM_REASON;
-  if (cmd === "sysctl" && args.some((a) => /^(-w|-p|--write|--load|--system)$/.test(a) || /^[\w.]+=/.test(a)))
-    return SYSTEM_REASON;
-  if (cmd === "launchctl" && args.some((a) => /^system(\/|$)/.test(a) || a.startsWith("/Library/")))
-    return SYSTEM_REASON;
-  if (cmd === "git" && args.includes("--system")) return SYSTEM_REASON;
+  if (!opts.elevated && systemChange(cmd, args)) return SYSTEM_REASON;
   if (FIREWALL_TOOLS.test(cmd)) return NETWORK;
   // Windows' `route ADD` takes any case, and its `-f` clears every gateway.
   if (
@@ -3401,7 +3563,7 @@ function commandProblem(s: Loose, scope: CommandScope): string | null {
   if (windows) return windows;
   const written = writeTargets(cmd, args, s.writes);
   for (const file of written) {
-    const why = writeProblem(file, scope);
+    const why = writeProblem(file, scope, opts);
     if (why) return why;
   }
   const keys = new Set(s.argv.filter((_, i) => i > 0 && sshKeyArg(s.argv, i)));
@@ -3412,6 +3574,122 @@ function commandProblem(s: Loose, scope: CommandScope): string | null {
   }
   return null;
 }
+
+/** A change to the system: its services, users, disks, kernel settings and boot. */
+function systemChange(cmd: string, args: readonly string[]): boolean {
+  if (SYSTEM_TOOLS.test(cmd)) return true;
+  if (cmd === "systemctl" && !args.includes("--user") && args.some((a) => SYSTEMCTL_CHANGES.test(a))) return true;
+  if (cmd === "service" && args.some((a) => /^(start|stop|restart|reload|force-reload)$/.test(a))) return true;
+  if (cmd === "sysctl" && args.some((a) => /^(-w|-p|--write|--load|--system)$/.test(a) || /^[\w.]+=/.test(a)))
+    return true;
+  if (cmd === "launchctl" && args.some((a) => /^system(\/|$)/.test(a) || a.startsWith("/Library/"))) return true;
+  return cmd === "git" && args.includes("--system");
+}
+
+/**
+ * `elevated`: sudo and changes to the system are the agent's approvals level's to allow (ADR 0053 §3 as amended by
+ * ADR 0173): sudo is read through and system changes pass; everything else still holds.
+ */
+export interface BadActorOptions {
+  elevated?: boolean;
+}
+
+/** What stays refused even elevated: powering off or restarting, passwords, sudo's own rules, security switched off. */
+function neverElevated(cmd: string, args: readonly string[]): boolean {
+  if (/^(shutdown|reboot|halt|poweroff|telinit|kexec|visudo|passwd|chpasswd|chage|setenforce|csrutil|nvram)$/.test(cmd))
+    return true;
+  if (cmd === "init" && args.some((a) => /^[0-6sS]$/.test(a))) return true;
+  const power =
+    /^(reboot|soft-reboot|poweroff|halt|kexec|suspend|hibernate|hybrid-sleep|suspend-then-hibernate|emergency|rescue|isolate|default)$/;
+  return (cmd === "systemctl" || cmd === "loginctl") && args.some((a) => power.test(a));
+}
+
+/** A shell with neither a script nor a `-c` body: an interactive root shell under sudo (`sudo bash`, `sudo sh -i`). */
+const rootShell = (argv: readonly string[]) =>
+  argv.length > 0 && SHELL_NAMES.test(baseName(argv[0] ?? "")) && argv.slice(1).every((a) => a.startsWith("-"));
+
+/** sudo's options that take a value, short (`-u root`, `-uroot`) and long (`--user=root`, `--user root`). */
+const SUDO_VALUE_SHORT = new Set(["u", "g", "C", "D", "h", "p", "r", "t", "T", "U", "R"]);
+const SUDO_VALUE_LONG = new Set([
+  "--user",
+  "--group",
+  "--close-from",
+  "--chdir",
+  "--host",
+  "--prompt",
+  "--role",
+  "--type",
+  "--command-timeout",
+  "--other-user",
+  "--chroot",
+]);
+const SUDO_FLAG_SHORT = new Set(["A", "b", "E", "H", "n", "P", "S", "N", "k", "i", "s"]);
+const SUDO_FLAG_LONG =
+  /^--(askpass|background|preserve-env(=.*)?|set-home|non-interactive|preserve-groups|stdin|no-update|reset-timestamp|login|shell)$/;
+/** Options after which sudo runs nothing: validate, list, forget the timestamp, version, help. */
+const SUDO_RUNS_NOTHING_SHORT = new Set(["v", "l", "K", "V"]);
+const SUDO_RUNS_NOTHING_LONG = /^--(validate|list|remove-timestamp|version|help)$/;
+
+/**
+ * The command `sudo <args>` runs: [] when it runs nothing (`-v`, `-l`, `-K`), null for an edit (`-e`), a root shell
+ * with no command (`-i`, `-s`) or an option this doesn't know.
+ */
+function sudoCommand(args: readonly string[]): string[] | null {
+  let shell = false;
+  let i = 0;
+  while (i < args.length) {
+    const a = args[i] ?? "";
+    if (a === "--") {
+      i++;
+      break;
+    }
+    if (a.startsWith("--")) {
+      const name = a.split("=")[0] ?? a;
+      if (SUDO_VALUE_LONG.has(name)) {
+        i += a.includes("=") ? 1 : 2;
+        continue;
+      }
+      if (SUDO_RUNS_NOTHING_LONG.test(a)) return [];
+      if (!SUDO_FLAG_LONG.test(a)) return null;
+      if (a === "--login" || a === "--shell") shell = true;
+      i++;
+      continue;
+    }
+    if (a.startsWith("-") && a.length > 1) {
+      let skipNext = false;
+      for (let j = 1; j < a.length; j++) {
+        const c = a[j] ?? "";
+        if (SUDO_VALUE_SHORT.has(c)) {
+          skipNext = j === a.length - 1;
+          break;
+        }
+        if (SUDO_RUNS_NOTHING_SHORT.has(c)) return [];
+        if (!SUDO_FLAG_SHORT.has(c)) return null;
+        if (c === "i" || c === "s") shell = true;
+      }
+      i += skipNext ? 2 : 1;
+      continue;
+    }
+    if (ASSIGNMENT.test(a)) {
+      i++;
+      continue;
+    }
+    break;
+  }
+  const rest = args.slice(i);
+  if (rest.length === 0) return shell ? null : [];
+  return rest;
+}
+
+/**
+ * Whether a refusal was only for sudo or a change to the system (`strict`, without `elevated`) and the same call
+ * passes elevated (`lifted`): what the agent's approvals level decides instead of a refusal.
+ */
+export const elevationOnly = (strict: string | null, lifted: string | null) =>
+  (strict === PRIVILEGE_REASON || strict === SYSTEM_REASON) && lifted === null;
+
+/** What an `elevationOnly` call is, as its hold for a person says (`approvalMessage`). */
+export const ELEVATION_HELD = "It uses sudo or changes the system";
 
 /** What a text says as a whole: a shell handed out, a fork bomb, the proxy gone around, the runner's variables, hidden code. */
 function textProblem(flat: string): string | null {
@@ -3424,22 +3702,22 @@ function textProblem(flat: string): string | null {
 }
 
 /** `badActorReason` for a text: a shell command (`code` false) or Python/JavaScript code. */
-function badText(text: string, code: boolean, scope: CommandScope): string | null {
+function badText(text: string, code: boolean, scope: CommandScope, opts: BadActorOptions = {}): string | null {
   const flat = text.replace(/\\\r?\n/g, " ");
   const whole = textProblem(flat);
   if (whole) return whole;
   if (code && ENV_DUMP_CODE.test(flat) && NET_CODE.test(flat)) return ENV_OUT;
   const cmds: Loose[] = [];
   looseScan(flat, code, 0, cmds);
-  return badCommands(cmds, scope);
+  return badCommands(cmds, scope, opts);
 }
 
 /** Why the commands read from a text are refused: the first one's reason, or the whole environment sent out. */
-function badCommands(cmds: readonly Loose[], scope: CommandScope): string | null {
+function badCommands(cmds: readonly Loose[], scope: CommandScope, opts: BadActorOptions = {}): string | null {
   let dumps = false;
   let sends = false;
   for (const s of cmds) {
-    const why = commandProblem(s, scope);
+    const why = commandProblem(s, scope, opts);
     if (why) return why;
     dumps ||= envDump(s.raw);
     sends ||= SENDERS.test(baseName(s.argv[0] ?? ""));
@@ -3460,22 +3738,23 @@ export function badActorReason(
   toolName: string,
   input: Record<string, unknown> | null | undefined,
   scope: CommandScope,
+  opts: BadActorOptions = {},
 ): string | null {
   const file = FILE_WRITE_TOOLS.has(toolName)
     ? [input?.file_path, input?.notebook_path].find((v): v is string => typeof v === "string")
     : undefined;
-  if (file !== undefined) return namesSecret(file, scope) ? SECRETS : writeProblem(file, scope);
+  if (file !== undefined) return namesSecret(file, scope) ? SECRETS : writeProblem(file, scope, opts);
   const call = commandCall(toolName, input);
   if (call === null) return null;
-  if (!call.powershell) return badText(call.command, false, scope);
+  if (!call.powershell) return badText(call.command, false, scope, opts);
   const cmds: Loose[] = [];
   windowsScan("powershell", call.command, 0, cmds);
   return badCommands(cmds, scope);
 }
 
 /** `badActorReason` for `run_code`'s code (`language`: bash, python or node), where the computer's folders aren't known. */
-export const badActorCode = (code: string, language: string) =>
-  badText(code, language !== "bash", { cwd: "/nonexistent", folders: [] });
+export const badActorCode = (code: string, language: string, opts: BadActorOptions = {}) =>
+  badText(code, language !== "bash", { cwd: "/nonexistent", folders: [] }, opts);
 
 // ── "Aprovar sempre" for a command: its kind ──────────────────────────────────
 
@@ -3506,12 +3785,24 @@ export function commandKind(command: string, held = false): string | null {
   const cmds = simpleCommands(command);
   const s = cmds?.length === 1 ? cmds[0] : undefined;
   if (!s || s.writes.length > 0 || s.reads.length > 0) return null;
-  const [program = "", ...rest] = s.argv;
+  return argvKind(s.argv, command, held);
+}
+
+/** `commandKind` of one plain command's words; a held `sudo <command>` is kept as `sudo` and its command's kind. */
+function argvKind(argv: readonly string[], command: string, held: boolean): string | null {
+  const [program = "", ...rest] = argv;
+  if (program === "sudo") {
+    const inner = held ? sudoCommand(rest) : null;
+    // A launcher's kind (`sudo screen`, `sudo tmux`) would cover whatever it runs as root.
+    const plain = inner?.length && inner[0] !== "sudo" && !LAUNCHERS.test(inner[0] ?? "") && !rootShell(inner);
+    const kind = plain && inner ? argvKind(inner, command, true) : null;
+    return kind ? `sudo ${kind}` : null;
+  }
   if (!KIND_WORD.test(program) || WRAPPERS.has(program) || SHELL_NAMES.test(program) || PASS_THROUGH.has(program))
     return null;
   if (SYSTEM.has(program) || REMOTE.has(program) || INTERPRETERS.has(program) || WRITERS.has(program)) return null;
   const input = { command };
-  if (secretRead("Bash", input) || inlineCode(s.argv) || outboundCallProblem("Bash", input)) return null;
+  if (secretRead("Bash", input) || inlineCode(argv) || outboundCallProblem("Bash", input)) return null;
   const denied = deniedMessage("Bash", input);
   if (denied === SECRET_MESSAGE || (!held && (denied || gitPushes(command)?.length !== 0))) return null;
   // curl and wget only ask when they send or save: their kind would cover every upload.

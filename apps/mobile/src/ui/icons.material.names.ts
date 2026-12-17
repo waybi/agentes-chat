@@ -84,6 +84,7 @@ export const MATERIAL_NAMES: Record<IconName, string | null> = {
   drive: "folder",
   undo: "undo",
   issue: "radio_button_checked",
+  record: "radio_button_checked",
   gitPull: "merge",
   brain: "psychology",
   bolt: "bolt",
@@ -96,6 +97,7 @@ export const MATERIAL_NAMES: Record<IconName, string | null> = {
   text: "notes",
   eye: "visibility",
   down: "arrow_downward",
+  download: "download",
   wifi: "wifi",
   members: "group",
   person: "person",
@@ -111,6 +113,7 @@ export const MATERIAL_NAMES: Record<IconName, string | null> = {
   calendar: "calendar_today",
   message: "chat_bubble",
   plug: "power",
+  apps: "dashboard_customize",
   audienceEveryone: "groups",
   audienceOwner: "admin_panel_settings",
   spreadsheet: "table_chart",
@@ -138,6 +141,13 @@ export const MATERIAL_NAMES: Record<IconName, string | null> = {
   curve: "conversion_path",
   elbow: "turn_right",
   heading: "format_size",
+  call: "call",
+  callEnd: "call_end",
+  micOff: "mic_off",
+  video: "videocam",
+  videoOff: "videocam_off",
+  captions: "closed_caption",
+  hand: "back_hand",
 };
 
 /** The tab bar's glyphs on Android (`tabGlyphs.ts`): Agentes keeps our agent; the Drive is the folder (as `drive`). */

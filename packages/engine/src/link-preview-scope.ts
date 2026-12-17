@@ -1,6 +1,7 @@
 import { writtenUrls } from "@agenteschat/adapters";
 import { and, type Database, desc, eq, inArray, isNull, or, type SQL, schema, sql } from "@agenteschat/db";
 import { readableChannelIds } from "./channels";
+import { isConfidential } from "./confidential";
 import { linkPreviewKey } from "./link-previews";
 import { ownTyped } from "./message-origin";
 import { postedBySql } from "./message-place";
@@ -47,8 +48,31 @@ export async function mayPreviewLink(
   return typedWords(m).includes(url) || (await runReached(db, m, key)) || (await typedBefore(db, m, key));
 }
 
-async function runReached(db: Database, m: Message, key: string): Promise<boolean> {
-  if (m.authorType !== "agent" || !m.agentRunId) return false;
+/** The most links of one message whose sites are named (`messageSites`). */
+const SITES_PER_MESSAGE = 50;
+
+/**
+ * The hosts a new message names for their icons (ADR 0278 §9), by the rule above: the links its person typed, or the
+ * ones its agent's run found by a web search or opened, with the pages its browser showed. Never a confidential
+ * thread's.
+ */
+export async function messageSites(db: Database, orgId: string, messageId: string): Promise<string[]> {
+  const m = await getMessage(db, orgId, messageId);
+  if (!m || m.deletedAt || isConfidential(m.meta)) return [];
+  const keys = new Set(writtenUrls(typedWords(m)).flatMap((u) => linkPreviewKey(u) ?? []));
+  const written = new Set(writtenUrls(m.body).flatMap((u) => linkPreviewKey(u) ?? []));
+  if (m.authorType === "agent" && (written.size > 0 || m.meta.browser)) {
+    for (const { key, page } of await reachedByRun(db, m)) if (page || written.has(key)) keys.add(key);
+  }
+  return [...new Set([...keys].map((key) => new URL(key).hostname))].slice(0, SITES_PER_MESSAGE);
+}
+
+const runReached = async (db: Database, m: Message, key: string) =>
+  (await reachedByRun(db, m)).some((reached) => reached.key === key);
+
+/** The addresses an agent's run got from a web search or opened; `page`: its browser showed it. */
+async function reachedByRun(db: Database, m: Message): Promise<{ key: string; page: boolean }[]> {
+  if (m.authorType !== "agent" || !m.agentRunId) return [];
   const name = sql<string>`${agentRunSteps.data}->>'name'`;
   const steps = await db
     .select({ name, data: sql<{ url?: unknown; urls?: unknown } | null>`${agentRunSteps.data}->'data'` })
@@ -62,9 +86,14 @@ async function runReached(db: Database, m: Message, key: string): Promise<boolea
         sql`${agentRunSteps.data}->>'isError' is distinct from 'true'`,
       ),
     );
-  return steps.some(({ name, data }) => {
-    const urls = WEB_TOOLS.includes(name) ? data?.urls : [data?.url];
-    return Array.isArray(urls) && urls.some((u) => typeof u === "string" && linkPreviewKey(u) === key);
+  return steps.flatMap(({ name, data }) => {
+    const page = !WEB_TOOLS.includes(name);
+    const urls: unknown = page ? [data?.url] : data?.urls;
+    if (!Array.isArray(urls)) return [];
+    return urls.flatMap((u) => {
+      const key = typeof u === "string" ? linkPreviewKey(u) : null;
+      return key ? [{ key, page }] : [];
+    });
   });
 }
 
