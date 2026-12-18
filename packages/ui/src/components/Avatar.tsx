@@ -1,6 +1,5 @@
-import { createContext, type HTMLAttributes, type ReactNode, useContext, useLayoutEffect, useRef } from "react";
+import { createContext, type HTMLAttributes, type ReactNode, useContext } from "react";
 import type { Expression } from "../agent/engine.js";
-import { addLiveAgent, drawLive, type LiveAgent, wakeLiveAgents } from "../agent/live";
 import { cx } from "../cx";
 import { initialsOf } from "../names";
 import { recipeOfUrl } from "../person/engine.js";
@@ -83,87 +82,37 @@ const InStack = createContext(false);
 /** The first letter of initials, a letter with its accents (one code point or more). */
 const firstLetter = (initials: string) => initials.match(/^\P{M}\p{M}*/u)?.[0] ?? initials;
 
-/** A steady number per name, so agents next to each other move out of step. */
-const seedOf = (name: string) => {
-  let h = 0;
-  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) | 0;
-  return (Math.abs(h) % 1000) / 100;
-};
-
 /**
- * The agent itself, drawn by the agent engine on a canvas a bit larger than
- * the box (accessories reach past the body), in the shared live loop.
+ * Swiss monogram glyph for an agent (Scheme D):
+ * - Leading ASCII name (e.g. "Gemini管家") -> first uppercase letter ("G")
+ * - Trailing ASCII letter (e.g. "老K") -> that uppercase letter ("K")
+ * - CJK + digit (e.g. "执行助手2号") -> first CJK + digit ("执2")
+ * - Otherwise first CJK character, or fallback initials (max 2 chars; 1 char in stacks).
  */
-function AgentBody({
-  appearance,
-  state,
-  expression,
-  name,
-  reactionKey,
-  framed,
-  ground,
-  level,
-  gaze,
-}: {
-  level?: AvatarProps["level"];
-  gaze?: AvatarProps["gaze"];
-  appearance: AgentAppearance | undefined;
-  state: AgentState;
-  expression: Expression | undefined;
-  name: string;
-  reactionKey?: string;
-  framed: boolean;
-  ground: AvatarProps["ground"];
-}) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const look = useRef<ReturnType<LiveAgent["look"]>>({ state, seed: 0 });
-  look.current = {
-    color: appearance?.color,
-    eyes: appearance?.eyes,
-    accessory: appearance?.accessory && appearance.accessory !== "none" ? appearance.accessory : undefined,
-    state,
-    expression,
-    seed: seedOf(name),
-    reactionKey,
-    framed,
-    ground,
-    gaze,
-    level,
-  };
-  const live = useRef<LiveAgent | null>(null);
-  useLayoutEffect(() => {
-    // The box is the canvas's parent: a parent's ref is not attached yet when a child's layout effect runs.
-    const el = canvas.current;
-    const host = el?.parentElement;
-    if (!el || !host) return;
-    live.current = { canvas: el, box: host, look: () => look.current };
-    const stop = addLiveAgent(live.current);
-    return () => {
-      live.current = null;
-      stop();
-    };
-  }, []);
-  // The loop stands still (reduced motion, nothing moving): a new look (or face) is drawn at once, and an agent that
-  // starts working starts the loop.
-  const { color, eyes, accessory } = look.current;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: redraw when what is drawn changes
-  useLayoutEffect(() => {
-    if (!live.current) return;
-    drawLive(live.current, typeof performance === "object" ? performance.now() / 1000 : 0);
-    wakeLiveAgents();
-  }, [color, eyes, accessory, state, expression, framed, ground, gaze?.[0], gaze?.[1], level]);
-  return <canvas className="ac-avatar__canvas" ref={canvas} />;
+function agentMonogram(name: string, initials: string | undefined, stacked: boolean): string {
+  const clean = name.trim();
+  if (clean) {
+    const leadAscii = /^[A-Za-z]/.exec(clean);
+    if (leadAscii) return leadAscii[0].toUpperCase();
+    const trailAscii = /[\p{Script=Han}].*([A-Za-z])$/u.exec(clean);
+    if (trailAscii?.[1]) return trailAscii[1].toUpperCase();
+    const firstHan = /\p{Script=Han}/u.exec(clean)?.[0];
+    if (firstHan) {
+      if (!stacked) {
+        const digit = /[0-9]/.exec(clean)?.[0];
+        if (digit) return `${firstHan}${digit}`;
+      }
+      return firstHan;
+    }
+  }
+  const fallback = (initials ?? initialsOf(name)).trim() || "?";
+  return stacked ? firstLetter(fallback) : fallback.slice(0, 2);
 }
 
 /**
- * One tile for everyone: a rounded square (radius 30% of the side) with a
- * hairline and a faint top highlight. People show their photo, their pixel
- * portrait or initials in it, with an optional presence badge on the corner. Agents are the living
- * symbol from the agent engine standing in their own pixel sky: the dithered
- * body with the cut corner, white eyes and a pixel accessory, turning its
- * head, blinking and now and then making a face (see `state` and
- * `expression`). Unframed (`xs`, `xl`), the agent stands on its own. At work (`thinking`, `writing`) it wears its aura
- * behind it, the one sign of an agent at work everywhere.
+ * One tile for everyone: people show their photo, pixel portrait or initials in
+ * a rounded tile; agents render as a crisp Swiss typographic monogram badge
+ * tinted by their color, keeping their live working aura and corner badges.
  */
 export function Avatar({
   kind = "person",
@@ -178,8 +127,8 @@ export function Avatar({
   presenceLabel,
   badge,
   labelled,
-  expression,
-  reactionKey,
+  expression: _expression,
+  reactionKey: _reactionKey,
   framed,
   ground,
   level,
@@ -189,8 +138,6 @@ export function Avatar({
   style,
   ...rest
 }: AvatarProps) {
-  // In a stack an agent is its own body, as large as a person's tile and solid: its sky inside a tile drew it smaller
-  // than the face beside it, and the sky's dither read as the faces showing through each other.
   const stacked = useContext(InStack);
   const tile = kind === "agent" && stacked ? false : (framed ?? (size !== "xs" && size !== "xl"));
   const a11y = labelled ? ({ role: "img", "aria-label": name } as const) : ({ "aria-hidden": true } as const);
@@ -200,6 +147,7 @@ export function Avatar({
   // A photo that is a drawn portrait (ADR 0166) is drawn here from its recipe, crisp at this size.
   const portrait = !agent && imageUrl && canDrawPortraits() ? recipeOfUrl(imageUrl) : null;
   const letters = initials ?? initialsOf(name);
+  const monogram = agent ? agentMonogram(name, initials, stacked) : "";
   return (
     <span
       className={cx(
@@ -224,17 +172,9 @@ export function Avatar({
     >
       {working && <AgentAura color={appearance?.color} />}
       {agent ? (
-        <AgentBody
-          appearance={appearance}
-          state={mood}
-          expression={expression}
-          name={name}
-          reactionKey={reactionKey}
-          framed={tile}
-          ground={ground}
-          level={level}
-          gaze={gaze}
-        />
+        <span className="ac-avatar__monogram" data-len={monogram.length > 1 ? "2" : "1"}>
+          {monogram}
+        </span>
       ) : portrait ? (
         <PersonPortrait recipe={portrait} />
       ) : imageUrl ? (
