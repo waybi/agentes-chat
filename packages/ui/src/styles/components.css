@@ -7746,40 +7746,40 @@ html:not([data-pointer]) .ac-hint:focus-visible {
   justify-content: center;
   width: 100%;
   height: 100%;
-  font-size: 16px;
-  font-weight: 600;
+  font-size: 20px;
+  font-weight: 650;
   letter-spacing: -0.02em;
   line-height: 1;
-  text-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.14);
+  text-shadow: 0 0.5px 1.5px rgba(0, 0, 0, 0.16);
   user-select: none;
 }
 .ac-avatar__monogram[data-len="2"] {
-  font-size: 13px;
+  font-size: 15px;
   letter-spacing: -0.04em;
 }
 .ac-avatar--sm .ac-avatar__monogram {
-  font-size: 12px;
+  font-size: 14px;
 }
 .ac-avatar--sm .ac-avatar__monogram[data-len="2"] {
-  font-size: 10px;
+  font-size: 11px;
 }
 .ac-avatar--xs .ac-avatar__monogram {
-  font-size: 10px;
+  font-size: 11.5px;
 }
 .ac-avatar--xs .ac-avatar__monogram[data-len="2"] {
-  font-size: 8.5px;
+  font-size: 9px;
 }
 .ac-avatar--lg .ac-avatar__monogram {
-  font-size: 25px;
+  font-size: 31px;
 }
 .ac-avatar--lg .ac-avatar__monogram[data-len="2"] {
-  font-size: 20px;
+  font-size: 24px;
 }
 .ac-avatar--xl .ac-avatar__monogram {
-  font-size: 48px;
+  font-size: 60px;
 }
 .ac-avatar--xl .ac-avatar__monogram[data-len="2"] {
-  font-size: 38px;
+  font-size: 46px;
 }
 .ac-who > .ac-avatar.ac-avatar--agent {
   border-radius: 28%;
@@ -7787,16 +7787,16 @@ html:not([data-pointer]) .ac-hint:focus-visible {
 .ac-who > .ac-avatar > .ac-avatar__monogram {
   position: absolute;
   inset: 0;
-  font-size: calc(var(--who-face, 1.15em) * 0.54);
+  font-size: calc(var(--who-face, 1.15em) * 0.62);
 }
 .ac-who > .ac-avatar > .ac-avatar__monogram[data-len="2"] {
-  font-size: calc(var(--who-face, 1.15em) * 0.42);
+  font-size: calc(var(--who-face, 1.15em) * 0.48);
 }
 .ac-chip > .ac-avatar--agent:first-child .ac-avatar__monogram {
-  font-size: 9.5px;
+  font-size: 10.5px;
 }
 .ac-chip > .ac-avatar--agent:first-child .ac-avatar__monogram[data-len="2"] {
-  font-size: 8px;
+  font-size: 8.5px;
 }
 /*
  * The tile for people: radius 30% of the side, an inset hairline and a faint top highlight.
