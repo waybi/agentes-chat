@@ -8,9 +8,7 @@ import {
   DialogBody,
   DialogFooter,
   Locked,
-  LogoMark,
   transferFiles,
-  workspaceSky,
 } from "@agenteschat/ui";
 import { hasLightInk } from "@agenteschat/ui/org-logo";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -372,7 +370,7 @@ export function OrgLogoDialog({ open, onClose }: { open: boolean; onClose: () =>
       onClose={onClose}
       title={t("orgLogo.title")}
       help={t("orgLogo.help")}
-      placeholder={<OrgMark logo={org.logo} size={56} />}
+      placeholder={<OrgMark logo={org.logo} name={org.name} size={56} />}
       hasImage={Boolean(org.logo)}
       removeLabel={t("orgLogo.remove")}
       format="image/png"
@@ -392,16 +390,17 @@ export function MyFace(props: Omit<AvatarProps, "name" | "imageUrl">) {
 }
 
 /**
- * The workspace's mark: its logo when there is one, else the agent mark. `accent`: that workspace's own (null: none),
- * for a list that shows several; absent, the mark takes the active workspace's.
+ * The workspace's mark: its logo when there is one, else a Swiss typographic monogram badge (Scheme D).
  */
 export function OrgMark({
   logo,
-  accent,
+  name,
+  accent: _accent,
   size = 28,
   className,
 }: {
   logo?: string | null;
+  name?: string;
   accent?: string | null;
   size?: number;
   className?: string;
@@ -418,7 +417,17 @@ export function OrgMark({
       />
     );
   }
+  const clean = (name ?? "").trim();
+  const glyph = clean ? (clean.match(/^[A-Za-z]/)?.[0]?.toUpperCase() ?? Array.from(clean)[0] ?? "W") : "W";
+  const fontSize = Math.max(11, Math.round(size * 0.46));
+  const radius = Math.max(6, Math.round(size * 0.28));
   return (
-    <LogoMark className={className} size={size} {...(accent !== undefined ? { sky: workspaceSky(accent) } : {})} />
+    <span
+      className={cx("org-mark org-mark--mono", className)}
+      style={{ width: size, height: size, fontSize, borderRadius: radius }}
+      aria-hidden="true"
+    >
+      {glyph}
+    </span>
   );
 }

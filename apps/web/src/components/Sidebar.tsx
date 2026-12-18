@@ -2578,7 +2578,7 @@ function useWorkspaceLook() {
         }
       : {
           // Each workspace in its own accent: the engine's `sky` is the active one's.
-          leading: <OrgMark logo={o.logo} accent={o.accent ?? null} size={mark} />,
+          leading: <OrgMark logo={o.logo} name={o.name} accent={o.accent ?? null} size={mark} />,
           name: o.name,
           sub: null,
           personal: false,
@@ -2766,7 +2766,7 @@ function WorkspaceMenu({ summary }: { summary: string | null }) {
         aria-label={t("shell.workspaceMenuOf", { name: org.name })}
         onClick={() => setOpen(true)}
       >
-        <OrgMark logo={org.logo} className="sidebar__org-mark" />
+        <OrgMark logo={org.logo} name={org.name} className="sidebar__org-mark" />
         <span className="sidebar__org-text">
           <span className="sidebar__org-name">{org.name}</span>
           {/* One fact, whole: where it lives (the Cloud, this computer or one's own server), else its counts. */}
@@ -2787,7 +2787,7 @@ function WorkspaceMenu({ summary }: { summary: string | null }) {
         anchor={trigger}
         closeLabel={t("common.close")}
         backdrop={<MenuHorizon />}
-        mark={<OrgMark logo={org.logo} size={82} />}
+        mark={<OrgMark logo={org.logo} name={org.name} size={82} />}
         title={org.name}
         meta={
           <>

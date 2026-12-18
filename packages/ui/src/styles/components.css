@@ -7703,43 +7703,78 @@ html:not([data-pointer]) .ac-hint:focus-visible {
   font-weight: 650;
   border-radius: 30%;
 }
-/* Agents: the living symbol, drawn by the agent engine on a canvas (Avatar); the box only holds its place. */
+/* Agents: Scheme D Swiss typographic monogram badge tinted by the agent's color. */
 .ac-avatar--agent {
-  background: none;
-  color: var(--on-agent);
-  border-radius: var(--radius-agent);
-}
-.ac-avatar--sm.ac-avatar--agent,
-.ac-avatar--xs.ac-avatar--agent {
-  border-radius: var(--radius-agent);
-}
-/* Room around the body for the accessories (ACCESSORY_REACH in the engine: 1/16 left, 2/16 right, 9/16 up, 7/16 down). */
-.ac-avatar__canvas {
-  position: absolute;
-  left: -6.25%;
-  top: -56.25%;
-  width: 118.75%;
-  height: 200%;
-  pointer-events: none;
-}
-/* That room is drawn, never laid out (layout containment makes it ink overflow): a face by a scroll area's edge doesn't
-   scroll the area by its accessories' reach. */
-.ac-avatar--agent {
+  background: color-mix(in srgb, var(--av-top, var(--agent)) 11%, var(--raised));
+  color: color-mix(in srgb, var(--av-bottom, var(--agent)) 78%, var(--ink));
+  border: 1px solid color-mix(in srgb, var(--av-top, var(--agent)) 28%, var(--line));
+  border-radius: 8px;
   contain: layout;
 }
+[data-theme="dark"] .ac-avatar--agent {
+  background: color-mix(in srgb, var(--av-top, var(--agent)) 18%, var(--raised));
+  color: color-mix(in srgb, var(--av-top, var(--agent)) 72%, #ffffff);
+  border-color: color-mix(in srgb, var(--av-top, var(--agent)) 36%, var(--line));
+}
+.ac-avatar--sm.ac-avatar--agent {
+  border-radius: 6px;
+}
+.ac-avatar--xs.ac-avatar--agent {
+  border-radius: 5px;
+}
+.ac-avatar--lg.ac-avatar--agent {
+  border-radius: 14px;
+}
+.ac-avatar--xl.ac-avatar--agent {
+  border-radius: 24px;
+}
+.ac-avatar__monogram {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  user-select: none;
+}
+.ac-avatar__monogram[data-len="2"] {
+  font-size: 11px;
+}
+.ac-avatar--sm .ac-avatar__monogram {
+  font-size: 10.5px;
+}
+.ac-avatar--sm .ac-avatar__monogram[data-len="2"] {
+  font-size: 9px;
+}
+.ac-avatar--xs .ac-avatar__monogram {
+  font-size: 9px;
+}
+.ac-avatar--xs .ac-avatar__monogram[data-len="2"] {
+  font-size: 7.5px;
+}
+.ac-avatar--lg .ac-avatar__monogram {
+  font-size: 21px;
+}
+.ac-avatar--lg .ac-avatar__monogram[data-len="2"] {
+  font-size: 17px;
+}
+.ac-avatar--xl .ac-avatar__monogram {
+  font-size: 40px;
+}
+.ac-avatar--xl .ac-avatar__monogram[data-len="2"] {
+  font-size: 32px;
+}
 /*
- * The tile, agents and people alike:
- * radius 30% of the side, an inset hairline and a faint top highlight. The
- * agent's canvas is the tile itself (its own pixel sky, the agent standing in
- * it); the soft tint only shows until the first draw.
+ * The tile for people: radius 30% of the side, an inset hairline and a faint top highlight.
+ * Agents already carry their own Swiss 1px tinted border and 8px radius above.
  */
-.ac-avatar.ac-avatar--framed {
+.ac-avatar.ac-avatar--framed:not(.ac-avatar--agent) {
   border-radius: 30%;
 }
-.ac-avatar--framed.ac-avatar--agent {
-  background: color-mix(in srgb, var(--av-top, var(--agent)) 14%, var(--raised));
-}
-.ac-avatar--framed::before {
+.ac-avatar--framed:not(.ac-avatar--agent)::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -7750,17 +7785,10 @@ html:not([data-pointer]) .ac-hint:focus-visible {
   pointer-events: none;
   z-index: var(--z-raised);
 }
-[data-theme="dark"] .ac-avatar--framed::before {
+[data-theme="dark"] .ac-avatar--framed:not(.ac-avatar--agent)::before {
   box-shadow:
     inset 0 0 0 1px var(--line),
     inset 0 1px 0 rgba(255, 255, 255, 0.07);
-}
-.ac-avatar--framed .ac-avatar__canvas {
-  left: 0;
-  top: 0;
-  width: 100%;
-  height: 100%;
-  border-radius: inherit;
 }
 
 /* Messages: a faint hover plate; the action bar fades in */

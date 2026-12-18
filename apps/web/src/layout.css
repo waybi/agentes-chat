@@ -15208,14 +15208,46 @@ html:not([data-pointer]) .store-back:focus-visible {
     background-color 0.15s,
     color 0.15s;
 }
+.sidebar__tile .ac-icon {
+  stroke-width: 1.45;
+  transition:
+    stroke-width 0.14s ease,
+    color 0.14s ease;
+}
 .sidebar__tile:hover,
 .sidebar__tile[data-state="open"] {
   background: var(--side-hover);
   color: var(--ink);
 }
 .sidebar__tile[data-status="active"] {
-  background: var(--side-chosen);
+  background: transparent;
   color: var(--ink);
+  font-weight: 600;
+}
+.sidebar__tile[data-status="active"] .ac-icon {
+  stroke-width: 1.85;
+}
+.sidebar__tile[data-status="active"]::before {
+  content: "";
+  position: absolute;
+  left: -6px;
+  top: 8px;
+  bottom: 8px;
+  width: 2.5px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+.org-mark--mono {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  background: var(--ink);
+  color: var(--raised);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  user-select: none;
 }
 html:not([data-pointer]) .sidebar__tile:focus-visible {
   outline: none;

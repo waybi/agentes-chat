@@ -198,9 +198,9 @@ describe("Avatar", () => {
     expect(person?.textContent).toBe("M");
     expect(agent?.className).toContain("ac-avatar--agent");
     expect(agent?.className).toContain("ac-avatar--running");
-    // The agent symbol is drawn by the engine (no initials); running = thinking.
-    expect(agent?.textContent).toBe("");
-    expect(agent?.querySelector("canvas.ac-avatar__canvas")).not.toBeNull();
+    // The agent renders a Swiss typographic monogram badge (Scheme D); running = thinking.
+    expect(agent?.textContent).toBe("A");
+    expect(agent?.querySelector(".ac-avatar__monogram")).not.toBeNull();
     expect(agent?.getAttribute("data-state")).toBe("thinking");
     expect(notAgent?.className).not.toContain("ac-avatar--running");
     expect(person?.getAttribute("aria-hidden")).toBe("true");
