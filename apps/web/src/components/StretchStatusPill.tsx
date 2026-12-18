@@ -36,12 +36,17 @@ export function StretchStatusPill({ orgId, channelId }: { orgId: string; channel
 
   if (!data?.active) return null;
 
-  const ratio = data.maxTotalInputTokens > 0 ? data.totalInputTokens / data.maxTotalInputTokens : 0;
+  const hasTokenLimit = data.maxTotalInputTokens > 0;
+  const ratio = hasTokenLimit ? data.totalInputTokens / data.maxTotalInputTokens : 0;
   const tone = ratio >= 0.85 ? "danger" : ratio >= 0.6 ? "warn" : "normal";
   const canStop = data.active && data.stoppableRunIds.length > 0;
-  const tokenText = `${formatTokens(data.totalInputTokens)} / ${formatTokens(data.maxTotalInputTokens)} tok`;
+  const tokenText = hasTokenLimit
+    ? `${formatTokens(data.totalInputTokens)} / ${formatTokens(data.maxTotalInputTokens)} tok`
+    : `${formatTokens(data.totalInputTokens)} tok`;
   const hopText = data.maxHop > 0 ? ` · H${data.maxHop}` : "";
-  const title = `Stretch: ${data.totalInputTokens.toLocaleString()} / ${data.maxTotalInputTokens.toLocaleString()} input tokens, ${data.runCount} runs (${data.activeRuns} active), max hop ${data.maxHop}`;
+  const title = hasTokenLimit
+    ? `Stretch: ${data.totalInputTokens.toLocaleString()} / ${data.maxTotalInputTokens.toLocaleString()} input tokens, ${data.runCount} runs (${data.activeRuns} active), max hop ${data.maxHop}`
+    : `Stretch: ${data.totalInputTokens.toLocaleString()} input tokens (unlimited), ${data.runCount} runs (${data.activeRuns} active), max hop ${data.maxHop}`;
 
   const handleStopClick = () => {
     if (!canStop || stopStretch.isPending) return;

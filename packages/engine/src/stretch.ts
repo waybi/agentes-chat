@@ -48,6 +48,13 @@ const stretchEnvRatio = (name: string, fallback: number) => {
   const n = Number(raw);
   return Number.isFinite(n) && n > 0 && n <= 1 ? n : fallback;
 };
+const stretchEnvBool = (name: string, fallback = false) => {
+  const raw = process.env[name]?.trim().toLowerCase();
+  if (!raw) return fallback;
+  if (raw === "1" || raw === "true" || raw === "yes" || raw === "on") return true;
+  if (raw === "0" || raw === "false" || raw === "no" || raw === "off") return false;
+  return fallback;
+};
 
 export const DEFAULT_MAX_DELEGATION_HOPS = 4;
 
@@ -57,17 +64,20 @@ export function maxDelegationHops(): number {
 }
 
 export const STRETCH = {
+  get pauseDisabled() {
+    return stretchEnvBool("STRETCH_PAUSE_DISABLED", false);
+  },
   get runs() {
-    return stretchEnvInt("STRETCH_RUNS", 12, 1);
+    return stretchEnvInt("STRETCH_RUNS", 100, 0);
   },
   get unattendedRuns() {
-    return stretchEnvInt("STRETCH_UNATTENDED_RUNS", 4, 1);
+    return stretchEnvInt("STRETCH_UNATTENDED_RUNS", 50, 0);
   },
   get selfWakes() {
-    return stretchEnvInt("STRETCH_SELF_WAKES", 50, 1);
+    return stretchEnvInt("STRETCH_SELF_WAKES", 50, 0);
   },
   get maxTotalInputTokens() {
-    return stretchEnvInt("STRETCH_MAX_INPUT_TOKENS", 3_000_000, 0);
+    return stretchEnvInt("STRETCH_MAX_INPUT_TOKENS", 0, 0);
   },
   get budgetShare() {
     return stretchEnvRatio("STRETCH_BUDGET_SHARE", 0.2);
@@ -143,6 +153,7 @@ export async function stretchStop(
   triggerId: string | null = null,
   selfWake = false,
 ): Promise<StretchStop | null> {
+  if (STRETCH.pauseDisabled) return null;
   const [row] = rowsOf<{
     started: boolean;
     runs: number;
@@ -176,8 +187,11 @@ export async function stretchStop(
   if (!row || row.started === true || (row.started as unknown) === "t") return null;
   const yes = (v: unknown) => v === true || v === "t";
   const limit = yes(row.unattended) ? STRETCH.unattendedRuns : STRETCH.runs;
-  if (Number(row.runs) >= limit) return { reason: "runs", limit };
-  if (selfWake && Number(row.self_wakes) >= STRETCH.selfWakes) return { reason: "runs", limit: STRETCH.selfWakes };
+  if (limit > 0 && Number(row.runs) >= limit) return { reason: "runs", limit };
+  const selfWakeLimit = STRETCH.selfWakes;
+  if (selfWake && selfWakeLimit > 0 && Number(row.self_wakes) >= selfWakeLimit) {
+    return { reason: "runs", limit: selfWakeLimit };
+  }
   const maxTokens = STRETCH.maxTotalInputTokens;
   if (maxTokens > 0 && Number(row.tokens ?? 0) >= maxTokens) return { reason: "tokens", limit: maxTokens };
   const spent = Number(row.spent ?? 0);

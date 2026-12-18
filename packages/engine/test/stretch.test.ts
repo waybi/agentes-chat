@@ -39,8 +39,10 @@ import { addMember, type Fixture, setup } from "./fixtures";
 setDefaultTimeout(60_000);
 
 const STRETCH_ENV_KEYS = [
+  "STRETCH_PAUSE_DISABLED",
   "STRETCH_RUNS",
   "STRETCH_UNATTENDED_RUNS",
+  "STRETCH_SELF_WAKES",
   "STRETCH_MAX_INPUT_TOKENS",
   "STRETCH_BUDGET_SHARE",
   "MAX_DELEGATION_HOPS",
@@ -199,6 +201,7 @@ describe("the fuse: STRETCH.runs agents start on their own, then one card with C
   test("a judge that always hands off: exactly the limit, one card; Continuar starts the held hand-off once", async () => {
     // Isolate the STRETCH.runs fuse from the default 4-hop delegation depth cap.
     process.env.MAX_DELEGATION_HOPS = "50";
+    process.env.STRETCH_RUNS = "12";
     f = await setup({ judge: (kind) => (kind === "mention_needs_nothing" ? 0.1 : undefined), reply: pingPong });
     const { theo, ada } = await team(f);
     const asked = await ask(f, "@theo começa a revisão do PR #12");
@@ -262,6 +265,7 @@ describe("the fuse: STRETCH.runs agents start on their own, then one card with C
 
   test("a judge that fails: a message that opens with @name still wakes, and the count still stops it", async () => {
     process.env.MAX_DELEGATION_HOPS = "50";
+    process.env.STRETCH_RUNS = "12";
     f = await setup({
       judge: (kind) => {
         if (kind === "mention_needs_nothing") throw new Error("judge down");
@@ -282,6 +286,7 @@ describe("the fuse: STRETCH.runs agents start on their own, then one card with C
 
   test("work nobody asked for (a routine's report) gets 10", async () => {
     process.env.MAX_DELEGATION_HOPS = "50";
+    process.env.STRETCH_UNATTENDED_RUNS = "4";
     f = await setup({ judge: (kind) => (kind === "mention_needs_nothing" ? 0.1 : undefined), reply: pingPong });
     const { theo } = await team(f);
     // The agents' owner never joined #general.
@@ -452,6 +457,7 @@ test("follow-up wakes in a row all run, and the last one still acts for Ana 30 l
 });
 
 test("an agent's own follow-ups in work nobody asked for: past 10 wakes it keeps going, with no pause", async () => {
+  process.env.STRETCH_UNATTENDED_RUNS = "4";
   f = await setup({
     followUps: true,
     reply: (req) =>

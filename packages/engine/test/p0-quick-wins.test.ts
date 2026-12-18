@@ -30,8 +30,10 @@ const ENV_KEYS = [
   "TOOL_PRUNE_KEEP_LISTED",
   "MAX_LOADED_GROUPS",
   "MAX_LOADED_TOOLS",
+  "STRETCH_PAUSE_DISABLED",
   "STRETCH_RUNS",
   "STRETCH_UNATTENDED_RUNS",
+  "STRETCH_SELF_WAKES",
   "STRETCH_MAX_INPUT_TOKENS",
   "STRETCH_BUDGET_SHARE",
 ] as const;
@@ -257,20 +259,26 @@ describe("P0-3a: tool-group pruning breaks 12-group ratchet lock and bounds load
 });
 
 describe("P0-4a: stretch defaults and subscription token brake", () => {
-  test("defaults are tightened to 12/4/3_000_000 and respond to env overrides", () => {
-    expect(STRETCH.runs).toBe(12);
-    expect(STRETCH.unattendedRuns).toBe(4);
-    expect(STRETCH.maxTotalInputTokens).toBe(3_000_000);
+  test("defaults allow uninterrupted runs (100/50/0) and respond to env overrides including 0 and pauseDisabled", () => {
+    expect(STRETCH.pauseDisabled).toBe(false);
+    expect(STRETCH.runs).toBe(100);
+    expect(STRETCH.unattendedRuns).toBe(50);
+    expect(STRETCH.maxTotalInputTokens).toBe(0);
 
-    process.env.STRETCH_RUNS = "50";
-    process.env.STRETCH_UNATTENDED_RUNS = "10";
+    process.env.STRETCH_PAUSE_DISABLED = "true";
+    process.env.STRETCH_RUNS = "0";
+    process.env.STRETCH_UNATTENDED_RUNS = "0";
+    process.env.STRETCH_SELF_WAKES = "0";
     process.env.STRETCH_MAX_INPUT_TOKENS = "8000000";
-    expect(STRETCH.runs).toBe(50);
-    expect(STRETCH.unattendedRuns).toBe(10);
+    expect(STRETCH.pauseDisabled).toBe(true);
+    expect(STRETCH.runs).toBe(0);
+    expect(STRETCH.unattendedRuns).toBe(0);
+    expect(STRETCH.selfWakes).toBe(0);
     expect(STRETCH.maxTotalInputTokens).toBe(8_000_000);
   });
 
-  test("subscription plan (billedTo='plan', cost=0) stops at 3M total input+cache tokens and resumes via Continuar", async () => {
+  test("subscription plan (billedTo='plan', cost=0) stops when STRETCH_MAX_INPUT_TOKENS is set and bypasses when STRETCH_PAUSE_DISABLED=true", async () => {
+    process.env.STRETCH_MAX_INPUT_TOKENS = "3000000";
     f = await setup({
       reply: () => ({ chunks: ["Done."] }),
     });
@@ -311,6 +319,16 @@ describe("P0-4a: stretch defaults and subscription token brake", () => {
 
     const stop = await stretchStop(f.db, f.org.id, asked.id, f.agent.id);
     expect(stop).toEqual({ reason: "tokens", limit: 3_000_000 });
+
+    // Master switch bypasses stretch pauses completely.
+    process.env.STRETCH_PAUSE_DISABLED = "true";
+    expect(await stretchStop(f.db, f.org.id, asked.id, f.agent.id)).toBeNull();
+    delete process.env.STRETCH_PAUSE_DISABLED;
+
+    // Default (0) disables the token brake without affecting other rules.
+    delete process.env.STRETCH_MAX_INPUT_TOKENS;
+    expect(await stretchStop(f.db, f.org.id, asked.id, f.agent.id)).toBeNull();
+    process.env.STRETCH_MAX_INPUT_TOKENS = "3000000";
 
     const handOff = await f.db.transaction(async (tx) => {
       const m = await insertMessage(tx, {
