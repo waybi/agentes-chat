@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
 import { Button } from "../src/components/Button";
+import { Kbd } from "../src/components/Kbd";
+import { Select } from "../src/components/Select";
 import { FilterToggle, SearchField, Toolbar } from "../src/components/Toolbar";
 
 const meta = {
@@ -42,7 +44,7 @@ export const Small: Story = { args: { size: "sm", search: search(), children: fi
 export const Compact: Story = {
   name: "Compact search and toggles",
   render: () => (
-    <div style={{ display: "flex", gap: 8, alignItems: "center", width: 420 }}>
+    <div style={{ display: "flex", gap: 8, alignItems: "center", width: 420, maxWidth: "100%" }}>
       <SearchField size="xs" aria-label="Search topics" placeholder="Search topics" value="" onChange={fn()} />
       <FilterToggle size="xs" pressed onPressedChange={fn()}>
         All
@@ -57,7 +59,7 @@ export const Narrow: Story = {
   args: { search: search(), children: filters, actions },
   decorators: [
     (Story) => (
-      <div style={{ width: 360 }}>
+      <div style={{ width: 360, maxWidth: "100%" }}>
         <Story />
       </div>
     ),
@@ -80,7 +82,7 @@ export const ManyFilters: Story = {
   },
   decorators: [
     (Story) => (
-      <div style={{ width: 520 }}>
+      <div style={{ width: 520, maxWidth: "100%" }}>
         <Story />
       </div>
     ),
@@ -100,11 +102,44 @@ export const LongSearchAndLabels: Story = {
   },
   decorators: [
     (Story) => (
-      <div style={{ width: 420 }}>
+      <div style={{ width: 420, maxWidth: "100%" }}>
         <Story />
       </div>
     ),
   ],
+};
+
+// A select whose chosen value is long (an account's name) stays a filter's width beside the next one, its value ending
+// in "…": never taking the row nor running past a phone's screen.
+export const LongChoice: Story = {
+  name: "Selects with a long choice",
+  args: {
+    size: "sm",
+    children: (
+      <>
+        <Select
+          size="sm"
+          aria-label="Account"
+          value="backup"
+          onValueChange={fn()}
+          options={[
+            { value: "all", label: "All accounts" },
+            { value: "backup", label: "Backup account for weekends, long holidays and delivery emergencies at Acme" },
+          ]}
+        />
+        <Select
+          size="sm"
+          aria-label="Period"
+          value="month"
+          onValueChange={fn()}
+          options={[
+            { value: "month", label: "This month" },
+            { value: "last30", label: "Last 30 days" },
+          ]}
+        />
+      </>
+    ),
+  },
 };
 
 const FIELD_BOX = { width: 320 };
@@ -114,7 +149,7 @@ export const SearchFieldStates: Story = {
   render: () => (
     <div style={{ ...FIELD_BOX, display: "grid", gap: 12 }}>
       <SearchField aria-label="Empty" placeholder="Search" value="" onChange={fn()} />
-      <SearchField aria-label="With shortcut" placeholder="Search" value="" onChange={fn()} shortcut="/" />
+      <SearchField aria-label="With shortcut" placeholder="Search" value="" onChange={fn()} shortcut={<Kbd>/</Kbd>} />
       <SearchField
         aria-label="Filled"
         placeholder="Search"

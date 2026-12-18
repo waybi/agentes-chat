@@ -9,6 +9,7 @@ import {
   joinList,
   type ListPart,
   listParts,
+  maskEmail,
   maskPhone,
   plural,
   relativeTime,
@@ -143,6 +144,14 @@ describe("phone numbers", () => {
     expect(maskPhone("447700900123")).toBe("+44 •••• ••0123");
     expect(maskPhone("ana.example")).toBe("ana.example");
   });
+});
+
+test("maskEmail: the first character, dots and the domain", () => {
+  expect(maskEmail("ana@example.com")).toBe("a•••@example.com");
+  expect(maskEmail("b@example.com")).toBe("b•••@example.com");
+  expect(maskEmail("ünal.k@mail.example.com")).toBe("ü•••@mail.example.com");
+  expect(maskEmail("@example.com")).toBe("•••");
+  expect(maskEmail("not an address")).toBe("•••");
 });
 
 test("formatSpan: how long something lasted, to the minute, in the language's own units", () => {

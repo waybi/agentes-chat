@@ -9,8 +9,8 @@
  */
 import { connectLink } from "@agenteschat/client/lib/server";
 import { isEmail } from "@agenteschat/client/lib/text";
-import { Button, Checkbox, ComputerIcon, Field, Icon, Input, PixelSpinner, Radio, RadioGroup } from "@agenteschat/ui";
-import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { Button, Checkbox, Field, Input, PixelSpinner, Radio, RadioGroup } from "@agenteschat/ui";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost } from "../../app";
 import {
@@ -29,7 +29,6 @@ import {
   type LocalChoice,
   type LocalPlace,
   type LocalServerStatus,
-  ownerless,
   type ReachWay,
   type SetupStep,
   type StepChange,
@@ -245,8 +244,9 @@ export function RunHere({
     void runSetup("everywhere", { name: name || "Ana Souza", email: email || "ana@example.com" });
   }, [view, start, runSetup, name, email]);
 
-  // The last step counts while it may still show (the system's Tailscale not read yet included).
-  const flow = hereSteps(ask, step === "net" || needsPrivateNetwork(place, system ?? tailnet));
+  // The last step counts while it may still show, whatever is chosen on Where, so the total never grows on the way
+  // (the system's Tailscale not read yet included).
+  const flow = hereSteps(ask, step === "net" || needsPrivateNetwork("everywhere", system ?? tailnet));
   const at: HereStep = step === "owner" && !ask ? "where" : step;
   // "Run on this Mac · 1 of 3"; a single step has no count.
   const stepLabel = (s: HereStep) =>
@@ -391,13 +391,8 @@ export function RunHere({
         screen="owner"
         step={stepLabel("owner")}
         title={t("desktop.first.run.ownerTitle")}
-        lead={
-          ownerless(status)
-            ? t("desktop.here.ownerNone")
-            : status.erased
-              ? t("desktop.server.erased", { path: shortPath(status.erased) })
-              : t("desktop.first.run.ownerLead")
-        }
+        // Erased a moment ago: where its old data went, as the one sentence.
+        lead={status.erased ? t("desktop.server.erased", { path: shortPath(status.erased) }) : undefined}
         onBack={goBack}
         action={
           <Button type="submit" form={OWNER_FORM} variant="primary">
@@ -435,10 +430,7 @@ export function RunHere({
             <span className="dk-first__glyph">
               <Checkbox id="here-usage" checked={usage} onCheckedChange={setUsage} />
             </span>
-            <span className="dk-first__rowtext">
-              {t("desktop.first.run.usage")}
-              <small>{t("desktop.first.run.usageText")}</small>
-            </span>
+            <span className="dk-first__rowtext">{t("desktop.first.run.usage")}</span>
           </label>
         </form>
       </Flow>
@@ -454,14 +446,10 @@ export function RunHere({
       if (needsPrivateNetwork(place, now)) setStep("net");
       else startSetup("everywhere", { kind: "tailscale" });
     };
-    const pick = (value: LocalPlace, icon: ReactNode, title: string, text: string) => (
+    const pick = (value: LocalPlace, title: string) => (
       <label className="dk-first__pick" htmlFor={`where-${value}`}>
-        <span className="dk-first__glyph" aria-hidden="true">
-          {icon}
-        </span>
         <span className="dk-first__rowtext">
           <b>{title}</b>
-          <small>{text}</small>
         </span>
         <Radio value={value} id={`where-${value}`} />
       </label>
@@ -472,7 +460,7 @@ export function RunHere({
         step={stepLabel("where")}
         title={t("desktop.first.run.whereTitle")}
         // One that ran here before: where its data still is, as the one sentence.
-        lead={ask ? t("desktop.first.run.whereLead") : t("desktop.here.again", { path: shortPath(status.dir) })}
+        lead={ask ? undefined : t("desktop.here.again", { path: shortPath(status.dir) })}
         onBack={goBack}
         action={
           <Button variant="primary" autoFocus onClick={() => void next()}>
@@ -486,18 +474,8 @@ export function RunHere({
           aria-label={t("desktop.first.run.whereTitle")}
           className="dk-first__picks"
         >
-          {pick(
-            "everywhere",
-            <Icon name="phone" size={20} />,
-            t("desktop.first.run.everywhere"),
-            t("desktop.first.run.everywhereText"),
-          )}
-          {pick(
-            "here",
-            <ComputerIcon kind={host.platform} size={20} />,
-            t("desktop.first.run.hereOnly"),
-            t("desktop.first.run.hereOnlyText"),
-          )}
+          {pick("everywhere", t("desktop.first.run.everywhere"))}
+          {pick("here", t("desktop.first.run.hereOnly"))}
         </RadioGroup>
       </Flow>
     );
@@ -506,6 +484,8 @@ export function RunHere({
   // How the phone and the team get here: Tailscale (on, it goes on by itself) or an address of the person's own.
   const now = system ?? tailnet;
   const waitsForTailscale = way.kind === "tailscale" && now?.state !== "on";
+  // Off until there is an address to check, as Sign in is on the company step.
+  const noAddress = way.kind === "address" && !way.url.trim();
   const netNext = () => {
     if (way.kind === "tailscale") {
       if (!waitsForTailscale) goOn({ kind: "tailscale" });
@@ -522,7 +502,6 @@ export function RunHere({
       screen="net"
       step={settled ? t("desktop.first.run.flow") : stepLabel("net")}
       title={t("desktop.first.run.netTitle")}
-      lead={t("desktop.first.run.netLead")}
       onBack={settled ? undefined : goBack}
       quiet={
         <Button onClick={() => (settled ? void host.hideLayer().catch(() => {}) : startSetup("here"))}>
@@ -530,7 +509,7 @@ export function RunHere({
         </Button>
       }
       action={
-        <Button variant="primary" disabled={waitsForTailscale} onClick={netNext}>
+        <Button variant="primary" disabled={waitsForTailscale || noAddress} onClick={netNext}>
           {t("desktop.common.continue")}
         </Button>
       }

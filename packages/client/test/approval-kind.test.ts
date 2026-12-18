@@ -4,11 +4,13 @@ import { LOCALE_CODES } from "@agenteschat/i18n/locale";
 import { QueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import i18next from "i18next";
-import { ApiError, type Approval, type ApprovalEmail, cacheApproval, keys } from "../src/index";
+import { ApiError, type Approval, type ApprovalEmail, type ApproveAlwaysOff, cacheApproval, keys } from "../src/index";
 import {
   aheadPhase,
+  alwaysOffAtLevel,
   approvalEndedAt,
   approvalRisk,
+  approvalTraits,
   approveAlwaysOffered,
   emailTitleWords,
 } from "../src/lib/approval-kind";
@@ -30,6 +32,8 @@ import {
   approvalWaitsFor,
   approveAlwaysHint,
   approveAlwaysLabel,
+  approveAlwaysOffWhy,
+  approveAlwaysSeveralHint,
   approveAlwaysWords,
   askKindWords,
   decisionOutcome,
@@ -276,10 +280,69 @@ describe("an approval's title", () => {
     expect(title("send_dm", "Message bea", { person: "bea", text: "oi" })).toBe("Enviar mensagem direta");
     expect(approvalRisk({ tool: "send_dm", scope: "" })).toBe("normal");
     expect(approvalRisk({ tool: "slack_send_dm", scope: "" })).toBe("high");
+    // A connection named for sending makes none of its tools a send: only the tool's own name counts.
+    const broadcast = { tool: "millionsend_create_broadcast", scope: "custom:c1:write", params: {} };
+    expect(approvalRisk({ ...broadcast, connector: "millionsend" })).toBe("normal");
+    expect(approvalTraits({ ...broadcast, connector: "millionsend" })).toEqual([]);
+    expect(approvalRisk({ ...broadcast, connector: "custom", title: "MillionSend: Create broadcast" })).toBe("normal");
+    expect(approvalRisk({ ...broadcast, tool: "millionsend_send_broadcast", connector: "millionsend" })).toBe("high");
+    // A connector id is matched as itself, never as a pattern.
+    expect(approvalRisk({ ...broadcast, tool: "mail.x_send_it", connector: "mail.x" })).toBe("high");
+    expect(approvalRisk({ ...broadcast, tool: "c++_create_it", connector: "c++" })).toBe("normal");
     expect(title("slack_2_list_channels", "Slack (Acme): List channels", {}, "custom")).toBe("Listar canais");
     expect(
       title("crm_COMPOSIO_MULTI_EXECUTE_TOOL", "CRM: GITHUB_CREATE_AN_ISSUE, SLACK_LIST_CHANNELS", {}, "custom"),
     ).toBe("Criar issue (GitHub), Listar canais (Slack)");
+  });
+
+  test("a deletion names what goes when the call carries it, and stays general when it doesn't", () => {
+    const title = (params: Record<string, unknown>) =>
+      approvalTitle(pt, { tool: "secrets_delete", title: "Secrets: Delete", params, email: null, connector: "custom" });
+    expect(title({ key: "OLD_KEY" })).toBe("Apagar OLD_KEY");
+    expect(title({ path: "docs/old.md" })).toBe("Apagar docs/old.md");
+    expect(title({ title: "Plano do trimestre" })).toBe("Apagar Plano do trimestre");
+    // A value called `name` may be another tool's: never the target, even next to one.
+    expect(title({ name: "get_report", key: "OLD_KEY" })).toBe("Apagar OLD_KEY");
+    expect(title({ id: "0192f0a0" })).toBe("Apagar dados");
+    expect(title({ path: "docs/\n  old.md" })).toBe("Apagar docs/ old.md");
+  });
+
+  test("a move to the Drive's trash says what goes, by count or folder, can be undone and needs no hold", () => {
+    const ids = ["0c7d9f4e-1111-4a5b-9c3d-000000000001", "0c7d9f4e-1111-4a5b-9c3d-000000000002"];
+    const trash = (params: Record<string, unknown>, over: Record<string, unknown> = {}) => ({
+      tool: "delete_files",
+      scope: "drive:write",
+      title: "Move 2 files to the Drive's trash",
+      detail: "Plano Q1, Logo antigo",
+      params,
+      email: null,
+      connector: null,
+      ...over,
+    });
+    expect(approvalTitle(pt, trash({ artifact_ids: ids }))).toBe("Mover 2 arquivos para a lixeira do Drive");
+    expect(approvalTitle(en, trash({ artifact_ids: ids.slice(0, 1) }))).toBe("Move 1 file to the Drive's trash");
+    expect(approvalTitle(pt, trash({ folders: ["Rascunhos"] }))).toBe(
+      "Mover a pasta Rascunhos para a lixeira do Drive",
+    );
+    expect(approvalTitle(pt, trash({ artifact_ids: ids, folders: ["Rascunhos"] }))).toBe(
+      "Mover 3 itens para a lixeira do Drive",
+    );
+    expect(approvalTitle(pt, trash({ artifact_ids: ids }, { tool: "restore_files" }))).toBe(
+      "Restaurar 2 arquivos da lixeira do Drive",
+    );
+    // A file in the trash comes back for 30 days: no "can't be undone", one click to approve.
+    expect(approvalRisk(trash({ artifact_ids: ids }))).toBe("normal");
+    expect(approvalTraits(trash({ artifact_ids: ids }))).toEqual(["reversible"]);
+    expect(approvalTraits(trash({ artifact_ids: ids }, { tool: "restore_files" }))).toEqual([]);
+    // The files by their titles, never their ids; the folders as the call names them.
+    expect(approvalValues(trash({ artifact_ids: ids, folders: ["Rascunhos"] }), { long: true })).toEqual([
+      ["Files", "Plano Q1, Logo antigo"],
+      ["Folders", "Rascunhos"],
+    ]);
+    // A connected server's own tool of the same name deletes for good.
+    const theirs = trash({ artifact_ids: ids }, { connector: "custom", scope: "custom:abc:write" });
+    expect(approvalRisk(theirs)).toBe("high");
+    expect(approvalTraits(theirs)).toEqual(["irreversible"]);
   });
 
   test("the server words a title as the apps do, in every language (a push, a line on an outside chat)", () => {
@@ -593,6 +656,109 @@ describe('"Sempre nesta rotina" on a routine\'s card', () => {
     // Plain "Aprovar sempre" shows wherever the server offers it, on a send too.
     expect(approveAlwaysOffered({ ...card, approveAlways: { tool: "t", actions: [] } })).toBe(true);
     expect(approveAlwaysOffered({ ...card, approveAlways: null })).toBe(false);
+  });
+});
+
+describe("why Aprovar sempre is off for this person (ADR 0273, addendum of 2026-12-16)", () => {
+  const words = async (code: "pt-BR" | "en") => {
+    const i18n = i18next.createInstance();
+    await i18n.init({ lng: code, resources, interpolation: { escapeValue: false } });
+    return i18n.t.bind(i18n) as unknown as TFunction;
+  };
+  const kind = { tool: "notes_create_page", actions: [] };
+  const card = (approveAlwaysOff: ApproveAlwaysOff | null) =>
+    ({ status: "pending", canDecide: true, approveAlways: kind, approveAlwaysOff }) as const;
+
+  test("offered: no reason, and the choice shows", async () => {
+    const pt = await words("pt-BR");
+    expect(approveAlwaysOffered(card(null))).toBe(true);
+    expect(approveAlwaysOffWhy(pt, card(null), "Theo")).toBeNull();
+  });
+
+  test("off for this person: faint, with the server's reason in their words", async () => {
+    const [pt, en] = await Promise.all([words("pt-BR"), words("en")]);
+    // The server offered a kind, yet it would refuse this person: the choice must not show as offered.
+    expect(approveAlwaysOffered(card("cover"))).toBe(false);
+    expect(approveAlwaysOffWhy(pt, card("level"), "Theo")).toBe("Theo está em Sempre perguntar.");
+    expect(approveAlwaysOffWhy(en, card("level"), "Theo")).toBe("Theo is set to Always ask.");
+    expect(approveAlwaysOffWhy(pt, card("cover"), "Theo")).toBe("Cobrindo alguém, você aprova só desta vez.");
+    expect(approveAlwaysOffWhy(pt, card("owner"), "Theo")).toBe("Theo mudou de dono depois de pedir.");
+    const reasons: ApproveAlwaysOff[] = ["level", "mail", "outside", "asked", "once", "cover", "owner"];
+    for (const t of [pt, en]) {
+      for (const off of reasons) expect(approveAlwaysOffWhy(t, card(off), "Theo")).not.toMatch(/approval\.|\{\{/);
+    }
+  });
+
+  test("a card that names who decides says who; without their names, this time only", async () => {
+    const pt = await words("pt-BR");
+    const approvers = { label: "Diretoria", requestedByUserId: "bia", requesterDecides: false };
+    expect(approveAlwaysOffWhy(pt, { ...card("named"), approvers }, "Theo")).toBe(
+      "Aprovar sempre é só para Diretoria.",
+    );
+    expect(approveAlwaysOffWhy(pt, card("named"), "Theo")).toBe("Este pedido vale só desta vez.");
+  });
+
+  test("a server from before the reason: not offered reads as this time only, offered reads as offered", async () => {
+    const pt = await words("pt-BR");
+    expect(approveAlwaysOffWhy(pt, { approveAlways: null }, "Theo")).toBe("Este pedido vale só desta vez.");
+    expect(approveAlwaysOffWhy(pt, { approveAlways: kind }, "Theo")).toBeNull();
+    expect(approveAlwaysOffered({ status: "pending", canDecide: true, approveAlways: kind })).toBe(true);
+  });
+
+  test("on a card of several, a kind says how many it approves now; a narrower one says exactly what", async () => {
+    const pt = await words("pt-BR");
+    expect(approveAlwaysSeveralHint(pt, { approveAlways: kind }, 0, "Theo")).toBe(
+      "Aprova este e os próximos, com qualquer valor.",
+    );
+    expect(approveAlwaysSeveralHint(pt, { approveAlways: kind }, 1, "Theo")).toBe(
+      "Aprova os 2 e os próximos, com qualquer valor.",
+    );
+    const narrower = [
+      { approveAlways: { tool: "command", actions: ["gh issue create"] } },
+      { approveAlways: { tool: "request_branch_push", actions: ["acme/app:ana/fix"] } },
+      { approveAlways: { ...kind, routineId: "r1" } },
+    ];
+    for (const one of narrower) {
+      expect(approveAlwaysSeveralHint(pt, one, 1, "Theo")).toBe(approveAlwaysHint(pt, one, "Theo"));
+    }
+  });
+
+  test("its agent's new level: always asking turns it off with why, asking less turns it on again", () => {
+    // Always asking: off with `level`, a reason the server says first stays.
+    expect(alwaysOffAtLevel(card(null), "always").approveAlwaysOff).toBe("level");
+    expect(alwaysOffAtLevel(card("cover"), "always").approveAlwaysOff).toBe("cover");
+    // Asking less: on again, unless it is off for another reason.
+    expect(alwaysOffAtLevel(card("level"), "risky").approveAlwaysOff).toBeNull();
+    expect(alwaysOffAtLevel(card("owner"), "never").approveAlwaysOff).toBe("owner");
+    // One asked with no kind keeps the reason it was given; a decided one, another person's and an unmoved agent stay.
+    const asked = { ...card("level"), approveAlways: null };
+    expect(alwaysOffAtLevel(asked, "risky")).toBe(asked);
+    const decided = { ...card(null), status: "approved" as const };
+    const notMine = { ...card(null), canDecide: false };
+    const unmoved = card(null);
+    expect(alwaysOffAtLevel(decided, "always")).toBe(decided);
+    expect(alwaysOffAtLevel(notMine, "always")).toBe(notMine);
+    expect(alwaysOffAtLevel(unmoved, undefined)).toBe(unmoved);
+  });
+
+  test("a channel's event keeps the reader's own reason; their own event or read replaces it", () => {
+    const qc = new QueryClient();
+    const mine = {
+      id: "a1",
+      status: "pending",
+      canDecide: true,
+      approveAlways: kind,
+      approveAlwaysOff: "cover",
+    } as unknown as Approval;
+    qc.setQueryData(keys.approvals("o1"), [mine]);
+    // The channel's copy knows nobody: it says nothing of who decides.
+    cacheApproval(qc, "o1", { ...mine, canDecide: false, approveAlwaysOff: null });
+    expect(qc.getQueryData<Approval[]>(keys.approvals("o1"))?.[0]).toMatchObject({
+      canDecide: true,
+      approveAlwaysOff: "cover",
+    });
+    cacheApproval(qc, "o1", { ...mine, approveAlwaysOff: null });
+    expect(qc.getQueryData<Approval[]>(keys.approvals("o1"))?.[0]?.approveAlwaysOff).toBeNull();
   });
 });
 

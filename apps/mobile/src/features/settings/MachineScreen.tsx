@@ -39,7 +39,7 @@ import {
   terminalInstall,
 } from "@agenteschat/client/lib/devices";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { clockAt, firstName, formatTime, joinNames, relativeTime } from "@agenteschat/client/lib/format";
+import { clockAt, firstName, formatTime, joinNames, lowerFirst, relativeTime } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import {
   allowedFolders,
@@ -56,6 +56,7 @@ import {
   isPaused,
   MACHINE_TOOLS,
   machineReasonText,
+  noInternetText,
   oneClickTerminal,
   PAUSE_CHOICES,
   pairCommand,
@@ -92,6 +93,7 @@ import {
   GroupedRow,
   Icon,
   ProviderLogo,
+  rowFace,
   SkeletonList,
   Text,
   useToast,
@@ -106,6 +108,7 @@ import { openProxy, useProxyWord } from "../devices/ProxySection";
 import { PermissionWaits } from "../devices/parts";
 import { useDevices } from "../devices/queries";
 import { MachineToolButton } from "../devices/ToolOneClick";
+import { UsualConnectionRow } from "../outages/NoInternet";
 import { AgentFace } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useDirectory, useMeId, useOrgId, useWhen } from "../shared/hooks";
@@ -154,11 +157,12 @@ function MachinePage({ machineId }: { machineId: string }) {
   const m = machines.data?.find((x) => x.id === machineId);
   // Its state, who can use it and its phones (`GET …/devices`); the page reads without them while they load.
   const device = findDevice(useDevices().data?.devices, machineId)?.computer;
-  // Each agent's screen as this person sees it (the agent page's cache): it answers only who may watch it.
+  // Each agent's screen as this person sees it (the agent page's cache): it answers only who may watch it, and only
+  // peeks, as a list wakes no computer in standby.
   const desktops = useQueries({
     queries: (m?.agents ?? []).map((a) => ({
       queryKey: keys.agentDesktop(orgId, a.id),
-      queryFn: () => api.desktop.status(orgId, a.id),
+      queryFn: () => api.desktop.status(orgId, a.id, undefined, true),
       retry: false,
     })),
   });
@@ -166,7 +170,7 @@ function MachinePage({ machineId }: { machineId: string }) {
   const sharedOf = m?.agents.find((a) => a.id === m.sharedSeatOf);
   const sharedDesktop = useQuery({
     queryKey: keys.agentDesktop(orgId, screenId(sharedOf?.id ?? "", SHARED_SEAT)),
-    queryFn: () => api.desktop.status(orgId, sharedOf?.id ?? "", SHARED_SEAT),
+    queryFn: () => api.desktop.status(orgId, sharedOf?.id ?? "", SHARED_SEAT, true),
     enabled: Boolean(sharedOf),
     retry: false,
   });
@@ -362,7 +366,7 @@ function MachinePage({ machineId }: { machineId: string }) {
             {m.agents.map((a, i) => (
               <GroupedRow
                 key={a.id}
-                leading={<AgentFace agentId={a.id} size={30} live={false} />}
+                leading={<AgentFace agentId={a.id} size={rowFace(30)} live={false} />}
                 label={a.name}
                 sub={`@${a.handle}`}
                 // View screen: the agent's computer, full screen, for whoever may watch it (its screen's state answers
@@ -381,7 +385,7 @@ function MachinePage({ machineId }: { machineId: string }) {
             ))}
             {sharedOf && sharedDesktop.isSuccess ? (
               <GroupedRow
-                leading={<AgentFace agentId={sharedOf.id} size={30} live={false} />}
+                leading={<AgentFace agentId={sharedOf.id} size={rowFace(30)} live={false} />}
                 label={t("rightHand.sharedName", { name: sharedOf.name })}
                 hint={{
                   name: t("common.about", { label: t("rightHand.sharedName", { name: sharedOf.name }) }),
@@ -586,6 +590,8 @@ export function MachineDetailsScreen({ machineId }: { machineId: string }) {
           m.mode === "system" && !managed && m.kind !== "host" ? t("machines.agentUsers") : null,
           managed && m.online && m.egressWaiting ? t("machines.egress.waiting") : null,
           egressOfflineText(t, m),
+          // Ours reconnecting says the same as the egress wait above: once.
+          managed && m.online && m.egressWaiting ? null : noInternetText(t, m),
           egressViaText(t, m),
           managed && m.networkTransition
             ? t(m.networkTransition.state === "draining" ? "machines.egress.draining" : "machines.egress.restart", {
@@ -605,6 +611,7 @@ export function MachineDetailsScreen({ machineId }: { machineId: string }) {
                 {lines.map((line) => (
                   <GroupedRow key={line} label={line} />
                 ))}
+                {managed && m.egressOffline ? <UsualConnectionRow lent={m.egressOffline} /> : null}
               </GroupedList>
             ) : null}
             {sentences.length > 0 ? <GroupedFooter>{sentences.join(" ")}</GroupedFooter> : null}
@@ -743,7 +750,15 @@ function FoldersSection({ machine: m }: { machine: Machine }) {
       ) : (
         <>
           <GroupedList>
-            <GroupedRow icon="lock" label={t("machines.access.ownFolder")} sub={t("machines.access.ownFolderText")} />
+            {/* A rule that always holds: its words behind the lock's row's ⓘ. */}
+            <GroupedRow
+              icon="lock"
+              label={t("machines.access.ownFolder")}
+              hint={{
+                name: t("common.about", { label: t("machines.access.ownFolder") }),
+                text: t("machines.access.ownFolderText"),
+              }}
+            />
             {shared ? (
               // What it is, behind its ⓘ: the row keeps to its name and its path.
               <GroupedRow
@@ -763,11 +778,15 @@ function FoldersSection({ machine: m }: { machine: Machine }) {
                 label={folderName(f.path)}
                 sub={f.path}
                 media
-                below={
-                  <Text variant="caption" tone="faint" numberOfLines={1}>
-                    {f.agents.length > 0 ? joinNames(f.agents.map(nameOf), t) : t("machines.access.nobody")}
-                  </Text>
-                }
+                {...(f.agents.length > 0
+                  ? {
+                      below: (
+                        <Text variant="caption" tone="faint" numberOfLines={1}>
+                          {joinNames(f.agents.map(nameOf), t)}
+                        </Text>
+                      ),
+                    }
+                  : {})}
                 chevron={reduces}
                 {...(reduces ? { onPress: () => open(f.path) } : {})}
               />
@@ -830,7 +849,7 @@ function ToolsSection({ machine: m, onReduce }: { machine: Machine; onReduce: (r
               key={tool}
               {...(tool === "commands"
                 ? { icon: "code" as const }
-                : { leading: <ProviderLogo id={tool} size="sm" off={!on} /> })}
+                : { leading: <ProviderLogo id={tool} size="row" off={!on} /> })}
               label={label}
               {...(note ? { hint: { name: t("common.about", { label }), text: note } } : {})}
               value={on ? t("machines.access.on") : t("machines.access.off")}
@@ -854,7 +873,7 @@ function ToolsSection({ machine: m, onReduce }: { machine: Machine; onReduce: (r
  * on the web.
  */
 function ProfilesSection({ machine: m }: { machine: Machine }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const toast = useToast();
   const { orgId, org } = useOrg();
   const dir = useDirectory();
@@ -931,17 +950,21 @@ function ProfilesSection({ machine: m }: { machine: Machine }) {
             key={p.id}
             icon="globe"
             label={p.name}
-            sub={
-              p.holder
-                ? t("browser.profiles.inUsePerson", {
-                    name:
-                      p.holder.type === "agent"
-                        ? dir.nameOf({ type: "agent", id: p.holder.agentId })
-                        : dir.nameOf({ type: "person", id: p.holder.userId }),
-                  })
-                : t("browser.profiles.free")
-            }
-            value={t("browser.profiles.agents", { count: p.agentIds.length })}
+            // How many agents use it and who has it now, on one line under its name.
+            sub={[
+              t("browser.profiles.agents", { count: p.agentIds.length }),
+              lowerFirst(
+                p.holder
+                  ? t("browser.profiles.inUsePerson", {
+                      name:
+                        p.holder.type === "agent"
+                          ? dir.nameOf({ type: "agent", id: p.holder.agentId })
+                          : dir.nameOf({ type: "person", id: p.holder.userId }),
+                    })
+                  : t("browser.profiles.free"),
+                i18n.language,
+              ),
+            ].join(" · ")}
             {...(drive
               ? {
                   more: true,
@@ -1038,7 +1061,8 @@ function BrowserSection({ machine: m, onTurnOff }: { machine: Machine; onTurnOff
     );
   return (
     <>
-      <GroupedHeader>{t("browser.title")}</GroupedHeader>
+      {/* No "Browser" header: the bar says it. */}
+      <Gap />
       <GroupedList>
         <GroupedRow
           icon="globe"
@@ -1046,7 +1070,8 @@ function BrowserSection({ machine: m, onTurnOff }: { machine: Machine; onTurnOff
           {...(ready && !noChrome && m.browser?.chrome ? { value: m.browser.chrome } : {})}
         />
         {switchedOn && canReduceAccess(m) ? (
-          <GroupedRow icon="x" label={t("browser.machine.turnOff")} danger onPress={onTurnOff} />
+          // A switch's other side, not a loss: in the rows' own colors (its question says what stops).
+          <GroupedRow icon="x" label={t("browser.machine.turnOff")} onPress={onTurnOff} />
         ) : null}
       </GroupedList>
       {!switchedOn && oneClick && oneClick.kind !== "outdated" ? (
@@ -1122,7 +1147,7 @@ function BrowserSection({ machine: m, onTurnOff }: { machine: Machine; onTurnOff
                 return (
                   <GroupedRow
                     key={agent.id}
-                    leading={<AgentFace agentId={agent.id} size={30} mode={waiting ? "idle" : "think"} />}
+                    leading={<AgentFace agentId={agent.id} size={rowFace(30)} mode={waiting ? "idle" : "think"} />}
                     label={agent.name}
                     {...(open.kind === "ask" && open.instructions
                       ? { sub: open.instructions }
@@ -1151,7 +1176,7 @@ function BrowserSection({ machine: m, onTurnOff }: { machine: Machine; onTurnOff
               {allowed.map(({ agent, domains }) => (
                 <GroupedRow
                   key={agent.id}
-                  leading={<AgentFace agentId={agent.id} size={30} live={false} />}
+                  leading={<AgentFace agentId={agent.id} size={rowFace(30)} live={false} />}
                   label={agent.name}
                   sub={
                     domains?.length
@@ -1252,6 +1277,7 @@ function GrantSection({ machine: m }: { machine: Machine }) {
   // In system mode the runner's settings are root's (ADR 0057): allowing takes the computer's administrator.
   const system = m.mode === "system";
   const app = allowsInApp(m.os);
+  const grant = grantCommand(m, t("machines.access.pathPlaceholder"), t("machines.access.agentPlaceholder"));
   return (
     <>
       <GroupedHeader>{t("machines.access.grantTitle")}</GroupedHeader>
@@ -1282,19 +1308,21 @@ function GrantSection({ machine: m }: { machine: Machine }) {
             }
           />
         </>
-      ) : m.canManage ? (
+      ) : m.canManage && app ? (
+        // The app's path is the way, said in one line; the command folds under it for a computer without the app.
         <>
           <GroupedFooter>
-            {app
-              ? t("machines.access.grantText")
-              : system
-                ? t("machines.access.grantTextAdmin")
-                : t("machines.access.grantTextTerminal")}
+            {t("machines.access.grantText", { device: t(`machines.thisMac.device.${computerKind(m.os)}`) })}
           </GroupedFooter>
-          <TerminalFallback
-            command={grantCommand(m, t("machines.access.pathPlaceholder"), t("machines.access.agentPlaceholder"))}
-            label={t("machines.access.grantTerminalMore")}
-          />
+          <TerminalFallback command={grant} label={t("machines.access.grantTerminalMore")} />
+        </>
+      ) : m.canManage ? (
+        // No app there: the command is the way, shown open.
+        <>
+          <GroupedFooter>
+            {system ? t("machines.access.grantTextAdmin") : t("machines.access.grantTextTerminal")}
+          </GroupedFooter>
+          <CommandBlock command={grant} />
         </>
       ) : (
         <GroupedFooter>
@@ -1332,7 +1360,7 @@ export function FolderScreen({ machineId, path }: { machineId: string; path: str
               {grant.agents.map((id) => (
                 <GroupedRow
                   key={id}
-                  leading={<AgentFace agentId={id} size={30} live={false} />}
+                  leading={<AgentFace agentId={id} size={rowFace(30)} live={false} />}
                   label={nameOf(id)}
                   // The row's ×: this agent alone off the folder (the system's confirmation first).
                   remove={{
@@ -1348,9 +1376,9 @@ export function FolderScreen({ machineId, path }: { machineId: string; path: str
           <Gap />
           <GroupedList>
             <GroupedRow
-              icon="x"
               label={t("machines.access.removeAll")}
               danger
+              centered
               onPress={() => askReduce({ kind: "folder", path }, goBack)}
             />
           </GroupedList>

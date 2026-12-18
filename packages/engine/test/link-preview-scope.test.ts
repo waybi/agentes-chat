@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { schema } from "@agenteschat/db";
-import { createWebToolSource, mayPreviewLink, type ToolContext, type ToolOutput } from "../src";
+import { createWebToolSource, mayPreviewLink, messageSites, type ToolContext, type ToolOutput } from "../src";
 import { type Fixture, setup } from "./fixtures";
 
 // ADR 0278 §8: the server reads only links no agent made up.
@@ -170,4 +170,24 @@ test("a person's own link is read for whoever reads the message, and only a link
   expect(await may(Bun.randomUUIDv7(), url)).toBe(false);
   expect(await may(id, url, "someone-else")).toBe(false);
   expect(await may(await post(`Look: ${url}`, { deletedAt: new Date() }), url)).toBe(false);
+});
+
+test("the sites a message names for their icons (ADR 0278 §9): a person's typed links, its run's found or opened pages", async () => {
+  const sites = (id: string) => messageSites(f.db, f.org.id, id);
+  expect(await sites(await post("See https://typed.example.com/a and https://www.example.org/b"))).toEqual([
+    "typed.example.com",
+    "www.example.org",
+  ]);
+  // Someone else's words in it, a confidential thread: none.
+  expect(await sites(await post("> https://quoted.example.com/"))).toEqual([]);
+  expect(await sites(await post("https://secret.example.com/", { meta: { confidential: true } }))).toEqual([]);
+  // An agent's: what its search found and it linked, and every page its browser showed, never what it only wrote.
+  const found = "https://found.example.com/story";
+  const searched = await web("web_search", { query: "story" }, found);
+  const page = { content: "Page", data: { url: "https://opened.example.net/x" } };
+  const id = await reply(`See ${found} and https://made-up.example.com/`, [
+    ["web_search", searched],
+    ["browser_open", page],
+  ]);
+  expect((await sites(id)).sort()).toEqual(["found.example.com", "opened.example.net"]);
 });

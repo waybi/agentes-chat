@@ -252,7 +252,12 @@ test("an Antigravity turn emits throttled note heartbeats while keeping done and
     "heartbeat phase=tool tool=tool_2 elapsed=3s",
     "heartbeat phase=tool tool=tool_4 elapsed=6s",
   ]);
-  expect(events.at(-1)).toEqual({ type: "done", text: "done", session: { id: "session-heartbeat" } });
+  expect(events.at(-1)).toEqual({
+    type: "done",
+    text: "done",
+    session: { id: "session-heartbeat" },
+    timings: { warm: false, initMs: 0, firstEventMs: 1500 },
+  });
   expect(events.find((e) => e.type === "usage")).toEqual({
     type: "usage",
     input: 100,

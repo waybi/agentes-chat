@@ -9,7 +9,13 @@ import { outdatedKeys, SURFACES } from "./i18n";
  * writing about it. By surface and key.
  */
 const WRITTEN_TO: Record<string, string[]> = {
-  app: ["problemReport.sentText", "problemReport.sentTextReply"],
+  app: [
+    "problemReport.sentText",
+    "problemReport.sentTextReply",
+    "supportChat.open",
+    "settings.account.usage",
+    "limits.members.fullTeam",
+  ],
   desktop: ["report.sentText", "report.sentTextReply"],
 };
 

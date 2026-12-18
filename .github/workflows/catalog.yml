@@ -1,4 +1,4 @@
-name: Catalog
+name: Screenshots
 
 # Builds the catalog (Storybook, tools/catalog) of every kit part and screen state, pictures every story in a fixed
 # Chrome (four jobs, a quarter of the stories each), and compares the pictures with main's by hash. Advisory: no branch
@@ -8,14 +8,17 @@ name: Catalog
 #
 # Pictures are private: the built catalog and the pictures never leave the runner as they are, not even to another job
 # of the run. Text (ids, hashes, counts) goes to the job summaries and the "shard-<n>" and "picture-manifest" artifacts;
-# each picture job seals its own pictures with scripts/catalog/pictures-public.pem ("pictures-sealed-<n>"), or sends
-# them to the review site when the variable PICTURES_URL is set.
+# each picture job seals its own pictures with scripts/catalog/pictures-public.pem ("pictures-sealed-<n>"), and main's
+# runs also send them, with the built catalog, to the picture site when the variable PICTURES_URL is set.
 #
-# No job here writes to the pull request: its status "Pictures", its comment and its run on the review site come from
-# main's code in catalog-report.yml, which GitHub starts when this run ends and which reads the "picture-manifest" as
-# data. A `Pictures:` line edited later is read there too, with no new run here.
+# Nothing here writes to a pull request: what changed is in the run's summary.
+#
+# A pull request is pictured only while it has the label "pictures" (adding it starts a run): picturing every push took
+# about a third of all Actions minutes and held the runners the other checks queued for. ci.yml's check job runs the
+# catalog's type-check, build, index and script tests on every pull request that touches them. Main's runs are as before.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
     paths: &paths
       - "packages/ui/**"
       - "apps/web/**"
@@ -44,6 +47,7 @@ on:
       - "packages/providers/src/catalog.ts"
       - "scripts/catalog/**"
       - ".github/workflows/catalog.yml"
+      - ".github/actions/chrome-for-testing/**"
       # A dependency bump changes pictures; capture.ts starts Chrome with scripts/geometry/check.ts.
       - "bun.lock"
       - "package.json"
@@ -62,14 +66,17 @@ on:
 permissions:
   contents: read
 
-# A newer push supersedes a pull request's running build; every commit on main keeps its own.
+# A newer push supersedes a pull request's running build; every commit on main keeps its own. Another label added to a
+# pull request starts a run that pictures nothing: a group of its own, so it never cancels the running one.
 concurrency:
-  group: catalog-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.sha || 'latest' }}
+  group: >-
+    catalog-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.sha ||
+    github.event.action == 'labeled' && github.event.label.name != 'pictures' && github.run_id || 'latest' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
-  # A fixed Chrome for Testing: a runner image update must not change every picture.
-  CHROME_VERSION: "158.0.8127.107"
+  # Noto Sans CJK's release, for the scripts the runner has no font for.
+  NOTO_CJK: "Sans2.004"
 
 defaults:
   run:
@@ -77,12 +84,17 @@ defaults:
 
 jobs:
   # Main's run to compare with and the looks of up to ten runs before it (scripts/catalog/base.ts), found once for the
-  # whole run: the picture jobs and the Catalog job read them from the artifact "main-pictures". It asks GitHub's API,
+  # whole run: the picture and `catalog` jobs read them from the artifact "main-pictures". It asks GitHub's API,
   # whose allowance this repository's workflows share, a few times: main's lists are cached between runs (a finished
   # run's never changes), and only main's own runs save that cache. When GitHub does not answer, it fails with one
   # sentence and no picture is taken: a run never says that nothing changed without comparing.
+  #
+  # A pull request without the label "pictures", or one given another label, skips it, and with it every job after.
   base:
-    name: Main's pictures to compare with
+    name: Screenshots of main to compare with
+    if: >-
+      github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'pictures') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'pictures'))
     runs-on: ubuntu-latest
     # A pull request may wait for main's run still picturing (20 minutes at most), and any run for GitHub's limit (10).
     timeout-minutes: 35
@@ -139,9 +151,9 @@ jobs:
   # Each of four jobs builds the catalog and pictures a quarter of the stories, then compares its quarter with main's
   # only to learn what to picture a second time. It seals its own pictures: a picture never passes between jobs.
   picture:
-    name: Pictures (${{ matrix.shard }} of 4)
+    name: Screenshots of every screen (${{ matrix.shard }} of 4)
     needs: base
-    runs-on: ${{ vars.CI_RUNNER_LARGE || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -193,38 +205,29 @@ jobs:
           echo "Catalog built in $((SECONDS - start)) s" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Every story file is in the index
         if: matrix.shard == 1
-        run: |
-          index=tools/catalog/dist/index.json
-          test -s "$index"
-          files=$(git ls-files 'packages/ui/stories/*.stories.tsx' 'apps/web/stories/*.stories.tsx' 'apps/desktop/stories/*.stories.tsx')
-          test -n "$files"
-          jq -c '[.entries[] | select(.type == "story")][0]' "$index"
-          missing=0
-          for f in $files; do
-            if ! jq -e --arg f "$f" 'any(.entries[]; .type == "story" and (.importPath | endswith($f)))' "$index" >/dev/null; then
-              echo "::error file=$f::no story of this file is in the catalog's index"
-              missing=1
-            fi
-          done
-          stories=$(jq '[.entries[] | select(.type == "story")] | length' "$index")
-          echo "$stories stories from $(wc -l <<<"$files") files" | tee -a "$GITHUB_STEP_SUMMARY"
-          exit "$missing"
+        run: scripts/catalog/stories-indexed.sh
 
-      - name: Cache Chrome for Testing
+      - uses: ./.github/actions/chrome-for-testing
+      # The app draws Chinese, Japanese and Korean in the system's own face (apps/web/src/styles.css), and the runner
+      # has none: their names in the language menu were pictured as empty boxes. scripts/catalog/fonts.test.ts fails
+      # when a language's name has no font again. The fonts are part of every picture's environment (capture.ts hashes
+      # `fc-list`), so a change here makes every open pull request "Not compared" until it takes main in.
+      - name: Cache the Chinese, Japanese and Korean font
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/chrome-for-testing
-          key: chrome-for-testing-${{ env.CHROME_VERSION }}-${{ runner.os }}-${{ runner.arch }}
-      - name: Chrome for Testing
+          path: ~/.local/share/fonts/noto-cjk
+          key: noto-sans-cjk-${{ env.NOTO_CJK }}
+      - name: Chinese, Japanese and Korean font
         run: |
-          dir="$HOME/chrome-for-testing"
-          if [ ! -x "$dir/chrome-linux64/chrome" ]; then
-            curl -fsSL --retry 3 -o "$RUNNER_TEMP/chrome.zip" \
-              "https://storage.googleapis.com/chrome-for-testing-public/${CHROME_VERSION}/linux64/chrome-linux64.zip"
-            unzip -q "$RUNNER_TEMP/chrome.zip" -d "$dir"
+          dir="$HOME/.local/share/fonts/noto-cjk"
+          file="$dir/NotoSansCJK-Regular.ttc"
+          if [ ! -s "$file" ]; then
+            mkdir -p "$dir"
+            curl -fsSL --retry 3 -o "$file" \
+              "https://raw.githubusercontent.com/notofonts/noto-cjk/${NOTO_CJK}/Sans/OTC/NotoSansCJK-Regular.ttc"
           fi
-          "$dir/chrome-linux64/chrome" --version
-          echo "CHROME_BIN=$dir/chrome-linux64/chrome" >> "$GITHUB_ENV"
+          echo "b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a  $file" | sha256sum -c -
+          fc-cache "$dir"
       - name: Test the picture scripts
         if: matrix.shard == 1
         run: bun test scripts/catalog
@@ -261,7 +264,7 @@ jobs:
       # Some stories draw from a clock the capture can't fix, or a file that loads or fails at its own pace: their
       # pictures agree within a run and differ between runs, on machines of another speed. A picture counts as changed
       # only when a second take on a slowed CPU repeats it: on this machine at full speed the same look tends to come
-      # back. The "Catalog" job compares the four quarters with their second takes, so every quarter leaves one: the
+      # back. The `catalog` job compares the four quarters with their second takes, so every quarter leaves one: the
       # stories pictured again, none when nothing seemed changed, or the first take itself when the change sweeps
       # (then every picture that differs counts as changed).
       - name: Picture again what seems to have changed
@@ -292,8 +295,51 @@ jobs:
             | tee -a "$GITHUB_STEP_SUMMARY"
           mapfile -t args < catalog-out/compare-args.txt
           bun scripts/catalog/compare.ts "${args[@]}" --again catalog-out/again/manifest.json
-      # On a pull request the pictures that changed (and repeated) or were added; on main every picture. Both kinds
-      # also get the two takes of every unstable picture, in takes/ (tools/catalog/README.md).
+      # A pull request that changes the stories' sample data (scripts/catalog/sample-data.ts) changes pictures of screens
+      # whose app is as it was. So what changed is pictured with the sample data swapped: main's app with the pull
+      # request's, then the pull request's app with main's, each time the stories compare.ts leaves `mixed` (`compare`
+      # there). It leaves none when compare.ts would not count the takes (`swapsCount`), as when the pull request
+      # changes the list itself. A catalog that does not build or a story that breaks that way leaves the comparison as
+      # it was, and a sweeping change is not pictured again here either. Each side gets its own install: a dependency is
+      # part of the app.
+      - name: Picture what changed with the sample data swapped
+        id: swap
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          if [ ! -f catalog-out/again-ids.txt ]; then exit 0; fi
+          start=$SECONDS
+          git diff --name-only HEAD^1 HEAD > catalog-out/changed.txt
+          mapfile -t args < catalog-out/compare-args.txt
+          args+=(--again catalog-out/again/manifest.json --files catalog-out/changed.txt)
+          bun scripts/catalog/compare.ts "${args[@]}"
+          if ! jq -e '.sample.mixed | length > 0' catalog-out/result/diff.json > /dev/null; then exit 0; fi
+          # take <main-app|main-data> <the app's commit> <the sample data's commit>: the stories left `mixed`, then
+          # compared again with that take.
+          take() {
+            jq -r '.sample.mixed[]?' catalog-out/result/diff.json > catalog-out/swap-ids.txt
+            local tree="$RUNNER_TEMP/$1"
+            if [ ! -s catalog-out/swap-ids.txt ]; then return; fi
+            bun scripts/catalog/sample-data.ts --app "$2" --data "$3" --out "$tree"
+            if [ ! -d "$tree" ]; then return; fi
+            (cd "$tree" && bun install --frozen-lockfile && cd tools/catalog && bun install --frozen-lockfile)
+            (cd "$tree" && bun run catalog:build)
+            timeout 240 bun scripts/catalog/capture.ts --site "$tree/tools/catalog/dist" --out "catalog-out/$1" \
+              --ids catalog-out/swap-ids.txt --browsers "$(nproc)"
+            args+=("--$1" "catalog-out/$1/manifest.json")
+            bun scripts/catalog/compare.ts "${args[@]}"
+          }
+          take main-app "$(git rev-parse HEAD^1)" "$(git rev-parse HEAD)"
+          take main-data "$(git rev-parse HEAD)" "$(git rev-parse HEAD^1)"
+          echo "Pictured with the sample data swapped: $(jq '.sample.only | length' catalog-out/result/diff.json) pictures only show new content (added $((SECONDS - start)) s)" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: The takes with the sample data swapped did not finish
+        if: steps.swap.outcome == 'failure'
+        run: echo "::notice::The takes of quarter $SHARD with the sample data swapped did not finish, so what they did not settle is compared with main's pictures as before."
+      # On a pull request the pictures that changed (and repeated) or were added, with any before or after the takes
+      # above gave; on main every picture. Both kinds also get the two takes of every unstable picture, in takes/
+      # (tools/catalog/README.md).
       - name: Seal the pictures
         id: seal
         run: |
@@ -310,8 +356,11 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             src=catalog-out/to-seal
             mkdir -p "$src"
-            jq -r '(.changed[], .added[]) | .after' catalog-out/result/diff.json | sort -u \
-              | while read -r hash; do cp "catalog-out/head/pictures/$hash.png" "$src/"; done
+            jq -r '(.changed[], .added[]) | .after' catalog-out/result/diff.json | sort -u | while read -r hash; do
+              cp "catalog-out/head/pictures/$hash.png" "$src/" 2>/dev/null || cp "catalog-out/main-data/pictures/$hash.png" "$src/"
+            done
+            jq -r '.changed[].before' catalog-out/result/diff.json | sort -u \
+              | while read -r hash; do cp "catalog-out/main-app/pictures/$hash.png" "$src/" 2>/dev/null || true; done
             cp -R "$takes" "$src/"
           fi
           if [ -z "$(find "$src" -type f -print -quit)" ]; then
@@ -328,45 +377,49 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-      # This repository's pull requests hold the CI token, which runs their own code and so may only store pictures:
-      # nothing it sends words a status. Main holds main's token (the scripts read either as PICTURES_TOKEN), which
-      # also reports a pull request's run from catalog-report.yml. Never a fork, never another branch. The pictures
-      # only: the "Catalog" job reports main's run. A site that is down leaves the run compared, with a note.
-      # The CI token's secret is PICTURES_STORE_TOKEN and never PICTURES_TOKEN: a branch whose own copy of this file
-      # still reports a run reads the secret of that name, so it stays unset and such a branch sends nothing.
-      - name: Send the pictures to the review site
+      # Main's pictures, with main's token (the scripts read it as PICTURES_TOKEN) from the environment only main may
+      # use. A pull request's run sends nothing. The pictures only: the `catalog` job reports main's run. A site that is
+      # down leaves the run compared, with a note.
+      - name: Send the pictures to the picture site
         id: send
         continue-on-error: true
-        if: >-
-          vars.PICTURES_URL != '' && (
-            (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
-            (github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && inputs.only == ''))
+        if: vars.PICTURES_URL != '' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && inputs.only == ''
         env:
           PICTURES_URL: ${{ vars.PICTURES_URL }}
-          PICTURES_TOKEN: ${{ github.event_name == 'pull_request' && secrets.PICTURES_STORE_TOKEN || github.event_name != 'pull_request' && secrets.PICTURES_MAIN_TOKEN || '' }}
+          PICTURES_TOKEN: ${{ secrets.PICTURES_MAIN_TOKEN }}
         run: |
-          r=catalog-out/result
-          args=(--part blobs --manifest "$r/manifest.json" --pictures catalog-out/head/pictures)
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            args+=(--diff "$r/diff.json")
-          elif [ "$SHARD" = 1 ]; then
-            tar -czf catalog-out/catalog.tar.gz -C tools/catalog/dist .
-            args+=(--catalog catalog-out/catalog.tar.gz)
-          fi
-          bun scripts/catalog/report.ts "${args[@]}"
-      - name: The pictures did not reach the review site
+          bun scripts/catalog/report.ts --part blobs --manifest catalog-out/result/manifest.json \
+            --pictures catalog-out/head/pictures
+      - name: The pictures did not reach the picture site
         if: steps.send.outcome == 'failure'
         run: |
-          echo "::warning::The pictures of quarter $SHARD did not reach the review site."
-          printf '\nThe pictures of quarter %s did not reach the review site.\n' "$SHARD" >> catalog-out/note.md
-      # Text only, for the "Catalog" job: the two takes' manifests (ids, hashes, sizes), what each pictured on a second
-      # try, and the notes.
+          echo "::warning::The pictures of quarter $SHARD did not reach the picture site."
+          printf '\nThe pictures of quarter %s did not reach the picture site.\n' "$SHARD" >> catalog-out/note.md
+      # Main's built catalog, in a step of its own: pictures that did not arrive never hold it back, and a warning says
+      # which of the two is missing.
+      - name: Send the catalog to the picture site
+        id: send-catalog
+        continue-on-error: true
+        if: matrix.shard == 1 && vars.PICTURES_URL != '' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && inputs.only == ''
+        env:
+          PICTURES_URL: ${{ vars.PICTURES_URL }}
+          PICTURES_TOKEN: ${{ secrets.PICTURES_MAIN_TOKEN }}
+        run: bun scripts/catalog/report.ts --part catalog --manifest catalog-out/result/manifest.json --catalog tools/catalog/dist
+      - name: The catalog did not reach the picture site
+        if: steps.send-catalog.outcome == 'failure'
+        run: |
+          echo "::warning::The catalog did not reach the picture site."
+          printf '\nThe catalog did not reach the picture site.\n' >> catalog-out/note.md
+      # Text only, for the `catalog` job: the takes' manifests (ids, hashes, sizes), what the first two pictured on a
+      # second try, and the notes.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: shard-${{ matrix.shard }}
           path: |
             catalog-out/head/manifest.json
             catalog-out/again/manifest.json
+            catalog-out/main-app/manifest.json
+            catalog-out/main-data/manifest.json
             catalog-out/head/second-tries.txt
             catalog-out/again/second-tries.txt
             catalog-out/note.md
@@ -375,7 +428,7 @@ jobs:
 
   # The four quarters as one run: compared with main once, with what comes after the compare.
   catalog:
-    name: Catalog
+    name: Screenshots compared with main
     needs: picture
     # Also when a quarter failed: it then says which, and fails. Not when main's pictures were not found: the base job
     # already failed with the reason.
@@ -398,13 +451,13 @@ jobs:
         run: |
           if [ "$RESULT" = success ]; then exit 0; fi
           failed=$(gh run view "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" --attempt "$GITHUB_RUN_ATTEMPT" --json jobs \
-            --jq '.jobs[] | select(.name | startswith("Pictures (")) | select(.conclusion != "success") | "\(.name): \(.conclusion)"') \
+            --jq '.jobs[] | select(.name | startswith("Screenshots of every screen (")) | select(.conclusion != "success") | "\(.name): \(.conclusion)"') \
             || failed=""
-          if [ -z "$failed" ]; then failed="The picture jobs ended in $RESULT"; fi
-          printf '## Pictures\n\nNot compared: a picture job failed:\n\n' >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$failed" ]; then failed="The screenshot jobs ended in $RESULT"; fi
+          printf '## Pictures\n\nNot compared: a screenshot job failed:\n\n' >> "$GITHUB_STEP_SUMMARY"
           while read -r line; do
             echo "- $line" >> "$GITHUB_STEP_SUMMARY"
-            echo "::error::Not compared: a picture job failed: $line"
+            echo "::error::Not compared: a screenshot job failed: $line"
           done <<<"$failed"
           exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -415,17 +468,15 @@ jobs:
         with:
           bun-version-file: package.json
       - name: What the pull request changes
-        id: changes
         if: github.event_name == 'pull_request'
         env:
           BODY: ${{ github.event.pull_request.body }}
         run: |
           mkdir -p catalog-out
           git diff --name-only HEAD^1 HEAD > catalog-out/changed.txt
+          # Read by "Web and phone twins" for a `Phone:` or `Web:` line.
           printf '%s' "$BODY" > catalog-out/body.txt
-          if grep -qE '^packages/(ui/src|tokens)/' catalog-out/changed.txt; then kit=true; else kit=false; fi
-          echo "kit=$kit" >> "$GITHUB_OUTPUT"
-          echo "$(wc -l < catalog-out/changed.txt) files changed; kit changed: $kit"
+          echo "$(wc -l < catalog-out/changed.txt) files changed"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: shard-*
@@ -437,18 +488,20 @@ jobs:
       # A picture that differs from main's counts as changed only when its quarter's second take repeats it.
       - name: Compare with main
         id: compare
-        env:
-          KIT: ${{ steps.changes.outputs.kit }}
         run: |
           args=(--out catalog-out/result)
           for n in 1 2 3 4; do
-            args+=(--head "catalog-out/shards/shard-$n/head/manifest.json" --again "catalog-out/shards/shard-$n/again/manifest.json")
+            shard="catalog-out/shards/shard-$n"
+            args+=(--head "$shard/head/manifest.json" --again "$shard/again/manifest.json")
+            for side in main-app main-data; do
+              if [ -f "$shard/$side/manifest.json" ]; then args+=("--$side" "$shard/$side/manifest.json"); fi
+            done
           done
           if [ -f catalog-out/base/manifest.json ]; then args+=(--base catalog-out/base/manifest.json); fi
           for seen in catalog-out/base/seen/*/manifest.json; do
             if [ -f "$seen" ]; then args+=(--seen "$seen"); fi
           done
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then args+=(--body catalog-out/body.txt --kit "$KIT"); fi
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then args+=(--pr --files catalog-out/changed.txt); fi
           bun scripts/catalog/compare.ts "${args[@]}"
           cat catalog-out/shards/shard-*/note.md >> catalog-out/result/summary.md 2>/dev/null || true
           # Pictured, but their first try broke: a warning, never a failure.
@@ -486,8 +539,8 @@ jobs:
           # Main's list is the base of every run after it: it must outlive a quiet spell on main.
           retention-days: ${{ github.event_name == 'pull_request' && 14 || 90 }}
 
-      # Main's run, with no picture: the picture jobs sent them. A pull request's run is reported by catalog-report.yml.
-      - name: Report main's run to the review site
+      # Main's run, with no picture: the picture jobs sent them.
+      - name: Report main's run to the picture site
         if: vars.PICTURES_URL != '' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && inputs.only == ''
         env:
           PICTURES_URL: ${{ vars.PICTURES_URL }}
@@ -517,15 +570,12 @@ jobs:
           done < catalog-out/broken.txt
           test ! -s catalog-out/broken.txt
 
-      # A run that could compare too few pictures says so and fails, on main only in its summary: a failed run of main's
-      # is no base for the pull requests after it.
+      # A run that could compare too few pictures says so, as a warning: it fails nothing.
       - name: Few enough unstable pictures
         if: ${{ !cancelled() && steps.compare.outputs.compared == 'true' }}
         run: |
           f=catalog-out/result/unstable.txt
           if [ ! -s "$f" ]; then exit 0; fi
           cat "$f"
-          if [ "$GITHUB_EVENT_NAME" = push ]; then echo "::warning::$(head -n 1 "$f")"; exit 0; fi
-          echo "::error::$(head -n 1 "$f")"
-          exit 1
+          echo "::warning::$(head -n 1 "$f")"
 

@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import type { CommandProfile } from "@agenteschat/adapters/command-policy";
 import type { AgentScope, BrainEffort, BrainSteerReply } from "@agenteschat/adapters/machine-protocol";
-import { isAccountId, isBrainEffort } from "@agenteschat/adapters/machine-protocol";
+import { freshPromptOf, isAccountId, isBrainEffort } from "@agenteschat/adapters/machine-protocol";
 import { redactSecrets } from "@agenteschat/adapters/secret-box";
 import {
   ACCOUNT_MISSING_MESSAGE,
@@ -108,6 +108,8 @@ export interface OpencodeBrainTurnRequest {
   effort?: BrainEffort;
   system: string;
   prompt: string;
+  /** `FRESH_PROMPT_PROTOCOL`: the turn as a new session reads it (`freshPromptOf`). */
+  promptFresh?: string;
   mcp: { token: string; url?: string; tools?: string };
   agent?: AgentScope;
   account?: string;
@@ -458,6 +460,8 @@ export interface OpencodeTurnInput {
   effort?: BrainEffort;
   system: string;
   prompt: string;
+  /** The whole conversation (`freshPromptOf`): what a new session reads instead of `prompt`, when resume was asked. */
+  promptFresh?: string;
   mcp: { token: string; url?: string };
   /** The account (its sessions are its own): its folder, and its key. */
   account?: { id: string; home: string; key?: string };
@@ -866,10 +870,12 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
     }
 
     if (stopped()) return;
+    const freshPrompt = fresh ? input.promptFresh : undefined;
+    if (freshPrompt) emit({ type: "session_fresh" });
     const answer = await conn
       .request<Record<string, unknown> | null>("session/prompt", {
         sessionId,
-        prompt: [{ type: "text", text: opencodePrompt(input.system, input.prompt, fresh) }],
+        prompt: [{ type: "text", text: opencodePrompt(input.system, freshPrompt ?? input.prompt, fresh) }],
       })
       .then(
         (result) => ({ ok: true as const, result }),
@@ -1014,6 +1020,7 @@ export async function handleOpencodeBrainTurn(
       ...(isBrainEffort(req.effort) ? { effort: req.effort } : {}),
       system: typeof req.system === "string" ? req.system : "",
       prompt: typeof req.prompt === "string" ? req.prompt : "",
+      promptFresh: freshPromptOf(req),
       mcp: { token: req.mcp.token, ...(typeof req.mcp.url === "string" && req.mcp.url ? { url: req.mcp.url } : {}) },
       ...(account ? { account } : {}),
       profile: codexProfileOf(req),

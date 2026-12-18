@@ -8,7 +8,7 @@ import { ADA_ID, ENG_ID, ORG_ID, screen } from "../app";
 import type { DesktopApp } from "../desktop";
 import { inEng } from "../files/page";
 import { INVITED, out } from "../onboarding/setup";
-import { dialogOpen, press } from "../plays";
+import { dialogOpen, press, pressRow } from "../plays";
 
 // The computer the desktop app runs on, as the site shows it there: "this Mac", its one-click pairing, and the way to
 // This Mac's own settings wherever a choice is this computer's to make.
@@ -25,6 +25,7 @@ const meta = {
         "components/ThisMac.tsx#OpenThisMacButton",
         "components/ThisMac.tsx#ThisMacButton",
         "components/devices/ConnectDialog.tsx#Chooser",
+        "components/devices/BrowserDevice.tsx#BrowserFlow",
         "components/AgentComputer.tsx#MachineTargetView",
         "components/devices/ToolOneClick.tsx#ToolOffWayOut",
         "pages/agent/Work.tsx#BrowserSteps",
@@ -93,6 +94,23 @@ export const ConnectThisMac: StoryObj = screen(`/org/${ORG_ID}/settings/devices`
 });
 ConnectThisMac.name = "Connect a device with this Mac first";
 
+/** The desktop app gives the person a code to paste into the browser where they installed the extension. */
+export const ConnectBrowser: StoryObj = screen(`/org/${ORG_ID}/settings/devices`, {
+  state: () => acmeState(),
+  prepare: (api) => {
+    fakeDevicesOf.get(api)?.set(acmeDevices(NOW));
+  },
+  desktop: {},
+  play: async () => {
+    await press("Connect a device");
+    await press(/^Browser/);
+    await expect(await within(document.body).findByRole("link", { name: "Download extension" })).toBeVisible();
+    await press("I’ve installed it");
+    await expect(await within(document.body).findByText(/acbp_/)).toBeVisible();
+  },
+});
+ConnectBrowser.name = "Pair a separate browser with a code";
+
 /** Ada may browse, and the browser's switch on this Mac is off: it is turned on in This Mac's settings. */
 export const AgentOnThisMac: StoryObj = screen(agent, {
   state: browses,
@@ -140,7 +158,7 @@ ComputerSettingsOffline.name = "The agent's computer settings, this Mac offline"
 export const ChangeComputer: StoryObj = screen(agent, {
   desktop: {},
   play: async () => {
-    await press(/Change where (he|she) works/);
+    await pressRow("Works on");
     await dialogOpen();
   },
 });
@@ -163,7 +181,7 @@ export const BrainToolOff: StoryObj = screen(agent, {
   },
   desktop: here(THIS_MAC),
   play: async () => {
-    await press("Change who thinks");
+    await pressRow("Account", "Thinks with");
     await dialogOpen();
   },
 });
@@ -174,7 +192,7 @@ export const ChangeBrowser: StoryObj = screen(agent, {
   state: browses,
   desktop: {},
   play: async () => {
-    await press("Change the browser");
+    await pressRow("Browser");
     await dialogOpen();
   },
 });

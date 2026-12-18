@@ -6,7 +6,8 @@ in `apps/web/AGENTS.md` hold here too. Each rule names its check. [advisory]: no
 Its windows, one bundle picked by the web view's label (`src/WindowView.tsx`):
 - the main window: the server's own web app, with the app layer over it (`src/layer`: the first run, the sheets over the
   site, Settings › This Mac), and the cover while the page loads (`cover.html`, `src/cover`);
-- the tray popover (`src/windows/Popover.tsx`, 380 × 520, no frame) and the notch (`src/windows/Notch.tsx`).
+- the tray popover (`src/windows/Popover.tsx`, 380 wide and as tall as what it holds up to the screen's room, no frame)
+  and the notch (`src/windows/Notch.tsx`).
 
 They render on the system's web view, not Chrome: WebKit on macOS (Safari's engine, no scroll anchoring), WebView2 on
 Windows (Chromium) and WebKitGTK on Linux. CSS must hold on all three.
@@ -27,8 +28,8 @@ desktop-only change is not checked by them, and the next web pull request fails 
 - Outside Tauri the app runs on a fake host, for designing a window in a browser:
   `?window=popover|app|notch&scenario=first|windows|linux|cloud|selfhost|link|here` (`src/dev/address.ts`, `src/host/fake.ts`).
 
-The catalog pictures each window and its main states in Chrome, light and dark, on every pull request that touches
-what draws them (`apps/desktop/stories`, `tools/catalog/README.md`): a new window or state gets a story there.
+The catalog pictures each window and its main states in Chrome, light and dark, on main and on a pull request with the
+label `pictures` (`apps/desktop/stories`, `tools/catalog/README.md`): a new window or state gets a story there.
 `scripts/catalog/coverage.ts` lists the typed states with no story; an error or a menu with no typed name is counted
 by nothing.
 

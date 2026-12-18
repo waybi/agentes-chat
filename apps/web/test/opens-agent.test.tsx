@@ -7,7 +7,7 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { COMPACT_QUERY } from "@/components/NavDrawer";
 import { DM_SIDE_WIDE_QUERY } from "@/hooks/useMembersColumn";
 import { ADA_ID, createFakeApi, ENG_ID, type FakeState, ORG_ID, seedState } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { openChannelSettings, renderApp, screen, settle } from "./render";
 
 let media: { mockRestore: () => void } | null = null;
 afterEach(() => {
@@ -139,9 +139,10 @@ describe("the picture on an agent's card", () => {
 describe("the picture in a channel's details", () => {
   test("opens the panel, and the dialog closes with what it was saving", async () => {
     await go(seedState());
-    await click(within(screen().getByRole("main")).getByRole("button", { name: "Configurações do canal" }));
-    const dialog = () => screen().queryByRole("dialog", { name: "#eng" });
-    await click(within(dialog() as HTMLElement).getByRole("button", { name: "Membros" }));
+    await openChannelSettings();
+    await click(within(screen().getByRole("dialog", { name: "#eng" })).getByRole("button", { name: /^Membros/ }));
+    // The members' page: the dialog is named for it.
+    const dialog = () => screen().queryByRole("dialog", { name: "Membros" });
     await click(within(dialog() as HTMLElement).getByRole("button", PICTURE));
     expect(panel()).toBeTruthy();
     expect(dialog()).toBeNull();
@@ -154,7 +155,7 @@ describe("the picture on the card from the phone's members sheet", () => {
     widthIs(COMPACT_QUERY);
     await go(seedState());
     const sheet = () => screen().queryByRole("dialog", { name: "Membros de #eng" });
-    await click(screen().getByRole("button", { name: /^Membros do canal/ }));
+    await click(screen().getByRole("button", { name: "Detalhes" }));
     await click(within(sheet() as HTMLElement).getByRole("button", PICTURE));
     await click(picture(card() as HTMLElement) as HTMLElement);
     expect(panel()).toBeTruthy();
@@ -172,11 +173,10 @@ describe("the picture in a DM's sidebar", () => {
     return side() as HTMLElement;
   };
 
-  // The conversation's header already shows the agent (its picture opens its profile there): the column's own header
-  // has only its title and ×, and its sections start at the computer.
-  test("isn't there: the column's header is its title and ×", async () => {
+  // Under the column's own header (its title and ×), who the agent is: its picture opens its details over the
+  // conversation, the column staying under it out of reach.
+  test("heads the column under its title and ×, and opens the panel over the conversation", async () => {
     const aside = await openDm(seedState());
-    expect(within(aside).queryByRole("button", PICTURE)).toBeNull();
     const head = aside.querySelector(":scope > .side-col__head") as HTMLElement;
     expect(within(head).getByRole("heading", { level: 2 }).textContent).toBe("Detalhes");
     expect(
@@ -185,11 +185,15 @@ describe("the picture in a DM's sidebar", () => {
         .map((b) => b.getAttribute("aria-label")),
     ).toEqual(["Fechar"]);
     expect(aside.querySelector(".side-sec .side-sec__title")?.textContent).toBe("Computador");
+    await click(within(aside.querySelector(".dm-side__head") as HTMLElement).getByRole("button", PICTURE));
+    expect(panel()).toBeTruthy();
+    expect(side()?.closest("[inert]")).toBeTruthy();
   });
 
-  test("isn't there for who sees only the conversation's files", async () => {
+  test("stays plain for who sees only the conversation's files", async () => {
     const aside = await openDm(noDetails());
     expect(within(aside).queryByRole("button", PICTURE)).toBeNull();
+    expect(aside.querySelector(".dm-side__portrait .ac-avatar")).toBeTruthy();
     expect(aside.querySelector(".side-sec .side-sec__title")?.textContent).toBe("Arquivos recentes");
   });
 });

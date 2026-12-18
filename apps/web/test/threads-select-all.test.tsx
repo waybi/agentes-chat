@@ -76,7 +76,8 @@ test("Threads: closing one whose agent waits on an answer asks about its work fi
   await act(async () => fireEvent.click(screen().getByRole("checkbox", { name: "Selecionar Deploy da sexta" })));
   const bar = screen().getByRole("toolbar", { name: "Threads selecionadas" });
   await act(async () => fireEvent.click(within(bar).getByRole("button", { name: /^Fechar/ })));
-  const ask = screen().getByRole("dialog", { name: /Deploy da sexta/ });
+  // Prototype v2 names the one thread still working (titleOne) in the confirmation.
+  const ask = screen().getByRole("dialog", { name: "Tem um agente trabalhando em “Deploy da sexta”" });
   await act(async () => fireEvent.click(within(ask).getByRole("button", { name: "Deixar terminar e fechar" })));
   await settle(4);
   const [listed] = (await api.threads.list(ORG_ID, { tab: "all" })).threads;

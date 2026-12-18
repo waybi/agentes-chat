@@ -11,15 +11,8 @@ name: CI
 #
 # Only jobs gated on a push or a tag (the images, the release assets) write anything or read a secret.
 #
-# Runners: GitHub's own (4 vCPU, 16 GB on Linux), which cost a public repository nothing; no variable is set.
-# No label is written here: each job names a repository variable (Settings → Secrets and variables → Actions
-# → Variables) and falls back to GitHub's runner, so moving to another provider, or back, is a change of
-# variables:
-#   CI_RUNNER        the light jobs
-#   CI_RUNNER_LARGE  the tests and the isolation job's QEMU guest (16 GB: the guest takes 8)
-#   CI_RUNNER_ARM    the arm64 image, built natively
-# The tests use the cores the runner has, so a smaller runner is slower, not broken. Everything else runs
-# on x64: on ARM the backend shards took 2.5x as long (603 and 667 s against 229 and 275 s, 2026-10-26).
+# Runners: GitHub's own (4 vCPU, 16 GB on Linux), which cost a public repository nothing. The tests use the cores
+# the runner has, so a smaller runner is slower, not broken. Everything but the arm64 image runs on x64: on ARM the backend shards took 2.5x as long (603 and 667 s against 229 and 275 s, 2026-10-26).
 on:
   pull_request:
   push:
@@ -57,7 +50,7 @@ defaults:
 jobs:
   changes:
     name: What changed
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
       # Everything: a release tag, a manual run asked for all, a manual run on main (nothing to compare it with).
@@ -75,6 +68,7 @@ jobs:
       web: ${{ steps.groups.outputs.web }}
       mobile: ${{ steps.groups.outputs.mobile }}
       desktop: ${{ steps.groups.outputs.desktop }}
+      catalog: ${{ steps.groups.outputs.catalog }}
       image: ${{ steps.groups.outputs.image }}
       docker: ${{ steps.groups.outputs.docker }}
     steps:
@@ -113,6 +107,10 @@ jobs:
               - "apps/mobile/**"
             desktop:
               - "apps/desktop/**"
+            catalog:
+              - "tools/catalog/**"
+              - "scripts/catalog/**"
+              - ".github/actions/chrome-for-testing/**"
             docker:
               - "Dockerfile"
               - ".dockerignore"
@@ -127,7 +125,7 @@ jobs:
           CHANGES: ${{ steps.filter.outputs.changes || '[]' }}
         run: |
           changed() { [ "$ALL" = true ] || { [ "$CODE" = true ] && jq -e --arg g "$1" 'any(.[]; . == $g)' <<<"$CHANGES" >/dev/null; }; }
-          for g in code shared backend web mobile desktop docker; do
+          for g in code shared backend web mobile desktop catalog docker; do
             if changed "$g"; then echo "$g=true"; else echo "$g=false"; fi >> "$GITHUB_OUTPUT"
           done
           if changed shared || changed backend || changed web || changed docker; then echo image=true; else echo image=false; fi >> "$GITHUB_OUTPUT"
@@ -137,8 +135,15 @@ jobs:
     name: Lint, boundaries, typecheck, build
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # What the stories show or the picture scripts read changed (catalog.yml and phone.yml picture a pull request
+      # only when it has the label "pictures"): the catalog's own checks run below.
+      CATALOG: >-
+        ${{ needs.changes.outputs.shared == 'true' || needs.changes.outputs.web == 'true' ||
+        needs.changes.outputs.mobile == 'true' || needs.changes.outputs.desktop == 'true' ||
+        needs.changes.outputs.catalog == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # A tag publishes exactly the version /api/health reports; a tag that disagrees with
@@ -290,6 +295,36 @@ jobs:
       - name: Speech server
         if: success() || failure()
         run: python3 -m unittest discover -s deploy/speech
+      # The catalog (tools/catalog) has its own lockfile, and Storybook needs Node 22.12 or newer.
+      - name: Node for the catalog
+        if: (success() || failure()) && env.CATALOG == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Install the catalog
+        id: catalog
+        if: (success() || failure()) && env.CATALOG == 'true'
+        working-directory: tools/catalog
+        run: bun install --frozen-lockfile
+      - name: Type-check the stories and the emails' samples
+        if: (success() || failure()) && steps.catalog.outcome == 'success'
+        working-directory: tools/catalog
+        run: bun run typecheck:stories
+      - name: Build the catalog
+        id: catalog-build
+        if: (success() || failure()) && steps.catalog.outcome == 'success'
+        run: bun run catalog:build
+      - name: Every story file is in the catalog's index
+        if: (success() || failure()) && steps.catalog-build.outcome == 'success'
+        run: scripts/catalog/stories-indexed.sh
+      # The picture jobs' Chrome: the capture tests' timings hold on it, not on the runner's own.
+      - name: Chrome for the picture scripts
+        if: (success() || failure()) && env.CATALOG == 'true'
+        uses: ./.github/actions/chrome-for-testing
+      # Not the fonts' test: it checks the picture jobs' machine, which installs a Chinese, Japanese and Korean font.
+      - name: Picture scripts' own tests
+        if: (success() || failure()) && env.CATALOG == 'true'
+        run: bun test scripts/catalog --path-ignore-patterns=scripts/catalog/fonts.test.ts
       # GitHub's log storage sometimes loses logs; keep the errors as an artifact and in the summary.
       - name: Keep errors
         if: always()
@@ -317,7 +352,7 @@ jobs:
     name: Test (backend ${{ matrix.shard }}/5)
     needs: changes
     if: needs.changes.outputs.shared == 'true' || needs.changes.outputs.backend == 'true'
-    runs-on: ${{ vars.CI_RUNNER_LARGE || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -365,7 +400,7 @@ jobs:
     name: Test (web ${{ matrix.shard }}/4)
     needs: changes
     if: needs.changes.outputs.shared == 'true' || needs.changes.outputs.web == 'true'
-    runs-on: ${{ vars.CI_RUNNER_LARGE || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -422,7 +457,7 @@ jobs:
     if: >-
       !cancelled() && needs.test-web.result != 'skipped' &&
       (needs.changes.outputs.shared == 'true' || needs.changes.outputs.web == 'true')
-    runs-on: ${{ vars.CI_RUNNER_LARGE || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -462,7 +497,7 @@ jobs:
     if: >-
       needs.changes.outputs.shared == 'true' || needs.changes.outputs.web == 'true' ||
       needs.changes.outputs.mobile == 'true' || needs.changes.outputs.desktop == 'true'
-    runs-on: ${{ vars.CI_RUNNER_LARGE || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
       SHARED: ${{ needs.changes.outputs.shared }}
@@ -540,7 +575,7 @@ jobs:
     name: Test (desktop, Rust)
     needs: changes
     if: needs.changes.outputs.desktop == 'true'
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -575,7 +610,7 @@ jobs:
   # --verbose with --redact names each finding's file, line, commit and rule, never its value.
   secrets:
     name: Secret scan and boundaries
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     # main's whole-history scan passed 4.5 minutes on 2026-11-13 and grows with every migration snapshot.
     timeout-minutes: 15
     steps:
@@ -613,7 +648,7 @@ jobs:
     name: Isolation as root (${{ matrix.leg }})
     needs: changes
     if: needs.changes.outputs.backend == 'true'
-    runs-on: ${{ vars.CI_RUNNER_LARGE || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 50
     strategy:
       fail-fast: false
@@ -659,7 +694,7 @@ jobs:
     name: Image boots with docker compose
     needs: changes
     if: needs.changes.outputs.image == 'true'
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
       AGENTES_IMAGE: agentes:ci
@@ -766,10 +801,10 @@ jobs:
       matrix:
         include:
           - platform: linux/amd64
-            runner: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+            runner: ubuntu-latest
             slug: amd64
           - platform: linux/arm64
-            runner: ${{ vars.CI_RUNNER_ARM || 'ubuntu-24.04-arm' }}
+            runner: ubuntu-24.04-arm
             slug: arm64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
@@ -846,7 +881,7 @@ jobs:
     # Without its own condition a job is skipped when any job earlier in its chain was, and on main the
     # jobs a push doesn't touch are skipped, so the images were built and never tagged.
     if: ${{ !cancelled() && needs.build.result == 'success' }}
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
@@ -906,7 +941,7 @@ jobs:
     if: >-
       github.ref_type == 'tag' && !cancelled() &&
       !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write
@@ -931,7 +966,7 @@ jobs:
     if: >-
       github.ref_type == 'tag' && !cancelled() &&
       !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: write
@@ -982,7 +1017,7 @@ jobs:
         release-install,
         release-native,
       ]
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
       - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')

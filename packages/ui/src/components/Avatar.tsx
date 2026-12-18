@@ -6,6 +6,7 @@ import { recipeOfUrl } from "../person/engine.js";
 import { canDrawPortraits, PersonPortrait } from "../person/PersonPortrait";
 import { type AgentAppearance, appearanceStyle } from "./AgentLook";
 import { AgentAura } from "./Aura";
+import { CountBadge } from "./Chip";
 import { type BadgePresence, PresenceBadge } from "./PresenceBadge";
 
 export type AvatarKind = "person" | "agent";
@@ -39,8 +40,8 @@ export interface AvatarProps extends HTMLAttributes<HTMLSpanElement> {
   /** The presence in words, on hover over the badge ("Ocupado"). */
   presenceLabel?: string;
   /**
-   * A count on the corner in the presence badge's place, which it hides while shown (the sidebar's unread). Inside the
-   * face, which screen readers skip: the words beside the face say it.
+   * A count on the corner in the presence badge's place, which it hides while shown (the sidebar's unread). Words or a
+   * number are drawn as a `CountBadge`. Inside the face, which screen readers skip: the words beside the face say it.
    */
   badge?: ReactNode;
   /** Set when no visible name is next to the avatar: exposes `name` to screen readers. */
@@ -56,6 +57,23 @@ export interface AvatarProps extends HTMLAttributes<HTMLSpanElement> {
    * page's own sky. An agent in an `AvatarStack` is never framed, whatever this says.
    */
   framed?: boolean;
+  /**
+   * Unframed, what the agent stands on when that is not the page: a ground of its own that stays light in the dark
+   * theme (a cover's glow, its own gradient) or dark in the light one (the team's night). The ink drawn beside its body
+   * follows it: the headset's band, a sleeping agent's zz. Left out: the page's theme. Framed, its tile's sky is its
+   * ground, whatever this says.
+   */
+  ground?: "light" | "dark";
+  /**
+   * Agents in a call: its voice's level (0..1) in a ref the audio code writes, read each frame (never a render per
+   * frame). The body squashes and the eyes swell with it. While set the agent keeps moving: give it to a call's tiles
+   * only.
+   */
+  level?: { current: number };
+  /** Agents in a call: where it looks, [x, y] in -1..1 toward a tile ([0, 0] at the viewer); null looks around. */
+  gaze?: readonly [number, number] | null;
+  /** In a call, while its voice is heard: a ring in the face's own shape (the call bar, a voice channel's roster). */
+  speaking?: boolean;
 }
 
 /** Set by `AvatarStack` around its faces. */
@@ -112,6 +130,10 @@ export function Avatar({
   expression: _expression,
   reactionKey: _reactionKey,
   framed,
+  ground,
+  level,
+  gaze,
+  speaking,
   className,
   style,
   ...rest
@@ -140,6 +162,7 @@ export function Avatar({
       {...a11y}
       data-kind={kind}
       data-state={agent ? mood : undefined}
+      data-speaking={speaking ? "" : undefined}
       data-accessory={
         agent && appearance?.accessory && appearance.accessory !== "none" ? appearance.accessory : undefined
       }
@@ -155,13 +178,15 @@ export function Avatar({
       ) : portrait ? (
         <PersonPortrait recipe={portrait} />
       ) : imageUrl ? (
-        <img src={imageUrl} alt="" />
+        <img src={imageUrl} alt="" loading="lazy" decoding="async" />
       ) : (
         // One letter in a stack: a second one was cut by the face over the tile's end.
         <span className="ac-avatar__initials">{stacked ? firstLetter(letters) : letters}</span>
       )}
       {badge ? (
-        <span className="ac-avatar__badge ac-avatar__badge--count">{badge}</span>
+        <span className="ac-avatar__badge ac-avatar__badge--count">
+          {typeof badge === "string" || typeof badge === "number" ? <CountBadge>{badge}</CountBadge> : badge}
+        </span>
       ) : (
         presence && (
           // Pixels of 1 px on the small faces, 1.5 px from the profile cards' 56 px up.

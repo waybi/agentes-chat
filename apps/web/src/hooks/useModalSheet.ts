@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useState } from "react";
+import { queryVisible } from "@/lib/activity-dom";
 
 /** The opener of a sheet that just went, for one taking its place in the same commit (opened from inside it). */
 let handedOver: HTMLElement | null = null;
@@ -40,9 +41,12 @@ export function useModalSheet(
       const work = document.querySelector<HTMLElement>(".shell__work");
       const was = work?.inert ?? false;
       if (work) work.inert = true;
+      // The pane still takes the focus when it opens (its caller may hand it back on close): the sidebar stays
+      // clickable, so a click there moves focus out and closing then leaves it where the person put it.
+      if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });
       return () => {
         if (work) work.inert = was;
-        // The pane never took the focus; closing it (its scrim, its own close button) must not leave focus on <body>.
+        // Closing it (its scrim, its own close button) must not leave focus on <body> or inside the gone pane.
         const now = document.activeElement;
         const lost =
           !now ||
@@ -78,7 +82,7 @@ export function useModalSheet(
       const now = document.activeElement;
       const lost = !now || now === document.body || el.contains(now);
       const back = opener?.isConnected ? opener : replaced?.isConnected ? replaced : null;
-      if (lost) (back ?? document.querySelector<HTMLElement>('[id^="composer-"]'))?.focus({ preventScroll: true });
+      if (lost) (back ?? queryVisible<HTMLElement>('[id^="composer-"]'))?.focus({ preventScroll: true });
       handedOver = back;
       queueMicrotask(() => {
         if (handedOver === back) handedOver = null;

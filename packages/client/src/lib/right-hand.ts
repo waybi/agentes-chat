@@ -15,7 +15,7 @@ import type {
 } from "../api/types";
 import { upperFirst } from "./format";
 import { agentGrammar } from "./grammar";
-import { keyName, keyThinks, modelOnKey, providerLabel, savedKeyReach } from "./providers";
+import { modelOnKey, providerLabel, savedKeyReach } from "./providers";
 import { answerAfter } from "./team-plan";
 
 /** The workspace's right hand (ADR 0137): every surface that treats it apart asks here. */
@@ -187,12 +187,33 @@ export async function settleSavedKey(
   return { kind: "made", other: reach.other };
 }
 
-/** The line a saved key's panel shows: whom it thinks for, or that none of an endpoint's models passed a test yet. */
-export function savedKeyLine(t: TFunction, saved: SavedKey, key: Credential) {
-  if (!keyThinks(key)) return t("connectAi.key.untested", { name: keyName(key) });
-  if (saved.kind === "agent") return t("connectAi.key.savedFor", { agent: saved.agent, label: key.label });
-  if (saved.kind === "all") return t("connectAi.key.savedAll");
-  return t(saved.kind === "made" ? "connectAi.key.savedMade" : "connectAi.key.savedOther", { other: saved.other });
+/**
+ * What a connect flow says once a key that thinks is saved, web and phone (ADR 0160, addendum of 2026-12-13): a title
+ * that names who thinks with it now, then the lines under it (it was already there, whom else it reaches, what it took
+ * the place of, that its provider didn't answer the check). `saved` null: nothing was moved onto it (putting it on
+ * the agent failed and said why), so the title says it is saved and no more. A key its provider didn't answer reads as
+ * saved, never as thinking: it may still fail.
+ */
+export function keyResult(t: TFunction, saved: SavedKey | null, key: Credential): { title: string; lines: string[] } {
+  const label = key.label;
+  const unchecked = key.check === "unchecked";
+  const title =
+    saved === null || saved.kind === "other" || unchecked
+      ? t("connectAi.result.saved", { label })
+      : saved.kind === "agent"
+        ? t("connectAi.result.thinks", { ...agentGrammar(saved.agent), label })
+        : t("connectAi.result.thinksAll", { label });
+  const reach =
+    saved === null || saved.kind === "agent"
+      ? undefined
+      : saved.kind === "all"
+        ? t("connectAi.result.allLine")
+        : t(saved.kind === "made" ? "connectAi.result.madeLine" : "connectAi.result.otherLine", { other: saved.other });
+  const lines = [
+    key.reused ? t("settings.keyResaved") : undefined,
+    unchecked ? t("connectAi.result.unchecked", { provider: label }) : reach,
+  ];
+  return { title, lines: lines.filter((line): line is string => line !== undefined) };
 }
 
 /**
@@ -219,6 +240,7 @@ export type RightHandSentence =
   | "surface.row.hint"
   | "surface.row.none"
   | "surface.row.unlinkText"
+  | "surface.row.unlinkTextShared"
   | "surface.nudge.hint";
 
 /**
@@ -288,12 +310,12 @@ export const leadsWithPlan = (
 ) => agent.builtin === "right_hand" && Boolean(agent.setup) && may.owner && Boolean(may.waitsForPlan) && may.pay;
 
 /**
- * The line under its greeting: on a billing hold with no team yet, how the team comes and that it works with the
- * plan; otherwise what it does (once a team is here, the checklist's plan row, which leads it while the workspace
- * waits for its first plan, and the hold's banner already say the plan; ADR 0162).
+ * The line under its greeting, only on a billing hold with no team yet: how the team comes and that it works with the
+ * plan. Otherwise the greeting says it alone (once a team is here, the checklist's plan row and the hold's banner
+ * already say the plan; ADR 0162).
  */
 export const introLeadKey = (held: boolean, hasTeam: boolean) =>
-  held && !hasTeam ? ("rightHand.intro.heldLead" as const) : ("rightHand.intro.lead" as const);
+  held && !hasTeam ? ("rightHand.intro.heldLead" as const) : null;
 
 /**
  * The right hand's stored greeting of someone who joined the workspace (`meta.bodyCode`, worded by

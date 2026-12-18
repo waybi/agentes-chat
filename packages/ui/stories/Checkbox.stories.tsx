@@ -1,11 +1,13 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
-import { Checkbox, CheckboxPill, Radio, RadioCard, RadioGroup } from "../src/components/Checkbox";
+import { AgentCamera } from "../src/components/AgentCamera";
+import { Checkbox, CheckboxPill, Radio, RadioCard, RadioGroup, RadioPicture } from "../src/components/Checkbox";
+import { Chip } from "../src/components/Chip";
 
 const meta = {
   title: "Kit/Forms/Checkbox",
   component: Checkbox,
-  subcomponents: { CheckboxPill, RadioGroup, Radio, RadioCard },
+  subcomponents: { CheckboxPill, RadioGroup, Radio, RadioCard, RadioPicture },
   parameters: { layout: "centered" },
   args: { checked: false, onCheckedChange: fn(), "aria-label": "Select Ada" },
 } satisfies Meta<typeof Checkbox>;
@@ -67,7 +69,12 @@ export const Radios: Story = {
 export const RadioCards: Story = {
   name: "Radio cards",
   render: () => (
-    <RadioGroup value="own" onValueChange={fn()} aria-label="Key" style={{ display: "grid", gap: 8, width: 380 }}>
+    <RadioGroup
+      value="own"
+      onValueChange={fn()}
+      aria-label="Key"
+      style={{ display: "grid", gap: 8, width: 380, maxWidth: "100%" }}
+    >
       <RadioCard
         value="own"
         id="rc-own"
@@ -82,7 +89,7 @@ export const RadioCards: Story = {
         checked={false}
         title="Use the Acme plan"
         description="No key to manage."
-        aside="Recommended"
+        aside={<Chip>Recommended</Chip>}
       />
       <RadioCard
         value="soon"
@@ -91,7 +98,7 @@ export const RadioCards: Story = {
         disabled
         title="Sign in with Atlas Cloud"
         description="Not available yet."
-        aside="Soon"
+        aside={<Chip>Soon</Chip>}
       />
     </RadioGroup>
   ),
@@ -106,8 +113,35 @@ export const LongRadioCard: Story = {
         checked
         title="A_provider_account_name_without_any_break_that_keeps_going_and_going"
         description="A description that is long enough to wrap over several lines inside a narrow card, to see where it stops."
-        aside="Recommended for everyone"
+        aside={<Chip>Recommended for everyone</Chip>}
       />
+    </RadioGroup>
+  ),
+};
+
+/** Pictures to choose from (an agent's camera rooms): the chosen one checked in its corner, a long name wrapping. */
+export const RadioPictures: Story = {
+  parameters: { layout: "padded" },
+  render: () => (
+    <RadioGroup
+      value="cafe"
+      onValueChange={fn()}
+      aria-label="Room"
+      style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(144px, 1fr))", gap: 12, maxWidth: 640 }}
+    >
+      {[
+        ["office", "Home office"],
+        ["cafe", "Café"],
+        ["lighthouse", "Lighthouse"],
+        ["desert", "Desert camp at dusk, with a very long name that wraps"],
+      ].map(([id, name]) => (
+        <RadioPicture
+          key={id}
+          value={id as string}
+          title={name}
+          picture={<AgentCamera scene={id as string} color="teal" still label={name as string} />}
+        />
+      ))}
     </RadioGroup>
   ),
 };

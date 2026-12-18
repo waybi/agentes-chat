@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { CODING_PLANS, learnPlanModels } from "@agenteschat/providers/plans";
 import type { TFunction } from "i18next";
 import type { AgentBrain } from "../src/api/types";
 import {
@@ -27,7 +28,7 @@ import {
   shownEffort,
   viewSpeedFits,
 } from "../src/lib/brain-advanced";
-import { autoContextLine } from "../src/lib/context-limits";
+import { autoContextLine, contextChoices } from "../src/lib/context-limits";
 
 describe("the engine an agent thinks with", () => {
   test("agents.brain maps to its engine; the API and anything unknown is the agent itself", () => {
@@ -197,6 +198,27 @@ describe("Velocidade (ADR 0149)", () => {
     expect(advancedParts(t, "pt-BR", { kind: "claude_code", autoModel: false, now: medium })).toEqual([]);
   });
 
+  test("a saved non-preset cap stays visible on this agent alone and can be cleared", () => {
+    const model = { contextWindow: 1_000_000 };
+    expect(contextChoices(model, 120_000)).toEqual([120_000, 200_000, 400_000, 1_000_000]);
+    expect(contextChoices(model, null)).toEqual([200_000, 400_000, 1_000_000]);
+    expect(contextChoices({ contextWindow: 128_000 }, 120_000)).toEqual([120_000]);
+    expect(contextChoices({ contextWindow: 64_000 }, 120_000)).toEqual([]);
+    expect(contextChoices({ id: "large[1m]" })).toEqual([200_000, 400_000, 1_000_000]);
+  });
+
+  test("Go's levels are scoped to the plan, including when the model is chosen by alias", () => {
+    try {
+      learnPlanModels({
+        opencode: [{ id: "flash", label: "Flash", alias: "sonnet", efforts: ["low", "high", "max"] }],
+      });
+      expect(effortLevelsFor("claude_code", "sonnet", [], { provider: "opencode" })).toEqual(["low", "high", "max"]);
+      expect(effortLevelsFor("claude_code", "flash", [])).toEqual(["low", "medium", "high"]);
+    } finally {
+      learnPlanModels({ opencode: CODING_PLANS.opencode.claudeCode.models });
+    }
+  });
+
   test("Esforço's choices: Automático leads on a plan whatever the model; a key's empty value is the model's own", () => {
     const levels = ["low", "medium", "high"] as const;
     expect(effortChoices("claude_code", false, levels)).toEqual(["auto", "low", "medium", "high"]);
@@ -209,6 +231,8 @@ describe("Velocidade (ADR 0149)", () => {
     expect(effortChoiceOf("claude_code", false, levels, null)).toBeNull();
     expect(effortChoiceOf("claude_code", false, levels, "max")).toBe("high");
     expect(effortChoiceOf("model", false, levels, null)).toBe("");
+    expect(effortChoiceOf("model", false, ["low", "high", "max"], "medium")).toBe("high");
+    expect(effortChoiceOf("model", false, ["low", "high", "max"], "xhigh")).toBe("high");
     expect(effortChoiceOf("model", false, levels, "auto")).toBe("");
     expect(effortToSave("")).toBe("auto");
     expect(effortToSave("high")).toBe("high");
@@ -225,6 +249,21 @@ describe("Velocidade (ADR 0149)", () => {
     expect(effortLevelsOf("claude_code", "some-plan-model")).toEqual(["low", "medium", "high"]);
     expect(effortLevelsOf("codex", "gpt-6.2-sol")).toEqual(["low", "medium", "high"]);
     expect(effortLevelsOf("antigravity", "gemini-4-argon-high")).toEqual([]);
+    expect(effortLevelsOf("antigravity", "gemini-pro-orchestrator-neon")).toEqual([]);
+    expect(effortLevelsOf("antigravity", "gemini-4-neon")).toEqual([]);
+    expect(effortLevelsOf("antigravity", "gemini-4-argon")).toEqual(["low", "medium", "high"]);
+    const agy = [
+      {
+        kind: "antigravity" as const,
+        models: [
+          { value: "gemini-4-neon-high", label: "Gemini 4 Neon (High)", modelId: "gemini-4-neon" },
+          { value: "gemini-4-argon-high", label: "Gemini 4 Argon (High)", modelId: "gemini-4-argon" },
+        ],
+        defaultModel: null,
+      },
+    ];
+    expect(effortLevelsFor("antigravity", "gemini-4-argon-high", agy)).toEqual([]);
+    expect(effortLevelsFor("antigravity", "gemini-pro-orchestrator-neon", agy)).toEqual([]);
     expect(effortLevelsOf("cursor", "claude-opus-5-5")).toEqual([]);
     // The pickers before the one AI choice name no model: their fixed lists.
     expect(effortLevelsOf("claude_code")).toEqual(["low", "medium", "high", "max"]);
@@ -288,7 +327,7 @@ describe("Velocidade (ADR 0149)", () => {
     expect(effortLevelsFor("opencode", "opencode/big-pickle", opencode)).toEqual([]);
     expect(effortLevelsFor("opencode", "opencode/typed", opencode)).toEqual([]);
     // An Antigravity slug that bakes its level in never offers an effort dropdown, even when `modelId` is its base.
-    const agy = [
+    const agyXhigh = [
       {
         kind: "antigravity" as const,
         models: [{ value: "gemini-4-neon-xhigh", label: "Gemini 4 Neon (XHigh)", modelId: "gemini-4-neon" }],
@@ -296,7 +335,7 @@ describe("Velocidade (ADR 0149)", () => {
       },
     ];
     expect(effortLevelsOf("antigravity", "gemini-4-neon-xhigh")).toEqual([]);
-    expect(effortLevelsFor("antigravity", "gemini-4-neon-xhigh", agy)).toEqual([]);
+    expect(effortLevelsFor("antigravity", "gemini-4-neon-xhigh", agyXhigh)).toEqual([]);
     expect(shownEffort("max", ["low", "medium", "high"])).toBe("high");
     expect(shownEffort("xhigh", ["low", "medium", "high", "xhigh", "max"])).toBe("xhigh");
     expect(shownEffort("medium", ["low", "high", "max"])).toBe("low");

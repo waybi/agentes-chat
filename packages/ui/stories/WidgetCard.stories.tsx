@@ -54,7 +54,7 @@ const meta = {
     spec: KPI,
     status: "ok",
     color: "sky",
-    size: { w: 1, h: 1 },
+    size: { w: 2, h: 2 },
     locale: "en",
     agent,
     when: "54 min ago",
@@ -72,10 +72,10 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Metric: Story = { name: "Number" };
-export const Bars: Story = { args: { spec: BARS, title: "Runs this week", size: { w: 2, h: 1 } } };
+export const Bars: Story = { args: { spec: BARS, title: "Runs this week", size: { w: 4, h: 2 } } };
 export const Goal: Story = { args: { spec: GOAL, title: "Quarter goal" } };
-export const Rows: Story = { args: { spec: LIST, title: "Next up", size: { w: 1, h: 2 } } };
-export const Large: Story = { args: { size: { w: 2, h: 2 } } };
+export const Rows: Story = { args: { spec: LIST, title: "Next up", size: { w: 2, h: 4 } } };
+export const Large: Story = { args: { size: { w: 4, h: 4 } } };
 export const NoSaying: Story = {
   name: "Nothing to say",
   args: { spec: { ...KPI, note: undefined } },
@@ -87,18 +87,34 @@ export const BuildingNoStep: Story = {
 };
 export const Updating: Story = { args: { status: "updating", step: "reading the Acme billing export" } };
 export const Failed: Story = {
-  args: { status: "failed", footer: <span>Ada couldn't read GitHub. The token has expired.</span> },
+  args: {
+    status: "failed",
+    failure: {
+      line: "I couldn't update this",
+      detail: "GitHub refused the token: it expired.",
+      action: <Button size="sm">Connect</Button>,
+    },
+  },
 };
 export const Clickable: Story = { args: { onOpen: fn() } };
 export const WithActions: Story = {
   name: "With actions",
-  args: { onOpen: fn(), actions: <Button icon="refresh" iconOnly size="sm" aria-label="Update now" /> },
+  args: {
+    onOpen: fn(),
+    actions: <Button variant="ghost" icon="refresh" iconOnly size="sm" aria-label="Update now" />,
+  },
 };
 export const Organize: Story = {
   args: {
     organize: {
       sizeLabel: "Size",
-      sizeText: "M",
+      size: "4x2",
+      sizeText: "4 × 2",
+      sizes: [
+        { value: "2x2", label: "2 × 2", w: 2, h: 2 },
+        { value: "4x2", label: "4 × 2", w: 4, h: 2 },
+        { value: "4x4", label: "4 × 4", w: 4, h: 4 },
+      ],
       removeLabel: "Remove",
       dragLabel: "Drag to move",
       onSize: fn(),
@@ -135,7 +151,7 @@ export const WorstCase: Story = {
 export const Bleed: Story = {
   render: (args) => (
     <div style={{ position: "relative", height: 120, width: 280 }}>
-      <WidgetBleed spec={args.spec} color="sky" size={{ w: 1, h: 1 }} locale="en" label="Revenue today" />
+      <WidgetBleed spec={args.spec} color="sky" size={{ w: 2, h: 2 }} locale="en" label="Revenue today" />
     </div>
   ),
 };

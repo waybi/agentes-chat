@@ -1,10 +1,10 @@
 import type { Approval } from "@agenteschat/client";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { Button, HoldButton, IconButton } from "@/ui";
+import { Button, DecisionMore, DecisionRow, HoldButton, IconButton } from "@/ui";
 import type { ButtonSize } from "@/ui/Button";
 import { showActionSheet } from "../shared/PickerSheet";
-import { approveAlwaysHint, approveAlwaysLabel, approveAlwaysOffered } from "./logic";
+import { approveAlwaysEntry } from "./logic";
 import { useWhenAsks } from "./when-asks";
 
 /** One entry of a decision's ⋯: its words, what it does under them, the choice it changes as it is now. */
@@ -13,14 +13,17 @@ export interface DecisionEntry {
   sub?: string | undefined;
   value?: string | undefined;
   icon: "check" | "shield";
+  /** Listed but not pickable, faint: `sub` says why ("Aprovar sempre" off for this person). */
+  disabled?: boolean | undefined;
   onPress: () => void;
 }
 
 /**
  * What a request's ⋯ holds, as on the web's card: "Aprovar sempre" ("Aprovar sempre leituras", "Sempre nesta rotina")
- * where the request offers it and the person decides it, with what it covers and where to undo it under its name; and
- * "Mudar quando perguntar" with the agent's choice now, for who decides it and may set the agent's level.
- * `onAlways: null` leaves "Aprovar sempre" out (a row whose run's ⋯ holds it).
+ * for the person who decides it, with what it covers and where to undo it under its name where the request offers it,
+ * else faint with why it is off for them, never hidden (ADR 0273, addendum of 2026-12-16); and "Mudar quando
+ * perguntar" with the agent's choice now, for who decides it and may set the agent's level. `onAlways: null` leaves
+ * "Aprovar sempre" out (a row whose run's ⋯ holds it).
  */
 export function useApprovalEntries(
   a: Approval | undefined,
@@ -31,12 +34,14 @@ export function useApprovalEntries(
   const when = useWhenAsks(a);
   if (a?.status !== "pending") return [];
   const entries: DecisionEntry[] = [];
-  if (onAlways && a.canDecide && approveAlwaysOffered(a))
+  const always = onAlways ? approveAlwaysEntry(t, a, name || t("channel.unknownAgent")) : null;
+  if (always && onAlways)
     entries.push({
-      label: approveAlwaysLabel(t, a),
-      sub: approveAlwaysHint(t, a, name || t("channel.unknownAgent")),
+      label: always.label,
+      sub: always.sub,
       icon: "check",
-      onPress: onAlways,
+      ...(always.offered ? {} : { disabled: true }),
+      onPress: always.offered ? onAlways : () => {},
     });
   if (when.shown)
     entries.push({ label: t("approvalsLevel.change"), value: when.value, icon: "shield", onPress: when.open });
@@ -49,8 +54,7 @@ export function useApprovalEntries(
  * and they share what is left; when they don't fit (a narrow phone, a long translation, a larger text) Approve and its
  * ⋯ go under Refuse, each line full width, so no label is ever cut.
  *
- * On a request card in the conversation (`tint`, its agent's color) it is the request cards' decision
- * (`RequestDecision`).
+ * On a request card in the conversation (`request`) it is the request cards' decision (`RequestDecision`).
  */
 export function ApprovalDecision({
   high,
@@ -63,7 +67,7 @@ export function ApprovalDecision({
   size = "card",
   more = [],
   moreTitle = "",
-  tint,
+  request = false,
 }: {
   high: boolean;
   /** Approve's words ("Hold to approve" when held). */
@@ -77,18 +81,13 @@ export function ApprovalDecision({
   more?: DecisionEntry[];
   /** The ⋯ sheet's title: what the request does. */
   moreTitle?: string;
-  /**
-   * On a request card in the conversation, or its sheet: Approve's fill, its agent's color (`useAskTint`), in the cards'
-   * order; at the cards' size unless `size` says otherwise (the sheet's: `md`).
-   */
-  tint?: string | undefined;
+  /** On a request card in the conversation: the request cards' decision, its halves (`RequestDecision`). */
+  request?: boolean;
 }) {
   const { t } = useTranslation();
-  if (tint)
+  if (request)
     return (
       <RequestDecision
-        tint={tint}
-        size={size === "card" ? "ask" : size}
         high={high}
         label={label}
         refuseLabel={refuseLabel}
@@ -137,13 +136,13 @@ export function ApprovalDecision({
 }
 
 /**
- * The decision on a request card in the conversation (`ApprovalDecision`'s `tint`), as `AskButtons`' `request` lays
- * one out: Approve first, a capsule in its agent's color (held when the risk is high), then Refuse as its words alone,
- * then the ⋯, each at the width of its words from the card's edge, 8 apart, wrapping past the card's width.
+ * The decision on a request card in the conversation (`ApprovalDecision`'s `request`), the kit's `DecisionRow` as
+ * every request's (ADR 0273, addendum of 2026-12-14, the second round): its ⋯ and Refuse, keys of the card, then
+ * Approve at the end, the kit's ink and the card's one strong button (held when the risk is high), as halves of the
+ * card's width. The ⋯ (`DecisionMore`, ADR 0273, addendum of 2026-12-16) opens what `more` holds: "Aprovar sempre"
+ * and "Mudar quando perguntar".
  */
 function RequestDecision({
-  tint,
-  size,
   high,
   label,
   refuseLabel,
@@ -154,8 +153,6 @@ function RequestDecision({
   more,
   moreTitle,
 }: {
-  tint: string;
-  size: ButtonSize;
   high: boolean;
   label: string;
   refuseLabel: string;
@@ -168,32 +165,29 @@ function RequestDecision({
 }) {
   const { t } = useTranslation();
   return (
-    <View style={styles.request}>
-      {high ? (
-        <HoldButton size={size} tint={tint} label={label} disabled={disabled} onConfirm={onApprove} />
-      ) : (
-        <Button
-          variant="primary"
-          size={size}
-          tint={tint}
-          label={label}
-          // Working on it: the spinner says so, without the dimmed look.
-          disabled={disabled && !loading}
-          loading={loading}
-          onPress={onApprove}
-        />
-      )}
-      <Button variant="ghost" size={size} muted label={refuseLabel} disabled={disabled} onPress={onRefuse} />
-      {more.length > 0 ? (
-        <IconButton
-          icon="more"
-          small
-          label={t("common.more")}
-          disabled={disabled}
-          onPress={() => showActionSheet(moreTitle, more)}
-        />
-      ) : null}
-    </View>
+    <DecisionRow
+      more={
+        more.length > 0 ? (
+          <DecisionMore label={t("common.more")} disabled={disabled} onPress={() => showActionSheet(moreTitle, more)} />
+        ) : undefined
+      }
+      main={
+        high ? (
+          <HoldButton size="ask" label={label} disabled={disabled} onConfirm={onApprove} />
+        ) : (
+          <Button
+            variant="primary"
+            size="ask"
+            label={label}
+            // Working on it: the spinner says so, without the dimmed look.
+            disabled={disabled && !loading}
+            loading={loading}
+            onPress={onApprove}
+          />
+        )
+      }
+      other={<Button variant="secondary" size="ask" label={refuseLabel} disabled={disabled} onPress={onRefuse} />}
+    />
   );
 }
 
@@ -202,7 +196,5 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, alignSelf: "stretch" },
   cell: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
   approve: { flexDirection: "row", alignItems: "center", gap: 8 },
-  // A request card's: each at the width of its words, from the card's edge.
-  request: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
   grow: { flexGrow: 1, flexShrink: 1 },
 });

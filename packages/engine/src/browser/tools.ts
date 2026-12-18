@@ -58,16 +58,15 @@ import {
   resolveTarget,
   runPlan,
   type ScreenImage,
-  type ScreenJudgmentShadow,
   type ScreenStep,
   type ScreenVerb,
-  screenJudgmentsData,
   screenRef,
   screenStepOf,
   type TargetCache,
 } from "../screen";
 import { requestSecretTool } from "../secret-request-tool";
 import { REQUEST_SECRET_TOOL, SITE_SECRET_TTL_TEXT, siteSecretGone } from "../secrets";
+import { sessionFolder, sessionPathOn, shownPath } from "../session-paths";
 import { toolDetail } from "../tool-detail";
 import type { JsonSchema } from "../tools/json-schema";
 import {
@@ -107,6 +106,7 @@ import {
   requirePageRead,
   waitIfPersonInControl,
 } from "./handoff";
+import { noteBrowserRun } from "./pictures";
 import {
   agentBrowserProfiles,
   type BrowserProfileView,
@@ -127,6 +127,7 @@ import {
   COMMAND_SECONDS,
   LOOK,
   OPEN_SECONDS,
+  OPENED_PAGE,
   observationOf,
   type VaultTyping,
 } from "./surface";
@@ -664,7 +665,7 @@ function trailOf(report: PlanReport) {
 
 /** Before the browser: a connected app's own tools, when they can do it. */
 const APP_TOOLS_FIRST =
-  "When a connected app's tools can do the task (its API), use them instead: they take seconds where its site takes minutes.";
+  "When a connected app's tools can do the task (its API), use them instead: they take seconds where its site takes minutes. The browser is for pages that need a real browser (a sign-in, clicks, forms, a web app), and people watch it: never open it to search the web (your web search) or to read a public page (web_fetch), nor to open files on your computer or in the Drive (read_file, run_code, import_file).";
 
 /** A CSS selector rather than words (`#avatar`, `.dropzone input`, `input[type=file]`). */
 const CSS_SELECTOR = /^[\w-]*(?:[#.][\w-]+|\[[^\]]+\])/;
@@ -951,6 +952,8 @@ export function createBrowserToolSource(
     const reachedOnce = async () => {
       if (reached || profileId) return;
       reached = true;
+      // Its turn's end takes the page's picture for the agent's card (ADR 0040 §22).
+      if (ctx.runId) noteBrowserRun(ctx.runId, { orgId: ctx.orgId, agentId: ctx.agentId, machineId: status.machineId });
       await rememberBrowserMachine(ctx.db, ctx.orgId, ctx.agentId, status.machineId).catch(() => {});
     };
     const failed = (error: string | undefined, code?: string): BrowserReply => ({
@@ -1250,7 +1253,6 @@ export function createBrowserToolSource(
     // A take over that begins and ends within one step leaves no open handoff to see: it is checked too.
     const started = new Date();
     let handedBack = false;
-    const shadow: ScreenJudgmentShadow[] = [];
     const report = await runPlan(
       {
         judge,
@@ -1283,7 +1285,6 @@ export function createBrowserToolSource(
         before: seen.within(key, KNOWN_LOOK_MS),
         vision: deps.vision?.() === true && linked.status.protocol >= BROWSER_FAST_PROTOCOL,
         now,
-        shadow,
       },
       steps,
     );
@@ -1308,7 +1309,6 @@ export function createBrowserToolSource(
       ...(options.trail ? { browserTrail: trailOf(report) } : {}),
       ...profileData(linked.profile),
       timing,
-      ...screenJudgmentsData(shadow),
     };
     const waiting = paused as ToolOutput | null;
     if (waiting) {
@@ -1535,7 +1535,7 @@ export function createBrowserToolSource(
   const definitions: ToolDefinition[] = [
     tool(
       "browser_do",
-      `${BROWSER_TOOL_INFO.browser_do.description} ${APP_TOOLS_FIRST} The fastest way to use the browser: write the whole task as \`steps\` in one call, from the \`open\` to the last click and wait, the way you'd do it by hand. You don't need to have seen a page to plan on it: name each target in words (\`the Email field\`, \`Export\`) and it is found on the page as it is at that step, even pages the plan reaches on its way. Give \`expect\` on steps whose result matters (\`signed in\`, \`the order is confirmed\`): it's checked, and the plan stops at the first step that fails or doesn't show what you expected, telling you why and what's on the page then, so you can go on from there. To report what the page says at the end, finish with a \`read\` step and \`find\` (\`the status message\`). ${changes}`,
+      `${BROWSER_TOOL_INFO.browser_do.description} ${APP_TOOLS_FIRST} Cookie and consent banners are accepted for you as pages open; one still in the way is yours to accept without asking ("Accept all"), never a blocker. The fastest way to use the browser: write the whole task as \`steps\` in one call, from the \`open\` to the last click and wait, the way you'd do it by hand. You don't need to have seen a page to plan on it: name each target in words (\`the Email field\`, \`Export\`) and it is found on the page as it is at that step, even pages the plan reaches on its way. Give \`expect\` on steps whose result matters (\`signed in\`, \`the order is confirmed\`): it's checked, and the plan stops at the first step that fails or doesn't show what you expected, telling you why and what's on the page then, so you can go on from there. To report what the page says at the end, finish with a \`read\` step and \`find\` (\`the status message\`). ${changes}`,
       {
         type: "object",
         properties: { steps: { type: "array", minItems: 1, maxItems: MAX_PLAN_STEPS, items: STEP_SCHEMA } },
@@ -1695,7 +1695,6 @@ export function createBrowserToolSource(
         const sized = emulatedLine(linked.emulated()).slice(1);
         const head = `${url ? `Page: ${neutralizeUntrusted(url)}\n` : ""}${sized ? `${sized}\n` : ""}`;
         if (question && page && deps.judge) {
-          const shadow: ScreenJudgmentShadow[] = [];
           const found = await findInPage({
             judge,
             orgId: ctx.orgId,
@@ -1703,7 +1702,6 @@ export function createBrowserToolSource(
             runId: ctx.runId,
             question,
             observation: page,
-            shadow,
           }).catch(() => null);
           const part = found?.searched
             ? ` (searched ${found.searched.lines} of the page's ${found.searched.of} lines)`
@@ -1712,13 +1710,13 @@ export function createBrowserToolSource(
             const partly = found.answered === "partly" ? " (it may only partly answer it)" : "";
             return {
               content: `${head}Where the page answers "${question}"${partly}${part}:\n${wrapPage(found.text)}`,
-              data: { ...(url ? { url } : {}), ...profileData(linked.profile), ...screenJudgmentsData(shadow) },
+              data: { ...(url ? { url } : {}), ...profileData(linked.profile) },
             };
           }
           if (found) {
             return {
               content: `${head}Nothing on the page answers "${question}"${part}. Read the whole page (no \`find\`) to look yourself, or go where it would be.`,
-              data: { ...(url ? { url } : {}), ...profileData(linked.profile), ...screenJudgmentsData(shadow) },
+              data: { ...(url ? { url } : {}), ...profileData(linked.profile) },
             };
           }
         }
@@ -1732,7 +1730,7 @@ export function createBrowserToolSource(
     ),
     step(
       "browser_click",
-      `${BROWSER_TOOL_INFO.browser_click.description} A banner or dialog in the way (cookies, a pop-up) is closed first when it clearly can be, without agreeing to anything. ${changes}`,
+      `${BROWSER_TOOL_INFO.browser_click.description} A banner or dialog in the way (cookies, a pop-up) is closed first when it clearly can be (a cookie banner is accepted). ${changes}`,
       targetSchema(),
       (input) => ({ do: "click", target: str(input.target) }),
     ),
@@ -1808,20 +1806,28 @@ export function createBrowserToolSource(
         ["path"],
       ),
       async (input, ctx) => {
-        const path = agentFolderPath(str(input.path));
-        if (!path) return { content: "Give a path inside your own folder (relative, without `..`).", isError: true };
+        const rel = agentFolderPath(str(input.path));
+        if (!rel) return { content: "Give a path inside your own folder (relative, without `..`).", isError: true };
         if (await runBrowserProfile(ctx.db, ctx)) {
           return { content: PROFILE_FILES_TEXT, isError: true };
         }
         const linked = await linkFor(ctx);
         if (!linked.ok) return { content: linked.text, isError: true };
+        // In a code session, on its computer, the file is in the session's folder (ADR 0215 §3).
+        const at = sessionFolder(ctx, { machineId: linked.status.machineId });
+        let path: string;
+        try {
+          path = sessionPathOn(ctx, linked.status.machineId, rel);
+        } catch (error) {
+          return { content: error instanceof Error ? error.message : String(error), isError: true };
+        }
         const field = await selectorFor(ctx, str(input.target), linked.link, "upload");
         if (typeof field !== "string") return { content: field.error, isError: true };
         const r = await linked.link.act({ command: "upload", args: [field, path], timeoutSeconds: OPEN_SECONDS });
         if (!r.ok) return { content: neutralizeUntrusted(r.text), isError: true };
         const url = urlOf(r.data);
         return {
-          content: `Sent ${path}. Read the page (browser_read) to see what the site did with it.`,
+          content: `Sent ${shownPath(path, at)}. Read the page (browser_read) to see what the site did with it.`,
           data: url ? { url } : {},
         };
       },
@@ -1982,16 +1988,27 @@ export function createBrowserToolSource(
       },
       async (input, ctx) => {
         const given = str(input.path);
-        const chosen = given
-          ? agentFolderPath(given)
-          : `screenshots/${new Date().toISOString().replace(/[:.]/g, "-")}.png`;
-        if (!chosen) return { content: "Give a path inside your own folder (relative, without `..`).", isError: true };
-        // The image is a PNG, whatever the name asked for; and agent-browser's `screenshot [selector] [path]` reads a
-        // lone name without a slash or an image extension (`notes.txt`, `code`) as a selector, not where to save it.
-        const path = /\.png$/i.test(chosen) ? chosen : `${chosen.replace(/\.[^./]*$/, "")}.png`;
+        const rel = given ? agentFolderPath(given) : "";
+        if (rel === null) {
+          return { content: "Give a path inside your own folder (relative, without `..`).", isError: true };
+        }
         if (await runBrowserProfile(ctx.db, ctx)) return { content: PROFILE_FILES_TEXT, isError: true };
         const linked = await linkFor(ctx);
         if (!linked.ok) return { content: linked.text, isError: true };
+        // In a code session, on its computer, it goes in the session's folder: by default under its `.agentes/`, which
+        // git doesn't track (ADR 0215 §3).
+        const at = sessionFolder(ctx, { machineId: linked.status.machineId });
+        let chosen: string;
+        try {
+          chosen = rel
+            ? sessionPathOn(ctx, linked.status.machineId, rel)
+            : `${at ? `${at}/.agentes/` : ""}screenshots/${new Date().toISOString().replace(/[:.]/g, "-")}.png`;
+        } catch (error) {
+          return { content: error instanceof Error ? error.message : String(error), isError: true };
+        }
+        // The image is a PNG, whatever the name asked for; and agent-browser's `screenshot [selector] [path]` reads a
+        // lone name without a slash or an image extension (`notes.txt`, `code`) as a selector, not where to save it.
+        const path = /\.png$/i.test(chosen) ? chosen : `${chosen.replace(/\.[^./]*$/, "")}.png`;
         const r = await linked.link.act({
           command: "screenshot",
           args: [path, ...(input.full_page === true ? ["--full"] : [])],
@@ -1999,9 +2016,10 @@ export function createBrowserToolSource(
         });
         if (!r.ok) return { content: neutralizeUntrusted(r.text), isError: true };
         const url = urlOf(r.data);
+        const where = at ? `${shownPath(path, at)} in this session's folder` : `${path} in your folder`;
         const saved = {
           // A computer brain (Claude Code, Codex) sees pictures only when it opens them with its own Read.
-          content: `Saved ${path} in your folder.${ctx.bridge ? " Open it with your own Read tool to look at it." : ""}${emulatedLine(linked.emulated())}`,
+          content: `Saved ${where}.${ctx.bridge ? " Open it with your own Read tool to look at it." : ""}${emulatedLine(linked.emulated())}`,
           data: { ...(url ? { url } : {}), path },
         };
         if (input.share !== true) return { ...saved, content: `${saved.content} ${SHARE_HINT}` };
@@ -2033,10 +2051,11 @@ export function createBrowserToolSource(
     if (!hub || !(await mayBrowse(ctx))) return null;
     const linked = await linkFor(ctx, { own: true });
     if (!linked.ok) return null;
-    const [opened, look] = await linked.link.batch([
-      { command: "open", args: [url], timeoutSeconds: OPEN_SECONDS },
-      { command: "snapshot", args: [], timeoutSeconds: COMMAND_SECONDS },
-    ]);
+    // A cookie wall (Google's consent, from an exit in Europe) is accepted before the page is read.
+    const commands = [{ command: "open", args: [url], timeoutSeconds: OPEN_SECONDS }, ...OPENED_PAGE, LOOK];
+    const replies = await linked.link.batch(commands);
+    const opened = replies[0];
+    const look = replies.length === commands.length ? replies.at(-1) : undefined;
     // The agent has a browser, the page didn't open (a site off its list, a timeout): an empty page, so a search
     // tries its next engine.
     if (!opened?.ok || !look?.ok) return { text: "", url: null };

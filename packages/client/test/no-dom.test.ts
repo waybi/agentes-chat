@@ -30,10 +30,9 @@ const FORBIDDEN: [RegExp, string][] = [
   [/\bimport\.meta\.env\b/, "import.meta.env (Vite)"],
   [/\b(HTMLElement|HTMLCanvasElement|HTMLInputElement|FileList|MutationObserver|IntersectionObserver)\b/, "DOM type"],
   [/from\s+["']react-dom(\/[^"']*)?["']/, "react-dom"],
-  // `@agenteschat/ui/markdown`, `/agent-talk`, `/bounded-map` and `/chart-block` are plain TypeScript the engine reads
-  // too (held below).
+  // Only the plain TypeScript entry points checked below can be shared with the client.
   [
-    /from\s+["']@agenteschat\/ui(?!\/(?:markdown|agent-talk|bounded-map|chart-block)["'])(\/[^"']*)?["']/,
+    /from\s+["']@agenteschat\/ui(?!\/(?:markdown|agent-talk|bounded-map|camera\/catalog|chart-block|plan-state|presence\/status-icons|recurrence|timezones|widgets\/spec)["'])(\/[^"']*)?["']/,
     "@agenteschat/ui",
   ],
   [/from\s+["']@tanstack\/react-router["']/, "@tanstack/react-router (web routing)"],
@@ -63,7 +62,13 @@ describe("@agenteschat/client stays platform-neutral", () => {
     ["agent-talk.ts", ["./markdown", "./widgets/spec"]],
     ["widgets/spec.ts", []],
     ["bounded-map.ts", []],
+    ["camera/catalog.ts", []],
     ["chart-block.ts", []],
+    ["plan-state.ts", []],
+    ["presence/status-icons.ts", []],
+    ["recurrence.ts", []],
+    ["timezones.ts", ["./search"]],
+    ["search.ts", []], // Transitive dependency of timezones, not a client entry point.
   ])("@agenteschat/ui's %s, shared with it, holds to the same rules", (file, imports) => {
     const source = code(readFileSync(join(SRC, "..", "..", "ui", "src", file), "utf8"));
     expect(FORBIDDEN.filter(([re]) => re.test(source)).map(([, what]) => what)).toEqual([]);

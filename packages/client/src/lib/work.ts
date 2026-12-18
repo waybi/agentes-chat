@@ -114,6 +114,7 @@ export interface LeftOutServer {
 
 const LEFT_OUT = {
   app: "app",
+  webhook: "webhook",
   not_lent: "notLent",
   computer: "computer",
   vault_off: "vaultOff",
@@ -144,7 +145,7 @@ export function leftOutLine(t: TFunction, l: LeftOutServer): string {
   const reason = LEFT_OUT[l.reason];
   const name = l.every ? t("chat.work.leftOut.every") : l.name;
   const why = t(`chat.work.leftOut.why.${reason}`, { keys: l.keys.join(", ") });
-  return reason === "app"
+  return reason === "app" || reason === "webhook"
     ? t("chat.work.leftOut.line", { name, why })
     : t("chat.work.leftOut.lineFix", { name, why, fix: t(`chat.work.leftOut.fix.${reason}`) });
 }
@@ -443,26 +444,6 @@ export const sameActivity = (a: Activity & { tool: string }, b: Activity & { too
   (a.app ?? "") === (b.app ?? "") &&
   (a.service ?? "") === (b.service ?? "") &&
   (a.kind !== "usingTool" || a.tool === b.tool);
-
-/** How many tool calls the work stands for (folded lines count each call). */
-export const workCalls = (w: Work) => w.steps.reduce((n, s) => n + s.count, 0);
-
-/**
- * The live work with repeats folded: a call followed by the same kind of call (no code or output to
- * show) is dropped, so five browser steps and the one running read as "Usando o navegador…".
- */
-export function foldLiveWork(work: LiveWork[]): LiveWork[] {
-  // A computer brain's own call in a code session is its own line (ADR 0215).
-  const plain = (w: LiveWork | undefined) =>
-    w?.kind === "call" && !w.code && w.output.length === 0 && !w.autoApproved && !w.cli
-      ? { ...toolActivity(w.tool, w.connector, w.detail, w), tool: w.tool }
-      : null;
-  return work.filter((w, i) => {
-    const a = plain(w);
-    const b = plain(work[i + 1]);
-    return !(a && b && sameActivity(a, b));
-  });
-}
 
 /** "12 s", "3 min", "21 h 55 min": past a minute, as people say it (`workDuration`). */
 export function formatDuration(t: TFunction, ms: number) {
@@ -1004,7 +985,7 @@ export function barApp(run: Pick<LiveRun, "status" | "work">, now = Date.now()):
   const last = toolItemsLive(work)
     .flatMap((i) => (i.kind === "call" ? [i.line] : []))
     .at(-1);
-  if (!last || last.kind !== "consulting" || last.state === "fail" || last.state === "stop") return null;
+  if (last?.kind !== "consulting" || last.state === "fail" || last.state === "stop") return null;
   if (last.state === "run") return last;
   const call = calls.at(-1);
   const ended = call?.since === undefined ? undefined : call.since + (call.ms ?? 0);

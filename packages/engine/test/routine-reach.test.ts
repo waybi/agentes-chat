@@ -368,6 +368,8 @@ const pingPong = (req: ModelRequest) => {
 };
 
 test("loops stay held: agents a routine's post set off stop at the limit of work nobody asked for, with one card for its creator", async () => {
+  // The 4-hop delegation cap would hold this loop first; raise it here so the unattended-run limit and its card are what is tested.
+  process.env.MAX_DELEGATION_HOPS = "10";
   f = await setup({
     handOff: true,
     chatTools: true,

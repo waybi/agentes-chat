@@ -1,8 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import {
-  AskPixels,
   HappyAgent,
-  SuggestSpark,
   TOOL_LEVEL_ORDER,
   ToolLevelBar,
   type ToolLevelKind,
@@ -21,11 +19,11 @@ const levels = (read: number, write: number, approval: number, off: number): Too
 const meta = {
   title: "Kit/Agents/ToolPixels",
   component: ToolLevelStrip,
-  subcomponents: { ToolLevelSwatch, ToolLevelBar, SuggestSpark, AskPixels, HappyAgent },
+  subcomponents: { ToolLevelSwatch, ToolLevelBar, HappyAgent },
   parameters: { layout: "padded" },
   decorators: [
     (Story) => (
-      <div style={{ width: 360 }}>
+      <div style={{ width: 360, maxWidth: "100%" }}>
         <Story />
       </div>
     ),
@@ -70,10 +68,6 @@ export const BarEmpty: Story = {
 export const Illustrations: Story = {
   render: () => (
     <div style={row}>
-      <SuggestSpark />
-      <SuggestSpark color="amber" />
-      <AskPixels />
-      <AskPixels color="violet" eyes="dots" />
       <HappyAgent />
       <HappyAgent color="green" eyes="happy" size={96} />
     </div>

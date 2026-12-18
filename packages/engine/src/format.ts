@@ -50,6 +50,34 @@ export const plainWords = (s: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
+/**
+ * `text` without the lines that only say again what a card shows: a line that is one of `shown` (a question, its
+ * choices) as `plainWords` compares them, or that holds the first of them (the question) whole, as whole words (a
+ * question "Ok?" never takes a line saying "look").
+ */
+export function withoutShown(text: string, shown: readonly string[]): string {
+  const said = shown.map(plainWords).filter(Boolean);
+  const question = said[0] ? ` ${said[0]} ` : "";
+  return text
+    .split("\n")
+    .filter((line) => {
+      const words = plainWords(line);
+      return !words || !(said.includes(words) || (question && ` ${words} `.includes(question)));
+    })
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/**
+ * A name as its spellings compare, for a first name said or typed another way: `plainWords`, a word's final "h"
+ * dropped and doubled letters as one ("Deborah" and "Débora", "Anna" and "Ana" read the same).
+ */
+export const looseName = (s: string) =>
+  plainWords(s)
+    .replace(/h(?= |$)/g, "")
+    .replace(/(\p{L})\1+/gu, "$1");
+
 /** "Ana's", for the English the agents read. */
 export const possessive = (name: string) => `${name}'s`;
 
@@ -66,6 +94,9 @@ export function fromNow(at: Date, now = Date.now()) {
   const hours = Math.round(minutes / 60);
   return hours < 48 ? `in ${hours} h` : `in ${Math.round(hours / 24)} days`;
 }
+
+/** "1 file", "3 files", for the English the agents read. */
+export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** "Ana, Bia and Caio", for the English the agents read. */
 export const andList = (xs: string[]) =>
@@ -108,6 +139,25 @@ export function trimEdges(text: string, strip: (c: string) => boolean, edges: "b
 
 export const cutTextEnd = (text: string, max: number) =>
   text.slice(Math.max(0, text.length - max)).replace(/^[\uDC00-\uDFFF]/, "");
+
+/** `text` matched literally inside a `RegExp`. */
+export const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const foldedUnits = new Map<string, string>();
+/**
+ * `text` without accents ("Preço" → "Preco") and of the same length: a unit whose base letter isn't one unit (a Hangul
+ * syllable, a pair's half) stays as it is, so an index into the result is the same index into `text`.
+ */
+export const foldAccentsInPlace = (text: string) =>
+  text.replace(/[\u0080-\uffff]/g, (unit) => {
+    let folded = foldedUnits.get(unit);
+    if (folded === undefined) {
+      const base = unit.normalize("NFD").replace(/\p{M}/gu, "");
+      folded = base.length === 1 ? base : unit;
+      foldedUnits.set(unit, folded);
+    }
+    return folded;
+  });
 
 /** The strings of an untrusted value: its string items when it is an array, else none. */
 export const stringsOf = (value: unknown): string[] =>
@@ -199,14 +249,16 @@ export function formatBytes(n: number) {
 
 /**
  * A moment as a person reads it in their time zone and language: the day ("November 6, 2026", "6 de novembro de
- * 2026") and the time with its zone ("3:42 PM GMT-3", "15:42 BRT").
+ * 2026") and the time with its zone ("3:42 PM GMT-3", "15:42 BRT"), each with no-break spaces, so a line never
+ * splits a date ("21. / Oktober") or a time from its zone.
  */
 export function dayAndTime(at: Date, timeZone: string, locale: AppLocale) {
   const tag = localeInfo(locale).intl;
+  const kept = (s: string) => s.replaceAll(" ", "\u00a0");
   return {
-    day: new Intl.DateTimeFormat(tag, { timeZone, dateStyle: "long" }).format(at),
-    time: new Intl.DateTimeFormat(tag, { timeZone, hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(
-      at,
+    day: kept(new Intl.DateTimeFormat(tag, { timeZone, dateStyle: "long" }).format(at)),
+    time: kept(
+      new Intl.DateTimeFormat(tag, { timeZone, hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(at),
     ),
   };
 }
@@ -236,6 +288,22 @@ export function getOrMake<K, V>(map: Map<K, V>, key: K, make: () => V): V {
   map.set(key, made);
   return made;
 }
+
+/** Letters and digits without accents, as the apps make a handle from a name (`handleFrom` in packages/client). */
+export const handleLetters = (text: string) =>
+  text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]/g, "")
+    .slice(0, 32);
+
+/**
+ * An agent named once for a model to repeat: its handle only where it isn't its name's letters ("Vera (@vendas)"),
+ * so a reply never reads "Vera (Vera)".
+ */
+export const agentNamed = (a: { name: string; handle: string }) =>
+  handleLetters(a.name) === handleLetters(a.handle) ? a.name : `${a.name} (@${a.handle})`;
 
 /** Levenshtein distance: the fewest one-character insertions, deletions or substitutions from `a` to `b`. */
 export function editDistance(a: string, b: string): number {

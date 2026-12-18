@@ -1,9 +1,9 @@
-import type { AppNotification, MediaKind, NotificationActor, Routine } from "@agenteschat/client";
+import type { AppNotification, MediaKind, NotificationActor, Proposal, Routine } from "@agenteschat/client";
 import { approvalOriginWords } from "@agenteschat/client/lib/approval-origin";
 import { daysBetween, namesText, upperFirst } from "@agenteschat/client/lib/format";
 import { upcomingRoutines } from "@agenteschat/client/lib/home";
 import { mediaKindOf } from "@agenteschat/client/lib/media";
-import { askersOf, runFailedGroupOf } from "@agenteschat/client/lib/notifications";
+import { askersOf, type InboxFilter, runFailedGroupOf } from "@agenteschat/client/lib/notifications";
 import { routineNotificationWords, type Words } from "@agenteschat/client/lib/routine-view";
 import type { TFunction } from "i18next";
 import { latestFirst } from "../chats/logic";
@@ -16,12 +16,25 @@ import { daysAgo } from "../shared/logic";
  * says who and how many.
  */
 
-/**
- * The inbox's filters, the web's own: `requests`, the requests already decided (the approvals' list, not the
- * notifications'); `done`, what I marked done (the last 30 days), by when.
- */
-export type ActivityFilter = "all" | "waiting" | "mentions" | "unread" | "requests" | "done";
-export const ACTIVITY_FILTERS: readonly ActivityFilter[] = ["all", "waiting", "mentions", "unread", "requests", "done"];
+/** The phone's inbox menu and the filters an incoming link may select. */
+export const ACTIVITY_FILTERS = [
+  "all",
+  "waiting",
+  "mentions",
+  "unread",
+  "requests",
+  "proposals",
+  "done",
+] as const satisfies readonly InboxFilter[];
+export type ActivityFilter = (typeof ACTIVITY_FILTERS)[number];
+export const activityFilter = (value: unknown): ActivityFilter => ACTIVITY_FILTERS.find((f) => f === value) ?? "all";
+
+/** When the last thing happened to a change: put back, applied or left out, or proposed. */
+const lastAt = (p: Proposal) => p.undoneAt ?? p.decidedAt ?? p.createdAt;
+
+/** A stale proposal never changed anything. Keep the rest newest first, including changes still under review. */
+export const improvementHistory = (rows: readonly Proposal[]) =>
+  rows.filter((p) => !p.stale).sort((a, b) => latestFirst(lastAt(a), lastAt(b)));
 
 /**
  * Waiting ones in this order: an agent stuck in its browser or waiting for a secret (both expire in minutes), an
@@ -122,7 +135,9 @@ export function subtitleOf(
   if (reason) return say(reason, l.text ?? "");
   if (n.kind === "approval") {
     const origin = approvalOriginWords({ origin: l.origin });
-    return [origin ? say(origin) : "", l.title ?? l.text ?? ""].filter(Boolean).join(" · ");
+    // The agent's why in its own words before the server's English title ("Run bash code"), which only stands in
+    // for a request that gave none.
+    return [origin ? say(origin) : "", l.text || l.title || ""].filter(Boolean).join(" · ");
   }
   if (n.kind === "issue_assigned") return l.title ?? l.text ?? "";
   // What lending its internet keeps out, said once under the line that says it lends.

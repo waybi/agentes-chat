@@ -551,7 +551,11 @@ async function appsFor(db: Database, orgId: string, names: string[], agentIds: s
  * provider it has a key of), else the one an agent of `agentIds`, then the right hand, thinks with (`auto`: its line's),
  * which is how a workspace whose only AI is its own endpoint writes one. Null: no key reaches any.
  */
-async function keyedModel(deps: ContextDeps, orgId: string, agentIds: readonly string[]): Promise<string | null> {
+export async function keyedModel(
+  deps: ContextDeps,
+  orgId: string,
+  agentIds: readonly string[],
+): Promise<string | null> {
   const reachable = async (model: string | null) =>
     model !== null && (await deps.gateway.hasModelCredential({ orgId, model, credentialId: null }).catch(() => false));
   const summary = await resolveSummaryModel(deps, orgId).catch(() => null);

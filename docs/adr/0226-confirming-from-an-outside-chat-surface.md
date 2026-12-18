@@ -24,7 +24,8 @@ operator's design for the chat service settled the rest: a six-digit PIN, chosen
 in a hidden field and never in the chat; three wrong ones lock it for 15 minutes; a forgotten one is reset by email.
 Links to our pages open once within 10 minutes, then stay open for an hour (an agent's screen 30 minutes, control 15),
 and end early on an unlink, a password change or lost access. A chat app keeps a sent button forever, so the short
-first open is what makes an old message safe.
+first open is what makes an old message safe. (Since 2026-12-08 the view links of ADR 0187 §12 for a board or a task
+open again for 48 hours. This page's confirm links keep their one open.)
 
 The chat app's own native form (where the chat app offers one) waits on the chat app's business verification. A page
 of ours works with any chat app on the day the bridge is on, and stays as the fallback once a native form exists.
@@ -183,7 +184,9 @@ The decision:
    buttons get one answer, 404
    `surface.approval_gone`, whatever its state, and so does one whose workspace takes no change (suspended, or
    being deleted: `requireChangePermission`, the check the app's own routes make before a decision). An approval
-   that waits on someone else is delivered without `approval`: its card opens in the app, for them.
+   that waits on someone else is delivered without `approval`: its card opens in the app, for them. A sender linked to
+   several accounts (ADR 0187 §10) decides as the one account that may: the request is tried as each, with that
+   account's own rights, and never as one through another's.
 4. **Every line of it is in the person's language.** The card's stored body is the server's line in English around
    the tool's own title, which the apps never show: they word the card themselves. A delivery now carries that line
    in the person's language (`chat.body.approval_request`) with the title the apps' cards show, by the same code:

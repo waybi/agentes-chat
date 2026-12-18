@@ -5,6 +5,7 @@ import { ApiError, type SurfaceLink, type SurfaceLinks } from "@agenteschat/clie
 import { errorText } from "@agenteschat/client/lib/errors";
 import { RENEW_BEFORE_MS, surfaceRowOf, surfaceWorkspaceChoice } from "@agenteschat/client/lib/surface-links";
 import {
+  askExpiredShown,
   codeIsStale,
   codeLeftText,
   linkAssistant,
@@ -112,7 +113,9 @@ describe("the row in Notificações", () => {
       "Lodi stops answering you there. You can link it again any time.",
     );
     const src = readFileSync(join(import.meta.dir, "../../src/features/me/SurfaceLink.tsx"), "utf8");
-    expect(src).toContain('rightHandSays(t, "surface.row.unlinkText", assistant)');
+    expect(src).toContain(
+      'rightHandSays(t, link.shared ? "surface.row.unlinkTextShared" : "surface.row.unlinkText", assistant)',
+    );
   });
 });
 
@@ -175,10 +178,22 @@ describe("the sheet", () => {
     }
   });
 
+  test("a sender linked to another account too: the confirm step says so and unlinking says only this link ends", async () => {
+    const t = await translator("en");
+    expect(t("surface.link.shared", { surface: SURFACE })).toBe(
+      "This sender is already linked to another account. Both stay linked, and on Example Chat you choose which one you talk to.",
+    );
+    expect(t("surface.row.unlinkTextShared", { assistant: "Lodi" })).toBe(
+      "Lodi stops answering you there for this account. The other account linked to the same sender stays linked.",
+    );
+    const pt = await translator("pt-BR");
+    expect(pt("surface.link.shared", { surface: SURFACE })).toContain("já está vinculado a outra conta");
+  });
+
   test("a link confirmed on another device while the sheet is open ends it as linked", () => {
     const src = readFileSync(join(import.meta.dir, "../../src/features/me/SurfaceLink.tsx"), "utf8");
     expect(src).toContain("const done = linked ?? (before && newlyLinked(data, before));");
-    expect(src).toContain("<LinkSteps row={row} linked={done}");
+    expect(src).toMatch(/<LinkSteps\s+row=\{row\}\s+linked=\{done\}/);
   });
 
   test("Not me drops the refused sender from the cache before the fresh code, so it never flashes back", () => {
@@ -214,9 +229,18 @@ describe("the sheet", () => {
     expect(t("errors.surface.linkGone")).toContain("Make a new code");
   });
 
+  test("the request's email after it ran out: the code step says so, until the person starts again or reopens", async () => {
+    expect(askExpiredShown(true, null)).toBe(true);
+    // Not from the email, or the error already says why (it ran out while the sheet was open, a refused confirm).
+    expect(askExpiredShown(false, null)).toBe(false);
+    expect(askExpiredShown(true, "That request ran out.")).toBe(false);
+    const t = await translator("en");
+    expect(t("surface.link.askExpired", { surface: SURFACE })).toContain("Example Chat");
+  });
+
   test("failures say the cause and a way out", async () => {
     const t = await translator("en");
-    for (const code of ["surface.link_gone", "surface.taken", "surface.no_assistant", "surface.not_allowed"]) {
+    for (const code of ["surface.link_gone", "surface.accounts_full", "surface.no_assistant", "surface.not_allowed"]) {
       const line = errorText(t, new ApiError(409, code, code));
       expect(line).not.toBe(t("mobile.app.failed"));
       expect(line.toLowerCase()).not.toContain("support");
@@ -255,17 +279,20 @@ describe("the mark on messages", () => {
     expect(surfaceTagText(t, null, "Ana", data)).toBeNull();
   });
 
-  test("only a person's message carries it: a glyph before the time on my own rows, a whole tag on others'", () => {
+  test("only a person's message carries it: a quiet line beside the time in every look, own and others'", () => {
     const src = readFileSync(join(import.meta.dir, "../../src/features/chat/MessageRow.tsx"), "utf8");
     expect(src).toMatch(/m\.author\.type === "person"\s*\?\s*surfaceTagText/);
-    // My own rows never draw the name line, so the mark rides in both of their time lines, ahead of the time.
+    // My own rows: before the time in the plain looks; under the bubble in bubbles, where the time waits on the pull.
     const own = src.slice(src.indexOf("if (onRight) {"), src.indexOf("const who = (inBubble: boolean)"));
-    expect(own.match(/\{surfaceTag \? <SurfaceMark tag=\{surfaceTag\}/g)?.length).toBe(2);
-    expect(own.indexOf("<SurfaceMark")).toBeLessThan(own.indexOf("when.time(m.createdAt)"));
-    expect(src).toMatch(/accessibilityLabel=\{tag\.label\} accessibilityHint=\{tag\.hint\}/);
-    // Others' rows: the tag counts as one, so a bubble with no names still shows its line, and wraps a long name.
-    expect(src).toMatch(/<Tag\s+icon="chat"\s+lead=\{<MarkIcon uri=\{iconUri\(serverUrl\(\), surfaceTag\.mark\)\}/);
-    expect(src).toMatch(/const tagged = Boolean\([^)]*surfaceTag/);
+    expect(own.indexOf("<ViaLine via={viaFoot} dot />")).toBeLessThan(own.lastIndexOf("when.time(m.createdAt)"));
+    expect(own).toContain("{bubbled && viaFoot ? (");
+    // Others' rows: before the clock on the name line, under the bubble in bubbles.
+    const who = src.slice(src.indexOf("const who = (inBubble: boolean)"), src.indexOf("const pinLine ="));
+    expect(who.indexOf("<ViaLine via={viaText}")).toBeLessThan(who.indexOf("clock(false)"));
+    expect(src).toContain("{bubbled && viaFoot ? <ViaLine via={viaFoot} /> : null}");
+    // The whole sentence: read aloud, and said on a tap.
+    expect(src).toMatch(/accessibilityLabel=\{via\.label\}\s+accessibilityHint=\{via\.hint\}/);
+    expect(src).toContain("onPress={() => toast({ title: via.hint })}");
   });
 });
 

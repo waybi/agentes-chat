@@ -2,6 +2,7 @@ import type { AgentAction, MessagePin, RunConsultation } from "@agenteschat/clie
 import { HOVERLESS } from "@agenteschat/ui";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent, waitFor, within } from "storybook/test";
+import { PHONE_QUERY } from "@/components/NavDrawer";
 import type { FakeState } from "../../test/fake-api";
 import { ADA_ID, ATLAS_ID, ENG_ID, NOW, ORG_ID, screen } from "../app";
 import { dialogOpen, press } from "../plays";
@@ -80,6 +81,61 @@ export const ChangesList: StoryObj = screen(ENG, {
   },
 });
 
+/** A Drive file Ada moved to the trash, as her reply's receipt keeps it (the right hand's `drive_file`). */
+const trashed = (id: string, title: string): AgentAction => ({
+  ...made(id, 0, title),
+  kind: "workspace.changed",
+  target: { type: "workspace", id: `file-${id}`, title },
+  params: { action: "drive_file", title, variant: "delete" },
+});
+
+/** Ada cleared out three old files at once: one line names them all, never a row per file. */
+export const DriveFilesDeleted: StoryObj = screen(ENG, {
+  state: edit((s) => {
+    s.messages.push(
+      said("m-act", { type: "agent", id: ADA_ID }, "Done: the three old drafts are in the Drive's trash.", 2, {
+        agentRunId: "r-act",
+        actions: [
+          trashed("del-1", "Q3 draft"),
+          trashed("del-2", "old-logo-final-final-v2.png"),
+          trashed("del-3", "Kickoff notes"),
+        ],
+      }),
+    );
+  }),
+  play: async () => {
+    await page().findByRole("group", { name: "Changes by Ada" }, { timeout: 5000 });
+  },
+});
+
+/** A folder of 40 pictures deleted in one reply: three names, then how many more, never a wall of names. */
+export const DriveFolderDeleted: StoryObj = {
+  ...screen(ENG, {
+    state: edit((s) => {
+      s.messages.push(
+        said("m-act", { type: "agent", id: ADA_ID }, "Done: the Old drafts folder is in the Drive's trash.", 2, {
+          agentRunId: "r-act",
+          actions: Array.from({ length: 40 }, (_, i) =>
+            trashed(`del-${i + 1}`, `draft-${String(i + 1).padStart(2, "0")}.png`),
+          ),
+        }),
+      );
+    }),
+    // Its German picture too: the file names are the only words every language shares.
+    play: async () => {
+      await waitFor(
+        () => {
+          const rows = [...document.querySelectorAll(".ag-rcg__it")].map((row) => row.textContent ?? "");
+          if (!rows.some((row) => row.includes("draft-03.png"))) throw new Error("no receipt row yet");
+          if (rows.some((row) => row.includes("draft-04.png"))) throw new Error("the row names every file");
+        },
+        { timeout: 5000 },
+      );
+    },
+  }),
+  tags: ["long-text"],
+};
+
 const PINNED = said("m-pinned", { type: "person", id: "u-joao" }, "Deploys go out after 6 PM, Monday to Thursday.", 90);
 const pins: MessagePin[] = [
   {
@@ -92,17 +148,7 @@ const pins: MessagePin[] = [
   },
 ];
 
-/**
- * The header's pin. A phone's header has no room for it: it is in the head of the members sheet, which the header's
- * members button opens.
- */
-const openPins = async () => {
-  if (page().queryAllByRole("button", { name: "Pinned messages" }).length === 0) await press(/^Channel members/);
-  await press("Pinned messages");
-  await dialogOpen("Pinned messages in #eng");
-};
-
-/** The header's pin: every message pinned in #eng. */
+/** The pinned bar over the conversation: every message pinned in #eng. */
 export const PinnedMessages: StoryObj = screen(ENG, {
   state: edit((s) => {
     s.messages.push(PINNED);
@@ -110,15 +156,29 @@ export const PinnedMessages: StoryObj = screen(ENG, {
   prepare: (api) => {
     api.pins = { list: async () => pins, pin: async () => ({}) as never, unpin: async () => {} };
   },
-  play: openPins,
+  play: async () => {
+    await press(/^Pinned messages \(/);
+    await dialogOpen(/^Pinned (messages )?in #eng$/);
+  },
 });
 
-/** The header's pin with nothing pinned yet. */
+/**
+ * Nothing pinned yet: no pinned bar. A phone's members sheet keeps the pin in its head (the header's Details opens
+ * it); a desktop's right column has no Pins section.
+ */
 export const NoPinnedMessages: StoryObj = screen(ENG, {
   prepare: (api) => {
     api.pins = { list: async () => [], pin: async () => ({}) as never, unpin: async () => {} };
   },
-  play: openPins,
+  play: async () => {
+    if (!window.matchMedia(PHONE_QUERY).matches) {
+      await page().findByRole("complementary", { name: "Members of #eng" }, { timeout: 5000 });
+      return;
+    }
+    await press("Details");
+    await press("Pinned messages");
+    await dialogOpen(/^Pinned (messages )?in #eng$/);
+  },
 });
 
 const QUESTION = "What does the refresh token's expiry look like in the logs since 9 o'clock?";
@@ -255,9 +315,9 @@ export const CodeFullScreen: StoryObj = screen(ENG, {
   },
 });
 
-/** The header's ⋯, then Edit channel: the channel's details dialog, and its own ⋯. */
+/** The channel's name in the header, then Edit channel: the channel's details dialog, and its own ⋯. */
 const detailsMenu = async () => {
-  const all = await page().findAllByRole("button", { name: "More options" }, { timeout: 5000 });
+  const all = await page().findAllByRole("button", { name: "eng" }, { timeout: 5000 });
   const header = all.find((b) => b.closest(".channel__header") && b.checkVisibility()) ?? (all[0] as HTMLElement);
   await userEvent.click(header);
   await userEvent.click(await page().findByRole("menuitem", { name: "Edit channel" }, { timeout: 5000 }));

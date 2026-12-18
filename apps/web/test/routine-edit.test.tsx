@@ -3,6 +3,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
+import { browserTimezone } from "@agenteschat/client/lib/routines";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { hintOf, shownText } from "./hint";
@@ -110,7 +111,7 @@ describe("Rotinas: editar, duplicar, apagar", () => {
     await click(screen().getByRole("button", { name: "Nova rotina" }));
     await settle(3);
     const fresh = screen().getByRole("dialog", { name: "Nova rotina" });
-    expect(shownText(fresh)).toContain("Só pede aprovação antes de apagar, enviar ou pagar.");
+    expect(shownText(fresh)).toContain("Só pede aprovação antes de enviar, pagar ou apagar de vez.");
     expect(hintOf("Faz sozinha", fresh).text).toContain("Nos apps conectados, ela faz as mudanças comuns sem pedir");
   });
 
@@ -134,7 +135,8 @@ describe("Rotinas: editar, duplicar, apagar", () => {
         trigger: { type: "schedule", phrase: "toda segunda às 9h", timezone: "UTC" },
       }),
     );
-    expect(card("Antiga em UTC").textContent).toContain("(UTC)");
+    // Its zone is named on a device elsewhere, which draws its next run in the device's zone.
+    expect(card("Antiga em UTC").textContent?.includes("(UTC)")).toBe(browserTimezone() !== "UTC");
     await menu("Antiga em UTC", "Editar");
     await quando(screen().getByRole("dialog", { name: "Antiga em UTC" }));
     const dialog = screen().getByRole("dialog", { name: "Quando" });

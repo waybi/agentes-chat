@@ -15,6 +15,7 @@ import {
   grantScopes,
   listArtifacts,
   listRoles,
+  oncePerContent,
   openDm,
   postPersonMessage,
   receiveMachineUpload,
@@ -155,7 +156,12 @@ async function consultedRun(biaId: string, channelId = f.general.id) {
 }
 
 const save = (ctx: ToolContext, extra: Record<string, unknown> = {}) =>
-  call(ctx, "create_artifact", { title: "Relatório", kind: "table", columns: ["oi"], rows: [["1"]], ...extra });
+  call(ctx, "create_artifact", {
+    title: "Relatório",
+    kind: "diagram",
+    mermaid: "flowchart LR\n  oi --> tchau",
+    ...extra,
+  });
 
 /** What the Drive API lists for this person: the same two calls as its route. */
 async function driveOf(userId: string) {
@@ -342,6 +348,38 @@ describe("shared_drive", () => {
     expect(await titles(bob.id)).toEqual(["nota.md"]);
   });
 
+  test("upload_file: an .html is a page people open here, versions too; past a page's limit, a file", async () => {
+    await world();
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    const ctx = ctxOf(await runAfter(f.agent.id, dm.id, "manda o protótipo"));
+    const owner = { type: "person" as const, userId: f.owner.id };
+    computerFiles().set("prototipo.html", new TextEncoder().encode("<h1>Painel</h1>"));
+    const out = await call(ctx, "upload_file", { path: "prototipo.html", title: "Protótipo" });
+    expect(out.isError).toBeFalsy();
+    expect(out.content).toContain('Saved prototipo.html as the page "Protótipo" (html)');
+    const id = (out.data as { artifact: { id: string } }).artifact.id;
+    expect((await getArtifact(f.artifactDeps, owner, f.org.id, id)).content).toMatchObject({
+      kind: "html",
+      html: "<h1>Painel</h1>",
+    });
+
+    computerFiles().set("prototipo.html", new TextEncoder().encode("<h1>Painel v2</h1>"));
+    const next = await call(ctx, "upload_file", { path: "prototipo.html", artifact_id: id });
+    expect(next.isError).toBeFalsy();
+    const page = await getArtifact(f.artifactDeps, owner, f.org.id, id);
+    expect(page.version).toBe(2);
+    expect(page.content).toMatchObject({ kind: "html", html: "<h1>Painel v2</h1>" });
+
+    // Bigger than a page may be: the file as it is.
+    computerFiles().set("grande.html", new TextEncoder().encode("a".repeat(2_000_001)));
+    const big = await call(ctx, "upload_file", { path: "grande.html" });
+    expect(big.content).toContain("(file,");
+    // And a page can't take a version too big to be one.
+    const refused = await call(ctx, "upload_file", { path: "grande.html", artifact_id: id });
+    expect(refused.isError).toBe(true);
+    expect(refused.content).toContain("can't be a new version of the page");
+  });
+
   test("upload_file filing in a folder or the shared Drive saves quietly: no card, unless post asks for one", async () => {
     await world();
     const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
@@ -408,8 +446,13 @@ describe("a routine's own files", () => {
     expect((await call(next, "list_artifacts", {})).content).toContain(id);
     expect((await call(next, "read_artifact", { artifact_id: id })).content).toContain("oi");
     expect(
-      (await call(next, "update_artifact", { artifact_id: id, note: "semana", columns: ["novo"], rows: [["2"]] }))
-        .isError,
+      (
+        await call(next, "update_artifact", {
+          artifact_id: id,
+          note: "semana",
+          mermaid: "flowchart LR\n  novo --> fim",
+        })
+      ).isError,
     ).toBeFalsy();
     expect((await call(next, "update_artifact", { artifact_id: id, note: "x", shared_drive: true })).content).toContain(
       "the workspace's shared Drive",
@@ -451,6 +494,53 @@ describe("a routine's own files", () => {
     expect(posted?.meta.artifacts).toEqual([{ id: file?.id, version: 1, title: "Semana" }]);
   });
 
+  test("a file the run sent twice shows once on its reply", async () => {
+    // The same bytes uploaded again (a retry after an answer lost on the way, a turn sent again): two Drive files, one
+    // card, the one sent first.
+    await world((req) => {
+      const sent = JSON.stringify(req.messages).split("Uploaded relatorio.pdf").length - 1;
+      if (sent >= 2) return { chunks: ["Aqui está."] };
+      return { chunks: [], toolUses: [{ name: "upload_file", input: { path: "relatorio.pdf" } }] };
+    });
+    const run = await runAfter(f.agent.id, f.general.id, "@dev manda o relatório");
+    const results = await f.db
+      .select()
+      .from(schema.agentRunSteps)
+      .where(and(eq(schema.agentRunSteps.runId, run.id), eq(schema.agentRunSteps.kind, "tool_result")))
+      .orderBy(schema.agentRunSteps.seq);
+    const sent = results.map((s) => /artifact ([0-9a-f-]{36})/.exec(JSON.stringify(s.data))?.[1]);
+    expect(sent).toHaveLength(2);
+    const reply = (await messagesIn(f, f.general.id)).find((m) => m.authorAgentId === f.agent.id);
+    const cards = (reply?.meta.artifacts ?? []) as { id: string; name?: string }[];
+    expect(cards.map((c) => c.name)).toEqual(["relatorio.pdf"]);
+    expect(cards[0]?.id).toBe(sent[0]);
+  });
+
+  test("hand_off carries a file the run sent twice once, and again the same day once", async () => {
+    // Each run uploads the same report twice, then hands it off.
+    await world((req) => {
+      const said = JSON.stringify(req.messages);
+      if (lastText(req).includes("Posted") || lastText(req).includes("Added")) return { chunks: ["registrado"] };
+      if (said.split("Uploaded relatorio.pdf").length - 1 >= 2)
+        return { chunks: [], toolUses: [{ name: "hand_off", input: { message: "Relatório pronto." } }] };
+      return { chunks: [], toolUses: [{ name: "upload_file", input: { path: "relatorio.pdf" } }] };
+    });
+    const cards = async () =>
+      (await messagesIn(f, f.general.id))
+        .filter((m) => m.authorAgentId === f.agent.id)
+        .map((m) => ((m.meta.artifacts ?? []) as { title: string }[]).map((a) => a.title));
+    const routine = await channelRoutine(f);
+    await runRoutineNow(routineDeps(f), f.owner.id, f.org.id, routine.id);
+    await drainOutbox(f.db, f.handlers);
+    expect(await cards()).toEqual([["relatorio.pdf"]]);
+    // The same routine later that day: added to its post of today, still one card for the same bytes.
+    await runRoutineNow(routineDeps(f), f.owner.id, f.org.id, routine.id);
+    await drainOutbox(f.db, f.handlers);
+    const [posted] = (await messagesIn(f, f.general.id)).filter((m) => m.authorAgentId === f.agent.id);
+    expect(posted?.body).toContain("Relatório pronto.\n\nRelatório pronto.");
+    expect(await cards()).toEqual([["relatorio.pdf"]]);
+  });
+
   test("share_artifact in a routine says the files already go where it reports", async () => {
     await world();
     const out = await call(ctxOf(await routineRun()), "share_artifact", { artifact_id: crypto.randomUUID() });
@@ -481,6 +571,27 @@ describe("share_artifact", () => {
     const out = await call(asked, "share_artifact", { artifact_id: id });
     expect(out.isError).toBeFalsy();
     expect(out.content).toContain("a copy was saved here");
+  });
+
+  test("a file brought here twice shows once on the reply", async () => {
+    // Each share_artifact from a DM copies the file here: the same bytes twice, one card.
+    let original = "";
+    await world((req) => {
+      const said = JSON.stringify(req.messages);
+      if (!said.includes("manda aqui")) return { chunks: ["ok"] };
+      if (said.split("a copy was saved here").length - 1 >= 2) return { chunks: ["Aqui está."] };
+      return { chunks: [], toolUses: [{ name: "share_artifact", input: { artifact_id: original } }] };
+    });
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    const saved = await call(ctxOf(await runAfter(f.agent.id, dm.id, "salva")), "upload_file", {
+      path: "relatorio.pdf",
+    });
+    original = (saved.data as { artifact: { id: string } }).artifact.id;
+    await runAfter(f.agent.id, f.general.id, "@dev manda aqui o relatório");
+    const reply = (await messagesIn(f, f.general.id)).find((m) => m.authorAgentId === f.agent.id);
+    const cards = (reply?.meta.artifacts ?? []) as { id: string }[];
+    expect(cards).toHaveLength(1);
+    expect(cards[0]?.id).not.toBe(original);
   });
 
   test("what it made for someone else stays refused", async () => {
@@ -651,6 +762,27 @@ const madeBy = (userId: string, channelId: string, title = "Meu") =>
     channelId,
   });
 
+describe("oncePerContent", () => {
+  test("one card per uploaded file's bytes, the first; an empty file and any other card stay", async () => {
+    await world();
+    const ana = { type: "person" as const, userId: f.owner.id };
+    const file = (name: string, bytes: Uint8Array) =>
+      createFileArtifact(f.artifactDeps, ana, f.org.id, { title: name, name, bytes, channelId: f.general.id });
+    const empty = new Uint8Array(0);
+    const cards = [
+      await file("a.pdf", PDF),
+      await file("b.pdf", PDF),
+      await file("c.pdf", new TextEncoder().encode("outro")),
+      await file("vazio.txt", empty),
+      await file("vazio-2.txt", empty),
+      await madeBy(f.owner.id, f.general.id, "Nota"),
+      await madeBy(f.owner.id, f.general.id, "Nota"),
+    ].map((a) => ({ id: a.id, version: 1, title: a.title }));
+    const kept = await oncePerContent(f.db, f.org.id, cards);
+    expect(kept.map((c) => c.title)).toEqual(["a.pdf", "c.pdf", "vazio.txt", "vazio-2.txt", "Nota", "Nota"]);
+  });
+});
+
 describe("who may widen a file to the whole workspace", () => {
   test("nobody behind the run: a private channel's file stays there, a new one and one that exists", async () => {
     const { bob } = await world();
@@ -706,7 +838,13 @@ describe("who may widen a file to the whole workspace", () => {
     const { bob } = await world();
     const routine = await channelRoutine(f, { target: { type: "dm" } });
     const first = ctxOf(await agentRunRow(f, (await fire(f, routine.id, new Date())).agentRunId));
-    const id = idOf(await save(first));
+    // An old table of the routine's (only a table is a person's to change as a whole).
+    const { id } = await createArtifact(
+      f.artifactDeps,
+      { type: "agent", agentId: first.agentId, channelId: first.channelId, runId: first.runId },
+      f.org.id,
+      { title: "Relatório", content: { kind: "table", columns: ["oi"], rows: [["1"]] } },
+    );
     await updateArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, id, {
       content: { kind: "table", columns: ["anotação"], rows: [["privada"]] },
       note: "minha",

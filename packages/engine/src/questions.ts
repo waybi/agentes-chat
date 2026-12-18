@@ -2,8 +2,8 @@ import type { PubSub } from "@agenteschat/adapters";
 import { and, type Database, desc, type Executor, eq, gte, isNull, lt, ne, schema, sql } from "@agenteschat/db";
 import { runAuthorityById } from "./authority";
 import { readableChannelIds, requireChannelAccess } from "./channels";
-import { findMember, plainName } from "./chat-tools";
-import { consultedFor, NO_PERSON_READS } from "./consultations";
+import { findMember, personNames, textNames } from "./chat-tools";
+import { asksThroughAsker, askThrough, consultedFor, NO_PERSON_READS } from "./consultations";
 import { isAgentOnlyDm } from "./dms";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent } from "./events";
@@ -104,7 +104,7 @@ export function createAskUserToolSource(deps: ResourcefulDeps = {}): ToolSource 
   const tool: ToolDefinition = {
     name: ASK_USER_TOOL,
     description:
-      "Ask the person one short question and wait for the answer, only when you can't go on without it: the request is still ambiguous after you looked with your tools, or a decision is really theirs. Never to approve an action whose own card asks: call it. Never a status note or an offer of optional extra work: those go in your reply, nobody waits on them. A way to do what was asked is never optional: do it, handing the person their step with its own request. Don't ask before what you can just do and undo: issues, memories, routines, a form you fill and save before submitting. Not for choosing between fixes: recommend one. `question` is the question alone, at most 300 characters: anything longer goes in your text before the call, posted above the card. The card shows the question, its choices and your `why`: never write any of them in your text too; after calling, write nothing else and end your turn. Offer 2 to 4 short choices when the answer is one of a few options.",
+      "Ask the person one short question and wait for the answer, only when you can't go on without it: the request is still ambiguous after you looked with your tools, or a decision is really theirs. Never to approve an action whose own card asks: call it. Never a status note or an offer of optional extra work: those go in your reply, nobody waits on them. A way to do what was asked is never optional: do it, handing the person their step with its own request. Don't ask before what you can just do and undo: issues, memories, routines, a form you fill and save before submitting. Not for a choice you can recommend (a fix, a style, an approach): go on with it and say which you chose. `question` is the question alone, at most 300 characters: anything longer goes in your text before the call, posted above the card. Asking to approve a text you wrote (a message, a post, an email): the text goes in `question` itself when it fits (Can I post this in #sales? «…»), else whole in your text before the call; never a card that only says «this text». The card shows the question, its choices and your `why`: never write any of them in your text too; after calling, write nothing else and end your turn. Offer 2 to 4 short choices when the answer is one of a few options.",
     scope: "",
     inputSchema: {
       type: "object",
@@ -130,6 +130,11 @@ export function createAskUserToolSource(deps: ResourcefulDeps = {}): ToolSource 
       if (channel && isAgentOnlyDm(channel) && !(await consultedFor(ctx))) {
         return { content: NO_PERSON_READS, isError: true };
       }
+      const through =
+        channel?.kind === "task" && ctx.runId
+          ? await asksThroughAsker(ctx.db, { id: ctx.runId, orgId: ctx.orgId, channelId: ctx.channelId })
+          : null;
+      if (through) return { content: askThrough(through), isError: true };
       const named = typeof input.person === "string" ? input.person.trim() : "";
       const matches = named ? await findMember(ctx, named) : [];
       if (named && matches.length !== 1) {
@@ -180,14 +185,7 @@ async function peopleNamedIn(db: Executor, orgId: string, channelId: string, tex
       and(eq(organizationMembers.userId, channelMembers.userId), eq(organizationMembers.orgId, orgId)),
     )
     .where(eq(channelMembers.channelId, channelId));
-  const spaced = (v: string) =>
-    ` ${plainName(v)
-      .replace(/[^\p{L}\p{N}_]+/gu, " ")
-      .trim()} `;
-  const words = spaced(text);
-  return people.filter(({ name, handle }) =>
-    [name, name.split(/\s+/)[0] ?? "", handle ?? ""].some((n) => words.includes(spaced(n))),
-  );
+  return people.filter((p) => textNames(text, personNames(p)));
 }
 
 /**
@@ -245,7 +243,7 @@ function locationResult(q: AgentQuestionRow): { content: string; isError?: boole
   if (q.status === "answered" && q.answer !== null) {
     return q.sharedLocation
       ? {
-          content: `The person shared their location, once, for this request: ${q.answer} Use it for what you asked it for; don't save it to memory, and say no more of it than the answer needs. To find places near it, search the web or use your browser.`,
+          content: `The person shared their location, once, for this request: ${q.answer} Use it for what you asked it for; don't save it to memory, and say no more of it than the answer needs. To find places near it, search the web; a maps site in your browser only when its results aren't enough.`,
         }
       : { content: `The person answered in words instead of sharing their location: ${q.answer}` };
   }

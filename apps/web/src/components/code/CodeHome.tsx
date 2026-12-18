@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
+import { usePageTitle } from "@/lib/page-title";
 import { CodeHomeAgent } from "./CodeHomeAgent";
 import { CodeHomeSky } from "./CodeSky";
 import { takeCodeKey, useCodeKey } from "./shortcuts";
@@ -35,6 +36,7 @@ function saveLastPick(orgId: string, pick: { agentId: string; repo: string }) {
 export function CodeHome() {
   const { t } = useTranslation();
   const { org } = useOrg();
+  usePageTitle([t("codeSessions.title")]);
   const dir = useDirectory(org.id);
   const navigate = useNavigate();
   const start = useCodeStart(org.id);
@@ -119,7 +121,12 @@ export function CodeHome() {
           </span>
           <span className="code-mid__beta">{t("codeSessions.home.beta")}</span>
         </div>
-        {agents.length === 0 && start.isSuccess ? (
+        {start.isError ? (
+          // Who can code wasn't read: the field would offer no agent to pick.
+          <p className="code-mid__error" role="alert">
+            {errorText(t, start.error)}
+          </p>
+        ) : agents.length === 0 && start.isSuccess ? (
           <p className="code-mid__none">{t("codeSessions.home.noAgents")}</p>
         ) : (
           <div className="ac-composer code-start">
@@ -138,6 +145,7 @@ export function CodeHome() {
                 size="sm"
                 className="code-select"
                 aria-label={t("codeSessions.home.agent")}
+                placeholder={t("codeSessions.home.agent")}
                 value={agentId ?? undefined}
                 onValueChange={pickAgent}
                 options={agents.map((a) => ({
@@ -294,7 +302,6 @@ function RepoPicker({
             )}
           </div>
         )}
-        <p className="code-repopop__note">{t("codeSessions.home.repoNote")}</p>
       </Popover>
     </div>
   );

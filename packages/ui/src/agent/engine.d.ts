@@ -30,6 +30,8 @@ export interface Pose {
   squash?: number;
   /** A passing expression that replaces the eye style. */
   expression?: Expression;
+  /** Speaking: 0..1, how much the eyes swell with the voice. */
+  pulse?: number;
 }
 
 export interface BodyFrame {
@@ -45,6 +47,7 @@ export interface DrawAgentOptions {
   eyes?: EyeStyle;
   pose?: Pose;
   cells?: number;
+  overlap?: number;
   deep?: boolean;
   progress?: number;
   withEyes?: boolean;
@@ -140,6 +143,8 @@ export type AccessoryName =
   | "flower"
   | "scarf";
 export const ACCESSORY_PALETTE: Record<string, string>;
+/** An accessory letter's color, on a light ground or a dark one. */
+export function accessoryInk(ch: string, dark?: boolean): string;
 /** Lowercase accessory letters that are a 2-tone checker of two palette letters. */
 export const ACCESSORY_CHECK: Record<string, [string, string]>;
 export const ACCESSORIES: Record<AccessoryName, { ox: number; oy: number; rows: string[] }>;
@@ -154,8 +159,32 @@ export function drawAccessory(
   frame?: BodyFrame,
   t?: number,
   active?: boolean,
+  dark?: boolean,
+  /** A sleeping agent's zz drawn over it, their cells (`sleepCells`) and ink: a part close to that ink keeps clear. */
+  zz?: { cells: [number, number][]; ink: string },
 ): void;
 /** Where each z of `drawSleep` starts (its top-left cell), on the body's 16×16 grid; each is 3 wide and 4 tall. */
 export const SLEEP_SPOTS: [number, number][];
 export function drawSleep(ctx: Ctx2D, s: number, frame: BodyFrame | undefined, color: string, t?: number): void;
+/** The cells `drawSleep` fills at `t` (both z's without it), each [x, y] of its top-left corner on the body's grid. */
+export function sleepCells(t?: number): [number, number][];
 export function sleepPose(t?: number, seed?: number): Pose;
+
+export type CallGesture = "nod" | "shake" | "wave" | "inhale";
+export const GESTURE_SECONDS: Record<CallGesture, number>;
+export function gesturePose(
+  kind: CallGesture,
+  e: number,
+  amp?: number,
+): { turn: [number, number]; squash: number; hop: number; expression?: Expression } | null;
+export function levelSquash(level: number): number;
+export function followLevel(prev: number, next: number, dtMs: number): number;
+export function callPose(
+  base: Pose,
+  on?: {
+    gaze?: readonly [number, number] | null;
+    level?: number;
+    gesture?: { kind: CallGesture; elapsed: number; amp?: number } | null;
+    still?: boolean;
+  },
+): { pose: Pose; hop: number };

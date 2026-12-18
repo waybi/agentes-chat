@@ -18,7 +18,7 @@
 // server (a tool of the CLI's own with "OWN_TOOL"), the last delta with usage and the result. "LIMIT": an AGY_ERROR
 // quota line on stderr and exit 3. "ENV": the shell step's output is the env. $FAKE_AGY_USAGE: that last step's usage
 // (JSON), or "none" for a step without one; $FAKE_AGY_EXTRA_USAGE: one more agent_response step before it (a turn of
-// several model calls).
+// several model calls). `--effort` with a `--model` named in $FAKE_AGY_NO_EFFORT: refused before the turn starts, exit 1.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -141,6 +141,10 @@ if (args[0] === "-p") {
   const prompt = args[1] ?? "";
   if (!stored()) {
     process.stderr.write("Error: authentication required\n");
+    process.exit(1);
+  }
+  if (flag("--effort") && env.FAKE_AGY_NO_EFFORT && flag("--model") === env.FAKE_AGY_NO_EFFORT) {
+    process.stderr.write(`Error: Effort isn't adjustable for ${flag("--model")}.\n`);
     process.exit(1);
   }
   const known = path.join(dir, "fake-conversations.json");

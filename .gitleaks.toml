@@ -44,6 +44,15 @@ description = "Made-up private keys read as one in a test, in one past commit"
 targetRules = ["private-key"]
 commits = ["cfab1cb463a3470c8303f3b2efac9c17959d5e2b"]
 
+# The agent plugins' tests built made-up private keys at run time between PEM markers that sat close enough for the
+# private-key rule to read two as one key, in one commit of their branch. History stays as it is, so that commit is
+# allowed for this rule only; the tests now join the label at run time, and a real key in any other commit still fails
+# the scan.
+[[allowlists]]
+description = "Made-up private keys read as one in the plugins' tests, in one past commit"
+targetRules = ["private-key"]
+commits = ["ab8d5d4de0a5f55f6790ce2ff429b6617838d0ad"]
+
 # The characters the runner draws a desktop's VNC passwords from (letters and digits without look-alikes) sit
 # in a constant whose name says "password", so the generic rule reads the alphabet as a key. Only that exact
 # string is allowed.

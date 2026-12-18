@@ -33,12 +33,12 @@ import { selectionRect } from "../selection-rect";
 import { dragsFiles, pastedFiles, transferFiles } from "../transfer";
 import { typeInto } from "../type-into";
 import { Button } from "./Button";
+import { ComposerFiles } from "./ComposerFile";
 import { type EmojiPickerLabels, EmojiPickerPopover, type PickerTab } from "./EmojiPicker";
 import { useAutoGrow, useLocked, useStillDefaultText } from "./Field";
-import { modKey } from "./Kbd";
+import { Kbd, modKey } from "./Kbd";
 import { Menu, MenuItem } from "./Menu";
 import { PixelStop } from "./PixelMarks";
-import { Spinner } from "./Skeleton";
 import { useVoiceRecorder, type VoiceNotice, type VoiceTake, voiceRecordingSupported } from "./voice-recorder";
 
 /** Names of the formatting buttons (also their tooltips, with the shortcut). */
@@ -244,120 +244,50 @@ export interface ComposerProps {
   add?: ComposerAddLabels;
 }
 
-/** The "+" and its menu's words. An item shows only where the box has what it does (`onFiles`, `emoji`, …). */
+/**
+ * The "+" and its menu's words. An item shows only where the box has what it does (`onFiles`, `emoji`, …), one line
+ * each: the key that does the same in the text (":", "@", "/") ends its line as a key chip, never a sentence under it.
+ */
 export interface ComposerAddLabels {
   /** The button's name ("Adicionar"). */
   button: string;
   /** Its hover tip, what is in the menu ("Anexar, emoji, agente ou comando"); the name when absent. */
   tip?: string;
-  /** Under the attach item (named by `attachLabel`): "Do computador, ou arraste para cá". */
-  attachText?: string;
-  /** Under the emoji item (named by `emoji.button`): "Ou digite : e o nome". */
-  emojiText?: string;
-  /** With `mentions`: the item that puts an "@" at the caret ("Chamar um agente"), and its line. */
+  /** With `mentions`: the item that puts an "@" at the caret ("Chamar um agente"). */
   mention?: string;
-  mentionText?: string;
-  /** Under the commands item (named by `commands.listLabel`), shown while the box is empty: "Ou digite / no começo". */
-  commandsText?: string;
 }
 
 /**
- * A thumbnail's address: only a local object URL (`blob:`), the only kind the apps make for a picked file, through
- * `encodeURI` (which leaves such a URL as it is), so nothing from the file can reach the page as markup or as a
- * script address. Any other address shows the file's icon instead.
+ * A composer before its conversation exists (a file's comments with none yet): the card and its row as `Composer`
+ * draws them, the "+" and send as circles at rest around the placeholder. One button: the press starts the
+ * conversation, and the real composer takes its place with nothing in view moving.
  */
-const thumbnailSrc = (url: string | undefined) => (url?.startsWith("blob:") ? encodeURI(url) : undefined);
-
-/**
- * A file in the composer, as a tile beside the others: an image shows its
- * thumbnail (`preview`, a local object URL); the rest show the type, name and
- * `detail` (the size). A spinner while it uploads, with a bar along its foot once the share sent is known, remove.
- */
-export function ComposerFile({
-  name,
-  icon = "file",
-  preview,
-  detail,
-  status,
-  statusLabel,
-  progress,
-  removeLabel,
-  onRemove,
+export function ComposerStart({
+  placeholder,
+  onStart,
+  className,
 }: {
-  name: string;
-  icon?: IconName;
-  /** An image's thumbnail: a local object URL (`blob:`). */
-  preview?: string;
-  /** Under the name ("1,2 MB"). */
-  detail?: string;
-  status: "uploading" | "done" | "failed";
-  /** Read with the name ("enviando…", "não enviado"). */
-  statusLabel?: string;
-  /** The share sent while it uploads, 0 to 1, when the app knows it. */
-  progress?: number;
-  /** "Remover relatorio.pdf". */
-  removeLabel: string;
-  onRemove: () => void;
+  /** The words the composer will show while empty ("Escrever sobre a imagem…"); the button's name too. */
+  placeholder: string;
+  onStart: () => void;
+  className?: string;
 }) {
-  const remove = (
-    <button type="button" className="ac-composer__file-remove" aria-label={removeLabel} onClick={onRemove}>
-      <Icon name="close" size={14} />
-    </button>
-  );
-  const pct =
-    status === "uploading" && progress !== undefined ? Math.round(Math.min(1, Math.max(0, progress)) * 100) : null;
-  const bar = pct !== null && (
-    <span
-      className="ac-composer__file-progress"
-      role="progressbar"
-      aria-label={statusLabel ?? name}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={pct}
-    >
-      <span style={{ width: `${pct}%` }} />
-    </span>
-  );
-  const src = thumbnailSrc(preview);
-  if (src) {
-    return (
-      <span
-        className="ac-composer__file ac-composer__file--image"
-        data-status={status}
-        aria-busy={status === "uploading" || undefined}
-        title={name}
-      >
-        <img src={src} alt="" />
-        <span className="ac-visually-hidden">{name}</span>
-        {status !== "done" && (
-          <span className="ac-composer__file-state" aria-hidden="true">
-            {status === "uploading" ? <Spinner size={16} /> : <Icon name="alert" size={16} />}
-          </span>
-        )}
-        {statusLabel && <span className="ac-visually-hidden">{statusLabel}</span>}
-        {bar}
-        {remove}
-      </span>
-    );
-  }
   return (
-    <span className="ac-composer__file" data-status={status} aria-busy={status === "uploading" || undefined}>
-      <span className="ac-composer__file-icon">
-        {status === "uploading" ? (
-          <Spinner size={16} />
-        ) : (
-          <Icon name={status === "failed" ? "alert" : icon} size={18} />
-        )}
-      </span>
-      <span className="ac-composer__file-text">
-        <span className="ac-composer__file-name" title={name}>
-          {name}
+    <button type="button" className={cx("ac-composer", "ac-composer--start", className)} onClick={onStart}>
+      <span className="ac-composer__row">
+        <span className="ac-composer__tools" aria-hidden="true">
+          <span className="ac-composer__key">
+            <Icon name="plus" />
+          </span>
         </span>
-        {(statusLabel || detail) && <span className="ac-composer__file-detail">{statusLabel ?? detail}</span>}
+        <span className="ac-composer__start-words">{placeholder}</span>
+        <span className="ac-composer__tools" aria-hidden="true">
+          <span className="ac-composer__key ac-composer__key--send">
+            <Icon name="send" />
+          </span>
+        </span>
       </span>
-      {bar}
-      {remove}
-    </span>
+    </button>
   );
 }
 
@@ -530,20 +460,60 @@ export function emojiQuery(text: string, caret: number): { start: number; query:
  */
 function useOneLinePlaceholder(ref: RefObject<HTMLTextAreaElement | null>, placeholder: string | undefined) {
   const [fits, setFits] = useState(true);
+  const measured = useRef<{ text: string; type: string; width: number; fonts?: Promise<FontFaceSet> } | null>(null);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || !placeholder?.includes(" · ")) return;
-    const pen = document.createElement("canvas").getContext("2d");
-    if (!pen) return;
     let live = true;
     const measure = () => {
       // Hidden (a closed panel): it keeps the last answer.
-      if (!live || !el.clientWidth) return;
+      if (!live) return;
+      const available = el.clientWidth;
+      if (!available) return;
       const s = getComputedStyle(el);
-      pen.font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
-      // A style not computed yet gives "" (NaN), which would read as no room at all.
-      const room = el.clientWidth - (Number.parseFloat(s.paddingLeft) || 0) - (Number.parseFloat(s.paddingRight) || 0);
-      setFits(pen.measureText(placeholder).width + 2 <= room);
+      const room = available - (Number.parseFloat(s.paddingLeft) || 0) - (Number.parseFloat(s.paddingRight) || 0);
+      const { fontFamily, fontSize, fontStyle, fontWeight, fontStretch, fontSizeAdjust, fontFeatureSettings } = s;
+      const type = [
+        fontFamily,
+        fontSize,
+        fontStyle,
+        fontWeight,
+        fontStretch,
+        fontSizeAdjust,
+        fontFeatureSettings,
+        s.letterSpacing,
+      ].join("\n");
+      // An Activity reveal and a ResizeObserver delivery can see the same words in the same type. A new
+      // font load has its own ready promise, even if the CSS still names the same family.
+      const fonts = document.fonts;
+      const last = measured.current;
+      if (last?.text === placeholder && last.type === type && last.fonts === fonts?.ready) {
+        setFits(last.width <= room);
+        return;
+      }
+      // The words laid out in the box's own type. A canvas can't stand in for it: it knows neither the app's
+      // font-size-adjust nor its font features, so it measured them narrower than the box draws them.
+      const probe = document.createElement("span");
+      probe.textContent = placeholder;
+      Object.assign(probe.style, {
+        position: "absolute",
+        visibility: "hidden",
+        whiteSpace: "pre",
+        fontFamily,
+        fontSize,
+        fontStyle,
+        fontWeight,
+        fontStretch,
+        fontSizeAdjust,
+        fontFeatureSettings,
+        letterSpacing: s.letterSpacing,
+      });
+      (el.parentElement ?? document.body).append(probe);
+      const width = probe.getBoundingClientRect().width;
+      probe.remove();
+      measured.current = fonts?.status === "loading" ? null : { text: placeholder, type, width, fonts: fonts?.ready };
+      // No slack: the probe is the box's own layout, so words that end flush with its edge still draw whole.
+      setFits(width <= room);
     };
     measure();
     // The web font may land after the first measure, a little wider than the fallback.
@@ -556,6 +526,77 @@ function useOneLinePlaceholder(ref: RefObject<HTMLTextAreaElement | null>, place
     };
   }, [ref, placeholder]);
   return fits ? placeholder : placeholder?.split(" · ")[0];
+}
+
+/**
+ * Whether the box's text stays on one line (`oneLine`, its border-box height) at `width` px: the box itself is laid out
+ * at that width and put back. A canvas can't stand in for it: it knows neither the app's font-size-adjust nor its font
+ * features, so it measured the words narrower than the box draws them.
+ */
+function oneLineAt(el: HTMLTextAreaElement, width: number, oneLine: number): boolean {
+  const room = el.parentElement;
+  const wasRoom = room?.style.minHeight ?? "";
+  // Hold the parent's height while measuring at "auto" so WebKit doesn't clamp the conversation scroller above it.
+  if (room) room.style.minHeight = getComputedStyle(room).height;
+  const { width: w, height: h, boxSizing: b } = el.style;
+  el.style.boxSizing = "border-box";
+  el.style.width = `${width}px`;
+  el.style.height = "auto";
+  const fits = el.scrollHeight + el.offsetHeight - el.clientHeight <= oneLine;
+  el.style.boxSizing = b;
+  el.style.width = w;
+  el.style.height = h;
+  if (room) room.style.minHeight = wasRoom;
+  return fits;
+}
+
+/**
+ * More than one line: the text takes the card's whole width and the tools a row of their own under it (`data-wide`).
+ * It goes back to one row only once the words fit beside the tools again, the box laid out at that narrower width, so
+ * a line near the edge never flips the box back and forth. The text that made it wide, and any that only adds to it,
+ * never sends it back: two answers that disagreed on one text would flip it on every render until React gave up.
+ */
+function useWideText(ref: RefObject<HTMLTextAreaElement | null>, value: string): boolean {
+  const [wide, setWide] = useState(false);
+  // The last text found not to fit beside the tools: added to (`fitText`'s `grows`), it can't fit either.
+  const tooLong = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || !value) {
+      // An empty composer already has rows=1 and a single-line placeholder. Drop the previous draft's
+      // height without making the browser lay out the conversation to measure an empty line.
+      if (el?.style.height) el.style.removeProperty("height");
+      tooLong.current = null;
+      setWide(false);
+      return;
+    }
+    if (value.includes("\n")) {
+      setWide(true);
+      return;
+    }
+    if (wide && tooLong.current !== null && value.startsWith(tooLong.current)) return;
+    // A line's border-box height can change with the text size or the viewport.
+    const oneLine = (Number.parseFloat(getComputedStyle(el).minHeight) || 0) + 2;
+    // `useAutoGrow` already wrote `el.style.height` in the preceding layout effect; reading it avoids a second forced
+    // synchronous layout (`el.offsetHeight`) on every single keystroke.
+    const measuredHeight = el.style.height.endsWith("px") ? Number.parseFloat(el.style.height) : el.offsetHeight;
+    if (!wide) {
+      // Wrapped: taller than its one line.
+      if (measuredHeight > oneLine) {
+        tooLong.current = value;
+        setWide(true);
+      }
+      return;
+    }
+    // More than a line across the whole card can't be one beside the tools.
+    if (measuredHeight > oneLine) return;
+    const row = el.closest<HTMLElement>(".ac-composer__row");
+    if (!row) return;
+    const tools = [...row.querySelectorAll<HTMLElement>(":scope > .ac-composer__tools")];
+    if (oneLineAt(el, el.offsetWidth - tools.reduce((sum, t) => sum + t.offsetWidth, 0), oneLine)) setWide(false);
+    else tooLong.current = value;
+  }, [ref, value, wide]);
+  return wide;
 }
 
 /**
@@ -646,12 +687,17 @@ export function Composer({
   const caretAfter = useRef<number | null>(null);
   // A selection to restore after the text changes (formatting, an emoji).
   const selectAfter = useRef<[number, number] | null>(null);
+  // Deduplicate `track(text, caret)` when `onChange` and `onSelect` fire back-to-back on every keystroke.
+  const lastTracked = useRef<{ text: string; caret: number } | null>(null);
 
-  useAutoGrow(ref, value);
+  useAutoGrow(ref, value, value.length > 0);
+  const wide = useWideText(ref, value);
   // Once the text is in: the caret after an inserted mention, or a selection put back.
   useLayoutEffect(() => {
+    if (lastTracked.current?.text !== value) lastTracked.current = null;
     // The box emptied without a keystroke (the message went out, a draft was cleared): no list stays open over it.
     if (!value) {
+      setDismissed(null);
       setToken(null);
       setLinkToken(null);
       setChannelToken(null);
@@ -758,6 +804,8 @@ export function Composer({
   const current = Math.min(active, Math.max(0, items.length - 1));
 
   const track = (text: string, caret: number) => {
+    if (lastTracked.current?.text === text && lastTracked.current.caret === caret) return;
+    lastTracked.current = { text, caret };
     if (links) {
       const nextLink = linkQuery(text, caret);
       if (nextLink?.start !== linkToken?.start || nextLink?.query !== linkToken?.query) {
@@ -1160,18 +1208,14 @@ export function Composer({
         }
       >
         {canAttach && (
-          <MenuItem
-            icon="attach"
-            description={add.attachText}
-            onSelect={onAttach ?? (() => fileInput.current?.click())}
-          >
+          <MenuItem icon="attach" onSelect={onAttach ?? (() => fileInput.current?.click())}>
             {attachLabel}
           </MenuItem>
         )}
         {emoji && (
           <MenuItem
             icon="smile"
-            description={add.emojiText}
+            hint={<Kbd aria-hidden="true">:</Kbd>}
             onSelect={() => {
               toPicker.current = true;
             }}
@@ -1180,12 +1224,16 @@ export function Composer({
           </MenuItem>
         )}
         {canCall && (
-          <MenuItem icon="at" description={add?.mentionText} onSelect={callAgent}>
+          <MenuItem icon="at" hint={<Kbd aria-hidden="true">@</Kbd>} onSelect={callAgent}>
             {add?.mention}
           </MenuItem>
         )}
         {canCommand && (
-          <MenuItem icon="bolt" description={add.commandsText} onSelect={() => edit(insertText(value, 0, 0, "/"))}>
+          <MenuItem
+            icon="bolt"
+            hint={<Kbd aria-hidden="true">/</Kbd>}
+            onSelect={() => edit(insertText(value, 0, 0, "/"))}
+          >
             {commands?.listLabel}
           </MenuItem>
         )}
@@ -1223,6 +1271,7 @@ export function Composer({
         <div
           ref={box}
           className={cx("ac-composer", className)}
+          data-wide={wide || undefined}
           data-disabled={disabled || undefined}
           data-dragging={dragging || undefined}
           data-voice={recording ? rec.phase : undefined}
@@ -1268,7 +1317,7 @@ export function Composer({
           {(attachments || (voice && recording)) && (
             <div className="ac-composer__attachments">
               {voice && recording && take(voice)}
-              {attachments}
+              {attachments && <ComposerFiles>{attachments}</ComposerFiles>}
             </div>
           )}
           {notice && (

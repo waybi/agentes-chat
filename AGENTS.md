@@ -37,8 +37,7 @@ check that enforces them:
   `scripts/ui-check.ts` (what a change adds against the rules).
 - `apps/mobile/AGENTS.md`: the phone app and its own kit (`apps/mobile/src/ui`).
 - `apps/desktop/AGENTS.md`: the desktop app's windows and the engines they render on.
-- `tools/catalog/README.md`: the catalog of every kit part in each of its states, the pictures CI takes of it, and how
-  a pull request says which pictures it means to change.
+- `tools/catalog/README.md`: the catalog of every kit part in each of its states, and the pictures CI takes of it.
 
 A web change has a phone twin and the other way round: change both, or say why in the pull request
 (`.github/PULL_REQUEST_TEMPLATE.md`).

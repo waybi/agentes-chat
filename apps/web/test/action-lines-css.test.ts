@@ -19,10 +19,10 @@ test("words and their actions are action lines: the actions under the words when
   expect(rule(layout, ".machine-page__agents")).toContain("container-type: inline-size");
   const blocks = await sheet("components/blocks/blocks.css");
   expect(rule(blocks, ".live-block__head")).toContain("gap: var(--space-2) var(--space-4)");
+  // A search result's "Ir para" ends its name's line: no column of its own beside the words, at any width.
   const search = await sheet("components/search/search.css");
-  expect(search).toContain(
-    "@media (max-width: 640px) {\n  .search-result {\n    grid-template-columns: minmax(0, 1fr);",
-  );
+  expect(rule(search, ".search-result .ac-msg__head > .ac-msg__aside")).toContain("margin-inline-start");
+  expect(rule(search, ".search-result")).not.toContain("grid-template-columns");
   const review = await sheet("pages/new-agent.css");
   expect(rule(review, ".newag__rv")).toBeTruthy();
   expect(review).toContain('grid-template-areas: "k end" "v v";');
@@ -36,10 +36,10 @@ test("a receipt keeps no room for an action in its sentence", async () => {
 });
 
 test("buttons side by side stand 8 apart: the header's tools in a capsule, bulk pairs, a request's lone button fills on a phone", async () => {
-  // The header's tools are the kit's 28px round buttons, none apart: the capsule's own padding is their room.
+  // Prototype v2 keeps the header's tools as floating glass circles 6px apart (each `.ac-btn` draws its own plate).
   const header = await sheet("components/channel-header.css");
-  expect(rule(header, ".channel__acts")).toContain("gap: 0");
-  expect(rule(header, ".channel__acts")).toContain("padding: var(--space-1)");
+  expect(rule(header, ".channel__acts")).toContain("gap: 6px");
+  expect(rule(header, ".channel__acts")).toContain("padding: 0");
   expect(header).not.toContain(".channel__icon.ac-btn");
   expect(header).not.toContain("column-gap: 8px");
   const approvals = await sheet("pages/approvals.css");

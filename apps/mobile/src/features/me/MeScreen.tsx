@@ -30,6 +30,7 @@ import {
   WithPresence,
 } from "@/ui";
 import { CoverBarBackdrop, CoverParallax, useCoverScroll } from "@/ui/cover";
+import { ROW_TILE } from "@/ui/IconTile";
 import { router } from "@/ui/navigation";
 import { useReadableSide } from "@/ui/pane";
 import { openPage } from "../ai/parts";
@@ -49,7 +50,7 @@ import { AboutPage } from "./AboutPage";
 import { AccountPage } from "./AccountPage";
 import { AppearancePage } from "./AppearanceScreen";
 import { ApprovalsPage } from "./ApprovalsPage";
-import { offersReferrals, openIssuesWithMe, workspacesBeyond } from "./logic";
+import { offersReferrals, openIssuesWithMe, type WorkRow, workRows, workspacesBeyond } from "./logic";
 import {
   ActivityPage,
   LanguagePage,
@@ -62,64 +63,6 @@ import { useChangePhoto } from "./parts";
 import { useMePickers } from "./pickers";
 import { ME_FALLBACK, type MePageHref, meSplit } from "./split";
 import { useWorkspacesAcross, WorkspaceMark } from "./WorkspacesPages";
-
-/** The rows of Você's Work group. */
-type WorkRow =
-  | "issues"
-  | "proposals"
-  | "routines"
-  | "calendar"
-  | "members"
-  | "connectors"
-  | "skills"
-  | "code"
-  | "wiki"
-  | "dashboards"
-  | "memory"
-  | "threads"
-  | "team"
-  | "archived";
-/**
- * A team's workspace: Threads first, with the count the tab bar's badge had (the Drive took its tab: ADR 0035,
- * addendum of 2026-11-29); the Drive is a tab and Team a row of Agents. Members, Connectors and Skills sit with the
- * work too, as the web's workspace menu and sidebar keep them a click away (Settings still lists them; on the iPhone's
- * bottom toolbar the places menu has Members and Connectors as well, Android has no such menu). Archived channels
- * last, only while there are some (no longer a link at the end of Conversas).
- */
-const TEAM_WORK: WorkRow[] = [
-  "threads",
-  "issues",
-  "proposals",
-  "routines",
-  "calendar",
-  "members",
-  "connectors",
-  "skills",
-  "code",
-  "wiki",
-  "dashboards",
-  "memory",
-  "archived",
-];
-/**
- * A personal workspace (ADR 0159): what its sidebar keeps in sight first (the Drive is a tab), then the rest of its
- * More; Threads and Team (no row in Agents) live here, Team last.
- */
-const PERSONAL_WORK: WorkRow[] = [
-  "routines",
-  "calendar",
-  "issues",
-  "code",
-  "threads",
-  "proposals",
-  "connectors",
-  "skills",
-  "wiki",
-  "dashboards",
-  "memory",
-  "team",
-  "archived",
-];
 
 /** Opens a screen over this page with the platform's push (back comes here), in either size. */
 const pushScreen = (href: string) => router.push(href as never);
@@ -177,15 +120,14 @@ let horizonArrived = false;
  * workspace's sky as a band with your photo hanging from it (a tap changes it), your name, your @ and workspace; then
  * grouped lists on the grouped gray, one value per row. Status first (ADR 0084). The workspace as one row: where you
  * are, how many more and the unread elsewhere, opening the list by server (ADR 0154), with the workspace's settings
- * under it. Your agents, alive (a working one says what it does), "Ver todos" to the Agentes tab. Your work (Threads,
- * with the count of those with something new, Issues, Proposals, Routines, Connectors, Skills, Wiki, Dashboards,
- * Memory; the Drive is a tab): the rest of the workspace lives in Settings. The
+ * under it. Your agents, alive (a working one says what it does), "Ver todos" to the Agentes tab. Your work includes
+ * Calendar and its routines. Drive has its own tab. The rest of the workspace lives in Settings. The
  * preferences; Sons and Aparência (a few fixed choices) change in their row through the app's short menu, Idioma (one of
  * many) on its own pushed list. Sair alone in red; the version and build at the foot. Opened many times a day,
  * so nothing here animates beyond the presses and the platform's push, but for your agents rising onto the horizon the
  * first time it opens in a session. A personal workspace
  * (ADR 0159) is yours: no workspace name after your @, your face as its mark, and its work led by what its sidebar
- * keeps in sight (Routines; the Drive is a tab), with Team (no row in Agents) in it. Its sky and your
+ * keeps in sight, starting with Calendar, with Team (no row in Agents) in it. Its sky and your
  * agents hold still while a screen it opened is over it. On a large screen (ADR 0212: the iPhone Duo's inner display)
  * the list stands on the left with the way back in its bar, and the page a row opens stands on the right, the row lit
  * (`PageSplitScreen`); Notificações there while none is chosen. Rows that open anything else push it, as before.
@@ -278,7 +220,7 @@ function MePage() {
         : beyond.servers === 1
           ? t("mobile.me.workspaceMoreElsewhere", { count: beyond.others })
           : t("mobile.me.workspaceMoreServers", { count: beyond.others });
-  // Your work's rows, in the order of the workspace's mode (`TEAM_WORK`, `PERSONAL_WORK`).
+  // The workspace mode determines the order of the rows.
   const work: Record<WorkRow, ReactNode> = {
     issues: (
       <GroupedRow
@@ -290,19 +232,6 @@ function MePage() {
         chevron
         onPress={() => open("/issues")}
       />
-    ),
-    // What agents changed on their own (ADR 0219): a history, nothing waiting, so no count.
-    proposals: (
-      <GroupedRow
-        key="proposals"
-        icon="flag"
-        label={t("mobile.proposals.title")}
-        chevron
-        onPress={() => open("/proposals")}
-      />
-    ),
-    routines: (
-      <GroupedRow key="routines" icon="clock" label={t("routines.title")} chevron onPress={() => open("/routines")} />
     ),
     // The agents' routines, reminders, the tasks due and the events, day by day (the web's Calendário).
     calendar: (
@@ -318,13 +247,15 @@ function MePage() {
     members: (
       <GroupedRow key="members" icon="members" label={t("members.title")} chevron onPress={() => open("/me/members")} />
     ),
-    connectors: (
+    // The app store (ADR 0016 addendum of 2026-12-13), as the web's sidebar row under the inbox: Apps, what is
+    // connected, is in Settings and one tap inside the store.
+    store: (
       <GroupedRow
-        key="connectors"
-        icon="join"
-        label={t("mobile.connectors.title")}
+        key="store"
+        icon="apps"
+        label={t("appStore.title")}
         chevron
-        onPress={() => open("/connectors")}
+        onPress={() => open("/connectors/store")}
       />
     ),
     skills: can(org.org, "read") ? (
@@ -500,7 +431,8 @@ function MePage() {
             {org.org ? (
               <GroupedRow
                 key="workspace"
-                leading={<WorkspaceMark org={org.org} size={36} />}
+                // The size of the other rows' tiles, so the workspace's mark lines up with them.
+                leading={<WorkspaceMark org={org.org} size={ROW_TILE} />}
                 label={org.org.name}
                 sub={workspaceSub}
                 // What's unread in the other workspaces (ADR 0154).
@@ -539,7 +471,7 @@ function MePage() {
           ) : null}
 
           <GroupedHeader>{t("mobile.me.work")}</GroupedHeader>
-          <GroupedList>{(personal ? PERSONAL_WORK : TEAM_WORK).map((key) => work[key])}</GroupedList>
+          <GroupedList>{workRows(personal).map((key) => work[key])}</GroupedList>
 
           <GroupedHeader>{t("mobile.me.preferences")}</GroupedHeader>
           <GroupedList>
@@ -564,8 +496,7 @@ function MePage() {
                 onPress={() => open("/me/approvals")}
               />
             )}
-            {/* A server from before the choice sends none and can't keep one (`PUT …/me/start` answers 404). */}
-            {org.org?.start !== undefined ? (
+            {org.org ? (
               <GroupedRow
                 key="start"
                 icon="home"
@@ -576,8 +507,7 @@ function MePage() {
                 onPress={() => open("/me/start")}
               />
             ) : null}
-            {/* Likewise: a server from before the choice sends no `showActivity`. */}
-            {org.org?.showActivity !== undefined ? (
+            {org.org ? (
               <GroupedRow
                 key="activity"
                 icon="eye"
@@ -629,6 +559,21 @@ function MePage() {
               />
             ) : null}
           </GroupedList>
+
+          {server?.supportChat ? (
+            <>
+              <View style={styles.gapBig} />
+              <GroupedList>
+                <GroupedRow
+                  key="supportChat"
+                  icon="comment"
+                  label={t("supportChat.open")}
+                  chevron
+                  onPress={() => pushScreen("/me/support-chat")}
+                />
+              </GroupedList>
+            </>
+          ) : null}
 
           <View style={styles.gapBig} />
           <GroupedList>

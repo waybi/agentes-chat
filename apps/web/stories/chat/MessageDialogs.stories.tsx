@@ -1,10 +1,10 @@
 import type { Message } from "@agenteschat/client";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import { expect, userEvent, within } from "storybook/test";
 import type { FakeState } from "../../test/fake-api";
 import { ADA_ID, ATLAS_ID, ENG_ID, NOW, ORG_ID, screen } from "../app";
 import { filesScreen } from "../files/page";
-import { dialogOpen, onPage } from "../plays";
+import { dialogOpen, keyFocus, onPage } from "../plays";
 import { edited } from "../shell/shell";
 import { said } from "./said";
 
@@ -22,6 +22,7 @@ const meta = {
         "components/NoAi.tsx",
         "components/VoiceSetupDialog.tsx",
         "components/UsageQueue.tsx",
+        "components/UsagePauseCard.tsx",
       ],
     },
   },
@@ -107,15 +108,9 @@ const withReceipt = edited((s) => {
 export const ReceiptOpen: StoryObj = screen(ENG, {
   state: withReceipt,
   play: async () => {
-    const check = await waitFor(
-      () => {
-        const found = document.querySelector<HTMLElement>('article[data-message-id="m-1"] .ac-receipt__check');
-        expect(found).toBeTruthy();
-        return found as HTMLElement;
-      },
-      { timeout: 5000 },
-    );
-    await userEvent.click(check);
+    // An earlier message reveals its check on keyboard focus or hover.
+    await keyFocus(await onPage('article[data-message-id="m-1"] .ac-receipt__check'));
+    await userEvent.keyboard("{Enter}");
     await dialogOpen("Agents");
   },
 });
@@ -252,6 +247,16 @@ const withQueue = edited((s) => {
       closed: [],
     },
   };
+});
+
+/** An agent at its plan's limit with no other account: its note, and one more account as the way out. */
+export const PlanLimitNote: StoryObj = screen(ENG, {
+  state: edited((s) => {
+    s.messages.push(waitingNote);
+  }),
+  play: async () => {
+    await expect(await page().findByRole("button", { name: "Add another account" }, { timeout: 5000 })).toBeVisible();
+  },
 });
 
 /** An agent at its plan's limit: what it picks up when the plan is back, in order. */

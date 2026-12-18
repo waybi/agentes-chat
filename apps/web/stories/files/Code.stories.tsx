@@ -36,6 +36,7 @@ const session = (id: string, over: Partial<CodeSession>): CodeSession => ({
   repo: "acme/shop",
   branch: `agent/${id}`,
   baseBranch: "main",
+  baseFrom: null,
   agentId: ADA_ID,
   machineId: null,
   worktree: { state: "ready", error: null, errorCode: null },

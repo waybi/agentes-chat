@@ -5,7 +5,7 @@ setupDom();
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { cleanup, render } from "@testing-library/react";
+import { act, cleanup, render } from "@testing-library/react";
 import { copyPillAddresses, withPillAddresses } from "@/chat/link-pill-copy";
 import { MessageBody } from "@/chat/MessageBody";
 import { createI18n } from "@/i18n";
@@ -55,16 +55,27 @@ describe("a bare address of a known service", () => {
     expect(own.className).toBe("ac-link");
   });
 
-  test("any other site's address is its pill: a globe and a few words, a link to the full address; nothing is asked of the site", () => {
-    const href = "https://example.com/a/pull/1";
+  test("any other site's address is its pill: its icon from this server, a few words, a link to the full address", async () => {
+    // The public suffix list, which the tile loads apart from the first screen.
+    await Bun.sleep(5);
+    const href = "https://shop.example.com/a/pull/1";
     const site = anchor(body(href));
-    expect(site.textContent).toBe("example.com/a/…");
+    expect(site.textContent).toBe("shop.example.com/a/…");
     expect(site.className).toBe("channel-ref link-pill link-pill--site");
     expect(site.getAttribute("href")).toBe(href);
     expect(site.getAttribute("title")).toBe(href);
     expect(site.getAttribute("target")).toBe("_blank");
-    expect(site.querySelector("svg")).not.toBeNull();
-    expect(site.outerHTML).not.toMatch(/<img|favicon/);
+    // By its registrable domain alone, never from the site itself.
+    const img = site.querySelector("img") as HTMLImageElement;
+    expect(img.getAttribute("src")).toBe("/api/site-icons/example.com.webp");
+    // None there: the globe, in the same place.
+    await act(async () => {
+      img.dispatchEvent(new Event("error"));
+    });
+    expect(site.querySelector("img")).toBeNull();
+    expect(site.querySelector(".link-pill__globe svg")).not.toBeNull();
+    // A name under no public suffix has no site: the globe at once.
+    expect(anchor(body("https://intranet.corp/a")).querySelector(".link-pill__globe svg")).not.toBeNull();
   });
 
   test("a link whose words are another address stays as written, with no pill inside it", () => {

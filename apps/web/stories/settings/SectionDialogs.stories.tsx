@@ -90,7 +90,7 @@ export const AuditRowMenu: StoryObj = settingsScreen(settings("audit"), {
 });
 
 /** Usage › AI accounts with an OpenRouter key: the models Automatic picks from, per size of task. */
-export const AutoModels: StoryObj = settingsScreen(settings("usage"), {
+export const AutoModels: StoryObj = settingsScreen(settings("usage?tab=accounts"), {
   state: edit((s) => {
     s.extraModels = [...(s.extraModels ?? []), ...OPENROUTER_MODELS];
     s.credentials.push(OPENROUTER_KEY);
@@ -170,7 +170,7 @@ export const RemoveGifKey: StoryObj = settingsScreen(settings("media"), {
   play: async () => {
     const buttons = await page().findAllByRole("button", { name: "Delete" }, { timeout: 5000 });
     await userEvent.click(buttons.at(-1) as HTMLElement);
-    await dialogOpen("Remove the GIPHY key?");
+    await dialogOpen("Delete the GIPHY key?");
   },
 });
 

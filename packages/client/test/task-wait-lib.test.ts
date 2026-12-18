@@ -20,6 +20,7 @@ import {
   taskWaitWords,
   taskWhere,
   waitCauses,
+  waitLeadOf,
   waitsOnYou,
 } from "../src/lib/task-manager";
 
@@ -59,7 +60,7 @@ test("someone else's ok isn't yours: it waits for approval, and no count says it
   const asked = task(null, null, { runId: "r3", status: "waiting_input", work: work("answer") });
   expect(words(yours)?.state).toBe("taskManager.state.ok");
   expect(words(theirs)?.state).toBe("taskManager.state.okOther");
-  expect(words(theirs)?.next).toBe("taskManager.wait.okNext");
+  expect(words(theirs)?.next).toBeNull();
   expect([yours, theirs, asked].map(waitsOnYou)).toEqual([true, false, false]);
   expect(agentSummary([yours, theirs, asked])).toEqual({ tasks: 3, working: 0, waiting: 1 });
   // An older server sends no `work`: its wait on a person reads as before.
@@ -109,8 +110,9 @@ test("a wait on no limit: the agent's line of work, a computer gone, one not rea
   expect(on("machine_dropped")?.next).toBe("taskManager.wait.computerOfflineNext");
   expect(on("not_logged_in")?.state).toBe("taskManager.wait.computerWait");
   expect(on("no_computer")?.state).toBe("taskManager.wait.computerWait");
-  expect(words(task(null, null))?.next).toBe("taskManager.wait.answerNext");
-  expect(words(task(null, null, { status: "waiting_approval" }))?.next).toBe("taskManager.wait.okNext");
+  // What comes after an ok or an answer goes without saying.
+  expect(words(task(null, null))?.next).toBeNull();
+  expect(words(task(null, null, { status: "waiting_approval" }))?.next).toBeNull();
 });
 
 test("Tempo: a clock at work or in the queue; waiting, how long since it paused, else since it started", () => {
@@ -317,4 +319,28 @@ test("a task in another agent's conversation is called by what it was asked, ahe
   expect(taskTitle(t, { ...asked, subject: null })).toBe("Release 8");
   expect(taskTitle(t, { ...asked, subject: undefined, delegation: null })).toBe("chat.consultPanel.whereDm");
   expect(taskPlace(t, { ...asked, subject: null, delegation: null })).toBeNull();
+});
+
+test("a wait leads to what it waits on: the card, the usage page, the computer's line or page, or the task's own place", () => {
+  const work = { state: "you" as const, since: "2026-11-05T09:00:00.000Z", card: "m1" };
+  const mine = { background: false, routine: null, machine: { id: "c1", name: "Mac" } };
+  expect(waitLeadOf(task(null, null, { status: "waiting_approval", work, ...mine }))).toEqual({
+    to: "card",
+    messageId: "m1",
+  });
+  expect(waitLeadOf(task("plan", wait(), mine))).toEqual({ to: "usage" });
+  expect(waitLeadOf(task("budget", wait({ code: "budget" }), mine))).toEqual({ to: "usage" });
+  expect(waitLeadOf(task("computer_offline", wait({ code: "machine_offline" }), mine))).toEqual({
+    to: "computer",
+    machineId: "c1",
+  });
+  // In line for its computer: that computer's line, as "Ver fila" opens it.
+  expect(waitLeadOf(task("computer_busy", wait({ code: "busy" }), mine))).toEqual({ to: "queue", machineId: "c1" });
+  // Behind its own long work, and a routine's run: the task's own place.
+  expect(waitLeadOf(task("computer_offline", wait({ code: "work_queue" }), mine))).toEqual({ to: "task" });
+  const routine = { background: true, routine: { id: "rt1", name: "Backups" }, machine: null };
+  expect(waitLeadOf(task(null, null, { status: "waiting_input", ...routine }))).toEqual({ to: "task" });
+  // Work between agents the reader can't open, waiting on an answer with no card here: nowhere to go.
+  expect(waitLeadOf(task(null, null, { status: "waiting_input", background: false, betweenAgents: true }))).toBeNull();
+  expect(waitLeadOf(task(null, null, { status: "running", ...mine }))).toBeNull();
 });

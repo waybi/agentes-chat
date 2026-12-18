@@ -2,9 +2,14 @@ import type { Agent, Channel, Member } from "@agenteschat/client";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { Button, Icon } from "@agenteschat/ui";
 import { useTranslation } from "react-i18next";
+import { CallButton } from "@/calls/CallButton";
 import { ChannelPinsButton } from "@/components/ChannelPins";
 import { QueueButton } from "@/components/ComputerQueue";
-import { ConversationMoreMenu, useConversationWallpaperMenu } from "@/components/ConversationMenu";
+import {
+  ConversationMoreMenu,
+  ConversationNameMenu,
+  useConversationWallpaperMenu,
+} from "@/components/ConversationMenu";
 import { useChannelMenu } from "@/components/entity-menus";
 import { groupWho } from "@/components/GroupCover";
 import { GroupFace } from "@/components/GroupFace";
@@ -19,10 +24,11 @@ import { entityMenu } from "@/lib/entity-menu";
 import "./channel-header.css";
 
 /**
- * A channel's header, as Discord's: `#` and the name, the topic beside it while it fits whole, then icon buttons
- * (threads with their count, pins, the channel's settings, members), the workspace search's icon and ⋯ (the channel's
- * own list, as its right click, with this conversation's background). A personal workspace's group conversation (ADR
- * 0159) heads as a DM does: its face (its agents, `GroupFace`), its name as written and who is in it under it.
+ * A channel's header: `#` and the name, which opens the channel's own list (as its right click, with this
+ * conversation's background and the way to its settings), the topic beside it while it fits whole, then the search's
+ * icon and the right column's toggle, whose sections hold the threads, the pins, the files and the members. A personal
+ * workspace's group conversation (ADR 0159) heads as a DM does: its face (its agents, `GroupFace`), its name as written
+ * and who is in it under it, its list behind a ⋯.
  */
 export function ChannelHeader({
   channel,
@@ -38,6 +44,8 @@ export function ChannelHeader({
   view,
   onView,
   topicCount,
+  columnOpen,
+  onColumn,
 }: {
   channel: Channel;
   isMember: boolean;
@@ -60,6 +68,9 @@ export function ChannelHeader({
   onView?: (view: ConversationView) => void;
   /** How many topics the conversation has (shown on the switch). */
   topicCount?: number;
+  /** The right column (a sheet on a phone) is showing. */
+  columnOpen: boolean;
+  onColumn: () => void;
 }) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
@@ -90,8 +101,10 @@ export function ChannelHeader({
         ) : (
           <div className="channel__head-text" {...entityMenu(entries)}>
             <h1 className="channel__title">
-              <Icon name="channel" className="channel__title-hash" />
-              <span>{channel.name}</span>
+              <ConversationNameMenu build={entries}>
+                <Icon name={channel.visibility === "private" ? "lock" : "channel"} className="channel__title-hash" />
+                <span>{channel.name}</span>
+              </ConversationNameMenu>
             </h1>
             {channel.topic && (
               <span className="channel__topic">
@@ -110,6 +123,7 @@ export function ChannelHeader({
         <div className="channel__acts">
           {isMember && <StretchStatusPill orgId={org.id} channelId={channel.id} />}
           <QueueButton machineId={queueMachine} />
+          {isMember && <CallButton channelId={channel.id} />}
           {isMember && view === "messages" && (
             <ChannelThreadsButton channelId={channel.id} channelName={channel.name} />
           )}
@@ -131,14 +145,25 @@ export function ChannelHeader({
               iconOnly
               icon="members"
               className="channel__icon channel__members-toggle"
-              aria-label={t("channel.membersButton", { count: total })}
+              aria-label={t("channel.settingsNav.members")}
               aria-pressed={membersOpen}
-              title={t(membersOpen ? "channel.header.hideMembers" : "channel.header.showMembers")}
+              title={t("channel.settingsNav.members")}
               onClick={onMembers}
             />
           )}
           {isMember && <HeaderSearch channelId={channel.id} onOpen={onSearch} searching={searching} />}
-          <ConversationMoreMenu build={entries} />
+          {personal && <ConversationMoreMenu build={entries} />}
+          <Button
+            size="xs"
+            variant="tool"
+            iconOnly
+            icon="sidebar"
+            className="channel__icon channel__side-toggle"
+            aria-label={t("sideColumn.title")}
+            aria-pressed={columnOpen}
+            title={t(columnOpen ? "channel.header.hideDetails" : "channel.header.showDetails")}
+            onClick={onColumn}
+          />
         </div>
       </div>
       {wallpaper.dialog}

@@ -122,8 +122,16 @@ export type SettingRowProps = SettingRowHelp & {
   under?: ReactNode;
   /** The whole row is a button that opens something, a chevron at its end. It takes no ⓘ (a button can't hold one). */
   onOpen?: () => void;
-  /** A setting that only applies while the row above is on: in from that row's words, no hairline between them. */
+  /**
+   * A setting that only applies while the row above is on: on that row's edge, its title in the body's weight; in
+   * `SettingRows` the two are one group, a step of room apart from the rows around them.
+   */
   nested?: boolean;
+  /**
+   * The end beside the words only while the title and each line under it fit on one line beside it; else on its own
+   * line under them (a group with its choice, in a narrow dialog).
+   */
+  fit?: boolean;
   className?: string;
   /** The control (a switch, a select) or the row's actions, at its end; several wrap rather than squeeze. */
   children?: ReactNode;
@@ -153,6 +161,7 @@ export function SettingRow({
   under,
   onOpen,
   nested = false,
+  fit = false,
   className,
   children,
 }: SettingRowProps) {
@@ -233,6 +242,7 @@ export function SettingRow({
     toggle && "ac-setrow--toggle",
     onOpen && "ac-setrow--open",
     nested && "ac-setrow--nested",
+    fit && "ac-setrow--fit",
     className,
   );
   if (onOpen)
@@ -246,8 +256,18 @@ export function SettingRow({
 
 /**
  * Settings rows in a card: hairlines between them, each the card's full width, so a row's hover reaches the card's
- * edges. Under a card's head the rows start below it; over its foot the last ends on the foot's hairline.
+ * edges. Under a card's head the rows start below it; over its foot the last ends on the foot's hairline. `dialog`:
+ * no card, in a dialog's body after its fields: the rows on the dialog's inset and its full width, the last on the
+ * dialog's bottom edge.
  */
-export function SettingRows({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cx("ac-setrows", className)}>{children}</div>;
+export function SettingRows({
+  className,
+  dialog,
+  children,
+}: {
+  className?: string;
+  dialog?: boolean;
+  children: ReactNode;
+}) {
+  return <div className={cx("ac-setrows", dialog && "ac-setrows--dialog", className)}>{children}</div>;
 }

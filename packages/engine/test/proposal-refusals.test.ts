@@ -13,6 +13,7 @@ import {
   orgOverview,
   proposeChange,
   proposeFromItem,
+  queueSettle,
   receiptLine,
   setAgentEditors,
   updateAgent,
@@ -152,7 +153,7 @@ describe("the same change", () => {
     await propose([ada.id], "Responder em português.");
     const again = await propose([ada.id], "Responder em português.");
     expect(again.proposals).toEqual([]);
-    expect(again.skipped.join(" ")).toContain("already waiting");
+    expect(again.skipped.join(" ")).toContain("already being made");
     expect(await open()).toHaveLength(1);
   });
 
@@ -196,6 +197,7 @@ describe("what waits on a person", () => {
     const ada = await teammate("ada");
     const [first] = (await propose([ada.id], "Primeira regra.", bia.id)).proposals;
     const [second] = (await propose([ada.id], "Segunda regra.", bia.id)).proposals;
+    for (const p of [first, second]) await queueSettle(f.db, f.org.id, [p?.id ?? ""], "asked_other");
 
     expect((await orgOverview(f.db, f.owner.id, f.org.id)).proposalsWaitingForMe).toBe(2);
     expect((await orgOverview(f.db, bia.id, f.org.id)).proposalsWaitingForMe).toBe(0);

@@ -1,9 +1,12 @@
+import type { PackageCard, PackageDetails } from "@agenteschat/tokens/agent-package";
 import type { TFunction } from "i18next";
 import {
   type Agent,
   type AgentDraft,
   type AgentProposalCard,
   type AiStatus,
+  type AppNotification,
+  type AudienceMode,
   type CalendarProposal,
   type CardDelegate,
   type CostKind,
@@ -18,16 +21,20 @@ import {
   WORKSPACE_ACTION_IDS,
   type WorkspaceActionCard,
 } from "../api/types";
+import { isPluginId } from "../plugins/types";
 import type { Level } from "./access-levels";
 import { alwaysKindOfWords, workspaceActionContext, workspaceActionWords } from "./actions";
 import { type AppPage, isAppPage } from "./app-pages";
 import { approveAlwaysHint } from "./approval-words";
 import type { ConnectedItem } from "./connected";
 import { isHttpsUrl, serverCovers } from "./custom-tools";
+import { formatBytes } from "./files";
 import { formatUsd, joinNames } from "./format";
+import { agentGrammar } from "./grammar";
 import { serverBody } from "./message-body";
 import { aiStateOf, PLAN_BRAIN } from "./no-ai";
 import type { Permission } from "./permissions";
+import { pluginName } from "./plugins";
 import { COMPUTER_KEYS, COMPUTERS_ROW } from "./roles";
 import { type TeamWeekCard, teamWeekCardOf } from "./team-week";
 import { type UsagePauseCard, usagePauseCardOf } from "./usage-pause";
@@ -87,6 +94,17 @@ export function stretchCardOf(meta: Record<string, unknown> | null | undefined):
     continuedByUserId: typeof raw.continuedByUserId === "string" ? raw.continuedByUserId : null,
     continuedAt: typeof raw.continuedAt === "string" ? raw.continuedAt : null,
   };
+}
+
+/**
+ * The pause card an inbox row still open tells of (the server's `stretch_paused:` rows), so Continuar is one tap there
+ * too: its message id, else null.
+ */
+export function stretchPauseMessageOf(n: Pick<AppNotification, "kind" | "doneAt" | "latest" | "source">) {
+  const code = n.latest.meta?.bodyCode;
+  return n.kind === "agent_reply" && !n.doneAt && typeof code === "string" && code.startsWith("stretch_paused")
+    ? (n.source.messageId ?? null)
+    : null;
 }
 
 /**
@@ -233,6 +251,33 @@ export interface OpenPageCard {
   why: string;
 }
 
+/**
+ * What an Open card says: the step the person takes there (its why), else its message's own words (the right hand's
+ * note on messages nobody answered), else nothing; then its button, which names where it goes. `screen` is the screen's name as the app shows it, an agent's or a
+ * channel's (no `#`) for those pages, quoted so it reads in every language whatever its gender or case; `web`: the
+ * phone opens it on the website.
+ */
+export function openPageWords(
+  t: TFunction,
+  card: OpenPageCard,
+  message: { body: string; meta?: Record<string, unknown> | null },
+  { screen, web = false, locale }: { screen: string; web?: boolean; locale?: string },
+): { lead: string; button: string } {
+  // The words every offer's message carries for pushes ("Open a screen") say nothing the button doesn't.
+  const words =
+    message.meta?.bodyCode === "action_open_page"
+      ? ""
+      : serverBody(t, message.body, message.meta ?? undefined, locale).trim();
+  const lead = card.why.trim() || words;
+  const button =
+    card.page === "agent"
+      ? t("rightHand.open.agent", agentGrammar(screen))
+      : card.page === "channel"
+        ? t("rightHand.open.channel", { channel: screen })
+        : t(web ? "rightHand.open.screenWeb" : "rightHand.open.screen", { screen });
+  return { lead, button };
+}
+
 /** "Ligar mensagens de voz" (`offer_voice_setup`): one click for the server's owner, an ask for anyone else. */
 export interface VoiceSetupCard {
   kind: "voice_setup";
@@ -326,6 +371,7 @@ export const ruleChoiceDecision = (card: RuleChoiceCard, choice: RuleChoiceCard[
 });
 
 export type ActionCard =
+  | PackageCard
   | CalendarProposalCard
   | RuleChoiceCard
   | WorkspaceActionCard
@@ -495,8 +541,8 @@ export type LineGiver = { who: "admin" } | { who: "person"; userId: string };
  */
 export interface ProposalLine {
   key: string;
-  kind: "channel" | "app" | "mail" | "routine";
-  /** The channel's, connection's or mailbox's id (the routine: its name). */
+  kind: "channel" | "app" | "mail" | "routine" | "setting" | "approvals";
+  /** The channel's, connection's or mailbox's id (the routine: its name; a setting: `settingKey`). */
   id: string;
   level?: "read" | "write";
   given: boolean | null;
@@ -508,6 +554,7 @@ export function proposalLines(card: AgentProposalCard, viewer: { userId: string;
   const { draft } = card.params;
   const status = proposalStatus(card);
   const applied = status === "created" ? card.applied : undefined;
+  const settings = applied && (applied.settings ?? []);
   const admin: LineGiver = { who: "admin" };
   const line = (
     kind: ProposalLine["kind"],
@@ -536,8 +583,36 @@ export function proposalLines(card: AgentProposalCard, viewer: { userId: string;
       ),
     ),
     ...(draft.routine ? [routineLine(card, draft.routine, status, viewer.admin)] : []),
+    // Its creator sets these (who talks to it, its skills…); a line refused when it was made waits for an admin, but
+    // an AI account for its owner alone: the person it was proposed for (`propose_agent` takes no one else's).
+    ...(draft.settings ?? []).map((l) =>
+      l.field === "ai_account" && card.forUserId
+        ? line(
+            "setting",
+            settingKey(l),
+            settings,
+            { who: "person", userId: card.forUserId },
+            card.forUserId === viewer.userId,
+          )
+        : line("setting", settingKey(l), settings, admin, true),
+    ),
+    ...(draft.approvals ? [line("approvals", "approvals", settings, admin, viewer.admin)] : []),
   ];
 }
+
+/** Who a proposal says may talk to its agent, as "Criar agente" sends it; null: it didn't say. */
+export function proposedAudience(
+  draft: AgentDraft | undefined,
+): { mode: AudienceMode; userIds: string[]; roleIds: string[] } | null {
+  const to = draft?.settings?.find((l) => l.field === "audience")?.to as
+    | { mode?: AudienceMode; userIds?: string[]; roleIds?: string[] }
+    | undefined;
+  return to?.mode ? { mode: to.mode, userIds: to.userIds ?? [], roleIds: to.roleIds ?? [] } : null;
+}
+
+/** One settings line of a draft, told apart from the others of its field; mirrors the server's `settingKey`. */
+export const settingKey = (l: { field: string; channelId?: string; skillId?: string }) =>
+  `${l.field}:${l.channelId ?? l.skillId ?? ""}`;
 
 /** Its routine waits for whoever puts the agent in the channel it reports in (an admin), when nobody did yet. */
 function routineLine(
@@ -555,14 +630,12 @@ function routineLine(
 }
 
 /**
- * Whether a card's message words carry what it means, so they show with it: Lodi's week in words, why an agent gave no
- * answer (an Open card with no line of its own). Every other card says it all itself, its message's text only the
- * fallback for pushes and the conversation list.
+ * Whether a card's message words carry what it means, so they show with it: Lodi's week in words. Every other card
+ * says it all itself (an Open card with no line of its own leads with those words, `openPageWords`), its message's
+ * text only the fallback for pushes and the conversation list.
  */
 export function cardKeepsWords(card: ActionCard | null): boolean {
-  if (card?.kind === "team_week") return true;
-  if (card?.kind === "open_page") return !card.why;
-  return false;
+  return card?.kind === "team_week";
 }
 
 export function actionCardOf(meta: Record<string, unknown> | null | undefined): ActionCard | null {
@@ -578,6 +651,36 @@ export function actionCardOf(meta: Record<string, unknown> | null | undefined): 
   if (proposal) return proposal;
   const raw = meta?.actionCard;
   if (!raw || typeof raw !== "object") return null;
+  const bundle = raw as Partial<PackageCard>;
+  if (
+    bundle.kind === "agent_package" &&
+    typeof bundle.forUserId === "string" &&
+    typeof bundle.name === "string" &&
+    typeof bundle.digest === "string" &&
+    typeof bundle.state === "string" &&
+    Array.isArray(bundle.agents) &&
+    (bundle.mcps === undefined ||
+      (Array.isArray(bundle.mcps) &&
+        bundle.mcps.every(
+          (mcp) =>
+            mcp &&
+            typeof mcp.url === "string" &&
+            isHttpsUrl(mcp.url) &&
+            typeof mcp.label === "string" &&
+            typeof mcp.why === "string" &&
+            Array.isArray(mcp.agents) &&
+            mcp.agents.length > 0 &&
+            mcp.agents.every((a) => typeof a === "string"),
+        ))) &&
+    (bundle.plugins === undefined ||
+      (Array.isArray(bundle.plugins) &&
+        bundle.plugins.every(
+          (p) => p && typeof p.plugin === "string" && typeof p.agent === "string" && typeof p.why === "string",
+        ))) &&
+    Array.isArray(bundle.schedules) &&
+    bundle.totals
+  )
+    return bundle as PackageCard;
   const workspace = workspaceActionCardOf(raw);
   if (workspace) return workspace;
   const rules = ruleChoiceCardOf(raw);
@@ -1054,3 +1157,93 @@ export const mayApplyCard = (
   // Their own status or notifications: only theirs to apply.
   !(card.params.self && card.forUserId !== viewer.userId) &&
   (card.params.needs === null || viewer.may(card.params.needs));
+
+/** The package's hand of cards. A pair stays in place as either comes forward. In a larger
+ * team the current agent sits between its neighbours, including across the last/first edge. */
+export function packageFan(total: number, active: number) {
+  if (total === 0) return { previous: 0, next: 0, cards: [] };
+  const previous = (active + total - 1) % total;
+  const next = (active + 1) % total;
+  const order = total < 2 ? [0] : total === 2 ? [0, 1] : [previous, active, next];
+  return {
+    previous,
+    next,
+    cards: order.map((index, i) => ({
+      index,
+      angle: total === 2 ? (i === 0 ? -7 : 7) : (i - (order.length - 1) / 2) * 10,
+      selected: active === index,
+    })),
+  };
+}
+
+/** The same counts and outcome on both screens. */
+export function packageWords(t: TFunction, card: PackageCard) {
+  const { skills, pages, columns, tasks, routines, scripts } = card.totals;
+  const counts = [
+    { label: t("skills.title"), total: skills },
+    { label: t("wiki.title"), total: pages },
+    { label: t("agentPackage.columns"), total: columns },
+    { label: t("issues.title"), total: tasks },
+    { label: t("routines.title"), total: routines },
+  ].filter((row) => row.total > 0);
+  const end =
+    card.state === "installed"
+      ? t("agentPackage.installed", { name: card.name })
+      : card.state === "declined"
+        ? t("agentPackage.declined")
+        : card.state === "invalid"
+          ? t(`agentPackage.${card.problem ?? "archive"}`)
+          : null;
+  const notes = scripts ? [t("agentPackage.scripts", { total: scripts })] : [];
+  return { counts, notes, end };
+}
+
+/** Review text comes from the archive. Both screens render it as plain text, including file and folder names. */
+export function packageSections(t: TFunction, locale: string, data: PackageDetails) {
+  const rows: { title: string; text: string }[] = [];
+  for (const agent of data.agents) rows.push({ title: `${agent.name} · @${agent.handle}`, text: agent.instructions });
+  for (const mcp of data.mcps ?? []) {
+    rows.push({
+      title: `${t("agentPackage.apps")} · ${mcp.label}`,
+      text: [mcp.why, mcp.agents.map((a) => `@${a}`).join(" · "), mcp.connector ?? mcp.url].join("\n"),
+    });
+  }
+  for (const request of data.plugins ?? []) {
+    rows.push({
+      title: `${t("plugins.settings.title")} · ${isPluginId(request.plugin) ? pluginName(t, request.plugin) : request.plugin}`,
+      text: [request.why, `@${request.agent}`].join("\n"),
+    });
+  }
+  for (const skill of data.skills)
+    rows.push({
+      title: `${t("skills.title")} · ${skill.name}`,
+      text: [
+        skill.description,
+        skill.body,
+        ...skill.files.map((f) => `${f.path} · ${formatBytes(locale, f.size)}`),
+      ].join("\n\n"),
+    });
+  for (const page of data.wiki)
+    rows.push({ title: [t("wiki.title"), page.folder, page.title].filter(Boolean).join(" / "), text: page.body });
+  if (data.board) {
+    rows.push({
+      title: `${t("issues.board")} · ${data.board.name}`,
+      text: data.board.columns.map((c) => `${c.name} · ${t(`issues.status.${c.stage}`)}`).join("\n"),
+    });
+    for (const task of data.board.tasks)
+      rows.push({
+        title: [task.column, task.title, task.agent ? `@${task.agent}` : ""].filter(Boolean).join(" · "),
+        text: task.description,
+      });
+  }
+  // When each routine runs on its own, first: what installing it agrees to. Local wall time in the named zone.
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" });
+  const days = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
+  for (const r of data.routines) {
+    const day = r.weekdays.length
+      ? r.weekdays.map((code) => weekday.format(new Date(Date.UTC(2024, 0, 1 + days.indexOf(code))))).join(", ")
+      : t("agentPackage.daily");
+    rows.push({ title: `${r.name} · @${r.agent}`, text: `${day} ${r.time} (${r.timezone})\n\n${r.prompt}` });
+  }
+  return rows;
+}

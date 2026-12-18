@@ -435,8 +435,8 @@ export function liveActivityUrl(item: Pick<LiveActivityItem, "orgId" | "channelI
   return `agenteschat://island?${q.toString()}`;
 }
 
-/** One item's line, in `locale`. */
-function stepWords(locale: PushLocale, item: LiveActivityItem): string {
+/** One item's line, in `locale` (the island's, and the Apple Watch's: `watch.ts`). */
+export function liveActivityStepWords(locale: PushLocale, item: LiveActivityItem): string {
   const s = pushStrings(locale);
   const step = item.step;
   switch (step.kind) {
@@ -493,7 +493,7 @@ export function liveActivityProps(
       id: item.agentId,
       name: clip(item.agentName, 40),
       face: liveActivityFace(options.widgetsDir, item.agentId),
-      step: clip(stepWords(options.locale, item), 100),
+      step: clip(liveActivityStepWords(options.locale, item), 100),
       since: item.since,
       state: item.kind === "working" || item.kind === "paused" ? item.kind : "waiting",
       where: clip(item.where, 40),

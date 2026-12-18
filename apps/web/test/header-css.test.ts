@@ -31,12 +31,10 @@ test("the channel header's tools are 32px floating glass controls with centered 
   expect(last(shipped, ".channel__acts>.mp-trigger.channel__brain", "height")).toBe("var(--control-h-sm)");
   expect(last(shipped, ".channel__acts>.mp-trigger.channel__brain", "align-items")).toBe("center");
   expect(last(shipped, ".channel__acts>.mp-trigger.channel__brain>:not(.mp-label__text)", "translate")).toBe("none");
-  expect(
-    last(shipped, ".channel__acts:has(>.stretch-pill,>.tm-pill)>.mp-trigger.channel__brain", "width"),
-  ).toBe("var(--control-h-sm)");
-  expect(
-    last(shipped, ".channel__acts:has(>.stretch-pill,>.tm-pill)>.mp-trigger.channel__brain", "padding"),
-  ).toBe("0");
+  expect(last(shipped, ".channel__acts:has(>.stretch-pill,>.tm-pill)>.mp-trigger.channel__brain", "width")).toBe(
+    "var(--control-h-sm)",
+  );
+  expect(last(shipped, ".channel__acts:has(>.stretch-pill,>.tm-pill)>.mp-trigger.channel__brain", "padding")).toBe("0");
   // DM who pill: 32px height, concentric 24px circular avatar, locked title, and single-line ellipsis topic without overlap.
   expect(last(shipped, ".channel__line:has(>.channel__views)>.dm-who", "height")).toBe("var(--control-h-sm)");
   expect(last(shipped, ".channel__line:has(>.channel__views)>.dm-who", "overflow")).toBe("hidden");
@@ -46,8 +44,12 @@ test("the channel header's tools are 32px floating glass controls with centered 
   expect(
     last(shipped, ".channel__line:has(>.channel__views)>.dm-who>.dm-who__text>.channel__topic", "text-overflow"),
   ).toBe("ellipsis");
-  expect(last(shipped, ".channel__line:has(>.channel__views)>.dm-who>.dm-who__text>:first-child", "width")).toBe("24px");
-  expect(last(shipped, ".channel__line:has(>.channel__views)>.dm-who>.dm-who__text>:first-child", "height")).toBe("24px");
+  expect(last(shipped, ".channel__line:has(>.channel__views)>.dm-who>.dm-who__text>:first-child", "width")).toBe(
+    "24px",
+  );
+  expect(last(shipped, ".channel__line:has(>.channel__views)>.dm-who>.dm-who__text>:first-child", "height")).toBe(
+    "24px",
+  );
   expect(
     last(shipped, ".channel__line:has(>.channel__views)>.dm-who>.dm-who__text>:first-child", "border-radius"),
   ).toBe("var(--radius-full)");
@@ -78,7 +80,7 @@ test("the channel header's tools are 32px floating glass controls with centered 
   // On a phone the nav toggle stays on the name's first row.
   expect(last(phone, ".channel__header:has(>.channel__line)", "align-items")).toBe("flex-start");
   expect(last(phone, ".channel__head-text", "padding-block")).toContain("var(--control-h-md)");
-  const name = ".channel__head-text .channel__title>span";
+  const name = ".channel__name-menu>span";
   expect(last(shipped, name, "text-overflow")).toBeUndefined();
   expect(last(shipped, name, "white-space")).toBeUndefined();
   expect(last(shipped, name, "overflow-wrap")).toBe("anywhere");
@@ -105,11 +107,9 @@ test("the channel header's tools are 32px floating glass controls with centered 
   expect(last(shipped, ".channel__head-text .channel__topic>span", "border-left")).toBeUndefined();
   expect(last(shipped, ".channel__head-text .channel__topic>span", "color")).toBe("var(--muted)");
 
-  // A phone: the topic, pins, settings and the field go; the search is an icon that opens a sheet.
+  // A phone: the topic and the field go; the search is an icon that opens a sheet.
   expect(last(phone, ".channel__head-text .channel__topic", "display")).toBe("none");
   expect(last(phone, ".channel__acts>.channel__search", "display")).toBe("none");
-  // The cog stays when there is no members sheet to move it into.
-  expect(last(phone, ".channel__acts:has(.channel__members-toggle)>.channel__cog", "display")).toBe("none");
   // The icon shows at every width (the field opens in its place): nothing hides it.
   expect(last(shipped, ".channel__search-icon.ac-btn", "display")).toBeUndefined();
   expect(last(phone, ".channel__search-icon.ac-btn", "display")).toBeUndefined();

@@ -2,7 +2,6 @@ import type { ReplyRef } from "@agenteschat/client";
 import { quoteText } from "@agenteschat/client/lib/media";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { Icon, Text, TOUCH } from "@/ui";
-import { linePlate, useFieldGlass } from "@/ui/Composer";
 import { RADIUS } from "@/ui/radius";
 import { rippleOf } from "@/ui/ripple";
 import { Face } from "../shared/Face";
@@ -64,7 +63,12 @@ export function QuoteLine({
 
 /** Where each style's face and words stand in a row (`styles.msg`, `lookRows`): the curve runs from one to the other. */
 const FACE_MIDDLE = { comfortable: 31, left: 31, bubbles: 25, compact: MSG_INSET + COMPACT_FACE / 2 };
-const WORDS_START = { comfortable: 59, left: 59, bubbles: 48, compact: ROW_BODY_INSET.compact.left };
+const WORDS_START = {
+  comfortable: 59,
+  left: 59,
+  bubbles: ROW_BODY_INSET.bubbles.left,
+  compact: ROW_BODY_INSET.compact.left,
+};
 
 /** Where a line above a row starts: at the row's words. */
 export const aboveInset = (look: RowLook) => (look.faces ? WORDS_START[look.style] : rowBodyInset(look).left);
@@ -87,7 +91,7 @@ export function QuoteAbove({
   const start = aboveInset(look);
   return (
     <View style={[styles.above, { paddingLeft: start, marginTop: gap }]}>
-      {look.faces ? (
+      {look.faces && look.style !== "bubbles" ? (
         <View style={[styles.curve, { left: middle - 1, width: start - middle - 4, borderColor: c.line2 }]} />
       ) : null}
       <QuoteLine reply={reply} onJump={onJump} />
@@ -116,15 +120,13 @@ export function QuotePlate({
 /**
  * "Replying to Ana" above the field; its × drops it. On Android the bar is a finger's target tall and the × a
  * Material icon button in that square at the bar's end, its press the system's round ripple: a touch outside a view's
- * box never reaches what is inside it there, so the slop past the bar was lost. On iOS 26's glass it is a plain line
- * on the box's ground, its words and × where they were (`linePlate`).
+ * box never reaches what is inside it there, so the slop past the bar was lost. It stands on the sunken fill.
  */
 export function QuoteBar({ name, onCancel }: { name: string; onCancel: () => void }) {
   const { t } = useRowEnv();
   const c = useColors();
-  const glass = useFieldGlass();
   return (
-    <View style={[styles.bar, ANDROID && styles.barTall, linePlate(c, glass)]}>
+    <View style={[styles.bar, ANDROID && styles.barTall, { backgroundColor: c.sunken }]}>
       <Icon name="reply" size={16} color={c.muted} />
       <Text variant="footnote" tone="ink2" numberOfLines={1} style={styles.barName}>
         {t("channel.replyingTo", { name })}

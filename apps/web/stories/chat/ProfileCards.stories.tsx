@@ -77,3 +77,21 @@ export const OpenToEveryoneOnOthersPlan: StoryObj = screen(ENG, {
     await dialogOpen("Use João's plan?");
   },
 });
+
+/** "Edit" beside "Who can talk" on an agent's card: its choice beside the card, never past the screen's edge. */
+export const WhoCanTalkEditor: StoryObj = screen(ENG, {
+  play: async () => {
+    const card = await openCard("Ada");
+    await userEvent.click(await card.findByRole("button", { name: "Edit" }, { timeout: 5000 }));
+    await dialogOpen("Who can talk to Ada");
+  },
+});
+
+/** The + beside a person's roles on their card: the roles to give, beside it, never past the screen's edge. */
+export const RolesPickerOnCard: StoryObj = screen(ENG, {
+  play: async () => {
+    const card = await openCard("João");
+    await userEvent.click(await card.findByRole("button", { name: "João's roles" }, { timeout: 5000 }));
+    await page().findByRole("menu", {}, { timeout: 5000 });
+  },
+});
