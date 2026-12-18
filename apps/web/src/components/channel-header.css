@@ -501,11 +501,11 @@ html:not([data-pointer]) .channel__name-menu:focus-visible {
   color: var(--muted);
 }
 /* The model picker beside the circular tools: its own 32px frosted-glass pill with vertically centered content. */
-.channel__acts > .mp-trigger.channel__brain {
+.channel__acts > :is(.mp-trigger, .mp-label).channel__brain {
   align-items: center;
   height: var(--control-h-sm);
   min-height: var(--control-h-sm);
-  max-width: 240px;
+  max-width: 360px;
   padding: 0 var(--space-3);
   overflow: hidden;
   border-radius: var(--radius-full);
@@ -520,10 +520,10 @@ html:not([data-pointer]) .channel__name-menu:focus-visible {
     background-color 0.15s ease,
     box-shadow 0.15s ease;
 }
-.channel__acts > .mp-trigger.channel__brain > :not(.mp-label__text) {
+.channel__acts > :is(.mp-trigger, .mp-label).channel__brain > :not(.mp-label__text) {
   translate: none;
 }
-.channel__acts > .mp-trigger.channel__brain .mp-label__text {
+.channel__acts > :is(.mp-trigger, .mp-label).channel__brain .mp-label__text {
   display: block;
   flex: 0 1 auto;
   min-width: 0;
@@ -538,35 +538,53 @@ html:not([data-pointer]) .channel__name-menu:focus-visible {
   background: var(--raised);
   box-shadow: var(--glass-float-shadow-hover);
 }
-/* When status pills (stretch/tasks) crowd the action bar, collapse the model picker into a crisp 32px circular icon button. */
-.channel__acts:has(> .stretch-pill, > .tm-pill) > .mp-trigger.channel__brain {
-  width: var(--control-h-sm);
-  min-width: var(--control-h-sm);
-  padding: 0;
-  justify-content: center;
-  gap: 0;
-}
-.channel__acts:has(> .stretch-pill, > .tm-pill) > .mp-trigger.channel__brain .mp-label {
-  gap: 0;
-  justify-content: center;
-}
-.channel__acts:has(> .stretch-pill, > .tm-pill) > .mp-trigger.channel__brain .mp-label__text,
-.channel__acts:has(> .stretch-pill, > .tm-pill) > .mp-trigger.channel__brain .mp-trigger__chevron {
-  display: none;
-}
-@container ch-head (max-width: 820px) {
-  .channel__acts > .mp-trigger.channel__brain {
+/* Collapse the model picker into a 32px circular icon button only when header width is too tight for the active pills. */
+@container ch-head (max-width: 1120px) {
+  .channel__acts:has(> .stretch-pill):has(> .tm-pill) > :is(.mp-trigger, .mp-label).channel__brain,
+  .channel__acts:has(> .channel__search):has(> .stretch-pill, > .tm-pill) > :is(.mp-trigger, .mp-label).channel__brain {
     width: var(--control-h-sm);
     min-width: var(--control-h-sm);
     padding: 0;
     justify-content: center;
     gap: 0;
   }
-  .channel__acts > .mp-trigger.channel__brain .mp-label {
-    gap: 0;
-    justify-content: center;
+  .channel__acts:has(> .stretch-pill):has(> .tm-pill) > :is(.mp-trigger, .mp-label).channel__brain .mp-label__text,
+  .channel__acts:has(> .stretch-pill):has(> .tm-pill) > .mp-trigger.channel__brain .mp-trigger__chevron,
+  .channel__acts:has(> .channel__search):has(> .stretch-pill, > .tm-pill)
+    > :is(.mp-trigger, .mp-label).channel__brain
+    .mp-label__text,
+  .channel__acts:has(> .channel__search):has(> .stretch-pill, > .tm-pill)
+    > .mp-trigger.channel__brain
+    .mp-trigger__chevron {
+    display: none;
   }
-  .channel__acts > .mp-trigger.channel__brain .mp-label__text,
+}
+@container ch-head (max-width: 980px) {
+  .channel__acts:has(> .stretch-pill, > .tm-pill, > .channel__search) > :is(.mp-trigger, .mp-label).channel__brain {
+    width: var(--control-h-sm);
+    min-width: var(--control-h-sm);
+    padding: 0;
+    justify-content: center;
+    gap: 0;
+  }
+  .channel__acts:has(> .stretch-pill, > .tm-pill, > .channel__search)
+    > :is(.mp-trigger, .mp-label).channel__brain
+    .mp-label__text,
+  .channel__acts:has(> .stretch-pill, > .tm-pill, > .channel__search)
+    > .mp-trigger.channel__brain
+    .mp-trigger__chevron {
+    display: none;
+  }
+}
+@container ch-head (max-width: 820px) {
+  .channel__acts > :is(.mp-trigger, .mp-label).channel__brain {
+    width: var(--control-h-sm);
+    min-width: var(--control-h-sm);
+    padding: 0;
+    justify-content: center;
+    gap: 0;
+  }
+  .channel__acts > :is(.mp-trigger, .mp-label).channel__brain .mp-label__text,
   .channel__acts > .mp-trigger.channel__brain .mp-trigger__chevron {
     display: none;
   }

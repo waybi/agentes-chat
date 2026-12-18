@@ -75,7 +75,7 @@ import { AgentAvatar } from "@/components/AgentAvatar";
 import { LookRows, modelOptions } from "@/components/AgentFields";
 import { RightHandApprovalsCard } from "@/components/ApprovalCover";
 import { AiChoiceDialog } from "@/components/ai/AiChoiceDialog";
-import { ModelPickerTrigger } from "@/components/ai/ModelPicker";
+import { brainEffortLabel, ModelPickerTrigger } from "@/components/ai/ModelPicker";
 import { PlanHold, usePlanHold } from "@/components/ai/plan-hold";
 import { useAgentComputer } from "@/components/computer/facts";
 import { useOpenComputer } from "@/components/computer/open";
@@ -235,6 +235,8 @@ export function RightHandMinePicker({ agent, header = false }: { agent: Agent; h
       </span>
     </span>
   );
+  const effort = header && status ? brainEffortLabel(t, view, models.data?.models) : null;
+  const headerText = effort ? `${text} · ${effort}` : text;
   const g = agentGrammar(agent.name);
   return (
     <>
@@ -245,7 +247,7 @@ export function RightHandMinePicker({ agent, header = false }: { agent: Agent; h
           open={open}
           onOpen={() => setOpen(true)}
           mark={face ?? <BrainIcon kind="agent" size={14} />}
-          text={text}
+          text={headerText}
         />
       ) : (
         <SettingRow id="rh-mine" title={t("rightHand.settings.mine")} status={value} onOpen={() => setOpen(true)} />

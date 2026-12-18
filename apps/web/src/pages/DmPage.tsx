@@ -207,7 +207,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
               (rightHand ? (
                 <RightHandMinePicker agent={agent} header />
               ) : (
-                <ModelPickerButton agent={agent} className="channel__brain" saysNoAi />
+                <ModelPickerButton agent={agent} className="channel__brain" saysNoAi showEffort />
               ))}
             {/* The sidebar has the computer: only a line of turns waiting for it still shows here. A viewer of its public
                 card gets the sidebar's head alone, so the way in stays for one who may still watch the computer. */}
