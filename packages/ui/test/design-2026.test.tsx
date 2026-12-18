@@ -354,7 +354,7 @@ describe("the living agent symbol", () => {
     expect(thinking?.className).toContain("ac-avatar--thinking");
     expect(thinking?.className).toContain("ac-avatar--running");
     expect(writing?.className).toContain("ac-avatar--writing");
-    expect(writing?.querySelector("canvas.ac-avatar__canvas")).not.toBeNull();
+    expect(writing?.querySelector(".ac-avatar__monogram")).not.toBeNull();
     expect(person?.textContent).toBe("W");
     expect(person?.querySelector(".ac-avatar__badge .ac-presence")?.getAttribute("data-presence")).toBe("online");
     expect(person?.hasAttribute("data-state")).toBe(false);
@@ -363,10 +363,12 @@ describe("the living agent symbol", () => {
 
 describe("the presence badge (ADR 0084)", () => {
   const badge = (el: Element | null | undefined) => el?.querySelector("svg.ac-presence");
-  const tones = (svg: Element | null | undefined) =>
-    Array.from(svg?.querySelectorAll("path") ?? []).map((p) => p.getAttribute("class"));
+  const classesOf = (svg: Element | null | undefined) =>
+    Array.from(svg?.querySelectorAll("circle, rect, path") ?? []).flatMap((el) =>
+      (el.getAttribute("class") ?? "").split(/\s+/).filter(Boolean),
+    );
 
-  test("1 px pixels on small faces (11 px with the ring), 1.5 px from the profile cards' up; none when null", () => {
+  test("11 px with ring on small faces, 16.5 px from profile cards up; none when null", () => {
     const { container } = render(
       <>
         <Avatar name="Walter" size="sm" presence="busy" presenceLabel="Ocupado" />
@@ -393,15 +395,15 @@ describe("the presence badge (ADR 0084)", () => {
       </>,
     );
     const [busy, away, online, offline, hidden] = Array.from(container.querySelectorAll("svg.ac-presence"));
-    expect(tones(busy)).toContain("ac-presence__mark");
-    expect(tones(away)).toContain("ac-presence__mark");
-    expect(tones(online)).not.toContain("ac-presence__mark");
-    expect(tones(online)).toContain("ac-presence__light");
-    expect(tones(offline)).not.toContain("ac-presence__mark");
-    expect(tones(offline)).toContain("ac-presence__ring");
-    // Without its ring, 9 pixels of 1 px; the dotted outline leaves its holes empty (no ring to fill them).
+    expect(classesOf(busy)).toContain("ac-presence__mark");
+    expect(classesOf(away)).toContain("ac-presence__mark");
+    expect(classesOf(online)).not.toContain("ac-presence__mark");
+    expect(classesOf(online)).toContain("ac-presence__base");
+    expect(classesOf(offline)).not.toContain("ac-presence__mark");
+    expect(classesOf(offline)).toContain("ac-presence__ring");
+    expect(classesOf(offline)).toContain("ac-presence__outline");
     expect(hidden?.getAttribute("viewBox")).toBe("0 0 9 9");
-    expect(tones(hidden)).toEqual(["ac-presence__base", "ac-presence__light"]);
+    expect(classesOf(hidden)).toEqual(["ac-presence__outline", "ac-presence__outline--dashed"]);
   });
 });
 

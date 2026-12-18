@@ -1194,7 +1194,6 @@ textarea.ac-input:not(:hover, :focus-visible) {
   --presence: var(--faint);
   display: block;
   flex: none;
-  shape-rendering: crispEdges;
 }
 .ac-presence[data-presence="online"] {
   --presence: var(--ok);
@@ -1220,23 +1219,32 @@ textarea.ac-input:not(:hover, :focus-visible) {
 .ac-presence__base {
   fill: var(--presence);
 }
-.ac-presence__light {
-  fill: color-mix(in srgb, var(--presence) 60%, #ffffff);
+.ac-presence__outline {
+  fill: none;
+  stroke: var(--presence);
+  stroke-width: 1.6;
 }
-.ac-presence__deep {
-  fill: color-mix(in srgb, var(--presence) 75%, #000000);
+.ac-presence__outline--dashed {
+  stroke-dasharray: 2.2 1.8;
+  stroke-linecap: round;
 }
 .ac-presence__mark {
   fill: #ffffff;
 }
+.ac-presence__mark--stroke {
+  fill: none;
+  stroke: #ffffff;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 .ac-presence__ring {
   fill: var(--presence-ring, var(--raised));
 }
-/* On the face's corner, a little past it. */
+/* On the face's corner, hugging the rounded tile cleanly. */
 .ac-avatar__badge {
   position: absolute;
-  right: -4px;
-  bottom: -4px;
+  right: -2.5px;
+  bottom: -2.5px;
   z-index: var(--z-lifted);
   line-height: 0;
 }
@@ -7703,30 +7711,34 @@ html:not([data-pointer]) .ac-hint:focus-visible {
   font-weight: 650;
   border-radius: 30%;
 }
-/* Agents: Scheme D Swiss typographic monogram badge tinted by the agent's color. */
+/* Agents: solid vertical gradient monogram tile with crisp pure-white typography. */
 .ac-avatar--agent {
-  background: color-mix(in srgb, var(--av-top, var(--agent)) 11%, var(--raised));
-  color: color-mix(in srgb, var(--av-bottom, var(--agent)) 78%, var(--ink));
-  border: 1px solid color-mix(in srgb, var(--av-top, var(--agent)) 28%, var(--line));
-  border-radius: 8px;
+  background: linear-gradient(180deg, var(--av-top, #4f8ef7) 0%, var(--av-bottom, #2563eb) 100%);
+  color: #ffffff;
+  border: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  border-radius: 10px;
   contain: layout;
 }
 [data-theme="dark"] .ac-avatar--agent {
-  background: color-mix(in srgb, var(--av-top, var(--agent)) 18%, var(--raised));
-  color: color-mix(in srgb, var(--av-top, var(--agent)) 72%, #ffffff);
-  border-color: color-mix(in srgb, var(--av-top, var(--agent)) 36%, var(--line));
+  background: linear-gradient(180deg, var(--av-top, #4f8ef7) 0%, var(--av-bottom, #2563eb) 100%);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 .ac-avatar--sm.ac-avatar--agent {
-  border-radius: 6px;
+  border-radius: 7px;
 }
 .ac-avatar--xs.ac-avatar--agent {
   border-radius: 5px;
 }
 .ac-avatar--lg.ac-avatar--agent {
-  border-radius: 14px;
+  border-radius: 15px;
 }
 .ac-avatar--xl.ac-avatar--agent {
-  border-radius: 24px;
+  border-radius: 28px;
+}
+.ac-avatar--fill.ac-avatar--agent {
+  border-radius: 28%;
 }
 .ac-avatar__monogram {
   display: inline-flex;
@@ -7734,42 +7746,61 @@ html:not([data-pointer]) .ac-hint:focus-visible {
   justify-content: center;
   width: 100%;
   height: 100%;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   line-height: 1;
+  text-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.14);
   user-select: none;
 }
 .ac-avatar__monogram[data-len="2"] {
-  font-size: 11px;
+  font-size: 13px;
+  letter-spacing: -0.04em;
 }
 .ac-avatar--sm .ac-avatar__monogram {
-  font-size: 10.5px;
+  font-size: 12px;
 }
 .ac-avatar--sm .ac-avatar__monogram[data-len="2"] {
-  font-size: 9px;
+  font-size: 10px;
 }
 .ac-avatar--xs .ac-avatar__monogram {
-  font-size: 9px;
+  font-size: 10px;
 }
 .ac-avatar--xs .ac-avatar__monogram[data-len="2"] {
-  font-size: 7.5px;
+  font-size: 8.5px;
 }
 .ac-avatar--lg .ac-avatar__monogram {
-  font-size: 21px;
+  font-size: 25px;
 }
 .ac-avatar--lg .ac-avatar__monogram[data-len="2"] {
-  font-size: 17px;
+  font-size: 20px;
 }
 .ac-avatar--xl .ac-avatar__monogram {
-  font-size: 40px;
+  font-size: 48px;
 }
 .ac-avatar--xl .ac-avatar__monogram[data-len="2"] {
-  font-size: 32px;
+  font-size: 38px;
+}
+.ac-who > .ac-avatar.ac-avatar--agent {
+  border-radius: 28%;
+}
+.ac-who > .ac-avatar > .ac-avatar__monogram {
+  position: absolute;
+  inset: 0;
+  font-size: calc(var(--who-face, 1.15em) * 0.54);
+}
+.ac-who > .ac-avatar > .ac-avatar__monogram[data-len="2"] {
+  font-size: calc(var(--who-face, 1.15em) * 0.42);
+}
+.ac-chip > .ac-avatar--agent:first-child .ac-avatar__monogram {
+  font-size: 9.5px;
+}
+.ac-chip > .ac-avatar--agent:first-child .ac-avatar__monogram[data-len="2"] {
+  font-size: 8px;
 }
 /*
  * The tile for people: radius 30% of the side, an inset hairline and a faint top highlight.
- * Agents already carry their own Swiss 1px tinted border and 8px radius above.
+ * Agents carry their own solid gradient tile and top highlight above.
  */
 .ac-avatar.ac-avatar--framed:not(.ac-avatar--agent) {
   border-radius: 30%;
@@ -10480,14 +10511,15 @@ html:not([data-pointer]) button.ac-tools__row:focus-visible {
   --aura-glow: var(--aura-glow-l);
   --aura-sweep: var(--aura-sweep-l);
   --aura-width: 2px;
+  --aura-gap: 1.5px;
   position: absolute;
-  inset: calc(-1 * var(--aura-width));
+  inset: calc(-1 * (var(--aura-width) + var(--aura-gap)));
   z-index: var(--z-under);
   overflow: hidden;
   padding: var(--aura-width);
   pointer-events: none;
-  border-radius: inherit;
-  background: color-mix(in srgb, var(--aura-glow) calc(var(--aura-glow-alpha, 0.34) * 100%), transparent);
+  border-radius: 13.5px;
+  background: color-mix(in srgb, var(--aura-glow) calc(var(--aura-glow-alpha, 0.28) * 100%), transparent);
   -webkit-mask:
     linear-gradient(#000 0 0) content-box,
     linear-gradient(#000 0 0);
@@ -10501,14 +10533,25 @@ html:not([data-pointer]) button.ac-tools__row:focus-visible {
   --aura-glow: var(--aura-glow-d);
   --aura-sweep: var(--aura-sweep-d);
 }
-:is(.ac-avatar--xs, .ac-avatar--sm) > .ac-aura {
+.ac-avatar--xs > .ac-aura {
   --aura-width: 1.5px;
+  --aura-gap: 1px;
+  border-radius: 7.5px;
+}
+.ac-avatar--sm > .ac-aura {
+  --aura-width: 1.5px;
+  --aura-gap: 1px;
+  border-radius: 9.5px;
 }
 .ac-avatar--lg > .ac-aura {
   --aura-width: 2.5px;
+  --aura-gap: 2px;
+  border-radius: 19.5px;
 }
 .ac-avatar--xl > .ac-aura {
   --aura-width: 3px;
+  --aura-gap: 2.5px;
+  border-radius: 33.5px;
 }
 .ac-aura__light {
   position: absolute;
