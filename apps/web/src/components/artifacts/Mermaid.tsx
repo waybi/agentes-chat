@@ -134,10 +134,14 @@ export function MermaidDiagram({ source, label, compact }: { source: string; lab
 export function MermaidOrCode({ text }: { text: string }) {
   const { t } = useTranslation();
   const { drawing, draw } = useMermaid(text);
+  const alt = drawing?.title ?? t("artifacts.kind.diagram");
   return (
     <CodeBlock
       lang="mermaid"
       text={text}
+      previewSrc={drawing?.src}
+      previewAlt={alt}
+      previewWidth={drawing?.width}
       action={
         draw && (
           <Button variant="ghost" size="sm" onClick={draw}>
@@ -149,7 +153,7 @@ export function MermaidOrCode({ text }: { text: string }) {
         drawing ? (
           <img
             src={drawing.src}
-            alt={drawing.title ?? t("artifacts.kind.diagram")}
+            alt={alt}
             aria-description={drawing.description}
             style={drawing.width ? ({ "--w": `${drawing.width}px` } as CSSProperties) : undefined}
           />
