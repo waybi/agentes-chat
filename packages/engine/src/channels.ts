@@ -71,7 +71,7 @@ const { channels, channelMembers, agents, organizationMembers, organizations, us
 
 export type Channel = typeof channels.$inferSelect;
 
-export const CHANNEL_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]{0,79}$/;
+export const CHANNEL_NAME_PATTERN = /^[\p{L}\p{N}][\p{L}\p{N}_-]{0,79}$/u;
 
 /** The longest a channel's name may be, in either form. */
 export const CHANNEL_NAME_MAX = 80;

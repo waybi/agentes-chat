@@ -6907,12 +6907,22 @@ function ChannelDetails({
                     value={name}
                     maxLength={groupName ? 80 : undefined}
                     onChange={(e) => {
-                      setName(groupName ? toGroupName(e.target.value) : toChannelName(e.target.value));
+                      const raw = e.target.value;
+                      if ((e.nativeEvent as InputEvent).isComposing) {
+                        setName(raw);
+                      } else {
+                        setName(groupName ? toGroupName(raw) : toChannelName(raw));
+                      }
+                      setNameError(undefined);
+                    }}
+                    onCompositionEnd={(e) => {
+                      const raw = e.currentTarget.value;
+                      setName(groupName ? toGroupName(raw) : toChannelName(raw));
                       setNameError(undefined);
                     }}
                     onBlur={saveName}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter") e.currentTarget.blur();
+                      if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.blur();
                     }}
                     autoComplete="off"
                   />

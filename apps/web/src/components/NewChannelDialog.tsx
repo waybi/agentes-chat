@@ -219,17 +219,16 @@ function ChannelRolesDialog({
   );
 }
 
-/** Same rule as the backend (CHANNEL_NAME_PATTERN): lower case, digits, - or _. */
-export const CHANNEL_NAME = /^[a-z0-9][a-z0-9_-]{0,79}$/;
+/** Same rule as the backend (CHANNEL_NAME_PATTERN): Unicode letters (including CJK), digits, - or _. */
+export const CHANNEL_NAME = /^[\p{L}\p{N}][\p{L}\p{N}_-]{0,79}$/u;
 
-/** What people type → a channel name ("Marketing Brasil" → "marketing-brasil"). */
+/** What people type → a channel name ("Noon 店铺增长" → "noon-店铺增长"). */
 export const toChannelName = (value: string) =>
   value
     .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
+    .normalize("NFC")
     .replace(/\s+/g, "-")
-    .replace(/[^a-z0-9_-]/g, "")
+    .replace(/[^\p{L}\p{N}_-]/gu, "")
     .slice(0, 80);
 
 /**
@@ -349,7 +348,18 @@ export function NewChannelDialog({
     >
       <Input
         value={name}
-        onChange={(e) => setName(personal ? toGroupName(e.target.value) : toChannelName(e.target.value))}
+        onChange={(e) => {
+          const raw = e.target.value;
+          if ((e.nativeEvent as InputEvent).isComposing) {
+            setName(raw);
+            return;
+          }
+          setName(personal ? toGroupName(raw) : toChannelName(raw));
+        }}
+        onCompositionEnd={(e) => {
+          const raw = e.currentTarget.value;
+          setName(personal ? toGroupName(raw) : toChannelName(raw));
+        }}
         placeholder={t(modeKey(org, "newChannel.namePlaceholder"))}
         maxLength={personal ? 80 : undefined}
         autoFocus

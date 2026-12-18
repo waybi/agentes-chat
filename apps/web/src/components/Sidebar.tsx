@@ -1585,10 +1585,11 @@ function useChannelSections({
   };
 
   const row = (c: Channel, opts: { top?: boolean; favorite?: HTMLAttributes<HTMLAnchorElement> } = {}) => {
-    // The usual marks: something new makes the row bold (a pill on its left edge) with no count; only a mention of me
-    // gets the red one. Muted, it rests dim whatever comes, but a mention still shows.
+    // Unread channels show a red count badge (mentions take priority; muted channels stay quiet unless mentioned).
     const unread = looksUnread(c);
+    const unreadCount = unread ? (c.unreadCount ?? 0) : 0;
     const mentions = c.mentionCount ?? 0;
+    const badge = mentions > 0 ? mentions : unreadCount;
     const outer = { "data-channel-row": c.id, ...arrivalProps(arrived, c.id) };
     const plain = !managesChannel(c, me.user.id, org);
     const inSection = sectionOf(c.id);
@@ -1649,7 +1650,7 @@ function useChannelSections({
           </>
         )}
         <RowLabel whole={personal ? c.name : `#${c.name}`}>{c.name}</RowLabel>
-        {mentions > 0 ? <UnreadCount count={mentions} mentions /> : opts.top && !unread && <PinnedMark />}
+        {badge > 0 ? <UnreadCount count={badge} mentions={mentions > 0} /> : opts.top && !unread && <PinnedMark />}
       </Link>
     );
     // A voice channel: who is in its call, under its row.

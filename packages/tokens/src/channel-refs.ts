@@ -7,11 +7,12 @@
  * `#name` after a space or punctuation, never `a#b`, `&#39;` or `##`. It holds a letter, so `PR #123` or `#42` stays
  * an issue number even where a channel is named with digits only.
  */
-export const CHANNEL_REF = /(^|[^\w#&/])#(?=[\w-]*[a-zA-Z])([a-zA-Z0-9][a-zA-Z0-9_-]{0,79})(?![\w-])/g;
+export const CHANNEL_REF =
+  /(^|[^\p{L}\p{N}_#&/])#(?=[\p{L}\p{N}_-]*\p{L})([\p{L}\p{N}][\p{L}\p{N}_-]{0,79})(?![\p{L}\p{N}_-])/gu;
 
 /** "#que" right before the caret (start of text or after a space or bracket); null when not typing one. */
 export function channelQuery(text: string, caret: number): { start: number; query: string } | null {
-  const m = text.slice(0, caret).match(/(^|[\s(])#([a-zA-Z0-9_-]{0,80})$/);
+  const m = text.slice(0, caret).match(/(^|[\s(])#([\p{L}\p{N}_-]{0,80})$/u);
   if (!m) return null;
   const query = m[2] ?? "";
   return { start: caret - query.length - 1, query };

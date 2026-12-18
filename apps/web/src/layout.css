@@ -6083,47 +6083,45 @@ html:not([data-pointer]) .tr-subj__h:focus-visible {
 .sidebar__item[data-status="active"] > .sidebar__item-meta {
   color: var(--ink2);
 }
-/* Channels, Discord's way: read ones rest gray, unread ones are full ink and bold with a pill at the sidebar's edge
-   (in the list's side padding), the open one full ink on its plate. A muted channel never looks unread. */
+/* Channels: uniform soft-blue # tile, crisp dark ink when read, white raised card when active, bold + red count when unread, dimmed only when muted. */
 .sidebar__item[data-kind="channel"] {
   position: relative;
 }
 .sidebar__item[data-kind="channel"] .sidebar__item-label {
-  color: var(--faint);
-  font-weight: 500;
-}
-.sidebar__item[data-kind="channel"] > .sidebar__channel-icon {
-  opacity: 0.8;
-}
-.sidebar .sidebar__item[data-kind="channel"]:is([data-unread="true"], [data-status="active"]) > .sidebar__channel-icon {
   color: var(--ink2);
+  font-weight: 450;
+}
+.sidebar .sidebar__item[data-kind="channel"] > .sidebar__channel-icon {
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  padding: 3px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
   opacity: 1;
 }
 .sidebar__item[data-kind="channel"][data-unread="true"] .sidebar__item-label {
   color: var(--ink);
   font-weight: 650;
 }
+.sidebar__item[data-kind="channel"][data-status="active"],
+.sidebar__item[data-kind="channel"][data-status="active"]:hover {
+  background: var(--raised);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 1px 2px rgba(0, 0, 0, 0.04);
+}
+[data-theme="dark"] .sidebar__item[data-kind="channel"][data-status="active"],
+[data-theme="dark"] .sidebar__item[data-kind="channel"][data-status="active"]:hover {
+  box-shadow: 0 0 0 1px var(--line);
+}
 .sidebar__item[data-kind="channel"][data-status="active"] .sidebar__item-label {
   color: var(--ink);
   font-weight: 600;
 }
-/* The unread pill stands whole inside the sidebar, 4 in from its edge: flush with the edge it was cut in half by the
-   window, and the phone's drawer drew its frame through it. A mark over the row, not its hover plate under it. */
-.sidebar__item[data-kind="channel"][data-unread="true"]::before {
-  content: "";
-  position: absolute;
-  z-index: 1;
-  left: -8px;
-  top: 50%;
-  width: 4px;
-  height: 8px;
-  margin-top: -4px;
-  border-radius: 2px;
-  background: var(--ink);
-  pointer-events: none;
-}
 .sidebar__item[data-kind="channel"][data-muted="true"]:not([data-status="active"]) {
-  opacity: 0.6;
+  opacity: 0.48;
 }
 /* The open channel's own buttons (add people, settings) stay in sight on it, like Discord's. */
 .sidebar__row:has(> [data-status="active"]) > .sidebar__row-acts {
