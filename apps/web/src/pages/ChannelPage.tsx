@@ -457,6 +457,7 @@ import { SecretItemsCard } from "@/components/SecretItemsCard";
 import { SectorSelect } from "@/components/SectorSelect";
 import { SideSheet } from "@/components/SideColumn";
 import { SidePanel } from "@/components/SidePanel";
+import { useRegisterMainPane } from "@/components/split-pane-dock";
 import { ChannelWelcome, colorOf } from "@/components/Sky";
 import { isStoppable, StopButton, useContinueRun, useStopRun, useWasContinued } from "@/components/StopRun";
 import { SearchResultsPanel } from "@/components/search/SearchResultsPanel";
@@ -2497,6 +2498,16 @@ function ChannelView({
   // `[[` in the composer links wiki pages; the tree is not what the opening waits for.
   const wikiPages = useWikiTree(org.id, rowsPainted);
   const dmAgent = chrome?.dmAgentId ? dir.agentById.get(chrome.dmAgentId) : undefined;
+  useRegisterMainPane(
+    chrome?.panel
+      ? null
+      : {
+          label: dmAgent ? dmAgent.name : chrome?.dmPersonId ? channel.name : `#${channel.name}`,
+          kind: dmAgent || chrome?.dmPersonId ? "dm" : "channel",
+          agentId: dmAgent?.id,
+          avatarName: dmAgent?.name,
+        },
+  );
   const look = useConversationLook(
     Boolean(chrome?.dmAgentId || chrome?.dmPersonId || thread?.channelKind === "dm"),
     dmAgent ? colorOf(dmAgent) : undefined,

@@ -17,6 +17,7 @@ import { groupWho } from "@/components/GroupCover";
 import { GroupFace } from "@/components/GroupFace";
 import { NavToggle } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
+import { MainPaneCollapseButton } from "@/components/split-pane-dock";
 import { StretchStatusPill } from "@/components/StretchStatusPill";
 import { HeaderSearch } from "@/components/search/HeaderSearch";
 import { ConversationViewSwitch } from "@/components/threads/ConversationViewSwitch";
@@ -234,6 +235,7 @@ export function ChannelHeader({
               />
             </>
           )}
+          <MainPaneCollapseButton label={`#${channel.name}`} />
         </div>
       </div>
       {isMember && (compact || threadsDialogOpen) && (

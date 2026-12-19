@@ -276,6 +276,17 @@ export function ThreadHeader({
               </>
             )}
           </MoreMenu>
+          {onClose && splitPane?.canCollapse && (
+            <Button
+              size="xs"
+              variant="tool"
+              iconOnly
+              icon="chevronRight"
+              aria-label="折叠当前话题栏"
+              title="折叠当前话题栏"
+              onClick={splitPane.toggleCollapsed}
+            />
+          )}
           {onClose && (
             <>
               {/* A mission's thread has a page of its own (its plan on top); workbench mode exposes expand for all threads. */}

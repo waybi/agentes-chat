@@ -1,4 +1,4 @@
-import { cx } from "@agenteschat/ui";
+import { cx, type IconName } from "@agenteschat/ui";
 import {
   type CSSProperties,
   createContext,
@@ -6,7 +6,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
   useContext,
-  useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -15,16 +15,34 @@ import {
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useMediaQuery } from "@/components/NavDrawer";
+import {
+  CollapsedPaneRail,
+  registerDockedPane,
+  setDockedPaneCollapsed,
+  setMainPaneCollapsed,
+  toggleDockedPaneCollapsed,
+  toggleMainPaneCollapsed,
+  unregisterDockedPane,
+  updateDockedPaneLabel,
+  useSplitDockState,
+} from "@/components/split-pane-dock";
 import { useModalSheet } from "@/hooks/useModalSheet";
 import { endLanding, leaveAnimated, takeOverLeaving } from "@/lib/leave";
 
 export interface SplitPaneControl {
   /** True when the panel is docked as a desktop split column beside `.shell__main`. */
   split: boolean;
-  /** True when `.shell__main` (left messages pane) is hidden so the split pane spans 100% width. */
+  /** True when `.shell__main` (left messages pane) is collapsed into its narrow rail. */
   mainCollapsed: boolean;
   toggleMainCollapsed: () => void;
   setMainCollapsed: (collapsed: boolean) => void;
+  /** True when this docked split pane itself is collapsed into a 42px vertical rail. */
+  collapsed: boolean;
+  /** True when collapsing this pane is currently allowed (at least one other column remains expanded). */
+  canCollapse: boolean;
+  toggleCollapsed: () => void;
+  /** Number of currently docked split panes in `.shell__pages`. */
+  paneCount: number;
 }
 
 const SplitPaneContext = createContext<SplitPaneControl | null>(null);
@@ -65,6 +83,8 @@ function readSavedThreadPct(storageKey: string, defaultPct: number, minPct: numb
  */
 export function SidePanel({
   label,
+  railLabel,
+  railIcon = "thread",
   onClose,
   className,
   panelRef,
@@ -78,6 +98,10 @@ export function SidePanel({
   children,
 }: {
   label: string;
+  /** Short vertical title shown when this docked split pane is collapsed into a 42px rail. */
+  railLabel?: string;
+  /** Icon shown in the collapsed 42px rail. */
+  railIcon?: IconName;
   onClose: () => void;
   className?: string;
   panelRef?: RefObject<HTMLElement | null>;
@@ -91,12 +115,13 @@ export function SidePanel({
   children: ReactNode;
 }) {
   const { t } = useTranslation();
+  const paneId = useId();
   const own = useRef<HTMLElement>(null);
   const ref = panelRef ?? own;
   const scrim = useRef<HTMLButtonElement>(null);
   const [panePct, setPanePct] = useState<number>(() => readSavedThreadPct(storageKey, defaultPct, minPct, maxPct));
   const [dragging, setDragging] = useState(false);
-  const [mainCollapsed, setMainCollapsed] = useState(false);
+  const dock = useSplitDockState();
   // The desktop's reading pane: the sidebar keeps working beside it, so a conversation opens on the first click there
   // instead of the scrim eating it. The phone keeps the full-screen sheet (a dialog over the app).
   const wide = useMediaQuery("(min-width: 861px)");
@@ -117,17 +142,39 @@ export function SidePanel({
   const pagesEl = wantsSplit ? pagesState.el : null;
   const awaitingPages = wantsSplit && !pagesState.resolved;
   const isSplitDocked = Boolean(pagesEl);
-  useEffect(() => {
-    if (!isSplitDocked) setMainCollapsed(false);
-  }, [isSplitDocked]);
+  const effectiveRailLabel = railLabel || label;
+
+  useLayoutEffect(() => {
+    if (!isSplitDocked) return;
+    registerDockedPane(paneId, effectiveRailLabel, railIcon);
+    return () => {
+      unregisterDockedPane(paneId);
+    };
+  }, [isSplitDocked, paneId]);
+
+  useLayoutEffect(() => {
+    if (!isSplitDocked) return;
+    updateDockedPaneLabel(paneId, effectiveRailLabel, railIcon);
+  }, [isSplitDocked, paneId, effectiveRailLabel, railIcon]);
+
+  const paneEntry = dock.panes.find((p) => p.id === paneId);
+  const paneCollapsed = Boolean(isSplitDocked && paneEntry?.collapsed);
+  const mainCollapsed = Boolean(isSplitDocked && dock.mainCollapsed);
+  const canCollapseSelf = Boolean(isSplitDocked && dock.canCollapsePane(paneId));
+  const isFirstDockedPane = dock.panes[0]?.id === paneId;
+
   const splitControl = useMemo<SplitPaneControl>(
     () => ({
       split: isSplitDocked,
-      mainCollapsed: isSplitDocked && mainCollapsed,
-      toggleMainCollapsed: () => setMainCollapsed((prev) => !prev),
-      setMainCollapsed,
+      mainCollapsed,
+      toggleMainCollapsed: toggleMainPaneCollapsed,
+      setMainCollapsed: setMainPaneCollapsed,
+      collapsed: paneCollapsed,
+      canCollapse: canCollapseSelf,
+      toggleCollapsed: () => toggleDockedPaneCollapsed(paneId),
+      paneCount: dock.panes.length,
     }),
-    [isSplitDocked, mainCollapsed],
+    [isSplitDocked, mainCollapsed, paneCollapsed, canCollapseSelf, paneId, dock.panes.length],
   );
   const modal = !isSplitDocked && (!wide || Boolean(container));
   useModalSheet(ref, ".thread-panel__scrim", { modal, enabled: !isSplitDocked && !awaitingPages });
@@ -207,29 +254,64 @@ export function SidePanel({
   if (awaitingPages) return null;
 
   if (isSplitDocked && pagesEl) {
-    return createPortal(
-      <aside
-        ref={ref}
-        tabIndex={-1}
-        className={cx("thread-panel thread-panel--split", className)}
-        aria-label={label}
-        data-in-address={inAddress ? "" : undefined}
-        data-dragging={dragging || undefined}
-        data-main-collapsed={mainCollapsed ? "true" : undefined}
-        style={{ "--thread-pane-w": `${panePct}%` } as CSSProperties}
-      >
-        {!mainCollapsed && (
-          <div
-            className="digest-pane__grip"
-            aria-hidden="true"
-            onPointerDown={onGripDown}
-            onPointerMove={onGripMove}
-            onPointerUp={onGripUp}
-            onPointerCancel={onGripUp}
+    const showGrip = !mainCollapsed && dock.expandedPaneCount === 1;
+    const mainRailNode =
+      isFirstDockedPane && mainCollapsed ? (
+        <CollapsedPaneRail
+          side="left"
+          label={dock.mainMeta?.label ?? t("threads.side.showMessagesShort")}
+          icon={dock.mainMeta?.kind === "dm" ? "message" : "channel"}
+          agentId={dock.mainMeta?.agentId}
+          avatarName={dock.mainMeta?.avatarName}
+          autoCollapsed={dock.mainAutoCollapsed}
+          onExpand={() => setMainPaneCollapsed(false)}
+        />
+      ) : null;
+
+    if (paneCollapsed) {
+      return createPortal(
+        <>
+          {mainRailNode}
+          <CollapsedPaneRail
+            side="right"
+            label={effectiveRailLabel}
+            icon={railIcon}
+            className={cx("thread-panel thread-panel--split", className)}
+            onExpand={() => setDockedPaneCollapsed(paneId, false)}
+            onClose={onClose}
           />
-        )}
-        <SplitPaneContext.Provider value={splitControl}>{children}</SplitPaneContext.Provider>
-      </aside>,
+        </>,
+        pagesEl,
+      );
+    }
+
+    return createPortal(
+      <>
+        {mainRailNode}
+        <aside
+          ref={ref}
+          tabIndex={-1}
+          className={cx("thread-panel thread-panel--split", className)}
+          aria-label={label}
+          data-in-address={inAddress ? "" : undefined}
+          data-dragging={dragging || undefined}
+          data-main-collapsed={mainCollapsed ? "true" : undefined}
+          data-multi-split={dock.panes.length >= 2 ? "true" : undefined}
+          style={{ "--thread-pane-w": `${panePct}%` } as CSSProperties}
+        >
+          {showGrip && (
+            <div
+              className="digest-pane__grip"
+              aria-hidden="true"
+              onPointerDown={onGripDown}
+              onPointerMove={onGripMove}
+              onPointerUp={onGripUp}
+              onPointerCancel={onGripUp}
+            />
+          )}
+          <SplitPaneContext.Provider value={splitControl}>{children}</SplitPaneContext.Provider>
+        </aside>
+      </>,
       pagesEl,
     );
   }

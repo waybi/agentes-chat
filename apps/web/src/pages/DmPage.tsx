@@ -28,6 +28,7 @@ import { DmMoreMenu } from "@/components/ConversationMenu";
 import { ComputerButton } from "@/components/computer/ComputerDialog";
 import { ErrorState } from "@/components/Loading";
 import { NavToggle } from "@/components/NavDrawer";
+import { MainPaneCollapseButton } from "@/components/split-pane-dock";
 import { useOrg } from "@/components/org-context";
 import { PlanOwnerOnlyNote } from "@/components/PlanOwnerOnly";
 import { ProfileTrigger } from "@/components/ProfileCard";
@@ -230,6 +231,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
                 onClick={side.toggle}
               />
             )}
+            <MainPaneCollapseButton label={name} />
           </div>
         </div>
       </header>
