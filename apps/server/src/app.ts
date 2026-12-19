@@ -58,6 +58,7 @@ import { databaseRoutes } from "./routes/app/databases";
 import { desktopRoutes } from "./routes/app/desktop";
 import { deviceWaitRoutes } from "./routes/app/device-waits";
 import { dmRoutes } from "./routes/app/dms";
+import { ecomProxyRoutes } from "./routes/app/ecom-proxy";
 import { feedbackRoutes, registerFeedbackFiles, registerFeedbackInbox } from "./routes/app/feedback";
 import { firstAgentRoutes } from "./routes/app/first-agents";
 import { gifKeyRoutes } from "./routes/app/gif-key";
@@ -282,6 +283,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", pushRoutes(deps));
     // The Apple Watch app (ADR 0279): its one read; its actions use the phone's routes.
     api.route("/app", watchRoutes(deps));
+    api.route("/app", ecomProxyRoutes(deps));
     api.route("/app", secretRoutes(deps));
     api.route("/app", vaultRoutes(deps));
     // Plugins (ADR 0280): programs set up on an agent's computer from the connector store.

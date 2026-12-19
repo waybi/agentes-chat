@@ -2312,7 +2312,12 @@
     "unreadMark": "Belum dibaca",
     "unreadMentions_other": "{{count}} sebutan untuk Anda",
     "unreadThreads_other": "Thread: {{count}} dengan balasan belum dibaca",
-    "unreadNotifications_other": "{{count}} notifikasi belum dibaca"
+    "unreadNotifications_other": "{{count}} notifikasi belum dibaca",
+    "sourcing": "Seleksi dan pasokan",
+    "moreWhat": {
+      "sourcing": "Meja kerja seleksi dan rantai pasok",
+      "sourcingPersonal": "Seleksi dan rantai pasok"
+    }
   },
   "aiChoice": {
     "autoEffort": "Memilih seberapa banyak berpikir untuk tiap tugas, dengan model yang kamu pilih."
@@ -25954,5 +25959,210 @@
     "csvText": "Ucapan",
     "recorded": "Direkam",
     "watch": "Tonton"
+  },
+  "sourcing": {
+    "actions": {
+      "legacyUi": "Dasbor lama",
+      "refresh": "Segarkan"
+    },
+    "check": {
+      "chooseImage": "Pilih gambar",
+      "desc": "Isi SKU Noon, judul, dan harga. Lampirkan gambar untuk memeriksa duplikat visual terlebih dahulu.",
+      "image": "Gambar produk",
+      "noMatch": "Tidak ada kecocokan. Produk bisa dicatat sebagai produk baru.",
+      "price": "Harga",
+      "sku": "Kode SKU Noon",
+      "skuPlaceholder": "mis. N12345678",
+      "skuRequired": "Isi SKU Noon.",
+      "submit": "Periksa duplikat",
+      "titleField": "Judul"
+    },
+    "columns": {
+      "anchor": "Harga jangkar",
+      "lastChecked": "Pemeriksaan harga terakhir",
+      "monitor": "Tingkat pemantauan",
+      "product": "Produk",
+      "publicFloor": "Batas bawah publik",
+      "verify": "Verifikasi"
+    },
+    "drawer": {
+      "alerts": "Peringatan harga rendah tertunda",
+      "anchor": "Gambar jangkar Noon",
+      "cm3": "Kesimpulan CM3",
+      "deltaScan": "Pindai harga rendah",
+      "excludeTerms": "Istilah dikecualikan",
+      "findSuppliers": "Cari pemasok (periksa duplikat dulu)",
+      "groupEmpty": "Tidak ada baris gaya",
+      "groupExcluded": "Dikecualikan (excluded_*)",
+      "groupFloor": "Kandidat batas bawah (floor)",
+      "groupPending": "Sumber tertunda (b_pending)",
+      "groupStable": "Perbandingan stabil (a_stable)",
+      "label": "Detail produk",
+      "link": "Tautan 1688",
+      "monitor": "Ubah tingkat pemantauan",
+      "noAlerts": "Tidak ada peringatan tertunda",
+      "noCm3": "Belum ada kesimpulan CM3",
+      "noImage": "Tidak ada gambar",
+      "quote": "Penawaran",
+      "risk": "Risiko",
+      "rule": "Cetakan, model, dan warna yang sama berarti barang yang sama. Latar berbeda tetap dihitung. Judul mirip saja tidak cukup.",
+      "ruleTitle": "Aturan model yang sama",
+      "searchTerms": "Istilah pencarian",
+      "styleRow": "Baris gaya",
+      "supplier": "Pemasok",
+      "suppliers": "Baris gaya pemasok",
+      "trendEmpty": "Belum ada cuplikan harga",
+      "trendSummary": "{{count}} pemeriksaan terakhir, rentang {{min}} sampai {{max}}",
+      "trendTitle": "Tren cuplikan harga"
+    },
+    "errors": {
+      "circuit": "Layanan seleksi menjeda tugas baru untuk melindungi diri. Coba lagi nanti.",
+      "forbidden": "Ruang kerja ini tidak bisa memakai modul seleksi.",
+      "image": "Gambar tidak dapat dikompresi di bawah 2 MiB. Pilih gambar yang lebih kecil.",
+      "job": "Tugas seleksi gagal. Coba lagi.",
+      "number": "Isi angka yang valid."
+    },
+    "jobs": {
+      "done": "Tugas selesai, menyegarkan data",
+      "started": "Tugas terkirim, sedang diproses"
+    },
+    "kpi": {
+      "alerts": "Peringatan harga rendah untuk diverifikasi",
+      "monitored": "Produk prioritas dipantau",
+      "products": "Produk tercatat",
+      "verified": "Sumber terverifikasi"
+    },
+    "monitor": {
+      "commaHint": "Pisahkan istilah dengan koma",
+      "threshold": "Ambang harga",
+      "tier": "Tingkat",
+      "title": "Tingkat pemantauan"
+    },
+    "negotiate": {
+      "noStyles": "Belum ada baris gaya untuk dicatat.",
+      "priceRequired": "Isi batas bawah negosiasi yang valid.",
+      "style": "Pilih baris gaya",
+      "styleHint": "Pilih baris gaya yang tepat. Baris lain tidak pernah diisikan untuk Anda.",
+      "styleRequired": "Pilih baris gaya tertentu.",
+      "title": "Catat batas bawah negosiasi"
+    },
+    "negotiatedFloor": "Batas bawah negosiasi",
+    "newCheck": "Baru / periksa duplikat",
+    "none": "Tidak ada",
+    "offline": {
+      "body": "Layanan seleksi sedang offline atau tidak terjangkau. Fitur lain tetap bekerja.",
+      "notConfigured": "Seleksi belum dikonfigurasi di ruang kerja ini. Fitur lain tetap bekerja.",
+      "timeout": "Layanan seleksi terlalu lama menjawab. Coba lagi sebentar lagi."
+    },
+    "pager": {
+      "info": "Halaman {{page}} dari {{pages}}",
+      "next": "Berikutnya",
+      "prev": "Sebelumnya",
+      "total": "{{total}} produk"
+    },
+    "radar": {
+      "allCat": "Semua kategori",
+      "empty": "Tidak ada data radar",
+      "monitorRuns": "Jalannya pemantau",
+      "noonRadar": "Radar Noon",
+      "notMatched": "Tidak ada kecocokan. Detail yang dikembalikan:",
+      "offline": "Umpan radar hanya-baca sedang tidak tersedia.",
+      "send": "Kirim ke meja kerja dan periksa",
+      "sent": "Terkirim ke meja kerja",
+      "source": "Sumber",
+      "xhsKeywords": "Kata kunci Xiaohongshu",
+      "xhsNotes": "Catatan Xiaohongshu"
+    },
+    "saved": "Tersimpan, menyegarkan data",
+    "sentinel": {
+      "alerts": "Peringatan",
+      "circuitBroken": "Sirkuit terbuka",
+      "circuitNone": "Tidak ada peringatan sirkuit",
+      "circuitTitle": "Peringatan sirkuit",
+      "confirm": "Verifikasi dan tambahkan",
+      "confirmDesc": "Isi nama baris gaya dan tingkat. Batas bawah publik disegarkan setelah konfirmasi.",
+      "confirmTitle": "Verifikasi sumber model yang sama",
+      "discovered": "Harga ditemukan",
+      "dismiss": "Tolak sebagai salah",
+      "dismissReason": "Alasan",
+      "dismissReasonRequired": "Isi alasan.",
+      "drop": "Penurunan",
+      "dropValue": "{{amount}} ({{percent}}%)",
+      "floor": "Batas bawah publik saat ini",
+      "foundAt": "Ditemukan pada",
+      "pendingEmpty": "Tidak ada peringatan harga rendah tertunda",
+      "pendingTitle": "Peringatan harga rendah untuk diverifikasi",
+      "poolEmpty": "Kolam pemantauan kosong",
+      "poolTitle": "Kolam pemantauan",
+      "quickScan": "Pindai cepat",
+      "runsEmpty": "Belum ada putaran inspeksi",
+      "runsTitle": "Putaran inspeksi",
+      "scanned": "Dipindai",
+      "styleName": "Nama baris gaya",
+      "styleNameRequired": "Isi nama baris gaya.",
+      "tier": {
+        "pending": "Tertunda",
+        "primary": "Utama"
+      },
+      "tierRole": "Tingkat",
+      "tierRoleRequired": "Pilih tingkat."
+    },
+    "suppliers": {
+      "category": "Kategori",
+      "categoryAll": "Semua kategori",
+      "emptyBody": "Sesuaikan filter lalu coba lagi.",
+      "emptyTitle": "Tidak ada pemasok yang cocok",
+      "export": "Ekspor CSV",
+      "factory": "Profil pabrik",
+      "links": "Tautan 1688",
+      "missingName": "Nama toko belum ada",
+      "noLinks": "Tidak ada tautan 1688",
+      "noProducts": "Tidak ada produk tertaut",
+      "products": "Produk Noon tertaut",
+      "region": "Wilayah",
+      "regionAll": "Semua wilayah",
+      "search": "Cari pemasok, toko, atau gaya",
+      "stage": "Tahap kerja sama",
+      "stageAll": "Semua tahap",
+      "styleRows": "Baris gaya",
+      "stylesEmpty": "Tidak ada baris gaya"
+    },
+    "tabs": {
+      "radar": "Radar seleksi",
+      "sentinel": "Penjaga harga rendah",
+      "suppliers": "Basis pemasok",
+      "workbench": "Meja seleksi dan sumber"
+    },
+    "tier": {
+      "core": "Prioritas",
+      "off": "Mati",
+      "watch": "Pantau"
+    },
+    "title": "Seleksi dan rantai pasok",
+    "verify": {
+      "pending": "Diisi massal, perlu verifikasi",
+      "verified": "Terverifikasi"
+    },
+    "visual": {
+      "desc": "Kecocokan model yang sama mungkin ditemukan. Bandingkan kedua gambar sebelum memutuskan.",
+      "hamming": "Jarak Hamming",
+      "hit": "Gambar cocok",
+      "level": "Tingkat kecocokan",
+      "pool": "Kolam sumber historis",
+      "poolEmpty": "Tidak ada sumber historis",
+      "query": "Gambar kueri",
+      "reject": "Model berbeda, tetap cari",
+      "rejected": "Ditandai sebagai model berbeda dan pencarian berlanjut.",
+      "reuse": "Pakai ulang sumber historis",
+      "reused": "Sumber historis dipakai ulang.",
+      "title": "Kecocokan visual model yang sama"
+    },
+    "workbench": {
+      "emptyBody": "Mulai dengan Baru / periksa duplikat di kanan atas.",
+      "emptyTitle": "Belum ada produk",
+      "filterAll": "Semua status verifikasi",
+      "searchPlaceholder": "Cari SKU Noon atau judul",
+      "thumbAlt": "Gambar mini {{title}}"
+    }
   }
 }

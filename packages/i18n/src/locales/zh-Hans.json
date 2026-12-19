@@ -2312,7 +2312,12 @@
     "unreadMark": "未读",
     "unreadMentions_other": "{{count}} 条提及你的消息",
     "unreadThreads_other": "话题：{{count}} 个有未读回复",
-    "unreadNotifications_other": "{{count}} 条未读通知"
+    "unreadNotifications_other": "{{count}} 条未读通知",
+    "sourcing": "选品供应链",
+    "moreWhat": {
+      "sourcing": "选品供应链工作台",
+      "sourcingPersonal": "选品供应链"
+    }
   },
   "aiChoice": {
     "autoEffort": "在你选的模型上，为每个任务决定思考多少。"
@@ -26035,5 +26040,210 @@
     "csvText": "内容",
     "recorded": "已录制",
     "watch": "观看"
+  },
+  "sourcing": {
+    "actions": {
+      "legacyUi": "旧看板兼容入口",
+      "refresh": "刷新"
+    },
+    "check": {
+      "chooseImage": "选择图片",
+      "desc": "填写 Noon SKU、标题和售价，可附一张图片先做撞库查重。",
+      "image": "商品图片",
+      "noMatch": "未命中已有品种，可按当前信息建档。",
+      "price": "售价",
+      "sku": "Noon SKU 编号",
+      "skuPlaceholder": "例如 N12345678",
+      "skuRequired": "请填写 Noon SKU。",
+      "submit": "撞库查重",
+      "titleField": "商品标题"
+    },
+    "columns": {
+      "anchor": "锚定售价",
+      "lastChecked": "最近核价时间",
+      "monitor": "监控档位",
+      "product": "商品",
+      "publicFloor": "公开地板价",
+      "verify": "核真态"
+    },
+    "drawer": {
+      "alerts": "待核低价告警",
+      "anchor": "Noon 锚定图",
+      "cm3": "CM3 结论",
+      "deltaScan": "增量扫低价",
+      "excludeTerms": "排除词",
+      "findSuppliers": "一键找货（先撞库）",
+      "groupEmpty": "暂无款式行",
+      "groupExcluded": "已排除（excluded_*）",
+      "groupFloor": "地板价候选（floor）",
+      "groupPending": "待核货源（b_pending）",
+      "groupStable": "稳定可比价（a_stable）",
+      "label": "商品详情",
+      "link": "1688 链接",
+      "monitor": "切换监控档位",
+      "noAlerts": "暂无待核告警",
+      "noCm3": "暂无 CM3 结论",
+      "noImage": "暂无图片",
+      "quote": "报价",
+      "risk": "风险",
+      "rule": "同模具、同型号、同颜色才算同款，换底图也算同款，仅标题相似不算。",
+      "ruleTitle": "同款硬门槛",
+      "searchTerms": "搜索词",
+      "styleRow": "款式行",
+      "supplier": "供应商",
+      "suppliers": "款式行供应商",
+      "trendEmpty": "暂无价格快照",
+      "trendSummary": "最近 {{count}} 次核价，区间 {{min}} 至 {{max}}",
+      "trendTitle": "价格快照走势"
+    },
+    "errors": {
+      "circuit": "上游触发熔断，稍后再试。",
+      "forbidden": "当前组织无法使用选品供应链模块。",
+      "image": "图片无法压缩到 2 MiB 以内，请换一张更小的图片。",
+      "job": "选品任务失败，请重试。",
+      "number": "请填写有效数字。"
+    },
+    "jobs": {
+      "done": "任务完成，正在刷新数据",
+      "started": "任务已提交，正在处理"
+    },
+    "kpi": {
+      "alerts": "待核低价告警数",
+      "monitored": "监控池重点品",
+      "products": "已建档品种",
+      "verified": "已核真货源"
+    },
+    "monitor": {
+      "commaHint": "多个词用逗号分隔",
+      "threshold": "价格阈值",
+      "tier": "档位",
+      "title": "监控档位"
+    },
+    "negotiate": {
+      "noStyles": "当前没有可录入的款式行。",
+      "priceRequired": "请填写有效的实谈底价。",
+      "style": "选择款式行",
+      "styleHint": "必须选择具体款式行，不套用其他款式。",
+      "styleRequired": "请选择具体款式行。",
+      "title": "录入旺旺实谈底价"
+    },
+    "negotiatedFloor": "实谈底价",
+    "newCheck": "新建 / 撞库查重",
+    "none": "无",
+    "offline": {
+      "body": "选品供应链服务离线或不可达，其他功能不受影响。",
+      "notConfigured": "当前工作区尚未配置选品供应链，其他功能不受影响。",
+      "timeout": "选品供应链服务响应超时，请稍后重试。"
+    },
+    "pager": {
+      "info": "第 {{page}} / {{pages}} 页",
+      "next": "下一页",
+      "prev": "上一页",
+      "total": "共 {{total}} 个品种"
+    },
+    "radar": {
+      "allCat": "全类目",
+      "empty": "暂无雷达数据",
+      "monitorRuns": "监控批次",
+      "noonRadar": "Noon 雷达",
+      "notMatched": "未命中已有品种，返回可入工作台信息：",
+      "offline": "雷达只读接口暂时不可用。",
+      "send": "送入工作台并撞库找货",
+      "sent": "已送入工作台",
+      "source": "数据来源",
+      "xhsKeywords": "小红书关键词",
+      "xhsNotes": "小红书笔记"
+    },
+    "saved": "已保存，正在刷新数据",
+    "sentinel": {
+      "alerts": "告警",
+      "circuitBroken": "熔断中",
+      "circuitNone": "暂无熔断告警",
+      "circuitTitle": "熔断告警",
+      "confirm": "核真同款入库",
+      "confirmDesc": "必填款式行名与档位，确认后刷新地板价。",
+      "confirmTitle": "核真同款入库",
+      "discovered": "发现价",
+      "dismiss": "排假驳回",
+      "dismissReason": "驳回原因",
+      "dismissReasonRequired": "请填写驳回原因。",
+      "drop": "降幅",
+      "dropValue": "{{amount}} 元（{{percent}}%）",
+      "floor": "现公开地板价",
+      "foundAt": "发现时间",
+      "pendingEmpty": "暂无待核低价告警",
+      "pendingTitle": "待核低价告警队列",
+      "poolEmpty": "监控池为空",
+      "poolTitle": "监控池",
+      "quickScan": "立即快扫",
+      "runsEmpty": "暂无巡检记录",
+      "runsTitle": "巡检批次历史",
+      "scanned": "扫描数",
+      "styleName": "款式行名",
+      "styleNameRequired": "请填写款式行名。",
+      "tier": {
+        "pending": "待核档",
+        "primary": "主档"
+      },
+      "tierRole": "档位",
+      "tierRoleRequired": "请选择档位。"
+    },
+    "suppliers": {
+      "category": "类目",
+      "categoryAll": "全部类目",
+      "emptyBody": "调整筛选条件后再试。",
+      "emptyTitle": "没有符合条件的供应商",
+      "export": "导出 CSV",
+      "factory": "工厂档案",
+      "links": "1688 链接",
+      "missingName": "缺店名待补",
+      "noLinks": "暂无 1688 链接",
+      "noProducts": "暂无关联品种",
+      "products": "关联 Noon 品种",
+      "region": "地区",
+      "regionAll": "全部地区",
+      "search": "搜索供应商、店铺或款式",
+      "stage": "合作阶段",
+      "stageAll": "全部阶段",
+      "styleRows": "款式行",
+      "stylesEmpty": "暂无款式行"
+    },
+    "tabs": {
+      "radar": "选品雷达",
+      "sentinel": "低价哨兵动态",
+      "suppliers": "供应商底库",
+      "workbench": "选品与货源工作台"
+    },
+    "tier": {
+      "core": "重点",
+      "off": "关闭",
+      "watch": "关注"
+    },
+    "title": "选品供应链",
+    "verify": {
+      "pending": "历史回填待核真",
+      "verified": "已核真"
+    },
+    "visual": {
+      "desc": "命中疑似同款，请对照两张图确认。",
+      "hamming": "海明距离",
+      "hit": "命中图",
+      "level": "命中等级",
+      "pool": "历史货源池",
+      "poolEmpty": "暂无历史货源记录",
+      "query": "查询图",
+      "reject": "确认为不同款，强制重搜",
+      "rejected": "已标记不同款并继续搜索。",
+      "reuse": "一键复用历史货源",
+      "reused": "已复用历史货源。",
+      "title": "视觉同模确认"
+    },
+    "workbench": {
+      "emptyBody": "用右上角「新建/撞库查重」开始建档。",
+      "emptyTitle": "还没有选品品种",
+      "filterAll": "全部核真态",
+      "searchPlaceholder": "搜索 Noon SKU 或标题",
+      "thumbAlt": "{{title}} 的缩略图"
+    }
   }
 }

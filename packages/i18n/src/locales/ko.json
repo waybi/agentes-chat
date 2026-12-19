@@ -2312,7 +2312,12 @@
     "unreadMark": "읽지 않음",
     "unreadMentions_other": "나를 언급한 메시지 {{count}}개",
     "unreadThreads_other": "스레드: 읽지 않은 답글이 있는 스레드 {{count}}개",
-    "unreadNotifications_other": "읽지 않은 알림 {{count}}개"
+    "unreadNotifications_other": "읽지 않은 알림 {{count}}개",
+    "sourcing": "선정 및 조달",
+    "moreWhat": {
+      "sourcing": "선정·공급망 워크벤치",
+      "sourcingPersonal": "선정 및 공급망"
+    }
   },
   "aiChoice": {
     "autoEffort": "선택한 모델로 작업마다 얼마나 생각할지 고릅니다."
@@ -25842,5 +25847,210 @@
     "csvText": "내용",
     "recorded": "녹화됨",
     "watch": "보기"
+  },
+  "sourcing": {
+    "actions": {
+      "legacyUi": "이전 대시보드",
+      "refresh": "새로고침"
+    },
+    "check": {
+      "chooseImage": "이미지 선택",
+      "desc": "Noon SKU, 제목, 가격을 입력하세요. 이미지를 첨부하면 시각적 중복을 먼저 확인합니다.",
+      "image": "상품 이미지",
+      "noMatch": "일치 항목이 없습니다. 새 상품으로 등록할 수 있습니다.",
+      "price": "가격",
+      "sku": "Noon SKU 코드",
+      "skuPlaceholder": "예: N12345678",
+      "skuRequired": "Noon SKU를 입력하세요.",
+      "submit": "중복 확인",
+      "titleField": "제목"
+    },
+    "columns": {
+      "anchor": "앵커 가격",
+      "lastChecked": "최근 가격 확인",
+      "monitor": "모니터링 등급",
+      "product": "상품",
+      "publicFloor": "공개 하한가",
+      "verify": "검증 상태"
+    },
+    "drawer": {
+      "alerts": "대기 중인 저가 알림",
+      "anchor": "Noon 앵커 이미지",
+      "cm3": "CM3 결론",
+      "deltaScan": "저가 증분 스캔",
+      "excludeTerms": "제외어",
+      "findSuppliers": "공급처 찾기(먼저 중복 확인)",
+      "groupEmpty": "스타일 행 없음",
+      "groupExcluded": "제외됨(excluded_*)",
+      "groupFloor": "하한 후보(floor)",
+      "groupPending": "대기 공급처(b_pending)",
+      "groupStable": "안정 비교(a_stable)",
+      "label": "상품 상세",
+      "link": "1688 링크",
+      "monitor": "모니터링 등급 변경",
+      "noAlerts": "대기 중인 알림 없음",
+      "noCm3": "아직 CM3 결론 없음",
+      "noImage": "이미지 없음",
+      "quote": "견적",
+      "risk": "위험",
+      "rule": "같은 금형, 모델, 색상이면 같은 상품입니다. 배경이 달라도 같습니다. 제목만 비슷한 것은 아닙니다.",
+      "ruleTitle": "동일 모델 기준",
+      "searchTerms": "검색어",
+      "styleRow": "스타일 행",
+      "supplier": "공급처",
+      "suppliers": "공급처 스타일 행",
+      "trendEmpty": "아직 가격 스냅샷 없음",
+      "trendSummary": "최근 {{count}}회 확인, 범위 {{min}}에서 {{max}}",
+      "trendTitle": "가격 스냅샷 추세"
+    },
+    "errors": {
+      "circuit": "선정 서비스가 자체 보호를 위해 새 작업을 잠시 멈췄습니다. 나중에 다시 시도하세요.",
+      "forbidden": "이 워크스페이스에서는 선정 모듈을 사용할 수 없습니다.",
+      "image": "이미지를 2 MiB 미만으로 압축하지 못했습니다. 더 작은 이미지를 선택하세요.",
+      "job": "선정 작업이 실패했습니다. 다시 시도하세요.",
+      "number": "유효한 숫자를 입력하세요."
+    },
+    "jobs": {
+      "done": "작업 완료, 데이터를 새로고침 중",
+      "started": "작업 제출됨, 처리 중"
+    },
+    "kpi": {
+      "alerts": "확인할 저가 알림",
+      "monitored": "모니터링 중점 상품",
+      "products": "등록된 상품",
+      "verified": "검증된 공급처"
+    },
+    "monitor": {
+      "commaHint": "여러 단어는 쉼표로 구분하세요",
+      "threshold": "가격 임계값",
+      "tier": "등급",
+      "title": "모니터링 등급"
+    },
+    "negotiate": {
+      "noStyles": "아직 기록할 스타일 행이 없습니다.",
+      "priceRequired": "유효한 협상 하한가를 입력하세요.",
+      "style": "스타일 행 선택",
+      "styleHint": "정확한 스타일 행을 선택하세요. 다른 행은 대신 채워지지 않습니다.",
+      "styleRequired": "구체적인 스타일 행을 선택하세요.",
+      "title": "협상 하한가 기록"
+    },
+    "negotiatedFloor": "협상 하한가",
+    "newCheck": "새 상품 / 중복 확인",
+    "none": "없음",
+    "offline": {
+      "body": "선정 서비스가 지금 오프라인이거나 연결할 수 없습니다. 다른 기능은 계속 작동합니다.",
+      "notConfigured": "이 워크스페이스에는 선정이 아직 설정되지 않았습니다. 다른 기능은 계속 작동합니다.",
+      "timeout": "선정 서비스 응답이 너무 늦었습니다. 잠시 후 다시 시도하세요."
+    },
+    "pager": {
+      "info": "{{page}} / {{pages}} 페이지",
+      "next": "다음",
+      "prev": "이전",
+      "total": "상품 {{total}}개"
+    },
+    "radar": {
+      "allCat": "전체 카테고리",
+      "empty": "레이더 데이터 없음",
+      "monitorRuns": "모니터 실행",
+      "noonRadar": "Noon 레이더",
+      "notMatched": "일치 항목이 없습니다. 반환된 정보:",
+      "offline": "읽기 전용 레이더 피드를 지금 사용할 수 없습니다.",
+      "send": "워크벤치로 보내 확인",
+      "sent": "워크벤치로 보냈습니다",
+      "source": "데이터 출처",
+      "xhsKeywords": "Xiaohongshu 키워드",
+      "xhsNotes": "Xiaohongshu 노트"
+    },
+    "saved": "저장됨, 데이터를 새로고침 중",
+    "sentinel": {
+      "alerts": "알림",
+      "circuitBroken": "회로 차단됨",
+      "circuitNone": "회로 알림 없음",
+      "circuitTitle": "회로 알림",
+      "confirm": "검증하고 등록",
+      "confirmDesc": "스타일 행 이름과 등급을 입력하세요. 확인 후 공개 하한가가 새로고침됩니다.",
+      "confirmTitle": "동일 모델 공급처 검증",
+      "discovered": "발견 가격",
+      "dismiss": "오탐으로 반려",
+      "dismissReason": "사유",
+      "dismissReasonRequired": "사유를 입력하세요.",
+      "drop": "하락폭",
+      "dropValue": "{{amount}} ({{percent}}%)",
+      "floor": "현재 공개 하한가",
+      "foundAt": "발견 시각",
+      "pendingEmpty": "대기 중인 저가 알림 없음",
+      "pendingTitle": "확인할 저가 알림 대기열",
+      "poolEmpty": "모니터링 풀이 비어 있습니다",
+      "poolTitle": "모니터링 풀",
+      "quickScan": "즉시 스캔",
+      "runsEmpty": "아직 점검 기록 없음",
+      "runsTitle": "점검 실행 기록",
+      "scanned": "스캔 수",
+      "styleName": "스타일 행 이름",
+      "styleNameRequired": "스타일 행 이름을 입력하세요.",
+      "tier": {
+        "pending": "대기 등급",
+        "primary": "주 등급"
+      },
+      "tierRole": "등급",
+      "tierRoleRequired": "등급을 선택하세요."
+    },
+    "suppliers": {
+      "category": "카테고리",
+      "categoryAll": "전체 카테고리",
+      "emptyBody": "필터를 조정한 뒤 다시 시도하세요.",
+      "emptyTitle": "조건에 맞는 공급처 없음",
+      "export": "CSV 내보내기",
+      "factory": "공장 프로필",
+      "links": "1688 링크",
+      "missingName": "상점명 누락",
+      "noLinks": "1688 링크 없음",
+      "noProducts": "연결된 상품 없음",
+      "products": "연결된 Noon 상품",
+      "region": "지역",
+      "regionAll": "전체 지역",
+      "search": "공급처, 상점, 스타일 검색",
+      "stage": "협력 단계",
+      "stageAll": "전체 단계",
+      "styleRows": "스타일 행",
+      "stylesEmpty": "스타일 행 없음"
+    },
+    "tabs": {
+      "radar": "선정 레이더",
+      "sentinel": "저가 센티널",
+      "suppliers": "공급처 데이터베이스",
+      "workbench": "선정·공급처 워크벤치"
+    },
+    "tier": {
+      "core": "중점",
+      "off": "꺼짐",
+      "watch": "주시"
+    },
+    "title": "선정 및 공급망",
+    "verify": {
+      "pending": "일괄 보완됨, 검증 필요",
+      "verified": "검증 완료"
+    },
+    "visual": {
+      "desc": "동일 모델 후보를 찾았습니다. 결정하기 전에 두 이미지를 비교하세요.",
+      "hamming": "해밍 거리",
+      "hit": "일치 이미지",
+      "level": "일치 등급",
+      "pool": "과거 공급처 풀",
+      "poolEmpty": "과거 공급처 없음",
+      "query": "조회 이미지",
+      "reject": "다른 모델, 강제 재검색",
+      "rejected": "다른 모델로 기록하고 검색을 계속했습니다.",
+      "reuse": "과거 공급처 재사용",
+      "reused": "과거 공급처를 재사용했습니다.",
+      "title": "시각적 동일 모델 확인"
+    },
+    "workbench": {
+      "emptyBody": "오른쪽 위의 새 상품 / 중복 확인으로 시작하세요.",
+      "emptyTitle": "아직 선정 상품 없음",
+      "filterAll": "모든 검증 상태",
+      "searchPlaceholder": "Noon SKU 또는 제목 검색",
+      "thumbAlt": "{{title}} 썸네일"
+    }
   }
 }

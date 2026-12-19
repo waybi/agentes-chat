@@ -58,6 +58,7 @@ export const SIDEBAR_TOOLS = {
   skills: { to: "/org/$orgId/skills", icon: "bolt" },
   dashboards: { to: "/org/$orgId/dashboards", icon: "chart" },
   taskManager: { to: "/org/$orgId/task-manager", icon: "stageProgress" },
+  sourcing: { to: "/org/$orgId/sourcing", icon: "layers" },
   code: { to: "/org/$orgId/code", icon: "code" },
 } as const satisfies Record<SidebarItem, { to: string; icon: IconName }>;
 

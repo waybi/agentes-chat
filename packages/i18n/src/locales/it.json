@@ -2472,7 +2472,12 @@
     "unreadThreads_other": "Thread: {{count}} con risposte non lette",
     "unreadNotifications_one": "{{count}} notifica non letta",
     "unreadNotifications_many": "{{count}} notifiche non lette",
-    "unreadNotifications_other": "{{count}} notifiche non lette"
+    "unreadNotifications_other": "{{count}} notifiche non lette",
+    "sourcing": "Selezione e acquisti",
+    "moreWhat": {
+      "sourcing": "Banco di selezione e filiera di fornitura",
+      "sourcingPersonal": "Selezione e filiera di fornitura"
+    }
   },
   "aiChoice": {
     "autoEffort": "Sceglie quanto ragionare per ogni attività, con il modello che hai scelto."
@@ -27494,5 +27499,210 @@
     "csvText": "Parole",
     "recorded": "Registrata",
     "watch": "Guarda"
+  },
+  "sourcing": {
+    "actions": {
+      "legacyUi": "Dashboard precedente",
+      "refresh": "Aggiorna"
+    },
+    "check": {
+      "chooseImage": "Scegli immagine",
+      "desc": "Inserisci lo SKU Noon, il titolo e il prezzo. Allega un'immagine per controllare prima i duplicati visivi.",
+      "image": "Immagine del prodotto",
+      "noMatch": "Nessuna corrispondenza. Il prodotto può essere registrato come nuovo.",
+      "price": "Prezzo",
+      "sku": "SKU Noon",
+      "skuPlaceholder": "es. N12345678",
+      "skuRequired": "Inserisci uno SKU Noon.",
+      "submit": "Controlla duplicati",
+      "titleField": "Titolo"
+    },
+    "columns": {
+      "anchor": "Prezzo di ancoraggio",
+      "lastChecked": "Ultimo controllo del prezzo",
+      "monitor": "Livello di monitoraggio",
+      "product": "Prodotto",
+      "publicFloor": "Prezzo minimo pubblico",
+      "verify": "Verifica"
+    },
+    "drawer": {
+      "alerts": "Avvisi di prezzo basso in attesa",
+      "anchor": "Immagine di ancoraggio Noon",
+      "cm3": "Conclusione CM3",
+      "deltaScan": "Scansiona prezzi bassi",
+      "excludeTerms": "Termini esclusi",
+      "findSuppliers": "Trova fornitori (controlla prima i duplicati)",
+      "groupEmpty": "Nessuna riga di stile",
+      "groupExcluded": "Esclusi (excluded_*)",
+      "groupFloor": "Candidati al minimo (floor)",
+      "groupPending": "Fonti in attesa (b_pending)",
+      "groupStable": "Confronto stabile (a_stable)",
+      "label": "Dettagli del prodotto",
+      "link": "Link 1688",
+      "monitor": "Cambia livello di monitoraggio",
+      "noAlerts": "Nessun avviso in attesa",
+      "noCm3": "Ancora nessuna conclusione CM3",
+      "noImage": "Nessuna immagine",
+      "quote": "Preventivo",
+      "risk": "Rischio",
+      "rule": "Stesso stampo, modello e colore fanno lo stesso articolo. Uno sfondo diverso conta comunque. Un titolo simile da solo no.",
+      "ruleTitle": "Regola dello stesso modello",
+      "searchTerms": "Termini di ricerca",
+      "styleRow": "Riga di stile",
+      "supplier": "Fornitore",
+      "suppliers": "Righe di stile per fornitore",
+      "trendEmpty": "Ancora nessun rilevamento prezzi",
+      "trendSummary": "Ultimi {{count}} controlli, intervallo da {{min}} a {{max}}",
+      "trendTitle": "Andamento dei rilevamenti prezzi"
+    },
+    "errors": {
+      "circuit": "Il servizio di selezione ha sospeso i nuovi lavori per proteggersi. Riprova più tardi.",
+      "forbidden": "Questo spazio di lavoro non può usare il modulo di selezione.",
+      "image": "L'immagine non è stata compressa sotto 2 MiB. Scegli un'immagine più piccola.",
+      "job": "Il lavoro di selezione non è riuscito. Riprova.",
+      "number": "Inserisci un numero valido."
+    },
+    "jobs": {
+      "done": "Lavoro terminato, aggiornamento dati",
+      "started": "Lavoro inviato, elaborazione in corso"
+    },
+    "kpi": {
+      "alerts": "Avvisi di prezzo basso da verificare",
+      "monitored": "Prodotti prioritari monitorati",
+      "products": "Prodotti registrati",
+      "verified": "Fonti verificate"
+    },
+    "monitor": {
+      "commaHint": "Separa i termini con virgole",
+      "threshold": "Soglia di prezzo",
+      "tier": "Livello",
+      "title": "Livello di monitoraggio"
+    },
+    "negotiate": {
+      "noStyles": "Ancora nessuna riga di stile da registrare.",
+      "priceRequired": "Inserisci un prezzo minimo negoziato valido.",
+      "style": "Scegli riga di stile",
+      "styleHint": "Scegli la riga di stile esatta. Le altre righe non vengono mai compilate al posto tuo.",
+      "styleRequired": "Scegli una riga di stile specifica.",
+      "title": "Registra prezzo minimo negoziato"
+    },
+    "negotiatedFloor": "Prezzo minimo negoziato",
+    "newCheck": "Nuovo / controllo duplicati",
+    "none": "Nessuno",
+    "offline": {
+      "body": "Il servizio di selezione è offline o irraggiungibile in questo momento. Le altre funzioni continuano a funzionare.",
+      "notConfigured": "La selezione non è ancora configurata in questo spazio di lavoro. Le altre funzioni continuano a funzionare.",
+      "timeout": "Il servizio di selezione ha impiegato troppo a rispondere. Riprova tra poco."
+    },
+    "pager": {
+      "info": "Pagina {{page}} di {{pages}}",
+      "next": "Avanti",
+      "prev": "Indietro",
+      "total": "{{total}} prodotti"
+    },
+    "radar": {
+      "allCat": "Tutte le categorie",
+      "empty": "Nessun dato radar",
+      "monitorRuns": "Esecuzioni del monitor",
+      "noonRadar": "Radar Noon",
+      "notMatched": "Nessuna corrispondenza. Dettagli restituiti:",
+      "offline": "Il feed radar in sola lettura non è disponibile in questo momento.",
+      "send": "Invia al banco e controlla",
+      "sent": "Inviato al banco di lavoro",
+      "source": "Fonte",
+      "xhsKeywords": "Parole chiave Xiaohongshu",
+      "xhsNotes": "Note Xiaohongshu"
+    },
+    "saved": "Salvato, aggiornamento dati",
+    "sentinel": {
+      "alerts": "Avvisi",
+      "circuitBroken": "Circuito aperto",
+      "circuitNone": "Nessun avviso di circuito",
+      "circuitTitle": "Avvisi di circuito",
+      "confirm": "Verifica e aggiungi",
+      "confirmDesc": "Inserisci il nome della riga di stile e il livello. Il minimo pubblico si aggiorna dopo la conferma.",
+      "confirmTitle": "Verifica fonte dello stesso modello",
+      "discovered": "Prezzo trovato",
+      "dismiss": "Scarta come falso",
+      "dismissReason": "Motivo",
+      "dismissReasonRequired": "Inserisci un motivo.",
+      "drop": "Calo",
+      "dropValue": "{{amount}} ({{percent}}%)",
+      "floor": "Minimo pubblico attuale",
+      "foundAt": "Trovato il",
+      "pendingEmpty": "Nessun avviso di prezzo basso in attesa",
+      "pendingTitle": "Avvisi di prezzo basso da verificare",
+      "poolEmpty": "Il pool di monitoraggio è vuoto",
+      "poolTitle": "Pool di monitoraggio",
+      "quickScan": "Scansione rapida",
+      "runsEmpty": "Ancora nessuna tornata di ispezione",
+      "runsTitle": "Tornate di ispezione",
+      "scanned": "Scansionati",
+      "styleName": "Nome della riga di stile",
+      "styleNameRequired": "Inserisci il nome della riga di stile.",
+      "tier": {
+        "pending": "In attesa",
+        "primary": "Primario"
+      },
+      "tierRole": "Livello",
+      "tierRoleRequired": "Scegli un livello."
+    },
+    "suppliers": {
+      "category": "Categoria",
+      "categoryAll": "Tutte le categorie",
+      "emptyBody": "Modifica i filtri e riprova.",
+      "emptyTitle": "Nessun fornitore corrispondente",
+      "export": "Esporta CSV",
+      "factory": "Profilo della fabbrica",
+      "links": "Link 1688",
+      "missingName": "Nome negozio mancante",
+      "noLinks": "Nessun link 1688",
+      "noProducts": "Nessun prodotto collegato",
+      "products": "Prodotti Noon collegati",
+      "region": "Regione",
+      "regionAll": "Tutte le regioni",
+      "search": "Cerca fornitori, negozi o stili",
+      "stage": "Fase di collaborazione",
+      "stageAll": "Tutte le fasi",
+      "styleRows": "Righe di stile",
+      "stylesEmpty": "Nessuna riga di stile"
+    },
+    "tabs": {
+      "radar": "Radar di selezione",
+      "sentinel": "Sentinella prezzi bassi",
+      "suppliers": "Base fornitori",
+      "workbench": "Banco di selezione e fonti"
+    },
+    "tier": {
+      "core": "Prioritario",
+      "off": "Spento",
+      "watch": "Osserva"
+    },
+    "title": "Selezione e filiera di fornitura",
+    "verify": {
+      "pending": "Compilato in blocco, da verificare",
+      "verified": "Verificato"
+    },
+    "visual": {
+      "desc": "È stata trovata una possibile corrispondenza dello stesso modello. Confronta le due immagini prima di decidere.",
+      "hamming": "Distanza di Hamming",
+      "hit": "Immagine trovata",
+      "level": "Livello di corrispondenza",
+      "pool": "Pool storico delle fonti",
+      "poolEmpty": "Nessuna fonte storica",
+      "query": "Immagine interrogata",
+      "reject": "Modello diverso, cerca comunque",
+      "rejected": "Segnato come modello diverso e la ricerca è proseguita.",
+      "reuse": "Riutilizza fonte storica",
+      "reused": "Fonte storica riutilizzata.",
+      "title": "Corrispondenza visiva dello stesso modello"
+    },
+    "workbench": {
+      "emptyBody": "Inizia con Nuovo / controllo duplicati in alto a destra.",
+      "emptyTitle": "Ancora nessun prodotto",
+      "filterAll": "Tutti gli stati di verifica",
+      "searchPlaceholder": "Cerca SKU Noon o titolo",
+      "thumbAlt": "Miniatura di {{title}}"
+    }
   }
 }

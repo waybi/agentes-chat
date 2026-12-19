@@ -2395,7 +2395,12 @@
     "unreadThreads_one": "Threads: {{count}} mit ungelesenen Antworten",
     "unreadThreads_other": "Threads: {{count}} mit ungelesenen Antworten",
     "unreadNotifications_one": "{{count}} ungelesene Benachrichtigung",
-    "unreadNotifications_other": "{{count}} ungelesene Benachrichtigungen"
+    "unreadNotifications_other": "{{count}} ungelesene Benachrichtigungen",
+    "sourcing": "Auswahl und Einkauf",
+    "moreWhat": {
+      "sourcing": "Auswahl- und Lieferketten-Werkbank",
+      "sourcingPersonal": "Auswahl und Lieferkette"
+    }
   },
   "aiChoice": {
     "autoEffort": "Wählt für jede Aufgabe, wie viel nachgedacht wird, mit dem gewählten Modell."
@@ -26638,5 +26643,210 @@
     "csvText": "Gesagt",
     "recorded": "Aufgezeichnet",
     "watch": "Ansehen"
+  },
+  "sourcing": {
+    "actions": {
+      "legacyUi": "Altes Dashboard",
+      "refresh": "Aktualisieren"
+    },
+    "check": {
+      "chooseImage": "Bild wählen",
+      "desc": "Noon-SKU, Titel und Preis eingeben. Ein Bild anhängen, um zuerst visuelle Dubletten zu prüfen.",
+      "image": "Produktbild",
+      "noMatch": "Kein Treffer. Das Produkt kann als neu angelegt werden.",
+      "price": "Preis",
+      "sku": "Noon-SKU",
+      "skuPlaceholder": "z. B. N12345678",
+      "skuRequired": "Noon-SKU eingeben.",
+      "submit": "Dubletten prüfen",
+      "titleField": "Titel"
+    },
+    "columns": {
+      "anchor": "Ankerpreis",
+      "lastChecked": "Letzte Preisprüfung",
+      "monitor": "Überwachungsstufe",
+      "product": "Produkt",
+      "publicFloor": "Öffentlicher Mindestpreis",
+      "verify": "Verifizierung"
+    },
+    "drawer": {
+      "alerts": "Offene Niedrigpreis-Warnungen",
+      "anchor": "Noon-Ankerbild",
+      "cm3": "CM3-Fazit",
+      "deltaScan": "Niedrige Preise scannen",
+      "excludeTerms": "Ausschlussbegriffe",
+      "findSuppliers": "Lieferanten finden (zuerst Dubletten prüfen)",
+      "groupEmpty": "Keine Stilzeilen",
+      "groupExcluded": "Ausgeschlossen (excluded_*)",
+      "groupFloor": "Mindestpreis-Kandidaten (floor)",
+      "groupPending": "Offene Quellen (b_pending)",
+      "groupStable": "Stabiler Vergleich (a_stable)",
+      "label": "Produktdetails",
+      "link": "1688-Link",
+      "monitor": "Überwachungsstufe ändern",
+      "noAlerts": "Keine offenen Warnungen",
+      "noCm3": "Noch kein CM3-Fazit",
+      "noImage": "Kein Bild",
+      "quote": "Angebot",
+      "risk": "Risiko",
+      "rule": "Gleiche Form, Modell und Farbe ergeben denselben Artikel. Ein anderer Hintergrund zählt trotzdem. Ein ähnlicher Titel allein nicht.",
+      "ruleTitle": "Regel für dasselbe Modell",
+      "searchTerms": "Suchbegriffe",
+      "styleRow": "Stilzeile",
+      "supplier": "Lieferant",
+      "suppliers": "Stilzeilen der Lieferanten",
+      "trendEmpty": "Noch keine Preisaufzeichnungen",
+      "trendSummary": "Letzte {{count}} Prüfungen, Spanne von {{min}} bis {{max}}",
+      "trendTitle": "Preisverlauf der Aufzeichnungen"
+    },
+    "errors": {
+      "circuit": "Der Auswahldienst pausiert neue Aufträge zum Selbstschutz. Später erneut versuchen.",
+      "forbidden": "Dieser Arbeitsbereich darf das Auswahlmodul nicht nutzen.",
+      "image": "Das Bild ließ sich nicht unter 2 MiB komprimieren. Ein kleineres Bild wählen.",
+      "job": "Der Auswahlauftrag ist fehlgeschlagen. Erneut versuchen.",
+      "number": "Eine gültige Zahl eingeben."
+    },
+    "jobs": {
+      "done": "Auftrag fertig, Daten werden aktualisiert",
+      "started": "Auftrag gesendet, läuft gerade"
+    },
+    "kpi": {
+      "alerts": "Niedrigpreis-Warnungen zu prüfen",
+      "monitored": "Überwachte Schwerpunktprodukte",
+      "products": "Angelegte Produkte",
+      "verified": "Verifizierte Quellen"
+    },
+    "monitor": {
+      "commaHint": "Begriffe mit Kommas trennen",
+      "threshold": "Preisschwelle",
+      "tier": "Stufe",
+      "title": "Überwachungsstufe"
+    },
+    "negotiate": {
+      "noStyles": "Noch keine Stilzeilen zum Erfassen.",
+      "priceRequired": "Einen gültigen verhandelten Mindestpreis eingeben.",
+      "style": "Stilzeile wählen",
+      "styleHint": "Die genaue Stilzeile wählen. Andere Zeilen werden nie für Sie ausgefüllt.",
+      "styleRequired": "Eine bestimmte Stilzeile wählen.",
+      "title": "Verhandelten Mindestpreis erfassen"
+    },
+    "negotiatedFloor": "Verhandelter Mindestpreis",
+    "newCheck": "Neu / Dublette prüfen",
+    "none": "Keine",
+    "offline": {
+      "body": "Der Auswahldienst ist gerade offline oder nicht erreichbar. Andere Funktionen laufen weiter.",
+      "notConfigured": "Auswahl ist in diesem Arbeitsbereich noch nicht eingerichtet. Andere Funktionen laufen weiter.",
+      "timeout": "Der Auswahldienst hat zu lange gebraucht. Gleich erneut versuchen."
+    },
+    "pager": {
+      "info": "Seite {{page}} von {{pages}}",
+      "next": "Weiter",
+      "prev": "Zurück",
+      "total": "{{total}} Produkte"
+    },
+    "radar": {
+      "allCat": "Alle Kategorien",
+      "empty": "Keine Radar-Daten",
+      "monitorRuns": "Monitor-Läufe",
+      "noonRadar": "Noon-Radar",
+      "notMatched": "Kein Treffer. Zurückgegebene Details:",
+      "offline": "Der schreibgeschützte Radar-Feed ist gerade nicht verfügbar.",
+      "send": "An Werkbank senden und prüfen",
+      "sent": "An die Werkbank gesendet",
+      "source": "Quelle",
+      "xhsKeywords": "Xiaohongshu-Schlagwörter",
+      "xhsNotes": "Xiaohongshu-Notizen"
+    },
+    "saved": "Gespeichert, Daten werden aktualisiert",
+    "sentinel": {
+      "alerts": "Warnungen",
+      "circuitBroken": "Schutzschalter offen",
+      "circuitNone": "Keine Schutzschalter-Warnungen",
+      "circuitTitle": "Schutzschalter-Warnungen",
+      "confirm": "Prüfen und aufnehmen",
+      "confirmDesc": "Name der Stilzeile und Stufe eingeben. Der öffentliche Mindestpreis wird nach der Bestätigung aktualisiert.",
+      "confirmTitle": "Quelle desselben Modells prüfen",
+      "discovered": "Gefundener Preis",
+      "dismiss": "Als falsch ablehnen",
+      "dismissReason": "Grund",
+      "dismissReasonRequired": "Einen Grund eingeben.",
+      "drop": "Rückgang",
+      "dropValue": "{{amount}} ({{percent}}%)",
+      "floor": "Aktueller öffentlicher Mindestpreis",
+      "foundAt": "Gefunden am",
+      "pendingEmpty": "Keine offenen Niedrigpreis-Warnungen",
+      "pendingTitle": "Niedrigpreis-Warnungen zu prüfen",
+      "poolEmpty": "Der Überwachungspool ist leer",
+      "poolTitle": "Überwachungspool",
+      "quickScan": "Schnellscan",
+      "runsEmpty": "Noch keine Prüfläufe",
+      "runsTitle": "Prüfläufe",
+      "scanned": "Geprüft",
+      "styleName": "Name der Stilzeile",
+      "styleNameRequired": "Namen der Stilzeile eingeben.",
+      "tier": {
+        "pending": "Offen",
+        "primary": "Primär"
+      },
+      "tierRole": "Stufe",
+      "tierRoleRequired": "Eine Stufe wählen."
+    },
+    "suppliers": {
+      "category": "Kategorie",
+      "categoryAll": "Alle Kategorien",
+      "emptyBody": "Filter anpassen und erneut versuchen.",
+      "emptyTitle": "Keine passenden Lieferanten",
+      "export": "CSV exportieren",
+      "factory": "Fabrikprofil",
+      "links": "1688-Links",
+      "missingName": "Shopname fehlt",
+      "noLinks": "Keine 1688-Links",
+      "noProducts": "Keine verknüpften Produkte",
+      "products": "Verknüpfte Noon-Produkte",
+      "region": "Gebiet",
+      "regionAll": "Alle Regionen",
+      "search": "Lieferanten, Shops oder Stile suchen",
+      "stage": "Kooperationsstufe",
+      "stageAll": "Alle Stufen",
+      "styleRows": "Stilzeilen",
+      "stylesEmpty": "Keine Stilzeilen"
+    },
+    "tabs": {
+      "radar": "Auswahlradar",
+      "sentinel": "Niedrigpreis-Wächter",
+      "suppliers": "Lieferantenbasis",
+      "workbench": "Auswahl- und Quellenwerkbank"
+    },
+    "tier": {
+      "core": "Schwerpunkt",
+      "off": "Aus",
+      "watch": "Beobachten"
+    },
+    "title": "Auswahl und Lieferkette",
+    "verify": {
+      "pending": "Per Stapel gefüllt, Prüfung offen",
+      "verified": "Verifiziert"
+    },
+    "visual": {
+      "desc": "Eine mögliche Übereinstimmung desselben Modells wurde gefunden. Beide Bilder vergleichen, bevor Sie entscheiden.",
+      "hamming": "Hamming-Abstand",
+      "hit": "Trefferbild",
+      "level": "Trefferstufe",
+      "pool": "Historischer Quellenpool",
+      "poolEmpty": "Keine historischen Quellen",
+      "query": "Abfragebild",
+      "reject": "Anderes Modell, trotzdem suchen",
+      "rejected": "Als anderes Modell markiert und die Suche ging weiter.",
+      "reuse": "Historische Quelle wiederverwenden",
+      "reused": "Historische Quelle wiederverwendet.",
+      "title": "Visuelle Übereinstimmung desselben Modells"
+    },
+    "workbench": {
+      "emptyBody": "Beginnen Sie mit Neu / Dublette prüfen oben rechts.",
+      "emptyTitle": "Noch keine Produkte",
+      "filterAll": "Alle Verifizierungsstände",
+      "searchPlaceholder": "Noon-SKU oder Titel suchen",
+      "thumbAlt": "Vorschaubild von {{title}}"
+    }
   }
 }
