@@ -95,23 +95,38 @@ export function ChannelPinsButton({
   channelId,
   channelName,
   sheet,
+  open,
+  onOpenChange,
+  hideTrigger,
 }: {
   channelId: string;
   channelName: string;
   sheet?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  hideTrigger?: boolean;
 }) {
   const { t } = useTranslation();
   return (
-    <PinsPopover channelId={channelId} channelName={channelName} align="end" sheet={sheet}>
-      <Button
-        variant="tool"
-        size="xs"
-        iconOnly
-        icon="pin"
-        className="channel__icon channel__pin"
-        aria-label={t("channel.header.pins")}
-        title={t("channel.header.pins")}
-      />
+    <PinsPopover
+      channelId={channelId}
+      channelName={channelName}
+      align="end"
+      sheet={sheet}
+      open={open}
+      onOpenChange={onOpenChange}
+    >
+      {hideTrigger ? null : (
+        <Button
+          variant="tool"
+          size="xs"
+          iconOnly
+          icon="pin"
+          className="channel__icon channel__pin"
+          aria-label={t("channel.header.pins")}
+          title={t("channel.header.pins")}
+        />
+      )}
     </PinsPopover>
   );
 }
@@ -127,6 +142,8 @@ function PinsPopover({
   threadId,
   align,
   sheet,
+  open: controlledOpen,
+  onOpenChange: controlledOnOpenChange,
   children,
 }: {
   channelId: string;
@@ -135,14 +152,18 @@ function PinsPopover({
   threadId?: string;
   align: "start" | "end";
   sheet?: boolean;
-  children: ReactElement<{ onClick?: () => void }>;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  children?: ReactElement<{ onClick?: () => void }> | null;
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const actions = useChannelActions();
   const pin = usePinMessage(org.id);
-  const [open, setOpen] = useState(false);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const open = controlledOpen ?? uncontrolledOpen;
+  const setOpen = controlledOnOpenChange ?? setUncontrolledOpen;
   const pins = pinsIn(usePins(org.id, channelId).data ?? [], threadId);
   const mayUnpin = can(org, "post");
   const go = (p: MessagePin) => {

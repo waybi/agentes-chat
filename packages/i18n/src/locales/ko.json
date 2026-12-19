@@ -2844,7 +2844,8 @@
       "pins": "고정된 메시지",
       "showDetails": "세부 정보 보기",
       "hideDetails": "세부 정보 숨기기",
-      "more": "옵션 더보기"
+      "more": "옵션 더보기",
+      "moreActions": "채널 추가 작업"
     },
     "membersAgents": "에이전트",
     "you": "나",
@@ -10671,7 +10672,10 @@
     "side": {
       "label": "스레드",
       "expand": "전체 화면으로 열기",
-      "close": "패널 닫기"
+      "close": "패널 닫기",
+      "hideMessages": "메시지 영역 숨기기",
+      "showMessages": "메시지 영역 표시",
+      "showMessagesShort": "메시지"
     },
     "view": {
       "in": "#{{channel}}의 스레드",

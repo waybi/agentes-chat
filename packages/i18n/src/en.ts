@@ -3357,6 +3357,8 @@ export const en = {
       hideDetails: "Hide details",
       /** The header's ⋯: the conversation's own actions, its background among them. */
       more: "More options",
+      /** Overflow menu when the channel header narrows beside a split pane. */
+      moreActions: "More channel actions",
     },
     membersAgents: "Agents",
     you: "you",
@@ -12123,6 +12125,12 @@ export const en = {
       label: "Thread",
       expand: "Open full screen",
       close: "Close panel",
+      /** Hide the left messages column so the docked thread pane fills the full width. */
+      hideMessages: "Hide messages pane",
+      /** Restore the left messages column beside the docked thread pane. */
+      showMessages: "Show messages pane",
+      /** Short button label shown while the left messages column is collapsed. */
+      showMessagesShort: "Show messages",
     },
     view: {
       in: "thread in #{{channel}}",

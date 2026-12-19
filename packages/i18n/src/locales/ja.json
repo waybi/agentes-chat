@@ -2844,7 +2844,8 @@
       "pins": "ピン留めしたメッセージ",
       "showDetails": "詳細を表示",
       "hideDetails": "詳細を隠す",
-      "more": "その他のオプション"
+      "more": "その他のオプション",
+      "moreActions": "チャンネルのその他の操作"
     },
     "membersAgents": "エージェント",
     "you": "あなた",
@@ -10677,7 +10678,10 @@
     "side": {
       "label": "スレッド",
       "expand": "全画面で開く",
-      "close": "パネルを閉じる"
+      "close": "パネルを閉じる",
+      "hideMessages": "メッセージ欄を非表示",
+      "showMessages": "メッセージ欄を表示",
+      "showMessagesShort": "メッセージ"
     },
     "view": {
       "in": "#{{channel}}のスレッド",

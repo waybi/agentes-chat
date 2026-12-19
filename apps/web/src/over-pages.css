@@ -1012,13 +1012,24 @@ html:not([data-pointer]) .wiki-link:focus-visible {
 }
 .shell__pages:has(> :is(.digest-pane, .thread-panel--split)) .channel__name {
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.shell__pages:has(> :is(.digest-pane, .thread-panel--split))
+  .channel__line:has(> .channel__views)
+  > .dm-who
+  > .dm-who__text
+  > .channel__title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
 }
 .shell__pages:has(> :is(.digest-pane, .thread-panel--split)) .channel__views {
   flex: none;
   margin-inline-end: auto;
 }
 .shell__pages:has(> :is(.digest-pane, .thread-panel--split)) .channel__acts {
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   min-width: 0;
 }
 @container ch-head (max-width: 680px) {
@@ -1036,21 +1047,24 @@ html:not([data-pointer]) .wiki-link:focus-visible {
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
-  .shell__pages:has(> :is(.digest-pane, .thread-panel--split)) .stretch-pill {
-    flex-shrink: 1;
-    min-width: 0;
-    max-width: 170px;
-    padding: 0 4px 0 8px;
-    gap: 4px;
-    font-size: 11px;
+}
+@container ch-head (max-width: 460px) {
+  .shell__pages:has(> :is(.digest-pane, .thread-panel--split)) .channel__header {
+    padding-inline: var(--space-2);
   }
-  .shell__pages:has(> :is(.digest-pane, .thread-panel--split)) .stretch-pill__label {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .shell__pages:has(> :is(.digest-pane, .thread-panel--split)) .channel__line {
+    gap: var(--space-1);
   }
-  .shell__pages:has(> :is(.digest-pane, .thread-panel--split)) .stretch-pill__stop {
-    flex-shrink: 0;
+  .shell__pages:has(> :is(.digest-pane, .thread-panel--split)) .channel__head-text {
+    padding: 0 var(--space-2) 0 var(--space-1);
+  }
+  .shell__pages:has(> :is(.digest-pane, .thread-panel--split)) .channel__views .ac-tabs__tab {
+    padding-inline: var(--space-2);
+  }
+}
+@container ch-head (max-width: 390px) {
+  .shell__pages:has(> :is(.digest-pane, .thread-panel--split)) .channel__views .ac-count {
+    display: none;
   }
 }
 /* Remove reserved right scrollbar gutter in left chat column so cards sit symmetrically beside the split divider */
@@ -1089,6 +1103,22 @@ html:not([data-pointer]) .wiki-link:focus-visible {
   flex-basis: var(--thread-pane-w, 68%);
   min-width: 420px;
   max-width: 78%;
+}
+/* Collapse the left messages column so the docked thread pane spans the full content width */
+.shell__pages:has(> .thread-panel--split[data-main-collapsed="true"]) > .shell__main {
+  display: none;
+}
+.thread-panel.thread-panel--split[data-main-collapsed="true"],
+.thread-panel.thread-panel--split.thread-panel--workbench[data-main-collapsed="true"] {
+  flex: 1 1 100%;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-shadow: none;
+}
+.thread-panel.thread-panel--split[data-main-collapsed="true"]::before,
+.thread-panel.thread-panel--split[data-main-collapsed="true"] > .digest-pane__grip {
+  display: none;
 }
 .thread-panel.thread-panel--workbench .channel__messages > article,
 .thread-panel.thread-panel--workbench .channel__composer > * {
@@ -1158,6 +1188,45 @@ html:not([data-pointer]) .wiki-link:focus-visible {
   background: var(--raised);
   color: var(--ink);
   box-shadow: var(--glass-float-shadow-hover);
+}
+.thread-panel .thread-head__split-toggle.ac-btn {
+  flex-shrink: 0;
+  height: var(--control-h-sm);
+  border-radius: var(--radius-full);
+  background: var(--glass-float-bg);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: var(--glass-float-shadow);
+  color: var(--ink2);
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.12s ease;
+}
+.thread-panel .thread-head__split-toggle.ac-btn.ac-btn--icon {
+  width: var(--control-h-sm);
+  padding: 0;
+}
+.thread-panel .thread-head__split-toggle.ac-btn:not(.ac-btn--icon) {
+  padding: 0 var(--space-3);
+  gap: 6px;
+  font-size: var(--text-fine);
+  font-weight: 550;
+}
+.thread-panel .thread-head__split-toggle.ac-btn:hover {
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: var(--glass-float-shadow-hover);
+}
+.thread-panel .thread-head__split-toggle.ac-btn[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: var(--glass-float-shadow);
+}
+.thread-panel .thread-head__split-toggle.ac-btn[aria-pressed="true"]:hover {
+  background: color-mix(in srgb, var(--accent) 16%, var(--raised));
+  color: var(--accent);
 }
 .thread-panel .thread-head__tools > .ac-btn.ac-btn--icon[aria-pressed="true"],
 .thread-panel .thread-head__tools > .ac-btn.ac-btn--icon[aria-pressed="true"]:hover {

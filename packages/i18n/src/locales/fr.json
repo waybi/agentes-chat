@@ -3074,7 +3074,8 @@
       "pins": "Messages épinglés",
       "showDetails": "Afficher les détails",
       "hideDetails": "Masquer les détails",
-      "more": "Plus d'options"
+      "more": "Plus d'options",
+      "moreActions": "Plus d'actions du canal"
     },
     "membersAgents": "Agents",
     "you": "vous",
@@ -11528,7 +11529,10 @@
     "side": {
       "label": "Fil",
       "expand": "Ouvrir en plein écran",
-      "close": "Fermer le panneau"
+      "close": "Fermer le panneau",
+      "hideMessages": "Masquer le volet des messages",
+      "showMessages": "Afficher le volet des messages",
+      "showMessagesShort": "Afficher les messages"
     },
     "view": {
       "in": "fil dans #{{channel}}",

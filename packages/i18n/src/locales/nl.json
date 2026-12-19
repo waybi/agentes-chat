@@ -2958,7 +2958,8 @@
       "pins": "Vastgezette berichten",
       "showDetails": "Details tonen",
       "hideDetails": "Details verbergen",
-      "more": "Meer opties"
+      "more": "Meer opties",
+      "moreActions": "Meer kanaalacties"
     },
     "membersAgents": "Agents",
     "you": "jij",
@@ -11170,7 +11171,10 @@
     "side": {
       "label": "Thread",
       "expand": "Volledig scherm openen",
-      "close": "Paneel sluiten"
+      "close": "Paneel sluiten",
+      "hideMessages": "Berichtendeel verbergen",
+      "showMessages": "Berichtendeel tonen",
+      "showMessagesShort": "Berichten"
     },
     "view": {
       "in": "thread in #{{channel}}",

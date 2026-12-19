@@ -2844,7 +2844,8 @@
       "pins": "Pesan yang disematkan",
       "showDetails": "Tampilkan detail",
       "hideDetails": "Sembunyikan detail",
-      "more": "Opsi lainnya"
+      "more": "Opsi lainnya",
+      "moreActions": "Tindakan saluran lainnya"
     },
     "membersAgents": "Agen",
     "you": "kamu",
@@ -10730,7 +10731,10 @@
     "side": {
       "label": "Utas",
       "expand": "Buka layar penuh",
-      "close": "Tutup panel"
+      "close": "Tutup panel",
+      "hideMessages": "Sembunyikan panel pesan",
+      "showMessages": "Tampilkan panel pesan",
+      "showMessagesShort": "Pesan"
     },
     "view": {
       "in": "utas di #{{channel}}",

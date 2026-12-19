@@ -3072,7 +3072,8 @@
       "pins": "Mensajes fijados",
       "showDetails": "Mostrar detalles",
       "hideDetails": "Ocultar detalles",
-      "more": "Más opciones"
+      "more": "Más opciones",
+      "moreActions": "Más acciones del canal"
     },
     "membersAgents": "Agentes",
     "you": "tú",
@@ -11479,7 +11480,10 @@
     "side": {
       "label": "Hilo",
       "expand": "Abrir en pantalla completa",
-      "close": "Cerrar panel"
+      "close": "Cerrar panel",
+      "hideMessages": "Ocultar panel de mensajes",
+      "showMessages": "Mostrar panel de mensajes",
+      "showMessagesShort": "Mensajes"
     },
     "view": {
       "in": "hilo en #{{channel}}",

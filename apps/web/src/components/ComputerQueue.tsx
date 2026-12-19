@@ -583,6 +583,7 @@ export function QueueButton({
           className={signal ? "cq-btn brw-dm" : "cq-btn"}
           data-state={signal?.state}
           style={signal?.style}
+          title={queueButtonText(t, q.data)}
           onClick={() => setOpen(true)}
         >
           <span className="cq-btn__label">{queueButtonText(t, q.data)}</span>

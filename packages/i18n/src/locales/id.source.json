@@ -64853,5 +64853,17 @@
   },
   "threads.work.titleOne": {
     "value": "An agent is working in “{{title}}”"
+  },
+  "channel.header.moreActions": {
+    "value": "More channel actions"
+  },
+  "threads.side.hideMessages": {
+    "value": "Hide messages pane"
+  },
+  "threads.side.showMessages": {
+    "value": "Show messages pane"
+  },
+  "threads.side.showMessagesShort": {
+    "value": "Show messages"
   }
 }

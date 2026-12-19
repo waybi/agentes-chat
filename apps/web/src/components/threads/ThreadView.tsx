@@ -26,6 +26,7 @@ import { ActorAvatar } from "@/components/AgentAvatar";
 import { actorKey, useActors } from "@/components/actors";
 import { NavToggle } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
+import { useSplitPane } from "@/components/SidePanel";
 import { useDirectory } from "@/hooks/useDirectory";
 import { publicOrigin } from "@/lib/public-origin";
 import { useToast } from "@/lib/toast";
@@ -143,6 +144,7 @@ export function ThreadHeader({
   const toast = useToast();
   const controls = useThreadControls();
   const flows = useThreadFlows();
+  const splitPane = useSplitPane();
   const navigate = useNavigate();
   const channelParams = { orgId: org.id, channelId: thread.channelId };
   const where = useThreadWhere(thread);
@@ -177,6 +179,21 @@ export function ThreadHeader({
             title={t("threads.view.backToResults")}
             onClick={onBack}
           />
+        )}
+        {onClose && splitPane?.split && (
+          <Button
+            size="xs"
+            variant="tool"
+            icon="sidebar"
+            iconOnly={!splitPane.mainCollapsed}
+            className="thread-head__split-toggle"
+            aria-label={t(splitPane.mainCollapsed ? "threads.side.showMessages" : "threads.side.hideMessages")}
+            aria-pressed={splitPane.mainCollapsed}
+            title={t(splitPane.mainCollapsed ? "threads.side.showMessages" : "threads.side.hideMessages")}
+            onClick={splitPane.toggleMainCollapsed}
+          >
+            {splitPane.mainCollapsed ? t("threads.side.showMessagesShort") : null}
+          </Button>
         )}
         <span className="thread-head__who" aria-hidden="true">
           {people.length > 0 ? (

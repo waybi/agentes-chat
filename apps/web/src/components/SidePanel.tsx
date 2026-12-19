@@ -1,10 +1,14 @@
 import { cx } from "@agenteschat/ui";
 import {
   type CSSProperties,
+  createContext,
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
   type RefObject,
+  useContext,
+  useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -13,6 +17,22 @@ import { useTranslation } from "react-i18next";
 import { useMediaQuery } from "@/components/NavDrawer";
 import { useModalSheet } from "@/hooks/useModalSheet";
 import { endLanding, leaveAnimated, takeOverLeaving } from "@/lib/leave";
+
+export interface SplitPaneControl {
+  /** True when the panel is docked as a desktop split column beside `.shell__main`. */
+  split: boolean;
+  /** True when `.shell__main` (left messages pane) is hidden so the split pane spans 100% width. */
+  mainCollapsed: boolean;
+  toggleMainCollapsed: () => void;
+  setMainCollapsed: (collapsed: boolean) => void;
+}
+
+const SplitPaneContext = createContext<SplitPaneControl | null>(null);
+
+/** Read the enclosing split `SidePanel`'s collapse control (null outside a docked split panel). */
+export function useSplitPane(): SplitPaneControl | null {
+  return useContext(SplitPaneContext);
+}
 
 /** How long rows arriving in a pane that just opened still rise in turn (a thread's replies loading after it lands). */
 const LANDING_MS = 1200;
@@ -76,6 +96,7 @@ export function SidePanel({
   const scrim = useRef<HTMLButtonElement>(null);
   const [panePct, setPanePct] = useState<number>(() => readSavedThreadPct(storageKey, defaultPct, minPct, maxPct));
   const [dragging, setDragging] = useState(false);
+  const [mainCollapsed, setMainCollapsed] = useState(false);
   // The desktop's reading pane: the sidebar keeps working beside it, so a conversation opens on the first click there
   // instead of the scrim eating it. The phone keeps the full-screen sheet (a dialog over the app).
   const wide = useMediaQuery("(min-width: 861px)");
@@ -96,6 +117,18 @@ export function SidePanel({
   const pagesEl = wantsSplit ? pagesState.el : null;
   const awaitingPages = wantsSplit && !pagesState.resolved;
   const isSplitDocked = Boolean(pagesEl);
+  useEffect(() => {
+    if (!isSplitDocked) setMainCollapsed(false);
+  }, [isSplitDocked]);
+  const splitControl = useMemo<SplitPaneControl>(
+    () => ({
+      split: isSplitDocked,
+      mainCollapsed: isSplitDocked && mainCollapsed,
+      toggleMainCollapsed: () => setMainCollapsed((prev) => !prev),
+      setMainCollapsed,
+    }),
+    [isSplitDocked, mainCollapsed],
+  );
   const modal = !isSplitDocked && (!wide || Boolean(container));
   useModalSheet(ref, ".thread-panel__scrim", { modal, enabled: !isSplitDocked && !awaitingPages });
   useLayoutEffect(() => {
@@ -182,17 +215,20 @@ export function SidePanel({
         aria-label={label}
         data-in-address={inAddress ? "" : undefined}
         data-dragging={dragging || undefined}
+        data-main-collapsed={mainCollapsed ? "true" : undefined}
         style={{ "--thread-pane-w": `${panePct}%` } as CSSProperties}
       >
-        <div
-          className="digest-pane__grip"
-          aria-hidden="true"
-          onPointerDown={onGripDown}
-          onPointerMove={onGripMove}
-          onPointerUp={onGripUp}
-          onPointerCancel={onGripUp}
-        />
-        {children}
+        {!mainCollapsed && (
+          <div
+            className="digest-pane__grip"
+            aria-hidden="true"
+            onPointerDown={onGripDown}
+            onPointerMove={onGripMove}
+            onPointerUp={onGripUp}
+            onPointerCancel={onGripUp}
+          />
+        )}
+        <SplitPaneContext.Provider value={splitControl}>{children}</SplitPaneContext.Provider>
       </aside>,
       pagesEl,
     );

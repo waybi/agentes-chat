@@ -3189,7 +3189,8 @@
       "pins": "Przypięte wiadomości",
       "showDetails": "Pokaż szczegóły",
       "hideDetails": "Ukryj szczegóły",
-      "more": "Więcej opcji"
+      "more": "Więcej opcji",
+      "moreActions": "Więcej działań kanału"
     },
     "membersAgents": "Agenci",
     "you": "ty",
@@ -11933,7 +11934,10 @@
     "side": {
       "label": "Wątek",
       "expand": "Otwórz na pełnym ekranie",
-      "close": "Zamknij panel"
+      "close": "Zamknij panel",
+      "hideMessages": "Ukryj panel wiadomości",
+      "showMessages": "Pokaż panel wiadomości",
+      "showMessagesShort": "Wiadomości"
     },
     "view": {
       "in": "wątek na #{{channel}}",

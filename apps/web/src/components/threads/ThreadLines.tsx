@@ -376,17 +376,25 @@ export function ChannelThreadsButton({
   channelId,
   channelName,
   sheet,
+  open: controlledOpen,
+  onOpenChange: controlledOnOpenChange,
+  hideTrigger,
 }: {
   channelId: string;
   channelName: string;
   sheet?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  hideTrigger?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const navigate = useNavigate();
   const actions = useChannelActions();
-  const [open, setOpen] = useState(false);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const open = controlledOpen ?? uncontrolledOpen;
+  const setOpen = controlledOnOpenChange ?? setUncontrolledOpen;
   const list = useChannelThreads(org.id, channelId, "all");
   const archived = useChannelThreads(org.id, channelId, "archived");
   const threads = list.data?.threads ?? [];
@@ -418,17 +426,19 @@ export function ChannelThreadsButton({
         </div>
       }
       trigger={
-        <Button
-          variant="tool"
-          size="xs"
-          iconOnly
-          className="channel__icon channel__threads"
-          aria-label={t("threads.popover.button", { count: threads.length })}
-          title={t("threads.popover.title")}
-        >
-          <Icon name="thread" />
-          {threads.length > 0 && <CountBadge className="channel__icon-count">{count}</CountBadge>}
-        </Button>
+        hideTrigger ? null : (
+          <Button
+            variant="tool"
+            size="xs"
+            iconOnly
+            className="channel__icon channel__threads"
+            aria-label={t("threads.popover.button", { count: threads.length })}
+            title={t("threads.popover.title")}
+          >
+            <Icon name="thread" />
+            {threads.length > 0 && <CountBadge className="channel__icon-count">{count}</CountBadge>}
+          </Button>
+        )
       }
     >
       {threads.length === 0 && <p className="thread-pop__empty">{t("threads.popover.empty")}</p>}

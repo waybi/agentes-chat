@@ -16,6 +16,7 @@
   line-height: 1;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  overflow: hidden;
   flex-shrink: 0;
 }
 
@@ -84,5 +85,41 @@
     padding: 0 var(--space-1);
     gap: var(--space-1);
     font-size: 11px;
+  }
+}
+
+/* Compact cleanly inside narrow channel/DM headers (e.g. beside a docked split pane) without crushing into a sliver. */
+@container ch-head (max-width: 820px) {
+  .stretch-pill {
+    max-width: 150px;
+    padding: 0 6px 0 8px;
+    gap: 4px;
+    font-size: 11px;
+  }
+  .stretch-pill__label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .stretch-pill__stop {
+    flex-shrink: 0;
+  }
+}
+
+@container ch-head (max-width: 680px) {
+  .stretch-pill {
+    flex-shrink: 0;
+    max-width: none;
+    min-width: var(--control-h-sm);
+    padding: 0;
+    justify-content: center;
+    gap: 0;
+  }
+  .stretch-pill:has(> .stretch-pill__stop) {
+    padding: 0 5px 0 8px;
+    gap: 5px;
+  }
+  .stretch-pill__label {
+    display: none;
   }
 }

@@ -265,6 +265,7 @@ html:not([data-pointer]) .cq__open:focus-visible {
 
 /* The header's "Computador · 4 aguardando": the computer and its count alone where the header is narrow. */
 .cq-btn.ac-btn {
+  flex-shrink: 0;
   white-space: nowrap;
 }
 .cq-btn .cq-btn__count {
@@ -280,6 +281,23 @@ html:not([data-pointer]) .cq__open:focus-visible {
     white-space: nowrap;
   }
   /* CountChip's own display: its text-box centring trims a block container, never an inline-flex box. */
+  .cq-btn .cq-btn__count {
+    display: inline-block;
+  }
+}
+@container ch-head (max-width: 820px) {
+  .cq-btn.ac-btn {
+    gap: 4px;
+    padding: 0 8px;
+  }
+  .cq-btn .cq-btn__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
   .cq-btn .cq-btn__count {
     display: inline-block;
   }

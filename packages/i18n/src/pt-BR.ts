@@ -3139,6 +3139,7 @@ export const ptBR = {
       showDetails: "Mostrar detalhes",
       hideDetails: "Esconder detalhes",
       more: "Mais opções",
+      moreActions: "Mais ações do canal",
     },
     membersAgents: "Agentes",
     you: "você",
@@ -11864,6 +11865,9 @@ export const ptBR = {
       label: "Thread",
       expand: "Abrir em tela cheia",
       close: "Fechar painel",
+      hideMessages: "Ocultar painel de mensagens",
+      showMessages: "Mostrar painel de mensagens",
+      showMessagesShort: "Mensagens",
     },
     view: {
       in: "thread em #{{channel}}",

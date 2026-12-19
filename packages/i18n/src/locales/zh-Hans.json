@@ -2844,7 +2844,8 @@
       "pins": "置顶消息",
       "showDetails": "显示详情",
       "hideDetails": "隐藏详情",
-      "more": "更多选项"
+      "more": "更多选项",
+      "moreActions": "更多频道操作"
     },
     "membersAgents": "智能体",
     "you": "你",
@@ -10720,7 +10721,10 @@
     "side": {
       "label": "话题",
       "expand": "全屏打开",
-      "close": "关闭面板"
+      "close": "关闭面板",
+      "hideMessages": "隐藏左侧消息区",
+      "showMessages": "显示左侧消息区",
+      "showMessagesShort": "显示消息区"
     },
     "view": {
       "in": "#{{channel}} 中的话题",

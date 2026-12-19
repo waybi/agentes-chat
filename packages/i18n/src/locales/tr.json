@@ -2957,7 +2957,8 @@
       "pins": "Sabitlenen mesajlar",
       "showDetails": "Ayrıntıları göster",
       "hideDetails": "Ayrıntıları gizle",
-      "more": "Diğer seçenekler"
+      "more": "Diğer seçenekler",
+      "moreActions": "Diğer kanal işlemleri"
     },
     "membersAgents": "Ajanlar",
     "you": "siz",
@@ -11063,7 +11064,10 @@
     "side": {
       "label": "İleti dizisi",
       "expand": "Tam ekran aç",
-      "close": "Paneli kapat"
+      "close": "Paneli kapat",
+      "hideMessages": "Mesaj alanını gizle",
+      "showMessages": "Mesaj alanını göster",
+      "showMessagesShort": "Mesajlar"
     },
     "view": {
       "in": "#{{channel}} kanalında ileti dizisi",

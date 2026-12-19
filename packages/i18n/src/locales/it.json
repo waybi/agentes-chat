@@ -3072,7 +3072,8 @@
       "pins": "Messaggi fissati",
       "showDetails": "Mostra i dettagli",
       "hideDetails": "Nascondi i dettagli",
-      "more": "Altre opzioni"
+      "more": "Altre opzioni",
+      "moreActions": "Altre azioni del canale"
     },
     "membersAgents": "Agenti",
     "you": "tu",
@@ -11556,7 +11557,10 @@
     "side": {
       "label": "Thread",
       "expand": "Apri a schermo intero",
-      "close": "Chiudi pannello"
+      "close": "Chiudi pannello",
+      "hideMessages": "Nascondi riquadro messaggi",
+      "showMessages": "Mostra riquadro messaggi",
+      "showMessagesShort": "Messaggi"
     },
     "view": {
       "in": "thread in #{{channel}}",

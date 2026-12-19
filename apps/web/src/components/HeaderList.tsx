@@ -31,15 +31,15 @@ export function HeaderList({
   align: "start" | "end";
   /** The popover's. */
   className: string;
-  /** A button. */
-  trigger: ReactElement<{ onClick?: () => void }>;
+  /** A button (optional when `sheet` is controlled externally, e.g. from an overflow menu). */
+  trigger?: ReactElement<{ onClick?: () => void }> | null;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
   if (sheet)
     return (
       <>
-        {cloneElement(trigger, { onClick: () => onOpenChange(true) })}
+        {trigger ? cloneElement(trigger, { onClick: () => onOpenChange(true) }) : null}
         <Dialog open={open} onOpenChange={onOpenChange} title={title} closeLabel={t("common.close")}>
           <DialogBody>
             {/* One block: the list's parts keep their own spacing, not the body's gap between each. */}
@@ -48,6 +48,7 @@ export function HeaderList({
         </Dialog>
       </>
     );
+  if (!trigger) return null;
   return (
     <Popover
       open={open}

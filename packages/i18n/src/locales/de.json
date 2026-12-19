@@ -2961,7 +2961,8 @@
       "pins": "Angeheftete Nachrichten",
       "showDetails": "Details zeigen",
       "hideDetails": "Details ausblenden",
-      "more": "Weitere Optionen"
+      "more": "Weitere Optionen",
+      "moreActions": "Weitere Kanalaktionen"
     },
     "membersAgents": "Agenten",
     "you": "du",
@@ -11130,7 +11131,10 @@
     "side": {
       "label": "Thread",
       "expand": "Im Vollbild öffnen",
-      "close": "Bereich schließen"
+      "close": "Bereich schließen",
+      "hideMessages": "Nachrichtenbereich ausblenden",
+      "showMessages": "Nachrichtenbereich einblenden",
+      "showMessagesShort": "Nachrichten"
     },
     "view": {
       "in": "Thread in #{{channel}}",

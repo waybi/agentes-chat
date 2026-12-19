@@ -56,12 +56,20 @@ export function ConversationMoreMenu({ build }: { build: () => MenuEntry[] }) {
  * A channel header's name as the trigger of the same list (`children`: its # and its name), a chevron after it: a
  * press opens what a ⋯ held, and the right click on the name still does too.
  */
-export function ConversationNameMenu({ build, children }: { build: () => MenuEntry[]; children: ReactNode }) {
+export function ConversationNameMenu({
+  build,
+  title,
+  children,
+}: {
+  build: () => MenuEntry[];
+  title?: string;
+  children: ReactNode;
+}) {
   return (
     // Named by its trigger, the conversation's name (Radix labels the menu by it).
     <Menu
       trigger={
-        <button type="button" className="channel__name-menu">
+        <button type="button" className="channel__name-menu" title={title}>
           {children}
           <Icon name="chevronDown" size={16} className="channel__name-caret" />
         </button>
