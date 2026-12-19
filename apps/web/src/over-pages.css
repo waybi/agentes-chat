@@ -1309,14 +1309,40 @@ html:not([data-pointer]) .wiki-link:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+.consult-pane__close > .ac-btn.ac-btn--icon {
+  width: var(--control-h-sm);
   height: var(--control-h-sm);
-  min-width: var(--control-h-sm);
-  padding: 0 var(--space-1);
+  padding: 0;
   border-radius: var(--radius-full);
   background: var(--glass-float-bg);
   -webkit-backdrop-filter: blur(18px) saturate(1.4);
   backdrop-filter: blur(18px) saturate(1.4);
   box-shadow: var(--glass-float-shadow);
+  color: var(--ink2);
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.12s ease;
+}
+.consult-pane__close > .ac-btn.ac-btn--icon:hover,
+.consult-pane__close > .ac-btn.ac-btn--icon[aria-expanded="true"],
+.consult-pane__close > .ac-btn.ac-btn--icon[data-state="open"] {
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: var(--glass-float-shadow-hover);
+}
+.consult-pane__close > .ac-btn.ac-btn--icon:active:not(:disabled) {
+  transform: scale(0.95);
+  background: color-mix(in srgb, var(--ink) 8%, var(--raised));
+  color: var(--ink);
 }
 .consult-pane__body {
   flex: 1 1 auto;
