@@ -21,6 +21,7 @@ import { ErrorState, LoadingList } from "@/components/Loading";
 import { SidePanel } from "@/components/SidePanel";
 import "@/components/threads/threads.css";
 import { useEscClose } from "@/hooks/useEscClose";
+import { useToast } from "@/lib/toast";
 import {
   DEFAULT_ROUGH_PROFIT_ASSUMPTIONS,
   estimateRoughNetProfit,
@@ -40,7 +41,7 @@ import {
 import type { VisualMatchActions } from "./VisualMatchModal";
 
 const priceFormat = (locale: string) =>
-  new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const formatPrice = (value: number | null, locale: string) =>
   value === null ? "—" : priceFormat(locale).format(value);
 
@@ -57,7 +58,7 @@ const splitTerms = (value: string) =>
     .map((part) => part.trim())
     .filter(Boolean);
 
-/** The right-side detail drawer: anchor image, rough profit calculator, same-model criteria, grouped suppliers, trend, alerts. */
+/** Stripe/Linear-style Inspector Drawer: sticky header, stacked cost-bar profit sandbox, card-grouped 1688 suppliers. */
 export function ProductDetailDrawer({
   api,
   productId,
@@ -72,6 +73,7 @@ export function ProductDetailDrawer({
   onOpenVisualMatch: (info: VisualMatchInfo, actions: VisualMatchActions) => void;
 }) {
   const { t, i18n } = useTranslation();
+  const toast = useToast();
   useEscClose(onClose);
   const detail = useSourcingQuery((signal) => api.product(productId, signal), [api, productId]);
   const reloadDetail = detail.reload;
@@ -161,6 +163,16 @@ export function ProductDetailDrawer({
     setNegotiateOpen(true);
   };
 
+  const copySku = () => {
+    if (!product) return;
+    try {
+      void navigator.clipboard.writeText(product.noonSku);
+    } catch {
+      // Ignore clipboard failures.
+    }
+    toast.show(`已复制 ${product.noonSku}`, "info");
+  };
+
   const busyFinding = checking || scanning;
   const offline = offlineKindOf(detail.error);
 
@@ -168,47 +180,41 @@ export function ProductDetailDrawer({
     <SidePanel className="sourcing-drawer" label={t("sourcing.drawer.label")} onClose={onClose}>
       <header className="sourcing-drawer__head">
         <div className="sourcing-drawer__titlebar">
-          <div className="sourcing-drawer__titles">
-            <h2 className="sourcing-drawer__title">
-              {product ? (product.hasTitle ? product.title : `${product.noonSku}（待补中文名）`) : t("sourcing.drawer.label")}
-            </h2>
-            {product ? (
-              <div className="sourcing-drawer__sku-row">
-                <p className="sourcing-drawer__sku">{product.noonSku}</p>
-                {product.category ? <Chip size="sm">{product.category}</Chip> : null}
-                {product.noonUrl ? (
-                  <a className="sourcing-link" href={product.noonUrl} target="_blank" rel="noreferrer">
-                    <Icon name="external" size={14} />
-                    打开 Noon 商品页
-                  </a>
-                ) : null}
-              </div>
-            ) : null}
+          <div className="sourcing-drawer__identity">
+            {product?.imageUrl ? (
+              <img className="sourcing-thumb" src={product.imageUrl} alt={product.title} />
+            ) : (
+              <span className="sourcing-thumb sourcing-thumb--empty">
+                <Icon name="image" size={18} />
+              </span>
+            )}
+            <div className="sourcing-drawer__titles">
+              <h2 className="sourcing-drawer__title">
+                {product
+                  ? product.hasTitle
+                    ? product.title
+                    : `${product.noonSku}（待补中文名）`
+                  : t("sourcing.drawer.label")}
+              </h2>
+              {product ? (
+                <div className="sourcing-drawer__sku-row">
+                  <button type="button" className="sourcing-sku-copy" onClick={copySku} title="点击复制 SKU">
+                    {product.noonSku}
+                  </button>
+                  {product.category ? <span className="sourcing-product__cat">{product.category}</span> : null}
+                  {product.noonUrl ? (
+                    <a className="sourcing-link" href={product.noonUrl} target="_blank" rel="noreferrer">
+                      Noon 商品页 ↗
+                    </a>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
           </div>
           <CloseButton label={t("common.close")} onClick={onClose} />
         </div>
         {product ? (
           <>
-            <div className="sourcing-drawer__status">
-              {product.verified ? (
-                <Chip size="sm" tone="done" icon="check">
-                  {t("sourcing.verify.verified")}
-                </Chip>
-              ) : (
-                <Chip size="sm" tone="waiting" icon="clock">
-                  {t("sourcing.verify.pending")}
-                </Chip>
-              )}
-              <Chip size="sm">{t(`sourcing.tier.${product.monitorTier}`)}</Chip>
-              {product.anchorPrice !== null ? (
-                <Chip size="sm">售价 SAR {formatPrice(product.anchorPrice, i18n.language)}</Chip>
-              ) : null}
-              {product.negotiatedFloorPrice !== null ? (
-                <Chip size="sm" tone="info">
-                  实谈底价 ¥ {formatPrice(product.negotiatedFloorPrice, i18n.language)}
-                </Chip>
-              ) : null}
-            </div>
             <div className="sourcing-drawer__actions">
               <Button
                 variant="primary"
@@ -270,81 +276,72 @@ export function ProductDetailDrawer({
           <ErrorState error={detail.error} onRetry={reloadDetail} />
         ) : product ? (
           <>
-            <div className="sourcing-anchor">
-              {product.imageUrl ? (
-                <img className="sourcing-anchor__img" src={product.imageUrl} alt={t("sourcing.drawer.anchor")} />
-              ) : (
-                <span className="sourcing-anchor__empty">
-                  <Icon name="image" size={20} />
-                  <span>{t("sourcing.drawer.noImage")}</span>
-                </span>
-              )}
-            </div>
-
             <RoughProfitCalculator product={product} />
 
-            <section className="sourcing-section">
-              <GroupHeading level={3} title={t("sourcing.drawer.ruleTitle")} />
-              {product.specKey ? (
-                <div className="sourcing-spec-line">
-                  <span className="sourcing-terms__label">核心规格键</span>
-                  <Chip size="sm">{product.specKey}</Chip>
-                </div>
-              ) : null}
-              <p className="sourcing-rule">{product.sameModelCriteria ?? t("sourcing.drawer.rule")}</p>
-            </section>
-
-            <section className="sourcing-section">
-              <div className="sourcing-terms">
-                <span className="sourcing-terms__label">{t("sourcing.drawer.searchTerms")}</span>
-                <span className="sourcing-terms__values">
-                  {product.searchTerms.length > 0 ? (
-                    product.searchTerms.map((term) => (
-                      <Chip key={term} size="sm">
-                        {term}
-                      </Chip>
-                    ))
-                  ) : (
-                    <span className="sourcing-muted">{t("sourcing.none")}</span>
-                  )}
-                </span>
+            <section className="sourcing-drawer-card">
+              <div className="sourcing-drawer-card__head">
+                <h3 className="sourcing-drawer-card__title">{t("sourcing.drawer.ruleTitle")}</h3>
+                {product.specKey ? <span className="sourcing-product__cat">{product.specKey}</span> : null}
               </div>
-              <div className="sourcing-terms">
-                <span className="sourcing-terms__label">{t("sourcing.drawer.excludeTerms")}</span>
-                <span className="sourcing-terms__values">
-                  {product.excludeTerms.length > 0 ? (
-                    product.excludeTerms.map((term) => (
-                      <Chip key={term} size="sm">
-                        {term}
-                      </Chip>
-                    ))
-                  ) : (
-                    <span className="sourcing-muted">{t("sourcing.none")}</span>
-                  )}
-                </span>
+              <p className="sourcing-rule">{product.sameModelCriteria ?? t("sourcing.drawer.rule")}</p>
+              <div className="sourcing-terms-compact">
+                <div className="sourcing-terms">
+                  <span className="sourcing-terms__label">{t("sourcing.drawer.searchTerms")}</span>
+                  <span className="sourcing-terms__values">
+                    {product.searchTerms.length > 0 ? (
+                      product.searchTerms.map((term) => (
+                        <Chip key={term} size="sm">
+                          {term}
+                        </Chip>
+                      ))
+                    ) : (
+                      <span className="sourcing-muted">{t("sourcing.none")}</span>
+                    )}
+                  </span>
+                </div>
+                <div className="sourcing-terms">
+                  <span className="sourcing-terms__label">{t("sourcing.drawer.excludeTerms")}</span>
+                  <span className="sourcing-terms__values">
+                    {product.excludeTerms.length > 0 ? (
+                      product.excludeTerms.map((term) => (
+                        <Chip key={term} size="sm" tone="waiting">
+                          {term}
+                        </Chip>
+                      ))
+                    ) : (
+                      <span className="sourcing-muted">{t("sourcing.none")}</span>
+                    )}
+                  </span>
+                </div>
               </div>
             </section>
 
             <section className="sourcing-section">
               <GroupHeading level={3} title={t("sourcing.drawer.suppliers")} count={product.styles.length} />
-              {GROUP_ORDER.map((group) => (
-                <StyleGroupSection
-                  key={group.key}
-                  groupKey={group.key}
-                  title={t(group.labelKey)}
-                  rows={product.groups[group.key]}
-                  locale={i18n.language}
-                  onEditFloor={openNegotiateForRow}
-                />
-              ))}
+              {product.styles.length === 0 ? (
+                <div className="sourcing-drawer-card sourcing-drawer-card--empty">
+                  <p className="sourcing-muted">暂无 1688 货源记录，点击上方「找货源」启动同款寻源。</p>
+                </div>
+              ) : (
+                GROUP_ORDER.map((group) => (
+                  <StyleGroupSection
+                    key={group.key}
+                    groupKey={group.key}
+                    title={t(group.labelKey)}
+                    rows={product.groups[group.key]}
+                    locale={i18n.language}
+                    onEditFloor={openNegotiateForRow}
+                  />
+                ))
+              )}
             </section>
 
-            <section className="sourcing-section">
+            <section className="sourcing-drawer-card">
               <GroupHeading level={3} title={t("sourcing.drawer.trendTitle")} count={product.snapshots.length} />
               <Trend product={product} locale={i18n.language} />
             </section>
 
-            <section className="sourcing-section">
+            <section className="sourcing-drawer-card">
               <GroupHeading
                 level={3}
                 title={t("sourcing.drawer.alerts")}
@@ -356,10 +353,10 @@ export function ProductDetailDrawer({
               <AlertSummary alerts={product.alerts} locale={i18n.language} />
             </section>
 
-            <section className="sourcing-section">
-              <GroupHeading level={3} title="利润与核价备注 (粗算参考)" />
+            <section className="sourcing-drawer-card">
+              <h3 className="sourcing-drawer-card__title">利润与核价备注 (粗算参考)</h3>
               {product.cm3 && (product.cm3.conclusion || product.cm3.score !== null) ? (
-                <div className="sourcing-cm3">
+                <div className="sourcing-cm3-note">
                   <p className="sourcing-rule">{product.cm3.conclusion ?? "—"}</p>
                   {product.cm3.score !== null ? (
                     <p className="sourcing-muted">参考评分 / 比率：{formatPrice(product.cm3.score, i18n.language)}</p>
@@ -413,7 +410,9 @@ function RoughProfitCalculator({ product }: { product: SourcingProduct }) {
     return base !== null ? String(base) : "";
   });
   const [fxText, setFxText] = useState(String(DEFAULT_ROUGH_PROFIT_ASSUMPTIONS.fxRate));
-  const [feePctText, setFeePctText] = useState(String(Math.round(DEFAULT_ROUGH_PROFIT_ASSUMPTIONS.commissionAndFulfillmentRate * 100)));
+  const [feePctText, setFeePctText] = useState(
+    String(Math.round(DEFAULT_ROUGH_PROFIT_ASSUMPTIONS.commissionAndFulfillmentRate * 100)),
+  );
   const [shippingText, setShippingText] = useState(String(DEFAULT_ROUGH_PROFIT_ASSUMPTIONS.firstLegCny));
 
   useEffect(() => {
@@ -451,10 +450,24 @@ function RoughProfitCalculator({ product }: { product: SourcingProduct }) {
   const tone =
     estimate === null ? undefined : estimate.netMarginPct >= 25 ? "good" : estimate.netMarginPct >= 12 ? "mid" : "low";
 
+  let costPct = 0;
+  let feeBarPct = 0;
+  let shipPct = 0;
+  let profitBarPct = 0;
+  const feeCny = estimate ? Math.round(estimate.revenueCny * (feePct / 100) * 10) / 10 : 0;
+  if (estimate && estimate.revenueCny > 0) {
+    costPct = Math.min(100, (cost / estimate.revenueCny) * 100);
+    feeBarPct = Math.min(100 - costPct, (feeCny / estimate.revenueCny) * 100);
+    shipPct = Math.min(100 - costPct - feeBarPct, (shipping / estimate.revenueCny) * 100);
+    profitBarPct = Math.max(0, 100 - costPct - feeBarPct - shipPct);
+  }
+
   return (
     <section className="sourcing-calc">
       <div className="sourcing-calc__head">
-        <span className="sourcing-calc__title">预估净利率试算与谈价红线 (粗算仅供参考)</span>
+        <span className="sourcing-calc__title">
+          预估净利率试算与谈价红线 <small>(粗算仅供参考)</small>
+        </span>
         {estimate ? (
           <span className="sourcing-margin-badge" data-tone={tone}>
             预估 ~{estimate.netMarginPct.toFixed(1)}%
@@ -464,26 +477,55 @@ function RoughProfitCalculator({ product }: { product: SourcingProduct }) {
 
       <div className="sourcing-calc__grid">
         <label className="sourcing-calc__field">
-          <span>Noon 售价 (SAR)</span>
-          <Input value={sarText} onChange={(e) => setSarText(e.target.value)} inputMode="decimal" placeholder="如 107.1" />
+          <span>售价 (SAR)</span>
+          <Input value={sarText} onChange={(e) => setSarText(e.target.value)} inputMode="decimal" placeholder="107.1" />
         </label>
         <label className="sourcing-calc__field">
           <span>采购底价 (¥)</span>
-          <Input value={costText} onChange={(e) => setCostText(e.target.value)} inputMode="decimal" placeholder="如 60.0" />
+          <Input value={costText} onChange={(e) => setCostText(e.target.value)} inputMode="decimal" placeholder="60.0" />
         </label>
         <label className="sourcing-calc__field">
-          <span>汇率 (SAR→¥)</span>
+          <span>汇率</span>
           <Input value={fxText} onChange={(e) => setFxText(e.target.value)} inputMode="decimal" />
         </label>
         <label className="sourcing-calc__field">
-          <span>佣金与履约 (%)</span>
+          <span>佣金履约 (%)</span>
           <Input value={feePctText} onChange={(e) => setFeePctText(e.target.value)} inputMode="decimal" />
         </label>
         <label className="sourcing-calc__field">
-          <span>头程运费 (¥)</span>
+          <span>头程 (¥)</span>
           <Input value={shippingText} onChange={(e) => setShippingText(e.target.value)} inputMode="decimal" />
         </label>
       </div>
+
+      {estimate ? (
+        <div className="sourcing-stack-bar-wrap">
+          <div className="sourcing-stack-bar" role="img" aria-label="成本结构比例条">
+            <span className="sourcing-stack-bar__seg sourcing-stack-bar__seg--cost" style={{ width: `${costPct}%` }} />
+            <span className="sourcing-stack-bar__seg sourcing-stack-bar__seg--fee" style={{ width: `${feeBarPct}%` }} />
+            <span className="sourcing-stack-bar__seg sourcing-stack-bar__seg--ship" style={{ width: `${shipPct}%` }} />
+            <span className="sourcing-stack-bar__seg sourcing-stack-bar__seg--profit" style={{ width: `${profitBarPct}%` }} />
+          </div>
+          <div className="sourcing-stack-legend">
+            <span>
+              <i className="sourcing-legend-dot sourcing-legend-dot--cost" />
+              采购 ¥{cost.toFixed(1)}
+            </span>
+            <span>
+              <i className="sourcing-legend-dot sourcing-legend-dot--fee" />
+              佣金履约 ¥{feeCny.toFixed(1)}
+            </span>
+            <span>
+              <i className="sourcing-legend-dot sourcing-legend-dot--ship" />
+              头程 ¥{shipping.toFixed(1)}
+            </span>
+            <span className="sourcing-stack-legend__profit">
+              <i className="sourcing-legend-dot sourcing-legend-dot--profit" />
+              预估净利 约¥{estimate.netProfitCny.toFixed(1)}
+            </span>
+          </div>
+        </div>
+      ) : null}
 
       <div className="sourcing-calc__results">
         <div className="sourcing-calc__metric">
@@ -522,57 +564,46 @@ function StyleGroupSection({
   locale: string;
   onEditFloor: (rowId: string) => void;
 }) {
-  const { t } = useTranslation();
-  const body =
-    rows.length === 0 ? (
-      <p className="sourcing-muted">{t("sourcing.drawer.groupEmpty")}</p>
-    ) : (
-      <div className="sourcing-rows">
-        <div className="sourcing-rows__head">
-          <span>{t("sourcing.drawer.supplier")}</span>
-          <span>{t("sourcing.drawer.styleRow")}</span>
-          <span className="sourcing-num">{t("sourcing.drawer.quote")}</span>
-          <span className="sourcing-num">{t("sourcing.negotiatedFloor")}</span>
-          <span>{t("sourcing.drawer.risk")}</span>
-          <span>操作</span>
-        </div>
-        {rows.map((row) => (
-          <div key={row.id} className="sourcing-rows__row">
-            <span className="sourcing-rows__supplier">{row.supplierName}</span>
-            <span className="sourcing-rows__style">
-              <span>{row.styleName}</span>
-              {row.matchedSkuName !== row.styleName ? <small>{row.matchedSkuName}</small> : null}
-            </span>
-            <span className="sourcing-num">{formatPrice(row.quote, locale)}</span>
-            <span className="sourcing-num sourcing-num--strong">{formatPrice(row.negotiatedFloor, locale)}</span>
-            <span className="sourcing-rows__risks">
-              {row.riskTags.length > 0 ? (
-                row.riskTags.map((tag) => (
-                  <Chip key={tag} size="sm" tone="waiting">
-                    {tag}
-                  </Chip>
-                ))
-              ) : (
-                <span className="sourcing-muted">—</span>
-              )}
-            </span>
-            <span className="sourcing-rows__ops">
-              <Button size="sm" variant="ghost" onClick={() => onEditFloor(row.id)}>
-                改底价
-              </Button>
+  if (rows.length === 0) return null;
+  const list = (
+    <div className="sourcing-sup-cards">
+      {rows.map((row) => (
+        <div key={row.id} className="sourcing-sup-card">
+          <div className="sourcing-sup-card__main">
+            <div className="sourcing-sup-card__name">{row.supplierName}</div>
+            <div className="sourcing-sup-card__style">{row.styleName}</div>
+            <div className="sourcing-sup-card__tags">
+              {row.riskTags.map((tag) => (
+                <Chip key={tag} size="sm" tone={groupKey === "excluded" ? "waiting" : "neutral"}>
+                  {tag}
+                </Chip>
+              ))}
               {row.url1688 ? (
                 <a className="sourcing-link" href={row.url1688} target="_blank" rel="noreferrer">
                   1688 ↗
                 </a>
               ) : null}
-            </span>
+            </div>
           </div>
-        ))}
-      </div>
-    );
+          <div className="sourcing-sup-card__side">
+            <div className="sourcing-sup-card__prices">
+              <span className="sourcing-price-sub">公开 ¥{formatPrice(row.quote, locale)}</span>
+              <strong className="sourcing-sup-card__floor">
+                {row.negotiatedFloor !== null ? `实谈 ¥${formatPrice(row.negotiatedFloor, locale)}` : "待谈价"}
+              </strong>
+            </div>
+            <Button size="sm" onClick={() => onEditFloor(row.id)}>
+              改底价
+            </Button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+
   if (groupKey === "excluded") {
     return (
-      <div className="sourcing-group">
+      <div className="sourcing-sup-group">
         <Disclosure
           summary={
             <span className="sourcing-group__summary">
@@ -581,15 +612,19 @@ function StyleGroupSection({
             </span>
           }
         >
-          {body}
+          {list}
         </Disclosure>
       </div>
     );
   }
+
   return (
-    <div className="sourcing-group">
-      <GroupHeading level={4} title={title} count={rows.length} />
-      {body}
+    <div className="sourcing-sup-group">
+      <div className="sourcing-sup-group__head">
+        <span>{title}</span>
+        <span className="sourcing-count">{rows.length}</span>
+      </div>
+      {list}
     </div>
   );
 }

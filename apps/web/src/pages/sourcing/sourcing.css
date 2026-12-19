@@ -1,5 +1,5 @@
-/* The sourcing workbench: SAP Fiori-quiet ERP surfaces built from the kit's tokens (light canvas, single accent,
-   flat bands, no drawn dividers). Everything is scoped to `.sourcing-` and takes its colors from semantic tokens. */
+/* Sourcing Workbench: Linear / Stripe Dashboard / Shopify Polaris-inspired light-theme surfaces.
+   Strictly scoped to `.sourcing-*` using kit semantic tokens so no other workbench view is affected. */
 
 .sourcing-page {
   min-width: 0;
@@ -8,14 +8,14 @@
 .sourcing-stack {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: 14px;
   min-width: 0;
 }
 
 .sourcing-section {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 10px;
   min-width: 0;
 }
 
@@ -24,8 +24,9 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-md);
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent);
   background: var(--warn-soft);
   color: var(--ink2);
 }
@@ -45,21 +46,21 @@
 .sourcing-note {
   margin: 0;
   color: var(--ok);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
   line-height: 1.45;
 }
 
 .sourcing-error {
   margin: 0;
   color: var(--danger);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
   line-height: 1.45;
 }
 
 .sourcing-muted {
   margin: 0;
   color: var(--muted);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
   line-height: 1.45;
 }
 
@@ -74,165 +75,268 @@
   font-weight: 600;
 }
 
-/* ── KPI strip ─────────────────────────────────────────────────────────── */
-.sourcing-kpis {
+/* ── Stripe-Style Unified 4-Column KPI Metric Strip ────────────────────── */
+.sourcing-kpi-strip {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-3);
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--raised);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 4px 12px rgba(15, 23, 42, 0.015);
+  overflow: hidden;
 }
 
-.sourcing-kpi-btn {
-  display: block;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: none;
-  text-align: left;
-  cursor: pointer;
-  transition: transform 0.12s ease, box-shadow 0.12s ease;
-}
-
-.sourcing-kpi-btn:hover {
-  transform: translateY(-1px);
-}
-
-.sourcing-kpi-btn:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-
-.sourcing-kpi-btn[data-active="true"] .sourcing-kpi {
-  box-shadow: inset 0 0 0 1.5px var(--accent);
-}
-
-.sourcing-kpi {
+.sourcing-kpi-cell {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 4px;
   min-width: 0;
-  height: 100%;
+  margin: 0;
+  padding: 15px 18px 14px;
+  border: 0;
+  border-right: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease;
 }
 
-.sourcing-kpi__value {
+.sourcing-kpi-cell:last-child {
+  border-right: 0;
+}
+
+.sourcing-kpi-cell:hover {
+  background: color-mix(in srgb, var(--sunken) 55%, var(--raised));
+}
+
+.sourcing-kpi-cell:focus-visible {
+  outline: none;
+  box-shadow: inset var(--focus-ring);
+}
+
+.sourcing-kpi-cell::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: transparent;
+  transition: background-color 140ms ease;
+}
+
+.sourcing-kpi-cell[data-active="true"] {
+  background: color-mix(in srgb, var(--accent) 4%, var(--raised));
+}
+
+.sourcing-kpi-cell[data-active="true"]::after {
+  background: var(--ink);
+}
+
+.sourcing-kpi-cell__label {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.sourcing-kpi-cell__value {
   color: var(--ink);
-  font-size: var(--text-h2);
+  font-size: 24px;
   font-weight: 600;
-  line-height: 1.15;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
   font-variant-numeric: tabular-nums;
 }
 
-.sourcing-kpi__label {
-  color: var(--ink2);
-  font-size: var(--text-xs);
-  font-weight: 600;
+.sourcing-kpi-cell__value--ok {
+  color: var(--ok);
+}
+
+.sourcing-kpi-cell__value--accent {
+  color: var(--accent);
+}
+
+.sourcing-kpi-cell__value--warn {
+  color: var(--warn);
+}
+
+.sourcing-kpi-cell__sub {
+  color: var(--faint);
+  font-size: 11.5px;
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
 
-.sourcing-kpi__sub {
-  color: var(--faint);
-  font-size: 11px;
-  line-height: 1.3;
-}
-
-.sourcing-kpi[data-tone="waiting"] .sourcing-kpi__value {
-  color: var(--warn);
-}
-
-.sourcing-kpi[data-tone="done"] .sourcing-kpi__value {
-  color: var(--ok);
-}
-
-@media (max-width: 760px) {
-  .sourcing-kpis {
+@media (max-width: 820px) {
+  .sourcing-kpi-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sourcing-kpi-cell {
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+  }
+  .sourcing-kpi-cell:nth-child(2n) {
+    border-right: 0;
+  }
+  .sourcing-kpi-cell:nth-last-child(-n + 2) {
+    border-bottom: 0;
   }
 }
 
-/* ── Bulk action bar ───────────────────────────────────────────────────── */
-.sourcing-bulk-bar {
+/* ── Single-Row Linear-Style Quick-Filter Command Bar ──────────────────── */
+.sourcing-command-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
+  gap: 10px;
+}
+
+.sourcing-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
   background: var(--sunken);
-  border: 1px solid var(--border);
 }
 
-.sourcing-bulk-bar__count {
+.sourcing-segmented__btn {
+  margin: 0;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.25;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
+}
+
+.sourcing-segmented__btn:hover {
   color: var(--ink);
-  font-size: var(--text-xs);
-  font-weight: 600;
 }
 
-.sourcing-bulk-bar__actions {
+.sourcing-segmented__btn[data-active="true"] {
+  background: var(--raised);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+.sourcing-command-bar__right {
   display: flex;
+  flex: 1 1 360px;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
 }
 
-/* ── Workbench table ───────────────────────────────────────────────────── */
+.sourcing-command-bar__search {
+  flex: 1 1 210px;
+  max-width: 300px;
+  min-width: 160px;
+}
+
+/* ── Main Table Surface ────────────────────────────────────────────────── */
+.sourcing-surface {
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--raised);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 4px 12px rgba(15, 23, 42, 0.015);
+  overflow: hidden;
+}
+
 .sourcing-table-wrap {
   max-width: 100%;
   overflow-x: auto;
-  border-radius: var(--radius-md);
-  background: var(--raised);
 }
 
 .sourcing-table {
   width: 100%;
-  min-width: 1060px;
+  min-width: 1040px;
   border-collapse: collapse;
-  font-size: var(--text-sm);
+  font-size: 13px;
   color: var(--ink2);
 }
 
 .sourcing-col-check {
-  width: 36px;
+  width: 42px;
   text-align: center;
 }
 
-.sourcing-table th {
-  padding: var(--space-2) var(--space-3);
-  background: var(--sunken);
-  color: var(--faint);
-  font-size: var(--text-xs);
+.sourcing-table thead th {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--sunken) 65%, var(--raised));
+  color: var(--muted);
+  font-size: 11.5px;
   font-weight: 600;
+  letter-spacing: 0.01em;
   text-align: left;
   white-space: nowrap;
 }
 
-.sourcing-table th.sourcing-num {
+.sourcing-table thead th.sourcing-num {
   text-align: right;
 }
 
-.sourcing-table td {
-  padding: var(--row-py) var(--space-3);
+.sourcing-table tbody td {
+  padding: 12px 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 62%, transparent);
   vertical-align: middle;
 }
 
-.sourcing-table tbody tr:hover,
-.sourcing-table tbody tr[data-selected="true"] {
-  background: var(--plate-soft);
+.sourcing-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.sourcing-row {
+  cursor: pointer;
+  transition: background-color 110ms ease;
+}
+
+.sourcing-row:hover {
+  background: color-mix(in srgb, var(--sunken) 48%, var(--raised));
+}
+
+.sourcing-row[data-selected="true"] {
+  background: color-mix(in srgb, var(--accent) 5%, var(--raised));
 }
 
 .sourcing-table td.sourcing-muted {
   color: var(--faint);
-  font-size: var(--text-xs);
+  font-size: 12px;
+}
+
+/* Clickable "?" Rough Margin Disclaimer Popover */
+.sourcing-th-rel {
+  position: relative;
 }
 
 .sourcing-th-tip {
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 4px;
-  cursor: help;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sourcing-th-tip:hover {
+  color: var(--ink);
 }
 
 .sourcing-th-tip__badge {
@@ -242,47 +346,63 @@
   width: 15px;
   height: 15px;
   border-radius: 999px;
-  background: var(--border);
+  background: color-mix(in srgb, var(--border) 90%, transparent);
   color: var(--ink2);
   font-size: 10px;
   font-weight: 700;
+  line-height: 1;
 }
 
-.sourcing-product-cell {
+.sourcing-tip-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 8px;
+  z-index: 40;
+  width: 296px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #0f172a;
+  color: #e2e8f0;
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.24);
+  text-align: left;
+  white-space: normal;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.sourcing-tip-popover__title {
+  margin-bottom: 4px;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sourcing-tip-popover__body {
+  margin: 0;
+  color: #cbd5e1;
+  font-size: 11.5px;
+}
+
+/* ── Product Lockup (Chinese Title First, Mono SKU Second) ─────────────── */
+.sourcing-table__product {
+  min-width: 310px;
+  max-width: 420px;
+}
+
+.sourcing-product-lockup {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 12px;
   min-width: 0;
-}
-
-.sourcing-product {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-3);
-  flex: 1 1 auto;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.sourcing-product:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
 }
 
 .sourcing-thumb {
   display: block;
   flex: none;
-  width: var(--control-h-lg);
-  height: var(--control-h-lg);
-  border-radius: var(--radius-sm);
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
   background: var(--sunken);
   object-fit: cover;
 }
@@ -297,8 +417,26 @@
 .sourcing-product__text {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 4px;
   min-width: 0;
+}
+
+.sourcing-product__title {
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.sourcing-product__title--placeholder {
+  color: var(--faint);
+  font-weight: 400;
+  font-style: italic;
 }
 
 .sourcing-product__meta-line {
@@ -310,40 +448,28 @@
 
 .sourcing-product__sku {
   color: var(--faint);
-  font-size: var(--text-xs);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11.5px;
   font-variant-numeric: tabular-nums;
 }
 
 .sourcing-product__cat {
-  padding: 1px 6px;
-  border-radius: var(--radius-sm);
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
   background: var(--sunken);
   color: var(--muted);
   font-size: 11px;
-}
-
-.sourcing-product__title {
-  color: var(--ink);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-}
-
-.sourcing-product__title--placeholder {
-  color: var(--faint);
-  font-weight: 400;
-  font-style: italic;
+  font-weight: 500;
+  white-space: nowrap;
 }
 
 .sourcing-noon-link {
   flex: none;
-  padding: 2px 7px;
-  border-radius: var(--radius-sm);
-  background: var(--sunken);
   color: var(--accent);
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
 }
@@ -352,19 +478,65 @@
   text-decoration: underline;
 }
 
-.sourcing-margin-cell {
+/* ── Price Stack & Cost Tag ────────────────────────────────────────────── */
+.sourcing-price-stack {
   display: inline-flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 2px;
 }
 
+.sourcing-price-main {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.sourcing-price-sub {
+  color: var(--faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sourcing-cost-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sourcing-cost-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  background: var(--sunken);
+  color: var(--muted);
+}
+
+.sourcing-cost-tag[data-kind="negotiated"] {
+  background: color-mix(in srgb, var(--ok) 12%, transparent);
+  color: var(--ok);
+}
+
+/* ── Rough Margin Micro-Visualization ──────────────────────────────────── */
+.sourcing-margin-cell {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+}
+
 .sourcing-margin-badge {
   display: inline-flex;
   align-items: center;
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: 999px;
-  font-size: var(--text-xs);
+  font-size: 11.5px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   background: var(--sunken);
@@ -372,7 +544,7 @@
 }
 
 .sourcing-margin-badge[data-tone="good"] {
-  background: color-mix(in srgb, var(--ok) 14%, transparent);
+  background: color-mix(in srgb, var(--ok) 13%, transparent);
   color: var(--ok);
 }
 
@@ -382,8 +554,42 @@
 }
 
 .sourcing-margin-badge[data-tone="low"] {
-  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  background: color-mix(in srgb, var(--danger) 13%, transparent);
   color: var(--danger);
+}
+
+.sourcing-margin-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sourcing-margin-bar {
+  display: inline-block;
+  width: 48px;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--border) 85%, transparent);
+  overflow: hidden;
+}
+
+.sourcing-margin-bar__fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--muted);
+}
+
+.sourcing-margin-bar__fill[data-tone="good"] {
+  background: var(--ok);
+}
+
+.sourcing-margin-bar__fill[data-tone="mid"] {
+  background: var(--warn);
+}
+
+.sourcing-margin-bar__fill[data-tone="low"] {
+  background: var(--danger);
 }
 
 .sourcing-margin-sub {
@@ -392,21 +598,188 @@
   font-variant-numeric: tabular-nums;
 }
 
-.sourcing-inline-tier {
-  min-width: 92px;
+/* ── Status & Sleek Tier Pill + Floating Popover ───────────────────────── */
+.sourcing-status-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
+.sourcing-status-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.sourcing-status-dot--done {
+  color: var(--ink);
+}
+
+.sourcing-status-dot--pending {
+  color: var(--muted);
+}
+
+.sourcing-dot {
+  display: inline-block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--faint);
+}
+
+.sourcing-dot--core {
+  background: var(--ok);
+}
+
+.sourcing-dot--watch {
+  background: var(--accent);
+}
+
+.sourcing-dot--off {
+  background: color-mix(in srgb, var(--faint) 75%, transparent);
+}
+
+.sourcing-dot--pending {
+  background: var(--warn);
+}
+
+.sourcing-tier-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--raised);
+  color: var(--ink2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.sourcing-tier-pill:hover {
+  border-color: color-mix(in srgb, var(--ink) 26%, var(--border));
+  background: var(--sunken);
+}
+
+.sourcing-tier-pill[data-tier="core"] {
+  border-color: color-mix(in srgb, var(--ok) 32%, transparent);
+  background: color-mix(in srgb, var(--ok) 8%, var(--raised));
+  color: var(--ok);
+}
+
+.sourcing-tier-pill[data-tier="watch"] {
+  border-color: color-mix(in srgb, var(--accent) 32%, transparent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--raised));
+  color: var(--accent);
+}
+
+.sourcing-tier-pill:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.sourcing-tier-pill__caret {
+  font-size: 10px;
+  opacity: 0.7;
+}
+
+.sourcing-tier-popover {
+  position: fixed;
+  z-index: 60;
+  width: 148px;
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--raised);
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sourcing-tier-popover__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 100ms ease;
+}
+
+.sourcing-tier-popover__item small {
+  margin-left: auto;
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.sourcing-tier-popover__item:hover,
+.sourcing-tier-popover__item[data-current="true"] {
+  background: var(--sunken);
+}
+
+.sourcing-detail-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  padding: 5px 9px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 110ms ease, color 110ms ease, border-color 110ms ease;
+}
+
+.sourcing-row:hover .sourcing-detail-btn,
+.sourcing-detail-btn:hover {
+  border-color: var(--border);
+  background: var(--raised);
+  color: var(--ink);
+}
+
+/* ── Table Footer & Pagination ─────────────────────────────────────────── */
+.sourcing-table-footer,
 .sourcing-pager {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
+  gap: 10px;
+}
+
+.sourcing-table-footer {
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--sunken) 45%, var(--raised));
 }
 
 .sourcing-pager__info {
-  color: var(--faint);
-  font-size: var(--text-xs);
+  color: var(--muted);
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -414,7 +787,87 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: 8px;
+}
+
+/* ── Linear-Style Floating Obsidian Bulk Action Dock ───────────────────── */
+.sourcing-bulk-dock {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 50;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px 7px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: #0f172a;
+  color: #f8fafc;
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.28);
+  font-size: 12.5px;
+}
+
+.sourcing-bulk-dock__count {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sourcing-bulk-dock__divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: rgba(148, 163, 184, 0.3);
+}
+
+.sourcing-bulk-dock__btn {
+  margin: 0;
+  padding: 5px 11px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #cbd5e1;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 110ms ease;
+}
+
+.sourcing-bulk-dock__btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.sourcing-bulk-dock__btn--core {
+  color: #6ee7b7;
+}
+
+.sourcing-bulk-dock__btn--watch {
+  color: #7dd3fc;
+}
+
+.sourcing-bulk-dock__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-left: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+  transition: background-color 110ms ease, color 110ms ease;
+}
+
+.sourcing-bulk-dock__close:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
 }
 
 .sourcing-file-pick {
@@ -424,13 +877,18 @@
   gap: var(--space-2);
 }
 
-/* ── Detail drawer ─────────────────────────────────────────────────────── */
+/* ── Inspector Detail Drawer ───────────────────────────────────────────── */
+.sourcing-drawer {
+  background: var(--sunken);
+}
+
 .sourcing-drawer__head {
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-4) var(--space-6);
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
   background: var(--raised);
 }
 
@@ -438,23 +896,31 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--space-3);
+  gap: 12px;
+}
+
+.sourcing-drawer__identity {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .sourcing-drawer__titles {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 5px;
   min-width: 0;
 }
 
 .sourcing-drawer__title {
   margin: 0;
   color: var(--ink);
-  font-size: var(--text-h3);
+  font-size: 16px;
   font-weight: 600;
-  line-height: 1.3;
+  line-height: 1.35;
   overflow-wrap: anywhere;
 }
 
@@ -462,86 +928,104 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: 8px;
 }
 
-.sourcing-drawer__sku {
+.sourcing-sku-copy {
   margin: 0;
-  color: var(--faint);
-  font-size: var(--text-xs);
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--sunken);
+  color: var(--ink2);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11.5px;
   font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: border-color 110ms ease, color 110ms ease;
 }
 
-.sourcing-drawer__status {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
+.sourcing-sku-copy:hover {
+  border-color: var(--accent);
+  color: var(--ink);
 }
 
 .sourcing-drawer__actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: 8px;
 }
 
 .sourcing-drawer__body {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: 14px;
   min-height: 0;
-  padding: var(--space-4) var(--space-6);
+  padding: 16px 20px 28px;
   overflow-x: hidden;
   overflow-y: auto;
 }
 
 @media (max-width: 760px) {
   .sourcing-drawer__head {
-    padding: var(--space-3) var(--space-4);
+    padding: 14px 16px;
   }
   .sourcing-drawer__body {
-    padding: var(--space-3) var(--space-4);
+    padding: 14px 16px 24px;
   }
 }
 
-.sourcing-anchor {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  overflow: hidden;
-  border-radius: var(--radius-md);
-  background: var(--sunken);
-}
-
-.sourcing-anchor__img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-
-.sourcing-anchor__empty {
+.sourcing-drawer-card {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--faint);
-  font-size: var(--text-xs);
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--raised);
 }
 
-/* ── Rough profit calculator card ──────────────────────────────────────── */
+.sourcing-drawer-card--empty {
+  align-items: center;
+  text-align: center;
+  padding: 20px 16px;
+}
+
+.sourcing-drawer-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sourcing-drawer-card__title {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.sourcing-terms-compact {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+}
+
+/* ── Profit Sandbox Card + Stacked Cost-Breakdown Bar ──────────────────── */
 .sourcing-calc {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-md);
-  background: var(--sunken);
+  gap: 12px;
+  padding: 16px;
+  border-radius: 12px;
   border: 1px solid var(--border);
+  background: var(--raised);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
 }
 
 .sourcing-calc__head {
@@ -549,37 +1033,125 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
+  gap: 8px;
 }
 
 .sourcing-calc__title {
   color: var(--ink);
-  font-size: var(--text-sm);
+  font-size: 13.5px;
   font-weight: 600;
+}
+
+.sourcing-calc__title small {
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 400;
 }
 
 .sourcing-calc__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
-  gap: var(--space-2);
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 8px;
 }
 
 .sourcing-calc__field {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  color: var(--faint);
+  color: var(--muted);
   font-size: 11px;
+  font-weight: 500;
+}
+
+.sourcing-stack-bar-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.sourcing-stack-bar {
+  display: flex;
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--sunken);
+  overflow: hidden;
+  gap: 1px;
+}
+
+.sourcing-stack-bar__seg {
+  display: block;
+  height: 100%;
+  transition: width 160ms ease;
+}
+
+.sourcing-stack-bar__seg--cost {
+  background: #475569;
+}
+
+.sourcing-stack-bar__seg--fee {
+  background: #f59e0b;
+}
+
+.sourcing-stack-bar__seg--ship {
+  background: #38bdf8;
+}
+
+.sourcing-stack-bar__seg--profit {
+  background: #10b981;
+}
+
+.sourcing-stack-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sourcing-stack-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sourcing-stack-legend__profit {
+  color: var(--ok);
   font-weight: 600;
+}
+
+.sourcing-legend-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+}
+
+.sourcing-legend-dot--cost {
+  background: #475569;
+}
+
+.sourcing-legend-dot--fee {
+  background: #f59e0b;
+}
+
+.sourcing-legend-dot--ship {
+  background: #38bdf8;
+}
+
+.sourcing-legend-dot--profit {
+  background: #10b981;
 }
 
 .sourcing-calc__results {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-sm);
-  background: var(--raised);
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--sunken);
 }
 
 .sourcing-calc__metric {
@@ -590,13 +1162,13 @@
 }
 
 .sourcing-calc__metric-label {
-  color: var(--faint);
+  color: var(--muted);
   font-size: 11px;
 }
 
 .sourcing-calc__metric-val {
   color: var(--ink);
-  font-size: var(--text-sm);
+  font-size: 14px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -615,22 +1187,117 @@
 
 .sourcing-calc__disclaimer {
   margin: 0;
-  color: var(--faint);
-  font-size: 11px;
-  line-height: 1.45;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--warn) 25%, transparent);
+  background: var(--warn-soft);
+  color: var(--ink2);
+  font-size: 11.5px;
+  line-height: 1.5;
 }
 
-.sourcing-spec-line {
+/* ── Card-Style Grouped 1688 Suppliers in Drawer ───────────────────────── */
+.sourcing-sup-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sourcing-sup-group__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink2);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.sourcing-sup-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sourcing-sup-card {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--raised);
+  transition: border-color 110ms ease;
 }
 
+.sourcing-sup-card:hover {
+  border-color: color-mix(in srgb, var(--ink) 20%, var(--border));
+}
+
+.sourcing-sup-card__main {
+  display: flex;
+  flex: 1 1 220px;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sourcing-sup-card__name {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.sourcing-sup-card__style {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.sourcing-sup-card__tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.sourcing-sup-card__side {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+}
+
+.sourcing-sup-card__prices {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.sourcing-sup-card__floor {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sourcing-cm3-note {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* ── Shared Drawer / Tab Helpers ───────────────────────────────────────── */
 .sourcing-rule {
   margin: 0;
   color: var(--ink2);
-  font-size: var(--text-sm);
+  font-size: 13px;
   line-height: 1.5;
 }
 
@@ -638,16 +1305,16 @@
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: var(--space-2);
+  gap: 8px;
 }
 
 .sourcing-terms__label {
   flex: none;
-  min-width: 96px;
+  min-width: 84px;
   color: var(--faint);
-  font-size: var(--text-xs);
+  font-size: 11.5px;
   font-weight: 600;
-  line-height: 1.5;
+  line-height: 1.6;
 }
 
 .sourcing-terms__values {
@@ -655,36 +1322,29 @@
   flex: 1 1 180px;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-.sourcing-group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+  gap: 6px;
   min-width: 0;
 }
 
 .sourcing-group__summary {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 8px;
   color: var(--ink2);
-  font-size: var(--text-sm);
+  font-size: 12.5px;
   font-weight: 600;
 }
 
 .sourcing-count {
   color: var(--faint);
-  font-size: var(--text-xs);
+  font-size: 11.5px;
   font-variant-numeric: tabular-nums;
 }
 
 .sourcing-rows {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 4px;
   min-width: 0;
   overflow-x: auto;
 }
@@ -696,20 +1356,20 @@
   align-items: center;
   gap: var(--space-2);
   min-width: 550px;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+  border-radius: 8px;
 }
 
 .sourcing-rows__head {
   background: var(--sunken);
-  color: var(--faint);
-  font-size: var(--text-xs);
+  color: var(--muted);
+  font-size: 11.5px;
   font-weight: 600;
 }
 
 .sourcing-rows__row {
   color: var(--ink2);
-  font-size: var(--text-xs);
+  font-size: 12.5px;
 }
 
 .sourcing-rows__row:hover {
@@ -722,45 +1382,32 @@
   min-width: 400px;
 }
 
-.sourcing-rows__supplier {
-  color: var(--ink2);
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
 .sourcing-rows__style {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 2px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
 .sourcing-rows__style small {
   color: var(--faint);
-  font-size: var(--text-xs);
+  font-size: 11.5px;
 }
 
 .sourcing-rows__risks {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1);
-}
-
-.sourcing-rows__ops {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1);
+  gap: 4px;
 }
 
 .sourcing-link {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: 4px;
   color: var(--accent);
-  font-size: var(--text-xs);
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 500;
   text-decoration: none;
   overflow-wrap: anywhere;
 }
@@ -772,7 +1419,7 @@
 .sourcing-trend {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 8px;
 }
 
 .sourcing-trend__chart {
@@ -784,27 +1431,18 @@
 
 .sourcing-trend-summary {
   margin: 0;
-  color: var(--faint);
-  font-size: var(--text-xs);
+  color: var(--muted);
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
 .sourcing-alert-lines {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 8px;
 }
 
-.sourcing-cm3 {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  border-radius: var(--radius-md);
-  background: var(--sunken);
-}
-
-/* ── Visual match modal ────────────────────────────────────────────────── */
+/* ── Visual Match Modal ────────────────────────────────────────────────── */
 .sourcing-visual {
   display: flex;
   flex-direction: column;
@@ -837,7 +1475,8 @@
   justify-content: center;
   aspect-ratio: 1 / 1;
   overflow: hidden;
-  border-radius: var(--radius-md);
+  border-radius: 10px;
+  border: 1px solid var(--border);
   background: var(--sunken);
 }
 
@@ -855,7 +1494,7 @@
 
 .sourcing-visual__figure figcaption {
   color: var(--muted);
-  font-size: var(--text-xs);
+  font-size: 12px;
   line-height: 1.4;
   text-align: center;
   overflow-wrap: anywhere;
@@ -878,7 +1517,7 @@
 .sourcing-pool {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 6px;
 }
 
 .sourcing-pool__row {
@@ -886,11 +1525,11 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 84px;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+  border-radius: 8px;
   background: var(--sunken);
   color: var(--ink2);
-  font-size: var(--text-xs);
+  font-size: 12px;
 }
 
 .sourcing-pool__supplier,
@@ -898,25 +1537,27 @@
   overflow-wrap: anywhere;
 }
 
-/* ── Suppliers tab ─────────────────────────────────────────────────────── */
+/* ── Suppliers Tab ─────────────────────────────────────────────────────── */
 .sourcing-check {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
   color: var(--ink2);
-  font-size: var(--text-xs);
+  font-size: 12.5px;
   white-space: nowrap;
 }
 
 .sourcing-suppliers {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 8px;
 }
 
 .sourcing-supplier {
-  border-radius: var(--radius-md);
+  border-radius: 12px;
+  border: 1px solid var(--border);
   background: var(--raised);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.02);
 }
 
 .sourcing-supplier__face {
@@ -925,21 +1566,21 @@
   justify-content: center;
   width: var(--control-h-sm);
   height: var(--control-h-sm);
-  border-radius: var(--radius-sm);
+  border-radius: 8px;
   background: var(--sunken);
   color: var(--ink2);
 }
 
 .sourcing-supplier__name {
   color: var(--ink);
-  font-size: var(--text-sm);
+  font-size: 13.5px;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
 .sourcing-supplier__meta {
   color: var(--muted);
-  font-size: var(--text-xs);
+  font-size: 12px;
   overflow-wrap: anywhere;
 }
 
@@ -960,19 +1601,19 @@
 .sourcing-profile__row {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 2px;
   min-width: 0;
 }
 
 .sourcing-profile__row dt {
   color: var(--faint);
-  font-size: var(--text-xs);
+  font-size: 11.5px;
 }
 
 .sourcing-profile__row dd {
   margin: 0;
   color: var(--ink2);
-  font-size: var(--text-sm);
+  font-size: 13px;
   overflow-wrap: anywhere;
 }
 
@@ -980,11 +1621,11 @@
 .sourcing-linked {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 6px;
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: var(--text-xs);
+  font-size: 12px;
 }
 
 .sourcing-linked li {
@@ -995,11 +1636,11 @@
   color: var(--ink2);
 }
 
-/* ── Sentinel tab ──────────────────────────────────────────────────────── */
+/* ── Sentinel Tab ──────────────────────────────────────────────────────── */
 .sourcing-alerts {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 8px;
 }
 
 .sourcing-alert {
@@ -1014,20 +1655,20 @@
   display: flex;
   flex: 1 1 280px;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 4px;
   min-width: 0;
 }
 
 .sourcing-alert__title {
   color: var(--ink);
-  font-size: var(--text-sm);
+  font-size: 13.5px;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
 .sourcing-alert__meta {
   color: var(--muted);
-  font-size: var(--text-xs);
+  font-size: 12px;
   overflow-wrap: anywhere;
 }
 
@@ -1041,7 +1682,7 @@
 .sourcing-pool-list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 8px;
 }
 
 .sourcing-pool-row {
@@ -1049,22 +1690,23 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
-  background: var(--sunken);
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--raised);
 }
 
 .sourcing-pool-row__text {
   display: flex;
   flex: 1 1 200px;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 2px;
   min-width: 0;
 }
 
 .sourcing-pool-row__meta {
   color: var(--muted);
-  font-size: var(--text-xs);
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
@@ -1073,7 +1715,7 @@
 .sourcing-circuits {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 8px;
 }
 
 .sourcing-run {
@@ -1081,11 +1723,12 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
-  background: var(--sunken);
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--raised);
   color: var(--ink2);
-  font-size: var(--text-xs);
+  font-size: 12px;
 }
 
 .sourcing-run__when,
@@ -1106,11 +1749,11 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
+  padding: 10px 14px;
+  border-radius: 10px;
   background: var(--warn-soft);
   color: var(--ink2);
-  font-size: var(--text-xs);
+  font-size: 12px;
 }
 
 .sourcing-circuit__text {
@@ -1119,7 +1762,7 @@
   overflow-wrap: anywhere;
 }
 
-/* ── Radar tab ─────────────────────────────────────────────────────────── */
+/* ── Radar Tab ─────────────────────────────────────────────────────────── */
 .sourcing-radar__bar {
   display: flex;
   flex-wrap: wrap;
@@ -1139,7 +1782,7 @@
 .sourcing-radar__list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 8px;
 }
 
 .sourcing-radar__item {
@@ -1157,7 +1800,7 @@
   display: flex;
   flex: 1 1 220px;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 3px;
   min-width: 0;
 }
 
@@ -1169,7 +1812,7 @@
 
 .sourcing-radar__title {
   color: var(--ink);
-  font-size: var(--text-sm);
+  font-size: 13.5px;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -1183,6 +1826,6 @@
 .sourcing-radar__result-text {
   margin: 0;
   color: var(--ink2);
-  font-size: var(--text-sm);
+  font-size: 13px;
   overflow-wrap: anywhere;
 }
