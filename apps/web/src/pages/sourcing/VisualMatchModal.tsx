@@ -128,7 +128,12 @@ export function VisualMatchModal({
 
               <div className="sourcing-visual__facts">
                 <Chip size="sm" icon="chart">
-                  {t("sourcing.visual.hamming")} <span className="sourcing-num">{match.hammingDistance ?? "—"}</span>
+                  视觉相似度{" "}
+                  <span className="sourcing-num">
+                    {match.hammingDistance !== null
+                      ? `${Math.max(0, Math.min(100, Math.round((1 - match.hammingDistance / 64) * 100)))}%`
+                      : "—"}
+                  </span>
                 </Chip>
                 <Chip size="sm" tone="info">
                   {t("sourcing.visual.level")} {match.matchLevel ?? "—"}

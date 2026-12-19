@@ -1,6 +1,7 @@
 import {
   Button,
   Card,
+  Checkbox,
   Chip,
   Dialog,
   DialogBody,
@@ -28,9 +29,14 @@ import { useToast } from "@/lib/toast";
 import {
   type CheckDuplicateResult,
   compressImageToBase64,
+  type MonitorFilter,
+  type MonitorTier,
   type OfflineKind,
   offlineKindOf,
   offlineText,
+  type ProductSortKey,
+  type RichnessFilter,
+  ROUGH_MARGIN_DISCLAIMER,
   SourcingClient,
   type SourcingProduct,
   sourcingErrorText,
@@ -46,14 +52,14 @@ import { VisualMatchModal } from "./VisualMatchModal";
 import "./sourcing.css";
 
 type TabKey = "workbench" | "suppliers" | "sentinel" | "radar";
-const PAGE_SIZE = 10;
+type PageSizeOption = "25" | "50" | "100";
 
 const priceFormat = (locale: string) =>
   new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const formatPrice = (value: number | null, locale: string) =>
-  value === null ? "—" : priceFormat(locale).format(value);
+const formatCurrency = (value: number | null, prefix: string, locale: string) =>
+  value === null ? "—" : `${prefix} ${priceFormat(locale).format(value)}`;
 
-/** The workbench module: KPI strip, four tabs and the product drawer / visual match modal around them. */
+/** The workbench module: full-catalog KPI strip, four tabs, inline tier & bulk controls, and product drawer. */
 export function SourcingWorkbenchPage() {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
@@ -65,8 +71,15 @@ export function SourcingWorkbenchPage() {
   const [search, setSearch] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
   const [verifyFilter, setVerifyFilter] = useState<VerifyFilter>("all");
+  const [monitorFilter, setMonitorFilter] = useState<MonitorFilter>("all");
+  const [richnessFilter, setRichnessFilter] = useState<RichnessFilter>("all");
+  const [sortBy, setSortBy] = useState<ProductSortKey>("default");
+  const [pageSize, setPageSize] = useState<PageSizeOption>("25");
   const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [updatingTierId, setUpdatingTierId] = useState<string | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [checkOpen, setCheckOpen] = useState(false);
   const [pendingAlerts, setPendingAlerts] = useState(0);
   const [visualFlow, setVisualFlow] = useState<{
@@ -83,6 +96,7 @@ export function SourcingWorkbenchPage() {
     return () => clearTimeout(timer);
   }, [search]);
 
+  const numericPageSize = Number(pageSize);
   const config = useSourcingQuery((signal) => api.config(signal), [api]);
   const listEnabled = config.data?.configured === true;
   const products = useSourcingQuery(
@@ -91,12 +105,15 @@ export function SourcingWorkbenchPage() {
         {
           q: appliedSearch || undefined,
           verify: verifyFilter === "all" ? undefined : verifyFilter,
+          monitor: monitorFilter === "all" ? undefined : monitorFilter,
+          richness: richnessFilter,
+          sort: sortBy,
           page,
-          pageSize: PAGE_SIZE,
+          pageSize: numericPageSize,
         },
         signal,
       ),
-    [api, appliedSearch, verifyFilter, page],
+    [api, appliedSearch, verifyFilter, monitorFilter, richnessFilter, sortBy, page, numericPageSize],
     listEnabled,
   );
 
@@ -106,14 +123,15 @@ export function SourcingWorkbenchPage() {
     configOffline ?? (config.data?.configured === false ? "notConfigured" : null) ?? listOffline;
   const productsList = products.data?.products ?? [];
   const total = products.data?.total ?? 0;
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const verifiedCount = productsList.filter((product) => product.verified).length;
-  const monitoredCount = productsList.filter((product) => product.monitorTier === "core").length;
-  const productAlerts = productsList.reduce(
-    (sum, product) => sum + product.alerts.filter((alert) => alert.status === "pending_verify").length,
-    0,
-  );
-  const alertsCount = Math.max(pendingAlerts, productAlerts);
+  const stats = products.data?.stats;
+  const pages = Math.max(1, Math.ceil(total / numericPageSize));
+
+  const catalogTotal = stats?.total ?? total;
+  const verifiedCount = stats?.verified ?? productsList.filter((product) => product.verified).length;
+  const monitoredActiveCount = stats?.monitoredActive ?? productsList.filter((product) => product.monitorTier !== "off").length;
+  const monitoredCoreCount = stats?.monitoredCore ?? productsList.filter((product) => product.monitorTier === "core").length;
+  const richDataCount = stats?.richData ?? 0;
+  const alertsCount = Math.max(pendingAlerts, stats?.pendingAlerts ?? 0);
 
   const retry = () => {
     if (!config.data || config.error) config.reload();
@@ -147,6 +165,81 @@ export function SourcingWorkbenchPage() {
         products.reload();
       },
     });
+  };
+
+  const handleInlineTierChange = async (product: SourcingProduct, nextTier: MonitorTier) => {
+    if (nextTier === product.monitorTier) return;
+    setUpdatingTierId(product.id);
+    try {
+      await api.updateMonitor(product.id, {
+        tier: nextTier,
+        threshold: product.monitorThreshold,
+        searchTerms: product.searchTerms,
+        excludeTerms: product.excludeTerms,
+      });
+      toast.show(`已将 ${product.noonSku} 监控档位调整为「${t(`sourcing.tier.${nextTier}`)}」`, "info");
+      products.reload();
+    } catch (caught) {
+      toast.show(sourcingErrorText(t, caught), "error");
+    } finally {
+      setUpdatingTierId(null);
+    }
+  };
+
+  const handleBulkTier = async (nextTier: MonitorTier) => {
+    if (selectedIds.size === 0) return;
+    const targets = productsList.filter((p) => selectedIds.has(p.id));
+    if (targets.length === 0) return;
+    setBulkBusy(true);
+    let okCount = 0;
+    try {
+      for (const product of targets) {
+        await api.updateMonitor(product.id, {
+          tier: nextTier,
+          threshold: product.monitorThreshold,
+          searchTerms: product.searchTerms,
+          excludeTerms: product.excludeTerms,
+        });
+        okCount++;
+      }
+      toast.show(`已批量将 ${okCount} 个品种设为「${t(`sourcing.tier.${nextTier}`)}」`, "info");
+      setSelectedIds(new Set());
+      products.reload();
+    } catch (caught) {
+      toast.show(sourcingErrorText(t, caught), "error");
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const allOnPageSelected = productsList.length > 0 && productsList.every((p) => selectedIds.has(p.id));
+  const toggleSelectAllPage = (checked: boolean) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      for (const p of productsList) {
+        if (checked) next.add(p.id);
+        else next.delete(p.id);
+      }
+      return next;
+    });
+  };
+
+  const toggleSelectOne = (productId: string, checked: boolean) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(productId);
+      else next.delete(productId);
+      return next;
+    });
+  };
+
+  const resetAllFilters = () => {
+    setTab("workbench");
+    setVerifyFilter("all");
+    setMonitorFilter("all");
+    setRichnessFilter("all");
+    setSortBy("default");
+    setPage(1);
   };
 
   return (
@@ -183,22 +276,70 @@ export function SourcingWorkbenchPage() {
       ) : null}
 
       <div className="sourcing-kpis">
-        <Card padded className="sourcing-kpi">
-          <span className="sourcing-kpi__value">{total}</span>
-          <span className="sourcing-kpi__label">{t("sourcing.kpi.products")}</span>
-        </Card>
-        <Card padded className="sourcing-kpi">
-          <span className="sourcing-kpi__value">{verifiedCount}</span>
-          <span className="sourcing-kpi__label">{t("sourcing.kpi.verified")}</span>
-        </Card>
-        <Card padded className="sourcing-kpi">
-          <span className="sourcing-kpi__value">{monitoredCount}</span>
-          <span className="sourcing-kpi__label">{t("sourcing.kpi.monitored")}</span>
-        </Card>
-        <Card padded className="sourcing-kpi" data-tone={alertsCount > 0 ? "waiting" : undefined}>
-          <span className="sourcing-kpi__value">{alertsCount}</span>
-          <span className="sourcing-kpi__label">{t("sourcing.kpi.alerts")}</span>
-        </Card>
+        <button
+          type="button"
+          className="sourcing-kpi-btn"
+          data-active={tab === "workbench" && verifyFilter === "all" && monitorFilter === "all" ? "true" : undefined}
+          onClick={resetAllFilters}
+        >
+          <Card padded className="sourcing-kpi">
+            <span className="sourcing-kpi__value">{catalogTotal}</span>
+            <span className="sourcing-kpi__label">{t("sourcing.kpi.products")}</span>
+            <span className="sourcing-kpi__sub">含 {richDataCount} 个有图/有价</span>
+          </Card>
+        </button>
+
+        <button
+          type="button"
+          className="sourcing-kpi-btn"
+          data-active={tab === "workbench" && verifyFilter === "verified" ? "true" : undefined}
+          onClick={() => {
+            setTab("workbench");
+            setVerifyFilter((prev) => (prev === "verified" ? "all" : "verified"));
+            setMonitorFilter("all");
+            setPage(1);
+          }}
+        >
+          <Card padded className="sourcing-kpi" data-tone="done">
+            <span className="sourcing-kpi__value">{verifiedCount}</span>
+            <span className="sourcing-kpi__label">{t("sourcing.kpi.verified")}</span>
+            <span className="sourcing-kpi__sub">点击只看已核真</span>
+          </Card>
+        </button>
+
+        <button
+          type="button"
+          className="sourcing-kpi-btn"
+          data-active={tab === "workbench" && monitorFilter !== "all" && monitorFilter !== "off" ? "true" : undefined}
+          onClick={() => {
+            setTab("workbench");
+            const preferred: MonitorFilter = monitoredCoreCount > 0 ? "core" : "watch";
+            setMonitorFilter((prev) => (prev === preferred ? "all" : preferred));
+            setVerifyFilter("all");
+            setPage(1);
+          }}
+        >
+          <Card padded className="sourcing-kpi">
+            <span className="sourcing-kpi__value">{monitoredActiveCount}</span>
+            <span className="sourcing-kpi__label">监控池品种</span>
+            <span className="sourcing-kpi__sub">
+              核心 {monitoredCoreCount} · 关注 {Math.max(0, monitoredActiveCount - monitoredCoreCount)}
+            </span>
+          </Card>
+        </button>
+
+        <button
+          type="button"
+          className="sourcing-kpi-btn"
+          data-active={tab === "sentinel" ? "true" : undefined}
+          onClick={() => setTab("sentinel")}
+        >
+          <Card padded className="sourcing-kpi" data-tone={alertsCount > 0 ? "waiting" : undefined}>
+            <span className="sourcing-kpi__value">{alertsCount}</span>
+            <span className="sourcing-kpi__label">{t("sourcing.kpi.alerts")}</span>
+            <span className="sourcing-kpi__sub">点击查看低价哨兵</span>
+          </Card>
+        </button>
       </div>
 
       <Tabs
@@ -246,7 +387,70 @@ export function SourcingWorkbenchPage() {
                   { value: "pending", label: t("sourcing.verify.pending") },
                 ]}
               />
+              <Select<MonitorFilter>
+                value={monitorFilter}
+                onValueChange={(value) => {
+                  setMonitorFilter(value);
+                  setPage(1);
+                }}
+                size="sm"
+                aria-label={t("sourcing.columns.monitor")}
+                options={[
+                  { value: "all", label: "全部监控档位" },
+                  { value: "core", label: t("sourcing.tier.core") },
+                  { value: "watch", label: t("sourcing.tier.watch") },
+                  { value: "off", label: t("sourcing.tier.off") },
+                ]}
+              />
+              <Select<RichnessFilter>
+                value={richnessFilter}
+                onValueChange={(value) => {
+                  setRichnessFilter(value);
+                  setPage(1);
+                }}
+                size="sm"
+                aria-label="数据完整度"
+                options={[
+                  { value: "all", label: "全部数据" },
+                  { value: "rich", label: "仅看有图/有价" },
+                ]}
+              />
+              <Select<ProductSortKey>
+                value={sortBy}
+                onValueChange={(value) => {
+                  setSortBy(value);
+                  setPage(1);
+                }}
+                size="sm"
+                aria-label="排序方式"
+                options={[
+                  { value: "default", label: "默认：已核真与有图优先" },
+                  { value: "margin_desc", label: "预估净利率：高 → 低" },
+                  { value: "floor_asc", label: "实谈底价：低 → 高" },
+                  { value: "checked_desc", label: "最近核价时间" },
+                ]}
+              />
             </Toolbar>
+
+            {selectedIds.size > 0 ? (
+              <div className="sourcing-bulk-bar" role="region" aria-label="批量操作">
+                <span className="sourcing-bulk-bar__count">已选 {selectedIds.size} 个品种</span>
+                <div className="sourcing-bulk-bar__actions">
+                  <Button size="sm" disabled={bulkBusy} onClick={() => void handleBulkTier("core")}>
+                    批量设为{t("sourcing.tier.core")}
+                  </Button>
+                  <Button size="sm" disabled={bulkBusy} onClick={() => void handleBulkTier("watch")}>
+                    批量设为{t("sourcing.tier.watch")}
+                  </Button>
+                  <Button size="sm" disabled={bulkBusy} onClick={() => void handleBulkTier("off")}>
+                    批量关闭监控
+                  </Button>
+                  <Button size="sm" variant="ghost" disabled={bulkBusy} onClick={() => setSelectedIds(new Set())}>
+                    取消选择
+                  </Button>
+                </div>
+              </div>
+            ) : null}
 
             {config.loading && !config.data ? (
               <LoadingList count={6} />
@@ -263,9 +467,13 @@ export function SourcingWorkbenchPage() {
                 icon="layers"
                 title={t("sourcing.workbench.emptyTitle")}
                 actions={
-                  <Button variant="primary" icon="plus" onClick={() => setCheckOpen(true)}>
-                    {t("sourcing.newCheck")}
-                  </Button>
+                  verifyFilter !== "all" || monitorFilter !== "all" || richnessFilter !== "all" || appliedSearch ? (
+                    <Button onClick={resetAllFilters}>清空筛选条件</Button>
+                  ) : (
+                    <Button variant="primary" icon="plus" onClick={() => setCheckOpen(true)}>
+                      {t("sourcing.newCheck")}
+                    </Button>
+                  )
                 }
               >
                 {t("sourcing.workbench.emptyBody")}
@@ -276,15 +484,30 @@ export function SourcingWorkbenchPage() {
                   <table className="sourcing-table">
                     <thead>
                       <tr>
+                        <th scope="col" className="sourcing-col-check">
+                          <Checkbox
+                            checked={allOnPageSelected}
+                            onCheckedChange={(checked) => toggleSelectAllPage(checked)}
+                            aria-label="全选当前页"
+                          />
+                        </th>
                         <th scope="col">{t("sourcing.columns.product")}</th>
                         <th scope="col" className="sourcing-num">
-                          {t("sourcing.columns.anchor")}
+                          锚定售价 (SAR)
                         </th>
                         <th scope="col" className="sourcing-num">
-                          {t("sourcing.columns.publicFloor")}
+                          公开地板价 (¥)
                         </th>
                         <th scope="col" className="sourcing-num">
-                          {t("sourcing.negotiatedFloor")}
+                          实谈底价 (¥)
+                        </th>
+                        <th scope="col" className="sourcing-num" title={ROUGH_MARGIN_DISCLAIMER}>
+                          <span className="sourcing-th-tip">
+                            预估净利率(粗算)
+                            <span className="sourcing-th-tip__badge" aria-label={ROUGH_MARGIN_DISCLAIMER}>
+                              ?
+                            </span>
+                          </span>
                         </th>
                         <th scope="col">{t("sourcing.columns.verify")}</th>
                         <th scope="col">{t("sourcing.columns.monitor")}</th>
@@ -299,6 +522,10 @@ export function SourcingWorkbenchPage() {
                           key={product.id}
                           product={product}
                           locale={i18n.language}
+                          selected={selectedIds.has(product.id)}
+                          tierBusy={updatingTierId === product.id}
+                          onSelect={(checked) => toggleSelectOne(product.id, checked)}
+                          onTierChange={(nextTier) => void handleInlineTierChange(product, nextTier)}
                           onOpen={() => setSelectedId(product.id)}
                         />
                       ))}
@@ -311,6 +538,20 @@ export function SourcingWorkbenchPage() {
                     {t("sourcing.pager.total", { total })}
                   </span>
                   <div className="sourcing-pager__actions">
+                    <Select<PageSizeOption>
+                      value={pageSize}
+                      onValueChange={(value) => {
+                        setPageSize(value);
+                        setPage(1);
+                      }}
+                      size="sm"
+                      aria-label="每页显示条数"
+                      options={[
+                        { value: "25", label: "25 条/页" },
+                        { value: "50", label: "50 条/页" },
+                        { value: "100", label: "100 条/页" },
+                      ]}
+                    />
                     <Button
                       size="sm"
                       icon="chevronLeft"
@@ -334,7 +575,7 @@ export function SourcingWorkbenchPage() {
           </div>
         </TabPanel>
         <TabPanel value="suppliers">
-          <SuppliersTab api={api} />
+          <SuppliersTab api={api} onOpenProduct={(productId) => setSelectedId(productId)} />
         </TabPanel>
         <TabPanel value="sentinel">
           <SentinelTab
@@ -397,33 +638,90 @@ export function SourcingWorkbenchPage() {
   );
 }
 
-function WorkbenchRow({ product, locale, onOpen }: { product: SourcingProduct; locale: string; onOpen: () => void }) {
+function WorkbenchRow({
+  product,
+  locale,
+  selected,
+  tierBusy,
+  onSelect,
+  onTierChange,
+  onOpen,
+}: {
+  product: SourcingProduct;
+  locale: string;
+  selected: boolean;
+  tierBusy: boolean;
+  onSelect: (checked: boolean) => void;
+  onTierChange: (tier: MonitorTier) => void;
+  onOpen: () => void;
+}) {
   const { t } = useTranslation();
+  const profit = product.roughProfit;
+  const marginTone =
+    profit === null ? undefined : profit.netMarginPct >= 25 ? "good" : profit.netMarginPct >= 12 ? "mid" : "low";
+
   return (
-    <tr>
-      <td className="sourcing-table__product">
-        <Button variant="bare" className="sourcing-product" onClick={onOpen}>
-          {product.imageUrl ? (
-            <img
-              className="sourcing-thumb"
-              src={product.imageUrl}
-              alt={t("sourcing.workbench.thumbAlt", { title: product.title })}
-              loading="lazy"
-            />
-          ) : (
-            <span className="sourcing-thumb sourcing-thumb--empty">
-              <Icon name="image" size={18} />
-            </span>
-          )}
-          <span className="sourcing-product__text">
-            <span className="sourcing-product__sku">{product.noonSku}</span>
-            <span className="sourcing-product__title">{product.title}</span>
-          </span>
-        </Button>
+    <tr data-selected={selected ? "true" : undefined}>
+      <td className="sourcing-col-check">
+        <Checkbox checked={selected} onCheckedChange={onSelect} aria-label={`选择 ${product.noonSku}`} />
       </td>
-      <td className="sourcing-num">{formatPrice(product.anchorPrice, locale)}</td>
-      <td className="sourcing-num">{formatPrice(product.publicFloorPrice, locale)}</td>
-      <td className="sourcing-num sourcing-num--strong">{formatPrice(product.negotiatedFloorPrice, locale)}</td>
+      <td className="sourcing-table__product">
+        <div className="sourcing-product-cell">
+          <Button variant="bare" className="sourcing-product" onClick={onOpen}>
+            {product.imageUrl ? (
+              <img
+                className="sourcing-thumb"
+                src={product.imageUrl}
+                alt={t("sourcing.workbench.thumbAlt", { title: product.title })}
+                loading="lazy"
+              />
+            ) : (
+              <span className="sourcing-thumb sourcing-thumb--empty">
+                <Icon name="image" size={18} />
+              </span>
+            )}
+            <span className="sourcing-product__text">
+              <span className="sourcing-product__meta-line">
+                <span className="sourcing-product__sku">{product.noonSku}</span>
+                {product.category ? <span className="sourcing-product__cat">{product.category}</span> : null}
+              </span>
+              {product.hasTitle ? (
+                <span className="sourcing-product__title">{product.title}</span>
+              ) : (
+                <span className="sourcing-product__title sourcing-product__title--placeholder">待补中文名</span>
+              )}
+            </span>
+          </Button>
+          {product.noonUrl ? (
+            <a
+              className="sourcing-noon-link"
+              href={product.noonUrl}
+              target="_blank"
+              rel="noreferrer"
+              title="在新标签页打开 Noon 商品页"
+            >
+              Noon ↗
+            </a>
+          ) : null}
+        </div>
+      </td>
+      <td className="sourcing-num">{formatCurrency(product.anchorPrice, "SAR", locale)}</td>
+      <td className="sourcing-num">{formatCurrency(product.publicFloorPrice, "¥", locale)}</td>
+      <td className="sourcing-num sourcing-num--strong">
+        {formatCurrency(product.negotiatedFloorPrice, "¥", locale)}
+      </td>
+      <td className="sourcing-num" title={ROUGH_MARGIN_DISCLAIMER}>
+        {profit ? (
+          <div className="sourcing-margin-cell">
+            <span className="sourcing-margin-badge" data-tone={marginTone}>
+              预估 ~{profit.netMarginPct.toFixed(1)}%
+            </span>
+            <span className="sourcing-margin-sub">约 ¥ {profit.netProfitCny.toFixed(1)}</span>
+          </div>
+        ) : (
+          <span className="sourcing-muted">—</span>
+        )}
+      </td>
       <td>
         {product.verified ? (
           <Chip size="sm" tone="done" icon="check">
@@ -436,7 +734,20 @@ function WorkbenchRow({ product, locale, onOpen }: { product: SourcingProduct; l
         )}
       </td>
       <td>
-        <Chip size="sm">{t(`sourcing.tier.${product.monitorTier}`)}</Chip>
+        <div className="sourcing-inline-tier">
+          <Select<MonitorTier>
+            value={product.monitorTier}
+            onValueChange={onTierChange}
+            size="sm"
+            disabled={tierBusy}
+            aria-label={`${product.noonSku} 监控档位`}
+            options={[
+              { value: "core", label: t("sourcing.tier.core") },
+              { value: "watch", label: t("sourcing.tier.watch") },
+              { value: "off", label: t("sourcing.tier.off") },
+            ]}
+          />
+        </div>
       </td>
       <td className="sourcing-num sourcing-muted">{formatChecked(product.lastCheckedAt, locale)}</td>
     </tr>

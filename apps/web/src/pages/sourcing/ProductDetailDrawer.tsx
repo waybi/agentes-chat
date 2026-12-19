@@ -22,9 +22,12 @@ import { SidePanel } from "@/components/SidePanel";
 import "@/components/threads/threads.css";
 import { useEscClose } from "@/hooks/useEscClose";
 import {
+  DEFAULT_ROUGH_PROFIT_ASSUMPTIONS,
+  estimateRoughNetProfit,
   type MonitorTier,
   offlineKindOf,
   offlineText,
+  ROUGH_MARGIN_DISCLAIMER,
   type SourcingAlert,
   type SourcingClient,
   type SourcingProduct,
@@ -54,7 +57,7 @@ const splitTerms = (value: string) =>
     .map((part) => part.trim())
     .filter(Boolean);
 
-/** The right-side detail drawer: anchor image, same-model rule, terms, grouped supplier rows, trend, alerts, CM3. */
+/** The right-side detail drawer: anchor image, rough profit calculator, same-model criteria, grouped suppliers, trend, alerts. */
 export function ProductDetailDrawer({
   api,
   productId,
@@ -74,6 +77,7 @@ export function ProductDetailDrawer({
   const reloadDetail = detail.reload;
   const [monitorOpen, setMonitorOpen] = useState(false);
   const [negotiateOpen, setNegotiateOpen] = useState(false);
+  const [negotiateInitialRowId, setNegotiateInitialRowId] = useState<string>("");
   const [checking, setChecking] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [actionError, setActionError] = useState<unknown>(null);
@@ -152,6 +156,11 @@ export function ProductDetailDrawer({
     }
   };
 
+  const openNegotiateForRow = (rowId: string) => {
+    setNegotiateInitialRowId(rowId);
+    setNegotiateOpen(true);
+  };
+
   const busyFinding = checking || scanning;
   const offline = offlineKindOf(detail.error);
 
@@ -160,8 +169,21 @@ export function ProductDetailDrawer({
       <header className="sourcing-drawer__head">
         <div className="sourcing-drawer__titlebar">
           <div className="sourcing-drawer__titles">
-            <h2 className="sourcing-drawer__title">{product ? product.title : t("sourcing.drawer.label")}</h2>
-            {product ? <p className="sourcing-drawer__sku">{product.noonSku}</p> : null}
+            <h2 className="sourcing-drawer__title">
+              {product ? (product.hasTitle ? product.title : `${product.noonSku}（待补中文名）`) : t("sourcing.drawer.label")}
+            </h2>
+            {product ? (
+              <div className="sourcing-drawer__sku-row">
+                <p className="sourcing-drawer__sku">{product.noonSku}</p>
+                {product.category ? <Chip size="sm">{product.category}</Chip> : null}
+                {product.noonUrl ? (
+                  <a className="sourcing-link" href={product.noonUrl} target="_blank" rel="noreferrer">
+                    <Icon name="external" size={14} />
+                    打开 Noon 商品页
+                  </a>
+                ) : null}
+              </div>
+            ) : null}
           </div>
           <CloseButton label={t("common.close")} onClick={onClose} />
         </div>
@@ -178,6 +200,14 @@ export function ProductDetailDrawer({
                 </Chip>
               )}
               <Chip size="sm">{t(`sourcing.tier.${product.monitorTier}`)}</Chip>
+              {product.anchorPrice !== null ? (
+                <Chip size="sm">售价 SAR {formatPrice(product.anchorPrice, i18n.language)}</Chip>
+              ) : null}
+              {product.negotiatedFloorPrice !== null ? (
+                <Chip size="sm" tone="info">
+                  实谈底价 ¥ {formatPrice(product.negotiatedFloorPrice, i18n.language)}
+                </Chip>
+              ) : null}
             </div>
             <div className="sourcing-drawer__actions">
               <Button
@@ -205,7 +235,7 @@ export function ProductDetailDrawer({
               <Button
                 size="sm"
                 icon="edit"
-                onClick={() => setNegotiateOpen(true)}
+                onClick={() => openNegotiateForRow("")}
                 disabled={product.styles.length === 0}
               >
                 {t("sourcing.negotiate.title")}
@@ -251,9 +281,17 @@ export function ProductDetailDrawer({
               )}
             </div>
 
+            <RoughProfitCalculator product={product} />
+
             <section className="sourcing-section">
               <GroupHeading level={3} title={t("sourcing.drawer.ruleTitle")} />
-              <p className="sourcing-rule">{t("sourcing.drawer.rule")}</p>
+              {product.specKey ? (
+                <div className="sourcing-spec-line">
+                  <span className="sourcing-terms__label">核心规格键</span>
+                  <Chip size="sm">{product.specKey}</Chip>
+                </div>
+              ) : null}
+              <p className="sourcing-rule">{product.sameModelCriteria ?? t("sourcing.drawer.rule")}</p>
             </section>
 
             <section className="sourcing-section">
@@ -296,6 +334,7 @@ export function ProductDetailDrawer({
                   title={t(group.labelKey)}
                   rows={product.groups[group.key]}
                   locale={i18n.language}
+                  onEditFloor={openNegotiateForRow}
                 />
               ))}
             </section>
@@ -318,31 +357,16 @@ export function ProductDetailDrawer({
             </section>
 
             <section className="sourcing-section">
-              <GroupHeading level={3} title={t("sourcing.drawer.cm3")} />
+              <GroupHeading level={3} title="利润与核价备注 (粗算参考)" />
               {product.cm3 && (product.cm3.conclusion || product.cm3.score !== null) ? (
                 <div className="sourcing-cm3">
-                  <FactLine
-                    facts={[
-                      {
-                        key: "cm3",
-                        icon: "chart",
-                        text: product.cm3.conclusion ?? "—",
-                        tone: "bold",
-                      },
-                      ...(product.cm3.score !== null
-                        ? [
-                            {
-                              key: "score",
-                              icon: "sigma" as const,
-                              text: formatPrice(product.cm3.score, i18n.language),
-                            },
-                          ]
-                        : []),
-                    ]}
-                  />
+                  <p className="sourcing-rule">{product.cm3.conclusion ?? "—"}</p>
+                  {product.cm3.score !== null ? (
+                    <p className="sourcing-muted">参考评分 / 比率：{formatPrice(product.cm3.score, i18n.language)}</p>
+                  ) : null}
                 </div>
               ) : (
-                <p className="sourcing-muted">{t("sourcing.drawer.noCm3")}</p>
+                <p className="sourcing-muted">暂无核价备注</p>
               )}
             </section>
           </>
@@ -368,6 +392,7 @@ export function ProductDetailDrawer({
             onOpenChange={setNegotiateOpen}
             api={api}
             product={product}
+            initialRowId={negotiateInitialRowId}
             onSaved={() => {
               setNegotiateOpen(false);
               setActionNote(t("sourcing.saved"));
@@ -381,16 +406,121 @@ export function ProductDetailDrawer({
   );
 }
 
+function RoughProfitCalculator({ product }: { product: SourcingProduct }) {
+  const [sarText, setSarText] = useState(() => (product.anchorPrice !== null ? String(product.anchorPrice) : ""));
+  const [costText, setCostText] = useState(() => {
+    const base = product.negotiatedFloorPrice ?? product.publicFloorPrice;
+    return base !== null ? String(base) : "";
+  });
+  const [fxText, setFxText] = useState(String(DEFAULT_ROUGH_PROFIT_ASSUMPTIONS.fxRate));
+  const [feePctText, setFeePctText] = useState(String(Math.round(DEFAULT_ROUGH_PROFIT_ASSUMPTIONS.commissionAndFulfillmentRate * 100)));
+  const [shippingText, setShippingText] = useState(String(DEFAULT_ROUGH_PROFIT_ASSUMPTIONS.firstLegCny));
+
+  useEffect(() => {
+    setSarText(product.anchorPrice !== null ? String(product.anchorPrice) : "");
+    const base = product.negotiatedFloorPrice ?? product.publicFloorPrice;
+    setCostText(base !== null ? String(base) : "");
+  }, [product.id, product.anchorPrice, product.negotiatedFloorPrice, product.publicFloorPrice]);
+
+  const sar = Number(sarText);
+  const cost = Number(costText);
+  const fx = Number(fxText);
+  const feePct = Number(feePctText);
+  const shipping = Number(shippingText);
+
+  const estimate =
+    Number.isFinite(sar) &&
+    sar > 0 &&
+    Number.isFinite(cost) &&
+    cost > 0 &&
+    Number.isFinite(fx) &&
+    fx > 0 &&
+    Number.isFinite(feePct) &&
+    feePct >= 0 &&
+    feePct < 100 &&
+    Number.isFinite(shipping) &&
+    shipping >= 0
+      ? estimateRoughNetProfit(sar, cost, { fxRate: fx, feeRate: feePct / 100, firstLegCny: shipping })
+      : null;
+
+  const targetMaxCost25 =
+    Number.isFinite(sar) && sar > 0 && Number.isFinite(fx) && fx > 0 && Number.isFinite(feePct) && Number.isFinite(shipping)
+      ? Math.max(0, Math.round((sar * fx * (1 - feePct / 100 - 0.25) - shipping) * 10) / 10)
+      : null;
+
+  const tone =
+    estimate === null ? undefined : estimate.netMarginPct >= 25 ? "good" : estimate.netMarginPct >= 12 ? "mid" : "low";
+
+  return (
+    <section className="sourcing-calc">
+      <div className="sourcing-calc__head">
+        <span className="sourcing-calc__title">预估净利率试算与谈价红线 (粗算仅供参考)</span>
+        {estimate ? (
+          <span className="sourcing-margin-badge" data-tone={tone}>
+            预估 ~{estimate.netMarginPct.toFixed(1)}%
+          </span>
+        ) : null}
+      </div>
+
+      <div className="sourcing-calc__grid">
+        <label className="sourcing-calc__field">
+          <span>Noon 售价 (SAR)</span>
+          <Input value={sarText} onChange={(e) => setSarText(e.target.value)} inputMode="decimal" placeholder="如 107.1" />
+        </label>
+        <label className="sourcing-calc__field">
+          <span>采购底价 (¥)</span>
+          <Input value={costText} onChange={(e) => setCostText(e.target.value)} inputMode="decimal" placeholder="如 60.0" />
+        </label>
+        <label className="sourcing-calc__field">
+          <span>汇率 (SAR→¥)</span>
+          <Input value={fxText} onChange={(e) => setFxText(e.target.value)} inputMode="decimal" />
+        </label>
+        <label className="sourcing-calc__field">
+          <span>佣金与履约 (%)</span>
+          <Input value={feePctText} onChange={(e) => setFeePctText(e.target.value)} inputMode="decimal" />
+        </label>
+        <label className="sourcing-calc__field">
+          <span>头程运费 (¥)</span>
+          <Input value={shippingText} onChange={(e) => setShippingText(e.target.value)} inputMode="decimal" />
+        </label>
+      </div>
+
+      <div className="sourcing-calc__results">
+        <div className="sourcing-calc__metric">
+          <span className="sourcing-calc__metric-label">折合营收</span>
+          <strong className="sourcing-calc__metric-val">{estimate ? `¥ ${estimate.revenueCny.toFixed(1)}` : "—"}</strong>
+        </div>
+        <div className="sourcing-calc__metric">
+          <span className="sourcing-calc__metric-label">预估单件净利</span>
+          <strong className="sourcing-calc__metric-val" data-tone={tone}>
+            {estimate ? `约 ¥ ${estimate.netProfitCny.toFixed(1)}` : "—"}
+          </strong>
+        </div>
+        <div className="sourcing-calc__metric">
+          <span className="sourcing-calc__metric-label">25% 净利率红线价</span>
+          <strong className="sourcing-calc__metric-val">
+            {targetMaxCost25 !== null ? `≤ ¥ ${targetMaxCost25.toFixed(1)}` : "—"}
+          </strong>
+        </div>
+      </div>
+
+      <p className="sourcing-calc__disclaimer">{ROUGH_MARGIN_DISCLAIMER}</p>
+    </section>
+  );
+}
+
 function StyleGroupSection({
   groupKey,
   title,
   rows,
   locale,
+  onEditFloor,
 }: {
   groupKey: StyleGroup;
   title: string;
   rows: StyleRow[];
   locale: string;
+  onEditFloor: (rowId: string) => void;
 }) {
   const { t } = useTranslation();
   const body =
@@ -404,7 +534,7 @@ function StyleGroupSection({
           <span className="sourcing-num">{t("sourcing.drawer.quote")}</span>
           <span className="sourcing-num">{t("sourcing.negotiatedFloor")}</span>
           <span>{t("sourcing.drawer.risk")}</span>
-          <span>{t("sourcing.drawer.link")}</span>
+          <span>操作</span>
         </div>
         {rows.map((row) => (
           <div key={row.id} className="sourcing-rows__row">
@@ -426,15 +556,15 @@ function StyleGroupSection({
                 <span className="sourcing-muted">—</span>
               )}
             </span>
-            <span>
+            <span className="sourcing-rows__ops">
+              <Button size="sm" variant="ghost" onClick={() => onEditFloor(row.id)}>
+                改底价
+              </Button>
               {row.url1688 ? (
                 <a className="sourcing-link" href={row.url1688} target="_blank" rel="noreferrer">
-                  <Icon name="external" size={14} />
-                  {t("sourcing.drawer.link")}
+                  1688 ↗
                 </a>
-              ) : (
-                <span className="sourcing-muted">—</span>
-              )}
+              ) : null}
             </span>
           </div>
         ))}
@@ -659,12 +789,14 @@ function NegotiationDialog({
   onOpenChange,
   api,
   product,
+  initialRowId,
   onSaved,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   api: SourcingClient;
   product: SourcingProduct;
+  initialRowId?: string;
   onSaved: () => void;
 }) {
   const { t } = useTranslation();
@@ -678,13 +810,15 @@ function NegotiationDialog({
 
   useEffect(() => {
     if (!open) return;
-    setRowId("");
-    setFloor("");
+    const preselected = initialRowId ? styles.find((item) => item.id === initialRowId) : undefined;
+    setRowId(preselected?.id ?? "");
+    const existingPrice = preselected?.negotiatedFloor ?? preselected?.quote;
+    setFloor(existingPrice !== null && existingPrice !== undefined ? String(existingPrice) : "");
     setSaving(false);
     setError(null);
     setRowMissing(false);
     setPriceMissing(false);
-  }, [open]);
+  }, [open, initialRowId, styles]);
 
   const options = styles.map((row) => ({
     value: row.id,
@@ -742,6 +876,11 @@ function NegotiationDialog({
                     onValueChange={(value) => {
                       setRowId(value);
                       setRowMissing(false);
+                      const matched = styles.find((item) => item.id === value);
+                      const suggested = matched?.negotiatedFloor ?? matched?.quote;
+                      if (suggested !== null && suggested !== undefined && !floor.trim()) {
+                        setFloor(String(suggested));
+                      }
                     }}
                     placeholder={t("sourcing.negotiate.style")}
                     options={options}

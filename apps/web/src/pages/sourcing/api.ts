@@ -15,10 +15,68 @@ export interface SourcingConfig {
 }
 
 export type MonitorTier = "off" | "watch" | "core";
+export type MonitorFilter = "all" | MonitorTier;
 export type VerifyFilter = "all" | "verified" | "pending";
+export type RichnessFilter = "all" | "rich";
+export type ProductSortKey = "default" | "margin_desc" | "floor_asc" | "checked_desc";
 export type StyleGroup = "a_stable" | "floor" | "b_pending" | "excluded";
 export type VisualFeedbackAction = "reused" | "rejected_different_model" | "forced_research";
 export type SentinelTierRole = "primary" | "watch" | "pending";
+
+export const DEFAULT_ROUGH_PROFIT_ASSUMPTIONS = {
+  fxRate: 1.92,
+  commissionAndFulfillmentRate: 0.34,
+  firstLegCny: 18,
+} as const;
+
+export const ROUGH_MARGIN_DISCLAIMER =
+  "按默认汇率 1.92、佣金与履约 34%、头程 ¥18 粗算，未含广告投流、退货损耗与汇损，仅用于初筛与谈价参考，不作为财务结算口径。";
+
+export interface RoughNetProfitEstimate {
+  revenueCny: number;
+  netProfitCny: number;
+  netMarginPct: number;
+  costBasisCny: number;
+  costSource: "negotiated" | "public";
+}
+
+export function estimateRoughNetProfit(
+  anchorPriceSar: number | null,
+  costCny: number | null,
+  options: {
+    fxRate?: number;
+    feeRate?: number;
+    firstLegCny?: number;
+    costSource?: "negotiated" | "public";
+  } = {},
+): RoughNetProfitEstimate | null {
+  if (anchorPriceSar === null || !Number.isFinite(anchorPriceSar) || anchorPriceSar <= 0) return null;
+  if (costCny === null || !Number.isFinite(costCny) || costCny <= 0) return null;
+  const fxRate = options.fxRate ?? DEFAULT_ROUGH_PROFIT_ASSUMPTIONS.fxRate;
+  const feeRate = options.feeRate ?? DEFAULT_ROUGH_PROFIT_ASSUMPTIONS.commissionAndFulfillmentRate;
+  const firstLegCny = options.firstLegCny ?? DEFAULT_ROUGH_PROFIT_ASSUMPTIONS.firstLegCny;
+  const revenueCny = anchorPriceSar * fxRate;
+  if (revenueCny <= 0) return null;
+  const netProfitCny = revenueCny * (1 - feeRate) - costCny - firstLegCny;
+  const netMarginPct = (netProfitCny / revenueCny) * 100;
+  return {
+    revenueCny: Math.round(revenueCny * 10) / 10,
+    netProfitCny: Math.round(netProfitCny * 10) / 10,
+    netMarginPct: Math.round(netMarginPct * 10) / 10,
+    costBasisCny: costCny,
+    costSource: options.costSource ?? "negotiated",
+  };
+}
+
+export function roughProfitForProduct(product: Pick<SourcingProduct, "anchorPrice" | "negotiatedFloorPrice" | "publicFloorPrice">): RoughNetProfitEstimate | null {
+  if (product.negotiatedFloorPrice !== null && product.negotiatedFloorPrice > 0) {
+    return estimateRoughNetProfit(product.anchorPrice, product.negotiatedFloorPrice, { costSource: "negotiated" });
+  }
+  if (product.publicFloorPrice !== null && product.publicFloorPrice > 0) {
+    return estimateRoughNetProfit(product.anchorPrice, product.publicFloorPrice, { costSource: "public" });
+  }
+  return null;
+}
 
 export interface StyleRow {
   id: string;
@@ -72,6 +130,7 @@ export interface SourcingProduct {
   id: string;
   noonSku: string;
   title: string;
+  hasTitle: boolean;
   noonUrl: string | null;
   imageUrl: string | null;
   anchorPrice: number | null;
@@ -81,6 +140,9 @@ export interface SourcingProduct {
   monitorTier: MonitorTier;
   monitorThreshold: number | null;
   lastCheckedAt: string | null;
+  category: string | null;
+  specKey: string | null;
+  sameModelCriteria: string | null;
   searchTerms: string[];
   excludeTerms: string[];
   styles: StyleRow[];
@@ -88,17 +150,31 @@ export interface SourcingProduct {
   snapshots: PriceSnapshot[];
   alerts: SourcingAlert[];
   cm3: Cm3Conclusion | null;
+  roughProfit: RoughNetProfitEstimate | null;
+}
+
+export interface CatalogStats {
+  total: number;
+  verified: number;
+  monitoredCore: number;
+  monitoredActive: number;
+  richData: number;
+  pendingAlerts: number;
 }
 
 export interface ProductsPage {
   products: SourcingProduct[];
   total: number;
+  stats: CatalogStats;
   facets: Record<string, unknown>;
 }
 
 export interface ProductsQuery {
   q?: string;
   verify?: Exclude<VerifyFilter, "all">;
+  monitor?: Exclude<MonitorFilter, "all">;
+  richness?: RichnessFilter;
+  sort?: ProductSortKey;
   page?: number;
   pageSize?: number;
 }
@@ -125,6 +201,8 @@ export interface SourcingSupplier {
   stage: string | null;
   region: string | null;
   category: string | null;
+  contactNote: string | null;
+  offerCount: number | null;
   links: string[];
   styles: SupplierStyleRow[];
   products: LinkedProduct[];
@@ -280,10 +358,25 @@ const asNumber = (value: unknown): number | null => {
   }
   return null;
 };
-const asBool = (value: unknown): boolean | null => (typeof value === "boolean" ? value : null);
+const asBool = (value: unknown): boolean | null => {
+  if (typeof value === "boolean") return value;
+  if (value === 1 || value === "1" || value === "true") return true;
+  if (value === 0 || value === "0" || value === "false") return false;
+  return null;
+};
 const pick = (rec: Record<string, unknown>, keys: readonly string[]): unknown => {
   for (const key of keys) if (rec[key] !== undefined && rec[key] !== null) return rec[key];
   return undefined;
+};
+const asNumberFromFen = (
+  rec: Record<string, unknown>,
+  cnyKeys: readonly string[],
+  fenKeys: readonly string[],
+): number | null => {
+  const direct = asNumber(pick(rec, cnyKeys));
+  if (direct !== null) return direct;
+  const fen = asNumber(pick(rec, fenKeys));
+  return fen !== null ? Math.round(fen) / 100 : null;
 };
 const safeHttpUrl = (value: unknown): string | null => {
   const raw = asString(value);
@@ -307,7 +400,17 @@ const safeImageUrl = (value: unknown): string | null => {
 const stringList = (value: unknown): string[] => {
   if (Array.isArray(value)) return value.flatMap((item) => stringList(item));
   if (typeof value === "string") {
-    return value
+    const trimmed = value.trim();
+    if (!trimmed) return [];
+    if ((trimmed.startsWith("[") && trimmed.endsWith("]")) || (trimmed.startsWith("{") && trimmed.endsWith("}"))) {
+      try {
+        const parsed = JSON.parse(trimmed) as unknown;
+        if (parsed !== value) return stringList(parsed);
+      } catch {
+        // Fall through to plain delimiter split.
+      }
+    }
+    return trimmed
       .split(/[,，\n]/)
       .map((part) => part.trim())
       .filter(Boolean);
@@ -326,7 +429,7 @@ function normalizeConfig(raw: unknown): SourcingConfig {
 function normalizeTier(raw: unknown): MonitorTier {
   if (typeof raw === "string") {
     const value = raw.trim().toLowerCase();
-    if (value === "core" || value === "focus" || value === "重点") return "core";
+    if (value === "core" || value === "focus" || value === "重点" || value === "核心") return "core";
     if (value === "watch" || value === "monitor" || value === "关注") return "watch";
   }
   return "off";
@@ -334,9 +437,17 @@ function normalizeTier(raw: unknown): MonitorTier {
 
 function normalizeGroup(raw: unknown): StyleGroup {
   const value = asString(raw)?.toLowerCase() ?? "";
-  if (value.startsWith("floor")) return "floor";
-  if (value.startsWith("b_pending") || value.startsWith("pending") || value.startsWith("b_")) return "b_pending";
-  if (value.startsWith("excluded") || value.startsWith("exclude")) return "excluded";
+  if (value.startsWith("floor") || value === "anchor_floor") return "floor";
+  if (
+    value.startsWith("b_pending") ||
+    value.startsWith("pending") ||
+    value.startsWith("b_") ||
+    value === "watch" ||
+    value === "backup"
+  ) {
+    return "b_pending";
+  }
+  if (value.startsWith("excluded") || value.startsWith("exclude") || value === "rejected") return "excluded";
   return "a_stable";
 }
 
@@ -362,15 +473,27 @@ function normalizeStyleRow(raw: unknown, fallbackGroup?: StyleGroup, index = 0):
     fallbackGroup ??
     normalizeGroup(pick(rec, ["group", "bucket", "status", "groupKey", "group_key", "tierRole", "tier_role"]));
   const url1688 = safeHttpUrl(
-    pick(rec, ["url1688", "url_1688", "link1688", "link_1688", "alibabaUrl", "alibaba_url", "1688Url", "url", "link"]),
+    pick(rec, [
+      "url1688",
+      "url_1688",
+      "link1688",
+      "link_1688",
+      "offerUrl",
+      "offer_url",
+      "alibabaUrl",
+      "alibaba_url",
+      "1688Url",
+      "url",
+      "link",
+    ]),
   );
   return {
     id: asString(rec.id) ?? styleId,
     styleId,
     offerId: asString(pick(rec, ["offerId", "offer_id", "offerID", "id"])) ?? styleId,
     supplierName:
-      asString(pick(rec, ["supplierName", "supplier_name", "shopName", "shop_name", "companyName"])) ??
-      asString(pick(supplier ?? {}, ["name", "shopName", "supplierName"])) ??
+      asString(pick(rec, ["supplierName", "supplier_name", "shopName", "shop_name", "companyName", "company_name"])) ??
+      asString(pick(supplier ?? {}, ["name", "shopName", "supplierName", "companyName", "company_name"])) ??
       "—",
     styleName,
     matchedSkuName:
@@ -378,19 +501,27 @@ function normalizeStyleRow(raw: unknown, fallbackGroup?: StyleGroup, index = 0):
         pick(rec, ["matchedSkuName", "matched_sku_name", "matchedSku", "matched_sku", "styleName", "style_name"]),
       ) ?? styleName,
     url1688,
-    quote: asNumber(pick(rec, ["quote", "quotePrice", "quote_price", "price", "cost", "costPrice"])),
-    negotiatedFloor: asNumber(
-      pick(rec, [
+    quote: asNumberFromFen(
+      rec,
+      ["quote", "quotePrice", "quote_price", "real_unit_price_cny", "display_price_cny", "price", "cost", "costPrice"],
+      ["real_unit_price_fen", "display_price_fen"],
+    ),
+    negotiatedFloor: asNumberFromFen(
+      rec,
+      [
         "negotiatedFloor",
         "negotiated_floor",
         "negotiatedFloorPrice",
         "negotiated_floor_price",
+        "negotiated_price_cny",
+        "effective_price_cny",
         "actualFloor",
         "actual_floor",
         "negotiatedPrice",
-      ]),
+      ],
+      ["negotiated_price_fen", "effective_price_fen"],
     ),
-    riskTags: unique(stringList(pick(rec, ["riskTags", "risk_tags", "risks", "risk", "flags"]))),
+    riskTags: unique(stringList(pick(rec, ["riskTags", "risk_tags", "risk_tags_json", "risks", "risk", "flags"]))),
     group: groupSource,
   };
 }
@@ -401,7 +532,114 @@ function groupStyles(styles: StyleRow[]): StyleGroups {
   return groups;
 }
 
-function stylesFromRaw(rec: Record<string, unknown>): StyleRow[] {
+function stylesFromRelationalEnvelope(envelope: Record<string, unknown>): StyleRow[] | null {
+  const rawStyles = asArray(envelope.styles);
+  const rawOffers = asArray(envelope.offers);
+  const rawSuppliers = asArray(envelope.suppliers);
+  const rawLinks = asArray(envelope.links);
+  if (rawOffers.length === 0 && rawLinks.length === 0) return null;
+  if (rawStyles.length === 0) return null;
+
+  const supplierById = new Map<string, Record<string, unknown>>();
+  for (const item of rawSuppliers) {
+    const rec = asRecord(item);
+    const id = rec ? asString(pick(rec, ["supplier_id", "supplierId", "id"])) : null;
+    if (rec && id) supplierById.set(id, rec);
+  }
+
+  const offerById = new Map<string, Record<string, unknown>>();
+  for (const item of rawOffers) {
+    const rec = asRecord(item);
+    const id = rec ? asString(pick(rec, ["offer_id", "offerId", "id"])) : null;
+    if (rec && id) offerById.set(id, rec);
+  }
+
+  const linkByStyleId = new Map<string, Record<string, unknown>>();
+  const linkByOfferId = new Map<string, Record<string, unknown>>();
+  for (const item of rawLinks) {
+    const rec = asRecord(item);
+    if (!rec) continue;
+    const sid = asString(pick(rec, ["style_id", "styleId"]));
+    const oid = asString(pick(rec, ["offer_id", "offerId"]));
+    if (sid) linkByStyleId.set(sid, rec);
+    if (oid && !linkByOfferId.has(oid)) linkByOfferId.set(oid, rec);
+  }
+
+  return rawStyles.map((item, index) => {
+    const styleRec = asRecord(item) ?? {};
+    const styleId = asString(pick(styleRec, ["style_id", "styleId", "id"])) ?? `style-${index}`;
+    const offerId = asString(pick(styleRec, ["offer_id", "offerId"])) ?? styleId;
+    const offer = offerById.get(offerId);
+    const supplierId = offer ? asString(pick(offer, ["supplier_id", "supplierId"])) : null;
+    const supplier = supplierId ? supplierById.get(supplierId) : undefined;
+    const link = linkByStyleId.get(styleId) ?? linkByOfferId.get(offerId);
+
+    const supplierName =
+      asString(pick(supplier ?? {}, ["company_name", "companyName", "name", "shopName"])) ??
+      asString(pick(styleRec, ["supplierName", "supplier_name"])) ??
+      "—";
+    const url1688 = safeHttpUrl(
+      pick(offer ?? {}, ["offer_url", "offerUrl", "url1688", "url"]) ??
+        pick(styleRec, ["url1688", "offer_url", "url"]),
+    );
+    const matchedSkuName =
+      asString(pick(styleRec, ["matched_sku_name", "matchedSkuName", "style_name", "styleName"])) ??
+      asString(pick(offer ?? {}, ["title"])) ??
+      "—";
+    const styleName =
+      asString(pick(styleRec, ["style_name", "styleName", "matched_sku_name", "matchedSkuName"])) ??
+      asString(pick(offer ?? {}, ["title"])) ??
+      matchedSkuName;
+
+    const quote = asNumberFromFen(
+      styleRec,
+      ["quote", "quote_price", "real_unit_price_cny", "display_price_cny", "price"],
+      ["real_unit_price_fen", "display_price_fen"],
+    );
+    const negotiatedFloor =
+      asNumberFromFen(
+        styleRec,
+        ["negotiatedFloor", "negotiated_floor", "negotiated_price_cny"],
+        ["negotiated_price_fen"],
+      ) ??
+      (link ? asNumberFromFen(link, ["effective_price_cny", "effectivePriceCny"], ["effective_price_fen"]) : null);
+
+    const globalExcluded = asBool(offer?.global_exclude_flag) === true;
+    const excludeReason =
+      asString(link?.exclude_reason) ?? asString(offer?.global_exclude_reason) ?? asString(styleRec.exclude_reason);
+    const tierRole = asString(pick(link ?? styleRec, ["tier_role", "tierRole", "group", "bucket", "status"]));
+    const group: StyleGroup =
+      globalExcluded || excludeReason ? "excluded" : tierRole ? normalizeGroup(tierRole) : "a_stable";
+
+    const riskTags = unique([
+      ...stringList(pick(styleRec, ["risk_tags_json", "risk_tags", "riskTags"])),
+      ...(excludeReason ? [excludeReason] : []),
+    ]);
+
+    return {
+      id: styleId,
+      styleId,
+      offerId,
+      supplierName,
+      styleName,
+      matchedSkuName,
+      url1688,
+      quote,
+      negotiatedFloor,
+      riskTags,
+      group,
+    };
+  });
+}
+
+function stylesFromRaw(rec: Record<string, unknown>, envelope?: Record<string, unknown>): StyleRow[] {
+  if (envelope) {
+    const relational = stylesFromRelationalEnvelope(envelope);
+    if (relational && relational.length > 0) return relational;
+  }
+  const relationalSelf = stylesFromRelationalEnvelope(rec);
+  if (relationalSelf && relationalSelf.length > 0) return relationalSelf;
+
   const rows: StyleRow[] = [];
   const buckets =
     asRecord(rec.groups) ??
@@ -429,28 +667,28 @@ function normalizeAlert(
   fallback?: { productId?: string | null; productTitle?: string | null; noonSku?: string | null },
 ): SourcingAlert {
   const rec = asRecord(raw) ?? {};
-  const discoveredPrice = asNumber(
-    pick(rec, [
-      "discoveredPrice",
-      "discovered_price",
-      "foundPrice",
-      "found_price",
-      "detectedPrice",
-      "price",
-      "offerPrice",
-    ]),
+  const discoveredPrice = asNumberFromFen(
+    rec,
+    ["discoveredPrice", "discovered_price", "foundPrice", "found_price", "detectedPrice", "price", "offerPrice"],
+    ["discovered_price_fen", "found_price_fen"],
   );
-  const currentFloorPrice = asNumber(
-    pick(rec, [
+  const currentFloorPrice = asNumberFromFen(
+    rec,
+    [
       "currentFloorPrice",
       "current_floor_price",
       "publicFloorPrice",
       "public_floor_price",
       "floorPrice",
       "currentFloor",
-    ]),
+    ],
+    ["current_floor_price_fen", "floor_price_fen"],
   );
-  let dropAmount = asNumber(pick(rec, ["dropAmount", "drop_amount", "drop", "delta", "amount"]));
+  let dropAmount = asNumberFromFen(
+    rec,
+    ["dropAmount", "drop_amount", "drop", "delta", "amount"],
+    ["drop_amount_fen", "drop_fen"],
+  );
   let dropPercent = asNumber(pick(rec, ["dropPercent", "drop_percent", "dropPct", "drop_pct", "percent"]));
   if (discoveredPrice !== null && currentFloorPrice !== null) {
     if (dropAmount === null) dropAmount = Math.round((currentFloorPrice - discoveredPrice) * 100) / 100;
@@ -486,7 +724,11 @@ function normalizeAlert(
 function normalizeSnapshot(raw: unknown): PriceSnapshot | null {
   const record = typeof raw === "number" ? { price: raw } : asRecord(raw);
   if (!record) return null;
-  const price = asNumber(pick(record, ["price", "value", "amount", "floorPrice", "floor_price"]));
+  const price = asNumberFromFen(
+    record,
+    ["price", "value", "amount", "floorPrice", "floor_price", "effective_price_cny"],
+    ["price_fen", "floor_price_fen", "effective_price_fen"],
+  );
   if (price === null) return null;
   return {
     at: asString(pick(record, ["at", "time", "checkedAt", "checked_at", "createdAt", "created_at", "date"])) ?? "",
@@ -494,77 +736,260 @@ function normalizeSnapshot(raw: unknown): PriceSnapshot | null {
   };
 }
 
-function normalizeCm3(raw: unknown): Cm3Conclusion | null {
-  if (raw === null || raw === undefined) return null;
-  if (typeof raw === "string") return asString(raw) ? { conclusion: asString(raw), score: null } : null;
-  const rec = asRecord(raw);
-  if (!rec) return null;
-  const conclusion = asString(
-    pick(rec, ["conclusion", "summary", "verdict", "text", "result", "label", "note", "message"]),
-  );
-  const score = asNumber(pick(rec, ["score", "value", "margin", "ratio", "cm3", "percent"]));
-  if (!conclusion && score === null) return null;
-  return { conclusion, score };
+function normalizeCm3(raw: unknown, rec?: Record<string, unknown>): Cm3Conclusion | null {
+  if (raw !== null && raw !== undefined) {
+    if (typeof raw === "string") {
+      const text = asString(raw);
+      return text ? { conclusion: text, score: null } : null;
+    }
+    const obj = asRecord(raw);
+    if (obj) {
+      const conclusion = asString(
+        pick(obj, ["conclusion", "summary", "verdict", "text", "result", "label", "note", "message"]),
+      );
+      const score = asNumber(pick(obj, ["score", "value", "margin", "ratio", "cm3", "percent"]));
+      if (conclusion || score !== null) return { conclusion, score };
+    }
+  }
+  if (rec) {
+    const verdict = asString(pick(rec, ["cm3_verdict", "cm3Verdict"]));
+    const note = asString(pick(rec, ["cm3_note", "cm3Note"]));
+    if (verdict || note) {
+      const verdictLabel =
+        verdict === "PASS"
+          ? "初筛通过"
+          : verdict === "CONDITIONAL"
+            ? "条件可行"
+            : verdict === "FAIL" || verdict === "REJECT"
+              ? "利润偏紧"
+              : verdict;
+      const combined = verdictLabel && note ? `【${verdictLabel}】${note}` : (note ?? verdictLabel);
+      return { conclusion: combined, score: null };
+    }
+  }
+  return null;
 }
 
-function normalizeProduct(raw: unknown): SourcingProduct {
+function normalizeProduct(raw: unknown, envelope?: Record<string, unknown>): SourcingProduct {
   const rec = asRecord(raw) ?? {};
+  const merged = envelope ? { ...envelope, ...rec } : rec;
   const noonSku = asString(pick(rec, ["noonSku", "noon_sku", "sku", "skuId", "sku_id"])) ?? "—";
   const id = idOr(pick(rec, ["id", "productId", "product_id"]), noonSku);
-  const title = asString(pick(rec, ["title", "productTitle", "product_title", "name", "noonTitle"])) ?? noonSku;
-  const styles = stylesFromRaw(rec);
-  const alertsRaw = asArray(pick(rec, ["alerts", "pendingAlerts", "pending_alerts", "priceAlerts", "lowPriceAlerts"]));
-  const snapshotsRaw = asArray(
-    pick(rec, ["snapshots", "priceSnapshots", "price_snapshots", "priceHistory", "price_history", "history"]),
+  const rawTitle = asString(pick(rec, ["title", "productTitle", "product_title", "name", "noonTitle"]));
+  const hasTitle = rawTitle !== null && rawTitle !== noonSku && !/^SKU:/i.test(rawTitle);
+  const title = rawTitle ?? noonSku;
+  const styles = stylesFromRaw(rec, envelope);
+  const alertsRaw = asArray(
+    pick(merged, ["alerts", "pendingAlerts", "pending_alerts", "priceAlerts", "lowPriceAlerts"]),
   );
-  const verifyState = asString(pick(rec, ["verifyState", "verify_state", "verificationState", "verification_state"]));
+  const snapshotsRaw = asArray(
+    pick(merged, ["snapshots", "priceSnapshots", "price_snapshots", "priceHistory", "price_history", "history"]),
+  );
+  const verifyState = asString(
+    pick(rec, ["verification_status", "verificationStatus", "verifyState", "verify_state", "verificationState", "verification_state"]),
+  );
   const explicitVerified = asBool(rec.verified) ?? asBool(rec.isVerified);
   const verified =
     explicitVerified ?? (verifyState !== null ? /^(verified|done|true|已核真)$/i.test(verifyState) : false);
-  return {
+
+  const anchorPrice = asNumber(
+    pick(rec, ["anchorPrice", "anchor_price", "noon_price_sar", "noonPriceSar", "noonPrice", "noon_price", "price"]),
+  );
+  const publicFloorPrice = asNumberFromFen(
+    rec,
+    ["publicFloorPrice", "public_floor_price", "public_floor_price_cny", "publicFloor", "public_floor", "floorPrice", "floor_price"],
+    ["public_floor_price_fen", "publicFloorPriceFen"],
+  );
+  const negotiatedFloorPrice = asNumberFromFen(
+    rec,
+    [
+      "negotiatedFloorPrice",
+      "negotiated_floor_price",
+      "effective_floor_price_cny",
+      "effectiveFloorPriceCny",
+      "negotiatedFloor",
+      "negotiated_floor",
+      "actualFloor",
+      "actual_floor",
+    ],
+    ["effective_floor_price_fen", "effectiveFloorPriceFen", "negotiated_floor_price_fen"],
+  );
+
+  const product: SourcingProduct = {
     id,
     noonSku,
     title,
+    hasTitle,
     noonUrl: safeHttpUrl(pick(rec, ["noonUrl", "noon_url", "noonLink", "noon_link"])),
     imageUrl: safeImageUrl(pick(rec, ["imageUrl", "image_url", "image", "thumbnail", "thumbnailUrl", "mainImage"])),
-    anchorPrice: asNumber(pick(rec, ["anchorPrice", "anchor_price", "noonPrice", "noon_price", "price"])),
-    publicFloorPrice: asNumber(
-      pick(rec, ["publicFloorPrice", "public_floor_price", "publicFloor", "public_floor", "floorPrice", "floor_price"]),
-    ),
-    negotiatedFloorPrice: asNumber(
-      pick(rec, [
-        "negotiatedFloorPrice",
-        "negotiated_floor_price",
-        "negotiatedFloor",
-        "negotiated_floor",
-        "actualFloor",
-        "actual_floor",
-      ]),
-    ),
+    anchorPrice,
+    publicFloorPrice,
+    negotiatedFloorPrice,
     verified,
     monitorTier: normalizeTier(pick(rec, ["monitorTier", "monitor_tier", "tier", "monitorLevel", "monitor"])),
-    monitorThreshold: asNumber(pick(rec, ["monitorThreshold", "monitor_threshold", "threshold"])),
-    lastCheckedAt: asString(
-      pick(rec, ["lastCheckedAt", "last_checked_at", "lastPricedAt", "last_priced_at", "checkedAt"]),
+    monitorThreshold: asNumberFromFen(
+      rec,
+      ["monitorThreshold", "monitor_threshold", "alert_drop_cny", "alertDropCny", "threshold"],
+      ["alert_drop_fen", "alertDropFen"],
     ),
-    searchTerms: unique(stringList(pick(rec, ["searchTerms", "search_terms", "keywords"]))),
+    lastCheckedAt: asString(
+      pick(rec, [
+        "lastCheckedAt",
+        "last_checked_at",
+        "last_sourced_at",
+        "lastSourcedAt",
+        "last_delta_scan_at",
+        "lastDeltaScanAt",
+        "lastPricedAt",
+        "last_priced_at",
+        "checkedAt",
+      ]),
+    ),
+    category: asString(pick(rec, ["category", "categoryName", "category_name"])),
+    specKey: asString(pick(rec, ["specKey", "spec_key"])),
+    sameModelCriteria: asString(pick(rec, ["sameModelCriteria", "same_model_criteria"])),
+    searchTerms: unique(
+      stringList(pick(merged, ["searchTerms", "search_terms", "search_keywords", "search_keywords_json", "keywords"])),
+    ),
     excludeTerms: unique(
-      stringList(pick(rec, ["excludeTerms", "exclude_terms", "negativeKeywords", "negative_keywords"])),
+      stringList(
+        pick(merged, [
+          "excludeTerms",
+          "exclude_terms",
+          "exclude_keywords",
+          "exclude_keywords_json",
+          "negativeKeywords",
+          "negative_keywords",
+        ]),
+      ),
     ),
     styles,
     groups: groupStyles(styles),
     snapshots: snapshotsRaw.map(normalizeSnapshot).filter((s): s is PriceSnapshot => s !== null),
     alerts: alertsRaw.map((alert) => normalizeAlert(alert, { productId: id, productTitle: title, noonSku })),
-    cm3: normalizeCm3(pick(rec, ["cm3", "cm3Conclusion", "cm3_conclusion", "cm3Result", "cm3_result"])),
+    cm3: normalizeCm3(pick(rec, ["cm3", "cm3Conclusion", "cm3_conclusion", "cm3Result", "cm3_result"]), rec),
+    roughProfit: null,
+  };
+  product.roughProfit = roughProfitForProduct(product);
+  return product;
+}
+
+function computeCatalogStats(products: SourcingProduct[], totalOverride?: number): CatalogStats {
+  let verified = 0;
+  let monitoredCore = 0;
+  let monitoredActive = 0;
+  let richData = 0;
+  let pendingAlerts = 0;
+  for (const p of products) {
+    if (p.verified) verified++;
+    if (p.monitorTier === "core") monitoredCore++;
+    if (p.monitorTier !== "off") monitoredActive++;
+    if (p.verified || p.imageUrl || p.anchorPrice !== null || p.hasTitle) richData++;
+    for (const alert of p.alerts) {
+      if (alert.status === "pending_verify" || alert.status === "pending") pendingAlerts++;
+    }
+  }
+  return {
+    total: totalOverride ?? products.length,
+    verified,
+    monitoredCore,
+    monitoredActive,
+    richData,
+    pendingAlerts,
   };
 }
 
-function normalizeProductsPage(raw: unknown): ProductsPage {
+function richnessScore(p: SourcingProduct): number {
+  let score = 0;
+  if (p.verified) score += 100;
+  if (p.negotiatedFloorPrice !== null || p.publicFloorPrice !== null) score += 30;
+  if (p.imageUrl) score += 20;
+  if (p.anchorPrice !== null) score += 15;
+  if (p.hasTitle) score += 10;
+  if (p.monitorTier === "core") score += 8;
+  else if (p.monitorTier === "watch") score += 4;
+  return score;
+}
+
+function sortProducts(list: SourcingProduct[], sort: ProductSortKey = "default"): SourcingProduct[] {
+  const copy = [...list];
+  if (sort === "margin_desc") {
+    copy.sort((a, b) => {
+      const ma = a.roughProfit?.netMarginPct ?? -999999;
+      const mb = b.roughProfit?.netMarginPct ?? -999999;
+      if (mb !== ma) return mb - ma;
+      return richnessScore(b) - richnessScore(a);
+    });
+    return copy;
+  }
+  if (sort === "floor_asc") {
+    copy.sort((a, b) => {
+      const fa = a.negotiatedFloorPrice ?? a.publicFloorPrice ?? Number.POSITIVE_INFINITY;
+      const fb = b.negotiatedFloorPrice ?? b.publicFloorPrice ?? Number.POSITIVE_INFINITY;
+      if (fa !== fb) return fa - fb;
+      return richnessScore(b) - richnessScore(a);
+    });
+    return copy;
+  }
+  if (sort === "checked_desc") {
+    copy.sort((a, b) => {
+      const ta = a.lastCheckedAt ? Date.parse(a.lastCheckedAt) || 0 : 0;
+      const tb = b.lastCheckedAt ? Date.parse(b.lastCheckedAt) || 0 : 0;
+      if (tb !== ta) return tb - ta;
+      return richnessScore(b) - richnessScore(a);
+    });
+    return copy;
+  }
+  // Smart default: verified first -> rich Noon photo/title/SAR price -> bare backfill SKUs last.
+  copy.sort((a, b) => {
+    const diff = richnessScore(b) - richnessScore(a);
+    if (diff !== 0) return diff;
+    const ta = a.lastCheckedAt ? Date.parse(a.lastCheckedAt) || 0 : 0;
+    const tb = b.lastCheckedAt ? Date.parse(b.lastCheckedAt) || 0 : 0;
+    return tb - ta;
+  });
+  return copy;
+}
+
+function normalizeProductsPage(raw: unknown, params: ProductsQuery = {}): ProductsPage {
+  const isRawArray = Array.isArray(raw);
   const rec = asRecord(raw) ?? {};
-  const items = Array.isArray(raw) ? raw : asArray(pick(rec, ["products", "items", "data", "rows", "list", "results"]));
-  const products = items.map(normalizeProduct);
-  const total = asNumber(pick(rec, ["total", "count", "totalCount", "total_count"])) ?? products.length;
-  return { products, total, facets: asRecord(rec.facets) ?? {} };
+  const items = isRawArray ? raw : asArray(pick(rec, ["products", "items", "data", "rows", "list", "results"]));
+  const allProducts = items.map((item) => normalizeProduct(item));
+  const rawTotal = asNumber(pick(rec, ["total", "count", "totalCount", "total_count"])) ?? allProducts.length;
+  const stats = computeCatalogStats(allProducts, rawTotal);
+
+  if (isRawArray || allProducts.length > (params.pageSize ?? Number.POSITIVE_INFINITY)) {
+    let filtered = allProducts;
+    if (params.q) {
+      const needle = params.q.toLowerCase();
+      filtered = filtered.filter(
+        (p) =>
+          p.noonSku.toLowerCase().includes(needle) ||
+          p.title.toLowerCase().includes(needle) ||
+          (p.category?.toLowerCase().includes(needle) ?? false) ||
+          p.searchTerms.some((term) => term.toLowerCase().includes(needle)),
+      );
+    }
+    if (params.verify === "verified") filtered = filtered.filter((p) => p.verified);
+    else if (params.verify === "pending") filtered = filtered.filter((p) => !p.verified);
+
+    if (params.monitor) filtered = filtered.filter((p) => p.monitorTier === params.monitor);
+
+    if (params.richness === "rich") {
+      filtered = filtered.filter((p) => p.verified || Boolean(p.imageUrl) || p.anchorPrice !== null || p.hasTitle);
+    }
+
+    const sorted = sortProducts(filtered, params.sort ?? "default");
+    const total = sorted.length;
+    const pageSize = params.pageSize && params.pageSize > 0 ? params.pageSize : sorted.length || 1;
+    const page = Math.max(1, params.page ?? 1);
+    const start = (page - 1) * pageSize;
+    const paged = params.pageSize ? sorted.slice(start, start + pageSize) : sorted;
+    return { products: paged, total, stats, facets: asRecord(rec.facets) ?? {} };
+  }
+
+  return { products: allProducts, total: rawTotal, stats, facets: asRecord(rec.facets) ?? {} };
 }
 
 function normalizeSupplierStyleRow(raw: unknown, index: number): SupplierStyleRow {
@@ -573,66 +998,101 @@ function normalizeSupplierStyleRow(raw: unknown, index: number): SupplierStyleRo
     asString(
       pick(rec, ["styleName", "style_name", "matchedSkuName", "matched_sku_name", "name", "title", "skuName"]),
     ) ?? "—";
-  const id = asString(pick(rec, ["id", "styleId", "style_id"])) ?? `style-${index}`;
+  const id = asString(pick(rec, ["id", "styleId", "style_id", "offer_id", "offerId"])) ?? `style-${index}`;
+  const excludeReason = asString(pick(rec, ["global_exclude_reason", "exclude_reason"]));
   return {
     id,
     styleName,
     matchedSkuName: asString(pick(rec, ["matchedSkuName", "matched_sku_name", "styleName", "style_name"])) ?? styleName,
-    quote: asNumber(pick(rec, ["quote", "price", "cost", "quotePrice"])),
-    negotiatedFloor: asNumber(
-      pick(rec, [
+    quote: asNumberFromFen(
+      rec,
+      ["quote", "price", "cost", "quotePrice", "real_unit_price_cny"],
+      ["real_unit_price_fen", "display_price_fen"],
+    ),
+    negotiatedFloor: asNumberFromFen(
+      rec,
+      [
         "negotiatedFloor",
         "negotiated_floor",
         "negotiatedFloorPrice",
         "negotiated_floor_price",
         "actualFloor",
-      ]),
+        "effective_price_cny",
+      ],
+      ["negotiated_price_fen", "effective_price_fen"],
     ),
-    riskTags: unique(stringList(pick(rec, ["riskTags", "risk_tags", "risks", "risk"]))),
+    riskTags: unique([
+      ...stringList(pick(rec, ["riskTags", "risk_tags", "risk_tags_json", "risks", "risk"])),
+      ...(excludeReason ? [excludeReason] : []),
+    ]),
   };
 }
 
-function normalizeSupplier(raw: unknown): SourcingSupplier {
+function normalizeSupplier(raw: unknown, envelope?: Record<string, unknown>): SourcingSupplier {
   const rec = asRecord(raw) ?? {};
+  const merged = envelope ? { ...envelope, ...rec } : rec;
   const name =
-    asString(pick(rec, ["name", "shopName", "shop_name", "supplierName", "supplier_name", "companyName"])) ?? "—";
-  const id = idOr(pick(rec, ["id", "supplierId", "supplier_id"]), name);
+    asString(
+      pick(rec, ["company_name", "companyName", "name", "shopName", "shop_name", "supplierName", "supplier_name"]),
+    ) ?? "—";
+  const id = idOr(pick(rec, ["supplier_id", "supplierId", "id"]), name);
+  const offersRaw = asArray(pick(merged, ["offers"]));
   const rawLinks = asArray(
-    pick(rec, ["links", "links1688", "links_1688", "urls", "urls1688", "urls_1688", "allLinks"]),
+    pick(merged, ["links", "links1688", "links_1688", "urls", "urls1688", "urls_1688", "allLinks"]),
   );
-  const links = unique(
-    rawLinks.flatMap((item) => {
+  const offerLinks = offersRaw
+    .map((offer) => {
+      const offerRec = asRecord(offer);
+      return offerRec ? safeHttpUrl(pick(offerRec, ["offer_url", "offerUrl", "url", "url1688"])) : null;
+    })
+    .filter((u): u is string => u !== null);
+  const links = unique([
+    ...rawLinks.flatMap((item) => {
       if (typeof item === "string") return [safeHttpUrl(item)].filter((u): u is string => u !== null);
       const linkRec = asRecord(item);
       if (!linkRec) return [];
-      const url = safeHttpUrl(pick(linkRec, ["url", "href", "link", "url1688"]));
+      const url = safeHttpUrl(pick(linkRec, ["url", "href", "link", "url1688", "offer_url"]));
       return url ? [url] : [];
     }),
-  );
-  const stylesRaw = asArray(pick(rec, ["styles", "styleRows", "style_rows", "skuRows", "sku_rows"]));
+    ...offerLinks,
+  ]);
+  const stylesRaw = asArray(pick(merged, ["styles", "styleRows", "style_rows", "skuRows", "sku_rows"]));
+  const styles =
+    stylesRaw.length > 0 ? stylesRaw.map(normalizeSupplierStyleRow) : offersRaw.map(normalizeSupplierStyleRow);
   const productsRaw = asArray(
-    pick(rec, ["products", "noonProducts", "noon_products", "linkedProducts", "linked_products"]),
+    pick(merged, ["products", "noonProducts", "noon_products", "linkedProducts", "linked_products"]),
   );
-  const profileRecord = asRecord(pick(rec, ["profile", "factoryProfile", "factory_profile", "factory"])) ?? {};
-  const profile = Object.entries(profileRecord)
-    .map(([label, value]) => {
-      if (typeof value === "string" || typeof value === "number") return { label, value: String(value) };
-      return null;
-    })
-    .filter((item): item is { label: string; value: string } => item !== null)
-    .slice(0, 12);
+  const contactNote = asString(pick(rec, ["contact_note", "contactNote", "note"]));
+  const offerCount = asNumber(pick(rec, ["offer_count", "offerCount"])) ?? (offersRaw.length > 0 ? offersRaw.length : null);
+  const profileRecord = asRecord(pick(merged, ["profile", "factoryProfile", "factory_profile", "factory"])) ?? {};
+  const profile = [
+    ...(contactNote ? [{ label: "联系备注", value: contactNote }] : []),
+    ...(offerCount !== null ? [{ label: "关联链接数", value: String(offerCount) }] : []),
+    ...Object.entries(profileRecord)
+      .map(([label, value]) => {
+        if (typeof value === "string" || typeof value === "number") return { label, value: String(value) };
+        return null;
+      })
+      .filter((item): item is { label: string; value: string } => item !== null),
+  ].slice(0, 12);
   const explicitPlaceholder = asBool(pick(rec, ["nameIsPlaceholder", "name_is_placeholder", "placeholderName"]));
   const nameIsPlaceholder =
     explicitPlaceholder ?? (name === "—" || name === "" || /placeholder|待补|缺店名/i.test(name));
+  const rawCategories = stringList(pick(rec, ["main_categories_json", "mainCategories", "categories"]));
+  const category =
+    asString(pick(rec, ["category", "categoryName", "category_name", "mainCategory"])) ??
+    (rawCategories.length > 0 ? rawCategories.join(" / ") : null);
   return {
     id,
     name,
     nameIsPlaceholder,
     stage: asString(pick(rec, ["stage", "cooperationStage", "cooperation_stage", "partnerStage"])),
     region: asString(pick(rec, ["region", "area", "province", "city"])),
-    category: asString(pick(rec, ["category", "categoryName", "category_name", "mainCategory"])),
+    category,
+    contactNote,
+    offerCount,
     links,
-    styles: stylesRaw.map(normalizeSupplierStyleRow),
+    styles,
     products: productsRaw.map((item) => {
       const productRec = asRecord(item) ?? {};
       return {
@@ -644,25 +1104,70 @@ function normalizeSupplier(raw: unknown): SourcingSupplier {
     profile,
     hasDetail:
       asBool(pick(rec, ["hasDetail", "has_detail"])) ??
-      Boolean(pick(rec, ["profile", "factory", "styles", "styleRows", "skuRows", "links", "products"])),
+      Boolean(pick(merged, ["profile", "factory", "styles", "styleRows", "skuRows", "links", "products", "offers"])),
   };
 }
 
-function normalizeSuppliersPage(raw: unknown): SuppliersPage {
+function normalizeSuppliersPage(raw: unknown, params: SuppliersQuery = {}): SuppliersPage {
+  const isRawArray = Array.isArray(raw);
   const rec = asRecord(raw) ?? {};
-  const items = Array.isArray(raw)
+  const items = isRawArray
     ? raw
     : asArray(pick(rec, ["suppliers", "items", "data", "rows", "list", "results"]));
-  const suppliers = items.map(normalizeSupplier);
+  const allSuppliers = items.map((item) => normalizeSupplier(item));
   const facets = asRecord(pick(rec, ["facets", "filters"])) ?? rec;
   const facetList = (keys: string[]) => unique(stringList(pick(facets, keys)));
-  const total = asNumber(pick(rec, ["total", "count", "totalCount", "total_count"])) ?? suppliers.length;
+
+  const allStages = unique([...facetList(["stages", "stageOptions", "stage_options", "cooperationStages"]), ...allSuppliers.map((s) => s.stage ?? "").filter(Boolean)]);
+  const allRegions = unique([...facetList(["regions", "regionOptions", "region_options", "areas"]), ...allSuppliers.map((s) => s.region ?? "").filter(Boolean)]);
+  const allCategories = unique([...facetList(["categories", "categoryOptions", "category_options"]), ...allSuppliers.map((s) => s.category ?? "").filter(Boolean)]);
+
+  if (isRawArray || allSuppliers.length > (params.pageSize ?? Number.POSITIVE_INFINITY)) {
+    let filtered = allSuppliers;
+    if (params.q) {
+      const needle = params.q.toLowerCase();
+      filtered = filtered.filter(
+        (s) =>
+          s.name.toLowerCase().includes(needle) ||
+          (s.region?.toLowerCase().includes(needle) ?? false) ||
+          (s.category?.toLowerCase().includes(needle) ?? false) ||
+          (s.contactNote?.toLowerCase().includes(needle) ?? false),
+      );
+    }
+    if (params.stage) filtered = filtered.filter((s) => s.stage === params.stage);
+    if (params.region) filtered = filtered.filter((s) => s.region === params.region);
+    if (params.category) filtered = filtered.filter((s) => s.category === params.category);
+    if (params.nameIsPlaceholder) filtered = filtered.filter((s) => s.nameIsPlaceholder);
+
+    filtered = [...filtered].sort((a, b) => {
+      if (a.nameIsPlaceholder !== b.nameIsPlaceholder) return a.nameIsPlaceholder ? 1 : -1;
+      const oa = a.offerCount ?? 0;
+      const ob = b.offerCount ?? 0;
+      if (ob !== oa) return ob - oa;
+      return a.name.localeCompare(b.name);
+    });
+
+    const total = filtered.length;
+    const pageSize = params.pageSize && params.pageSize > 0 ? params.pageSize : filtered.length || 1;
+    const page = Math.max(1, params.page ?? 1);
+    const start = (page - 1) * pageSize;
+    const paged = params.pageSize ? filtered.slice(start, start + pageSize) : filtered;
+    return {
+      suppliers: paged,
+      total,
+      stages: allStages,
+      regions: allRegions,
+      categories: allCategories,
+    };
+  }
+
+  const total = asNumber(pick(rec, ["total", "count", "totalCount", "total_count"])) ?? allSuppliers.length;
   return {
-    suppliers,
+    suppliers: allSuppliers,
     total,
-    stages: facetList(["stages", "stageOptions", "stage_options", "cooperationStages"]),
-    regions: facetList(["regions", "regionOptions", "region_options", "areas"]),
-    categories: facetList(["categories", "categoryOptions", "category_options"]),
+    stages: allStages,
+    regions: allRegions,
+    categories: allCategories,
   };
 }
 
@@ -697,6 +1202,13 @@ function normalizeCircuits(raw: unknown): CircuitAlert[] {
 }
 
 function normalizeSentinel(raw: unknown): SentinelData {
+  if (Array.isArray(raw)) {
+    const runs = raw.map(normalizeRun);
+    const circuits = runs
+      .filter((run) => run.circuitBroken)
+      .map((run) => ({ id: `circuit-${run.id}`, message: run.message, status: run.status, at: run.startedAt }));
+    return { alerts: [], runs, pool: [], circuits };
+  }
   const rec = asRecord(raw) ?? {};
   const alertsRaw = asArray(
     pick(rec, ["alerts", "pendingAlerts", "pending_alerts", "pendingVerify", "pending_verify", "queue"]),
@@ -706,7 +1218,7 @@ function normalizeSentinel(raw: unknown): SentinelData {
     .filter((alert) => alert.status === "pending_verify" || alert.status === "pending" || alert.status === "");
   const runs = asArray(pick(rec, ["runs", "runsHistory", "history", "batches", "sentinelRuns"])).map(normalizeRun);
   const poolRaw = asArray(pick(rec, ["pool", "monitorPool", "monitor_pool", "monitored", "monitorProducts"]));
-  const pool = poolRaw.map(normalizeProduct);
+  const pool = poolRaw.map((item) => normalizeProduct(item));
   let circuits = normalizeCircuits(
     pick(rec, ["circuits", "circuitAlerts", "circuit_alerts", "circuitBreakers", "breakers"]),
   );
@@ -787,11 +1299,15 @@ function normalizeCheckDuplicate(raw: unknown): CheckDuplicateResult {
   const pool: VisualPoolItem[] = poolRaw.map((item) => {
     const row = asRecord(item) ?? {};
     return {
-      supplier: asString(pick(row, ["supplierName", "supplier_name", "supplier", "shopName", "name"])),
+      supplier: asString(pick(row, ["supplierName", "supplier_name", "supplier", "shopName", "name", "company_name"])),
       styleName: asString(
         pick(row, ["styleName", "style_name", "matchedSkuName", "matched_sku_name", "name", "title"]),
       ),
-      price: asNumber(pick(row, ["price", "quote", "negotiatedFloor", "negotiated_floor", "floorPrice"])),
+      price: asNumberFromFen(
+        row,
+        ["price", "quote", "negotiatedFloor", "negotiated_floor", "floorPrice"],
+        ["effective_price_fen", "negotiated_price_fen"],
+      ),
     };
   });
   const queryImageSha256 =
@@ -839,7 +1355,7 @@ function normalizeCheckDuplicate(raw: unknown): CheckDuplicateResult {
       asString(pick(candidateRec, ["noonSku", "noon_sku", "sku"])) ??
       asString(pick(data, ["noonSku", "noon_sku", "sku"])),
     title: asString(pick(candidateRec, ["title", "name", "productTitle"])) ?? asString(pick(data, ["title"])),
-    price: asNumber(pick(candidateRec, ["price", "anchorPrice", "anchor_price"])) ?? asNumber(pick(data, ["price"])),
+    price: asNumber(pick(candidateRec, ["price", "anchorPrice", "anchor_price", "noon_price_sar"])) ?? asNumber(pick(data, ["price"])),
   };
   return {
     matched,
@@ -1003,7 +1519,7 @@ export class SourcingClient {
         pageSize: params.pageSize,
       },
     });
-    return normalizeProductsPage(raw);
+    return normalizeProductsPage(raw, params);
   }
 
   async product(id: string, signal?: AbortSignal): Promise<SourcingProduct> {
@@ -1011,7 +1527,7 @@ export class SourcingClient {
     const rec = asRecord(raw) ?? {};
     const inner = pick(rec, ["product", "data", "item"]);
     const source = asRecord(inner) ?? rec;
-    return normalizeProduct(source);
+    return normalizeProduct(source, rec);
   }
 
   async checkDuplicate(input: CheckDuplicateInput, signal?: AbortSignal): Promise<CheckDuplicateResult> {
@@ -1127,13 +1643,14 @@ export class SourcingClient {
         pageSize: params.pageSize,
       },
     });
-    return normalizeSuppliersPage(raw);
+    return normalizeSuppliersPage(raw, params);
   }
 
   async supplier(id: string, signal?: AbortSignal): Promise<SourcingSupplier> {
     const raw = await this.request<unknown>("GET", `/api/sourcing/suppliers/${encodeURIComponent(id)}`, { signal });
     const rec = asRecord(raw) ?? {};
-    return normalizeSupplier(pick(rec, ["supplier", "data", "item"]) ?? rec);
+    const inner = pick(rec, ["supplier", "data", "item"]);
+    return normalizeSupplier(inner ?? rec, rec);
   }
 
   exportCsvUrl(params: SuppliersQuery = {}): string {

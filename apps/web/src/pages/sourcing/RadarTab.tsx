@@ -1,5 +1,5 @@
-import { Button, Card, EmptyState, FactLine, GroupHeading, Icon, Segmented } from "@agenteschat/ui";
-import { useState } from "react";
+import { Button, Card, EmptyState, FactLine, GroupHeading, Icon, Segmented, Select } from "@agenteschat/ui";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import {
@@ -14,13 +14,35 @@ import {
 } from "./api";
 
 type RadarSource = "noonRadar" | "allCat" | "xhsKeywords" | "xhsNotes" | "monitor";
+type RadarStatusFilter = "pending" | "all" | "dismissed";
+
+const DISMISSED_STORAGE_KEY = "sourcing.radar.dismissed.v1";
+
+function loadDismissedKeys(): Set<string> {
+  try {
+    const raw = globalThis.localStorage?.getItem(DISMISSED_STORAGE_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? new Set(parsed.filter((v): v is string => typeof v === "string")) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function saveDismissedKeys(keys: Set<string>) {
+  try {
+    globalThis.localStorage?.setItem(DISMISSED_STORAGE_KEY, JSON.stringify([...keys]));
+  } catch {
+    // Ignore storage quota errors.
+  }
+}
 
 const priceFormat = (locale: string) =>
   new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const formatPrice = (value: number | null, locale: string) =>
   value === null ? "—" : priceFormat(locale).format(value);
 
-/** Read-only sourcing radar: SelectionHub and SelectionMonitor feeds, each candidate sent to check-duplicate. */
+/** Read-only sourcing radar: SelectionHub and SelectionMonitor feeds, each candidate sent to check-duplicate or dismissed. */
 export function RadarTab({
   api,
   onOpenProduct,
@@ -32,6 +54,8 @@ export function RadarTab({
 }) {
   const { t, i18n } = useTranslation();
   const [source, setSource] = useState<RadarSource>("noonRadar");
+  const [statusFilter, setStatusFilter] = useState<RadarStatusFilter>("pending");
+  const [dismissedKeys, setDismissedKeys] = useState<Set<string>>(() => loadDismissedKeys());
   const [sendingKey, setSendingKey] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -50,8 +74,27 @@ export function RadarTab({
   );
 
   const offline = offlineKindOf(query.error);
-  const items = query.data?.items ?? [];
+  const allItems = query.data?.items ?? [];
   const runs = query.data?.runs ?? [];
+
+  const dismissKeyFor = (item: RadarItem) => `${source}:${item.key}`;
+
+  const toggleDismiss = (item: RadarItem) => {
+    const fullKey = dismissKeyFor(item);
+    setDismissedKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(fullKey)) next.delete(fullKey);
+      else next.add(fullKey);
+      saveDismissedKeys(next);
+      return next;
+    });
+  };
+
+  const items = useMemo(() => {
+    if (statusFilter === "all") return allItems;
+    if (statusFilter === "dismissed") return allItems.filter((item) => dismissedKeys.has(`${source}:${item.key}`));
+    return allItems.filter((item) => !dismissedKeys.has(`${source}:${item.key}`));
+  }, [allItems, dismissedKeys, source, statusFilter]);
 
   const send = async (item: RadarItem) => {
     setSendingKey(item.key);
@@ -105,9 +148,22 @@ export function RadarTab({
             { value: "monitor", label: t("sourcing.radar.monitorRuns") },
           ]}
         />
-        <Button size="sm" variant="ghost" icon="refresh" onClick={() => query.reload()}>
-          {t("sourcing.actions.refresh")}
-        </Button>
+        <div className="sourcing-radar__bar-right">
+          <Select<RadarStatusFilter>
+            value={statusFilter}
+            onValueChange={setStatusFilter}
+            size="sm"
+            aria-label="筛选候选状态"
+            options={[
+              { value: "pending", label: "未处理" },
+              { value: "all", label: "全部候选" },
+              { value: "dismissed", label: "已淘汰" },
+            ]}
+          />
+          <Button size="sm" variant="ghost" icon="refresh" onClick={() => query.reload()}>
+            {t("sourcing.actions.refresh")}
+          </Button>
+        </div>
       </div>
 
       {offline ? (
@@ -164,16 +220,21 @@ export function RadarTab({
       ) : query.data ? (
         <>
           <div className="sourcing-radar__list">
-            {items.map((item) => (
-              <RadarRow
-                key={item.key}
-                item={item}
-                locale={i18n.language}
-                sending={sendingKey === item.key}
-                disabled={sendingKey !== null && sendingKey !== item.key}
-                onSend={() => void send(item)}
-              />
-            ))}
+            {items.map((item) => {
+              const isDismissed = dismissedKeys.has(dismissKeyFor(item));
+              return (
+                <RadarRow
+                  key={item.key}
+                  item={item}
+                  locale={i18n.language}
+                  dismissed={isDismissed}
+                  sending={sendingKey === item.key}
+                  disabled={sendingKey !== null && sendingKey !== item.key}
+                  onSend={() => void send(item)}
+                  onToggleDismiss={() => toggleDismiss(item)}
+                />
+              );
+            })}
           </div>
           {runs.length > 0 ? (
             <section className="sourcing-section">
@@ -197,15 +258,19 @@ export function RadarTab({
 function RadarRow({
   item,
   locale,
+  dismissed,
   sending,
   disabled,
   onSend,
+  onToggleDismiss,
 }: {
   item: RadarItem;
   locale: string;
+  dismissed: boolean;
   sending: boolean;
   disabled: boolean;
   onSend: () => void;
+  onToggleDismiss: () => void;
 }) {
   const { t } = useTranslation();
   const facts = [
@@ -223,7 +288,7 @@ function RadarRow({
     ...(item.note && item.note !== item.title ? [{ key: "note", icon: "note" as const, text: item.note }] : []),
   ];
   return (
-    <Card padded className="sourcing-radar__item">
+    <Card padded className="sourcing-radar__item" data-dismissed={dismissed ? "true" : undefined}>
       {item.imageUrl ? (
         <img
           className="sourcing-thumb"
@@ -240,9 +305,14 @@ function RadarRow({
         <span className="sourcing-radar__title">{item.title ?? item.sku ?? "—"}</span>
         {facts.length > 0 ? <FactLine facts={facts} /> : null}
       </span>
-      <Button size="sm" icon="search" loading={sending} disabled={disabled || sending} onClick={onSend}>
-        {t("sourcing.radar.send")}
-      </Button>
+      <div className="sourcing-radar__actions">
+        <Button size="sm" variant="ghost" disabled={disabled || sending} onClick={onToggleDismiss}>
+          {dismissed ? "恢复" : "淘汰"}
+        </Button>
+        <Button size="sm" icon="search" loading={sending} disabled={disabled || sending} onClick={onSend}>
+          {t("sourcing.radar.send")}
+        </Button>
+      </div>
     </Card>
   );
 }

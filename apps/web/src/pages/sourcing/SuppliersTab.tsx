@@ -15,14 +15,20 @@ import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { offlineKindOf, offlineText, type SourcingClient, type SourcingSupplier, useSourcingQuery } from "./api";
 
-const PAGE_SIZE = 8;
+const PAGE_SIZE = 25;
 const priceFormat = (locale: string) =>
   new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const formatPrice = (value: number | null, locale: string) =>
   value === null ? "—" : priceFormat(locale).format(value);
 
 /** The supplier base: filters, CSV export and factory rows that open in place (1688 links, style rows, linked products). */
-export function SuppliersTab({ api }: { api: SourcingClient }) {
+export function SuppliersTab({
+  api,
+  onOpenProduct,
+}: {
+  api: SourcingClient;
+  onOpenProduct?: (productId: string) => void;
+}) {
   const { t } = useTranslation();
   const missingId = useId();
   const [search, setSearch] = useState("");
@@ -187,7 +193,7 @@ export function SuppliersTab({ api }: { api: SourcingClient }) {
         <>
           <div className="sourcing-suppliers">
             {suppliers.map((supplier) => (
-              <SupplierRow key={supplier.id} api={api} supplier={supplier} />
+              <SupplierRow key={supplier.id} api={api} supplier={supplier} onOpenProduct={onOpenProduct} />
             ))}
           </div>
           <div className="sourcing-pager">
@@ -220,7 +226,15 @@ export function SuppliersTab({ api }: { api: SourcingClient }) {
   );
 }
 
-function SupplierRow({ api, supplier }: { api: SourcingClient; supplier: SourcingSupplier }) {
+function SupplierRow({
+  api,
+  supplier,
+  onOpenProduct,
+}: {
+  api: SourcingClient;
+  supplier: SourcingSupplier;
+  onOpenProduct?: (productId: string) => void;
+}) {
   const { t, i18n } = useTranslation();
   const [open, setOpen] = useState(false);
   const detail = useSourcingQuery(
@@ -229,7 +243,13 @@ function SupplierRow({ api, supplier }: { api: SourcingClient; supplier: Sourcin
     open && !supplier.hasDetail,
   );
   const detailed = detail.data ?? supplier;
-  const meta = [detailed.stage, detailed.region, detailed.category].filter(Boolean).join(" · ") || "—";
+  const metaParts = [
+    detailed.stage,
+    detailed.region,
+    detailed.category,
+    detailed.offerCount !== null ? `${detailed.offerCount} 条 1688 链接` : null,
+  ].filter(Boolean);
+  const meta = metaParts.join(" · ") || "—";
   const offline = offlineKindOf(detail.error);
 
   return (
@@ -346,8 +366,16 @@ function SupplierRow({ api, supplier }: { api: SourcingClient; supplier: Sourcin
                 <ul className="sourcing-linked">
                   {detailed.products.map((product, index) => (
                     <li key={product.id ?? product.noonSku ?? index}>
-                      <span className="sourcing-product__sku">{product.noonSku ?? "—"}</span>
-                      <span>{product.title ?? "—"}</span>
+                      {product.id && onOpenProduct ? (
+                        <Button variant="link" size="sm" onClick={() => onOpenProduct(product.id!)}>
+                          {product.noonSku ?? "—"} · {product.title ?? "查看详情"}
+                        </Button>
+                      ) : (
+                        <>
+                          <span className="sourcing-product__sku">{product.noonSku ?? "—"}</span>
+                          <span>{product.title ?? "—"}</span>
+                        </>
+                      )}
                     </li>
                   ))}
                 </ul>

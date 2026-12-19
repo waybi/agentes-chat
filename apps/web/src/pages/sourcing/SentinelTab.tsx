@@ -62,7 +62,7 @@ export function SentinelTab({
 
   const query = useSourcingQuery(
     async (signal) => {
-      const [sentinel, page] = await Promise.all([api.sentinel(signal), api.products({ pageSize: 100 }, signal)]);
+      const [sentinel, page] = await Promise.all([api.sentinel(signal), api.products({}, signal)]);
       const productAlerts = page.products.flatMap((product) => product.alerts);
       const seen = new Set<string>();
       const alerts = [...sentinel.alerts, ...productAlerts]
