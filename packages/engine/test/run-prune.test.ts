@@ -1,12 +1,19 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { and, eq, schema } from "@agenteschat/db";
 import {
+  DEFAULT_MCP_CALL_PRUNE_DAYS,
+  LIGHT_VACUUM_TABLES,
+  mcpCallPruneDays,
   perfSummary,
+  pgliteLightVacuumEnabled,
   pruneOldRunTranscripts,
+  runPgliteLightMaintenance,
   runTranscriptPruneDays,
+  slimMcpCallResult,
   slimRunTranscript,
   stepContextPruneDays,
 } from "../src";
+import { storedTranscript, systemBlocksFingerprint } from "../src/run-tools";
 import { type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
@@ -373,5 +380,192 @@ describe("run-prune", () => {
       .from(schema.agentRunSteps)
       .where(and(eq(schema.agentRunSteps.runId, run.id), eq(schema.agentRunSteps.seq, 1)));
     expect(afterStep?.data).toEqual(stepData);
+  });
+
+  test("mcpCallPruneDays parses DB_MCP_CALL_PRUNE_DAYS with default 7 and 0 to disable", () => {
+    expect(DEFAULT_MCP_CALL_PRUNE_DAYS).toBe(7);
+    expect(mcpCallPruneDays({})).toBe(7);
+    expect(mcpCallPruneDays({ DB_MCP_CALL_PRUNE_DAYS: "" })).toBe(7);
+    expect(mcpCallPruneDays({ DB_MCP_CALL_PRUNE_DAYS: "0" })).toBe(0);
+    expect(mcpCallPruneDays({ DB_MCP_CALL_PRUNE_DAYS: "3" })).toBe(3);
+    expect(mcpCallPruneDays({ DB_MCP_CALL_PRUNE_DAYS: "-2" })).toBe(7);
+    expect(mcpCallPruneDays({ DB_MCP_CALL_PRUNE_DAYS: "abc" })).toBe(7);
+  });
+
+  test("slimMcpCallResult strips large text/images/arguments while keeping audit fields and is idempotent", () => {
+    const raw = {
+      ok: true,
+      toolName: "read_file",
+      durationMs: 42,
+      text: "x".repeat(20_000),
+      images: [{ mediaType: "image/png", data: "b".repeat(8_000) }],
+      arguments: { path: "/tmp/a", blob: "z".repeat(4_000) },
+      error: { code: "E_DEMO", message: "m".repeat(1000) },
+    };
+    const { slimmed, savedBytes, changed } = slimMcpCallResult(raw, FIXED_NOW.toISOString());
+    expect(changed).toBe(true);
+    expect(savedBytes).toBeGreaterThan(30_000);
+    expect(slimmed).not.toBeNull();
+    expect(slimmed?.ok).toBe(true);
+    expect(slimmed?.toolName).toBe("read_file");
+    expect(slimmed?.durationMs).toBe(42);
+    expect(slimmed?.text).toBeUndefined();
+    expect(slimmed?.textChars).toBe(20_000);
+    expect(slimmed?.images).toBeUndefined();
+    expect(slimmed?.imageCount).toBe(1);
+    expect(slimmed?.arguments).toBeUndefined();
+    expect(typeof slimmed?.argumentsChars).toBe("number");
+    expect((slimmed?.error as { code?: string; message?: string })?.code).toBe("E_DEMO");
+    expect(((slimmed?.error as { message?: string })?.message ?? "").length).toBe(500);
+    expect(slimmed?.pruned).toBe(true);
+
+    // Idempotent on second call
+    expect(slimMcpCallResult(slimmed, FIXED_NOW.toISOString())).toEqual({
+      slimmed: null,
+      savedBytes: 0,
+      changed: false,
+    });
+  });
+
+  test("pruneOldRunTranscripts slims old machine_mcp_calls rows without deleting them and respects dryRun/0", async () => {
+    f = await setup();
+    const [machine] = await f.db
+      .insert(schema.machines)
+      .values({ orgId: f.org.id, name: "mac-1" })
+      .returning();
+    if (!machine) throw new Error("machine seed failed");
+
+    const oldAt = new Date(FIXED_NOW.getTime() - 10 * DAY_MS);
+    const recentAt = new Date(FIXED_NOW.getTime() - 2 * DAY_MS);
+    const bigResult = {
+      ok: true,
+      text: "payload-".repeat(4000),
+      images: [{ mediaType: "image/png", data: "a".repeat(2000) }],
+    };
+    const recentResult = { ok: true, text: "fresh-".repeat(2000) };
+
+    await f.db.insert(schema.machineMcpCalls).values([
+      { machineId: machine.id, callId: "call-old-1", orgId: f.org.id, result: bigResult, createdAt: oldAt },
+      { machineId: machine.id, callId: "call-recent-1", orgId: f.org.id, result: recentResult, createdAt: recentAt },
+    ]);
+
+    // Dry run estimates savings without mutating rows
+    const dry = await pruneOldRunTranscripts(f.db, { now: FIXED_NOW, days: 0, mcpCallDays: 7, dryRun: true });
+    expect(dry.mcpCalls).toBe(1);
+    expect(dry.estimatedSavedBytes).toBeGreaterThan(20_000);
+    expect(dry.savedBytes).toBe(0);
+
+    // Disabled with mcpCallDays: 0
+    const off = await pruneOldRunTranscripts(f.db, { now: FIXED_NOW, days: 0, mcpCallDays: 0 });
+    expect(off.mcpCalls).toBe(0);
+
+    // Live prune slims only the old row and keeps both rows intact
+    const live = await pruneOldRunTranscripts(f.db, { now: FIXED_NOW, days: 0, mcpCallDays: 7 });
+    expect(live.mcpCalls).toBe(1);
+    expect(live.savedBytes).toBeGreaterThan(20_000);
+
+    const rows = await f.db.select().from(schema.machineMcpCalls);
+    expect(rows.length).toBe(2);
+    const oldRow = rows.find((r) => r.callId === "call-old-1");
+    const recentRow = rows.find((r) => r.callId === "call-recent-1");
+    expect(oldRow?.result?.pruned).toBe(true);
+    expect(oldRow?.result?.ok).toBe(true);
+    expect(oldRow?.result?.text).toBeUndefined();
+    expect(oldRow?.result?.imageCount).toBe(1);
+    expect(recentRow?.result).toEqual(recentResult);
+
+    // Second pass is idempotent
+    const second = await pruneOldRunTranscripts(f.db, { now: FIXED_NOW, days: 0, mcpCallDays: 7 });
+    expect(second.mcpCalls).toBe(0);
+  });
+
+  test("runPgliteLightMaintenance enforces builtInDatabase, env guard, and never uses VACUUM FULL", async () => {
+    expect(pgliteLightVacuumEnabled({})).toBe(true);
+    expect(pgliteLightVacuumEnabled({ DB_LIGHT_VACUUM: "0" })).toBe(false);
+    expect(pgliteLightVacuumEnabled({ DB_LIGHT_VACUUM: "false" })).toBe(false);
+    expect(pgliteLightVacuumEnabled({ DB_LIGHT_VACUUM: "1" })).toBe(true);
+
+    const executed: string[] = [];
+    const mockDb = {
+      execute: async (query: unknown) => {
+        executed.push(JSON.stringify(query));
+        return [] as never;
+      },
+    };
+
+    // External PostgreSQL must ALWAYS skip
+    const ext = await runPgliteLightMaintenance(mockDb, { builtInDatabase: false });
+    expect(ext.ran).toBe(false);
+    expect(ext.skippedReason).toBe("external_database");
+    expect(executed.length).toBe(0);
+
+    // DB_LIGHT_VACUUM=0 skips
+    const disabled = await runPgliteLightMaintenance(mockDb, {
+      builtInDatabase: true,
+      env: { DB_LIGHT_VACUUM: "0" },
+    });
+    expect(disabled.ran).toBe(false);
+    expect(disabled.skippedReason).toBe("disabled");
+    expect(executed.length).toBe(0);
+
+    // Dry run returns exact statements without executing
+    const dry = await runPgliteLightMaintenance(mockDb, { builtInDatabase: true, dryRun: true });
+    expect(dry.ran).toBe(false);
+    expect(dry.skippedReason).toBe("dry_run");
+    expect(dry.tables).toEqual([...LIGHT_VACUUM_TABLES]);
+    for (const stmt of dry.statements) {
+      expect(stmt.startsWith("VACUUM (ANALYZE) ")).toBe(true);
+      expect(stmt.toUpperCase()).not.toContain("FULL");
+    }
+    expect(executed.length).toBe(0);
+
+    // Real embedded PGlite executes VACUUM (ANALYZE) outside a transaction cleanly
+    f = await setup();
+    const real = await runPgliteLightMaintenance(f.db, { builtInDatabase: true });
+    expect(real.ran).toBe(true);
+    expect(real.tables).toEqual([...LIGHT_VACUUM_TABLES]);
+  });
+
+  test("storedTranscript with keepSystem preserves existing DB system blocks while omitting them from payload", async () => {
+    f = await setup();
+    const initialSystem = [{ text: "S".repeat(60_000) }];
+    const initialTranscript = {
+      system: initialSystem,
+      systemChars: 60_000,
+      hardPromptKey: "hard-1",
+      softPromptKey: "soft-1",
+      messages: [{ role: "user", content: "hello" }],
+    };
+    const run = await seedRun(f, { status: "running", transcript: initialTranscript });
+
+    // Fingerprint detects unchanged vs changed system
+    const h1 = systemBlocksFingerprint(initialSystem);
+    expect(systemBlocksFingerprint([{ text: "S".repeat(60_000) }])).toBe(h1);
+    expect(systemBlocksFingerprint([{ text: "S".repeat(60_000) }, { text: "extra" }])).not.toBe(h1);
+
+    // Update messages with keepSystem: true — DB keeps full system intact
+    const updatedTranscript = {
+      ...initialTranscript,
+      messages: [
+        { role: "user", content: "hello" },
+        { role: "assistant", content: "world" },
+      ],
+    };
+    const keepSql = storedTranscript(updatedTranscript, { keepSystem: true });
+    const stringChunks = keepSql.queryChunks.filter((c): c is string => typeof c === "string");
+    expect(stringChunks.some((s) => s.includes("S".repeat(1000)))).toBe(false);
+    expect(stringChunks.join("")).not.toContain("S".repeat(1000));
+
+    await f.db
+      .update(schema.agentRuns)
+      .set({ transcript: keepSql })
+      .where(eq(schema.agentRuns.id, run.id));
+
+    const [row] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, run.id));
+    const saved = row?.transcript as Record<string, unknown>;
+    expect(saved.system).toEqual(initialSystem);
+    expect(saved.hardPromptKey).toBe("hard-1");
+    expect(saved.softPromptKey).toBe("soft-1");
+    expect((saved.messages as unknown[]).length).toBe(2);
   });
 });

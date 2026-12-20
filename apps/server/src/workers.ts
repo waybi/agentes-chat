@@ -52,6 +52,7 @@ import {
   pollGitHub,
   pollMailWatches,
   pollTelegramBots,
+  mcpCallPruneDays,
   postAutonomyDigests,
   pruneAgentPictures,
   pruneConfidential,
@@ -79,6 +80,7 @@ import {
   refreshNativeTokens,
   refreshPlanModels,
   releaseJobs,
+  runPgliteLightMaintenance,
   runTranscriptPruneDays,
   type SiteIcons,
   sessionGcDays,
@@ -700,11 +702,17 @@ export function startWorkers(deps: WorkerDeps) {
     if (pruned.sealed + pruned.messages + pruned.runs > 0) log.info("confidential threads pruned", pruned);
   });
 
-  // Old ended runs shed their transcripts' large text and old context steps' raw text; their rows stay.
+  // Old ended runs shed their transcripts' large text, old context steps' raw text, and old MCP call payloads; rows stay.
   daily("runTranscriptPrune", async () => {
-    if (runTranscriptPruneDays() <= 0) return;
-    const pruned = await pruneOldRunTranscripts(db);
-    if (pruned.runs + pruned.steps > 0) log.info("old run transcripts pruned", { ...pruned });
+    if (runTranscriptPruneDays() > 0 || mcpCallPruneDays() > 0) {
+      const pruned = await pruneOldRunTranscripts(db);
+      if (pruned.runs + pruned.steps + pruned.mcpCalls > 0) log.info("old run transcripts pruned", { ...pruned });
+    }
+    const maintenance = await runPgliteLightMaintenance(db, { builtInDatabase: deps.builtInDatabase }).catch((err) => {
+      log.warn("pglite light maintenance failed", { error: err instanceof Error ? err.message : String(err) });
+      return null;
+    });
+    if (maintenance?.ran) log.info("pglite light maintenance completed", { tables: maintenance.tables });
   });
 
   // Computer-brain sessions idle past their days lose their stored session id (never an active run or waiting work).

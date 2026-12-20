@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import type { request as httpsRequest } from "node:https";
 import { OutboundAddressError } from "@agenteschat/adapters";
+import { ValidationError } from "../src/errors";
 import {
   allowOutbound,
   allowPrivateOutbound,
@@ -473,6 +474,75 @@ test("the guarded fetch reaches a listed http:// MCP server over plain http, pin
     expect(await refusal(plain("http://nas.lan.example.com/mcp"))).toBeInstanceOf(OutboundAddressError);
     expect(await refusal(plain("https://127.0.0.1:3845/mcp"))).toBeInstanceOf(OutboundAddressError);
     expect(http.sent).toHaveLength(2);
+  } finally {
+    allowOutbound();
+  }
+});
+
+test("SSRF baseline: all private/loopback/metadata/fake-IP addresses are blocked by default, and OUTBOUND_ALLOW_CIDRS=198.18.0.0/15 allows ONLY 198.18.0.0/15", async () => {
+  const defaultBlocked = [
+    "127.0.0.1",
+    "10.0.0.1",
+    "172.16.0.1",
+    "192.168.1.1",
+    "169.254.169.254",
+    "::1",
+    "fc00::1",
+    "fe80::1",
+    "198.18.0.1",
+  ] as const;
+  const stillBlockedWithFakeIpAllow = [
+    "127.0.0.1",
+    "10.0.0.1",
+    "172.16.0.1",
+    "192.168.1.1",
+    "169.254.169.254",
+    "::1",
+    "fc00::1",
+    "fe80::1",
+  ] as const;
+
+  const at =
+    (...ips: string[]) =>
+    async () =>
+      ips;
+  const code = (p: Promise<unknown>) =>
+    p.then(
+      () => null,
+      (e) => (e instanceof ValidationError ? e.code : String(e)),
+    );
+  const http = fakeHttps({ status: 200, body: "ok" });
+  try {
+    allowOutbound();
+    // 1. Default: every private, loopback, link-local, metadata, and 198.18.0.0/15 address is blocked.
+    for (const ip of defaultBlocked) {
+      expect(await code(assertPublicHttpsUrl("https://docs.example.com/", at(ip)))).toBe("url.internal");
+      const guarded = outboundFetch({ resolveHost: async () => [ip], request: http.request });
+      expect(await refusal(guarded("https://docs.example.com/"))).toBeInstanceOf(OutboundAddressError);
+    }
+    // Pure 198.18.0.0/15 DNS resolution gives a clear fake-IP diagnostic while still blocking by default.
+    const fakeIpErr = await assertPublicHttpsUrl("https://docs.example.com/", at("198.18.0.1")).catch((e) => e);
+    expect(fakeIpErr).toBeInstanceOf(ValidationError);
+    expect((fakeIpErr as Error).message).toContain("198.18.0.0/15");
+    expect((fakeIpErr as Error).message).toContain("OUTBOUND_ALLOW_CIDRS=198.18.0.0/15");
+    // Mixed fake-IP + real loopback stays plain internal-network error (never mislabeled as fake-IP only).
+    const mixedErr = await assertPublicHttpsUrl("https://docs.example.com/", at("198.18.0.1", "127.0.0.1")).catch(
+      (e) => e,
+    );
+    expect((mixedErr as Error).message).toBe("This address points to an internal network");
+
+    // 2. With OUTBOUND_ALLOW_CIDRS=198.18.0.0/15: ONLY 198.18.0.0/15 passes; all real private/loopback/metadata stay blocked.
+    allowOutbound({ cidrs: ["198.18.0.0/15"] });
+    expect(await code(assertPublicHttpsUrl("https://docs.example.com/", at("198.18.0.1")))).toBeNull();
+    expect(await code(assertPublicHttpsUrl("https://docs.example.com/", at("198.19.255.254")))).toBeNull();
+    const fakeIpFetch = outboundFetch({ resolveHost: async () => ["198.18.0.12"], request: http.request });
+    expect(await (await fakeIpFetch("https://docs.example.com/page")).text()).toBe("ok");
+
+    for (const ip of stillBlockedWithFakeIpAllow) {
+      expect(await code(assertPublicHttpsUrl("https://docs.example.com/", at(ip)))).toBe("url.internal");
+      const guarded = outboundFetch({ resolveHost: async () => [ip], request: http.request });
+      expect(await refusal(guarded("https://docs.example.com/"))).toBeInstanceOf(OutboundAddressError);
+    }
   } finally {
     allowOutbound();
   }
