@@ -9671,6 +9671,10 @@
       "label": "Czytanie zadań",
       "description": "Wyświetlanie i czytanie zadań."
     },
+    "approvals_read": {
+      "label": "Czytanie oczekujących zatwierdzeń",
+      "description": "Wyświetlanie oczekujących zatwierdzeń jako podsumowań z ukrytymi danymi, tylko do odczytu."
+    },
     "calendar_read": {
       "label": "Podgląd kalendarza",
       "description": "Podgląd wydarzeń i wolnego czasu."
@@ -17149,6 +17153,7 @@
       "list_issue_columns": "Wyświetl kolumny tablicy",
       "request_public_link": "Poproś o publiczny link",
       "list_issues": "Wyświetl issues",
+      "list_pending_approvals": "Wyświetl oczekujące zatwierdzenia",
       "search_issues": "Wyszukaj issues",
       "update_issue": "Zaktualizuj issue",
       "issue_write": "Utwórz lub zaktualizuj issue",
@@ -23210,6 +23215,10 @@
     "list_issues": {
       "label": "Zobacz zadania",
       "description": "Wyświetla i otwiera zadania."
+    },
+    "list_pending_approvals": {
+      "label": "Zobacz oczekujące zatwierdzenia",
+      "description": "Wyświetla oczekujące zatwierdzenia jako podsumowania z ukrytymi danymi, tylko do odczytu."
     },
     "create_issue": {
       "label": "Utwórz zadanie",

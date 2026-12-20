@@ -10038,6 +10038,10 @@ export const en = {
       label: "Read tasks",
       description: "List and read tasks.",
     },
+    approvals_read: {
+      label: "Read pending approvals",
+      description: "List pending approvals as redacted summaries, read-only.",
+    },
     calendar_read: {
       label: "View calendar",
       description: "View events and free time.",
@@ -17067,6 +17071,7 @@ export const en = {
       list_issue_columns: "List board columns",
       request_public_link: "Request a public link",
       list_issues: "List issues",
+      list_pending_approvals: "List pending approvals",
       search_issues: "Search issues",
       update_issue: "Change issue",
       issue_write: "Create or change an issue",
@@ -23551,6 +23556,10 @@ export const en = {
     list_issues: {
       label: "View tasks",
       description: "Lists and opens tasks.",
+    },
+    list_pending_approvals: {
+      label: "List pending approvals",
+      description: "Lists pending approvals as redacted summaries, read-only.",
     },
     create_issue: {
       label: "Create task",

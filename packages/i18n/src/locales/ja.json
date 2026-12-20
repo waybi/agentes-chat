@@ -8682,6 +8682,10 @@
       "label": "タスクを読む",
       "description": "タスクを一覧表示して読みます。"
     },
+    "approvals_read": {
+      "label": "承認待ちを読む",
+      "description": "承認待ちを、機密を伏せた要約として一覧表示します。読み取り専用です。"
+    },
     "calendar_read": {
       "label": "カレンダーを見る",
       "description": "予定と空き時間を確認します。"
@@ -15417,6 +15421,7 @@
       "list_issue_columns": "ボードの列を一覧表示",
       "request_public_link": "公開リンクをリクエスト",
       "list_issues": "Issueを一覧表示",
+      "list_pending_approvals": "承認待ちを一覧表示",
       "search_issues": "Issueを検索",
       "update_issue": "Issueを更新",
       "issue_write": "Issueを作成または更新",
@@ -21167,6 +21172,10 @@
     "list_issues": {
       "label": "タスクを見る",
       "description": "タスクを一覧表示して開きます。"
+    },
+    "list_pending_approvals": {
+      "label": "承認待ちを見る",
+      "description": "承認待ちを、機密を伏せた要約として一覧表示します。読み取り専用です。"
     },
     "create_issue": {
       "label": "タスクを作成",

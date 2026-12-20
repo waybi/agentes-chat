@@ -8715,6 +8715,10 @@
       "label": "Baca tugas",
       "description": "Lihat daftar dan baca tugas."
     },
+    "approvals_read": {
+      "label": "Baca persetujuan tertunda",
+      "description": "Lihat daftar persetujuan tertunda sebagai ringkasan yang disamarkan, hanya baca."
+    },
     "calendar_read": {
       "label": "Lihat kalender",
       "description": "Lihat acara dan waktu luang."
@@ -15474,6 +15478,7 @@
       "list_issue_columns": "Tampilkan kolom papan",
       "request_public_link": "Minta tautan publik",
       "list_issues": "Daftar issue",
+      "list_pending_approvals": "Daftar persetujuan tertunda",
       "search_issues": "Cari issue",
       "update_issue": "Ubah issue",
       "issue_write": "Buat atau ubah issue",
@@ -21224,6 +21229,10 @@
     "list_issues": {
       "label": "Lihat tugas",
       "description": "Menampilkan daftar dan membuka tugas."
+    },
+    "list_pending_approvals": {
+      "label": "Lihat persetujuan tertunda",
+      "description": "Menampilkan daftar persetujuan tertunda sebagai ringkasan yang disamarkan, hanya baca."
     },
     "create_issue": {
       "label": "Buat tugas",

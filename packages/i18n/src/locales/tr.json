@@ -8981,6 +8981,10 @@
       "label": "Görevleri okuma",
       "description": "Görevleri listeleme ve okuma."
     },
+    "approvals_read": {
+      "label": "Bekleyen onayları okuma",
+      "description": "Bekleyen onayları gizlenmiş özetler olarak listeleme, salt okunur."
+    },
     "calendar_read": {
       "label": "Takvimi görme",
       "description": "Etkinlikleri ve boş zamanları görme."
@@ -15948,6 +15952,7 @@
       "list_issue_columns": "Pano sütunlarını listele",
       "request_public_link": "Herkese açık bağlantı iste",
       "list_issues": "Issue'ları listele",
+      "list_pending_approvals": "Bekleyen onayları listele",
       "search_issues": "Issue'larda ara",
       "update_issue": "Issue'yu güncelle",
       "issue_write": "Issue oluştur veya güncelle",
@@ -21792,6 +21797,10 @@
     "list_issues": {
       "label": "Görevleri gör",
       "description": "Görevleri listeler ve açar."
+    },
+    "list_pending_approvals": {
+      "label": "Bekleyen onayları gör",
+      "description": "Bekleyen onayları gizlenmiş özetler olarak listeler, salt okunur."
     },
     "create_issue": {
       "label": "Görev oluştur",

@@ -9766,6 +9766,10 @@ export const ptBR = {
       label: "Ler tarefas",
       description: "Listar e ler tarefas.",
     },
+    approvals_read: {
+      label: "Ler aprovações pendentes",
+      description: "Listar aprovações pendentes como resumos com dados ocultos, somente leitura.",
+    },
     calendar_read: {
       label: "Ver agenda",
       description: "Ver eventos e horários livres.",
@@ -16781,6 +16785,7 @@ export const ptBR = {
       list_issue_columns: "Listar colunas do quadro",
       request_public_link: "Solicitar link público",
       list_issues: "Listar issues",
+      list_pending_approvals: "Listar aprovações pendentes",
       search_issues: "Buscar issues",
       update_issue: "Alterar issue",
       issue_write: "Criar ou alterar uma issue",
@@ -22955,6 +22960,10 @@ export const ptBR = {
     list_issues: {
       label: "Ver tarefas",
       description: "Lista e abre tarefas.",
+    },
+    list_pending_approvals: {
+      label: "Ver aprovações pendentes",
+      description: "Lista aprovações pendentes como resumos com dados ocultos, somente leitura.",
     },
     create_issue: {
       label: "Criar tarefa",

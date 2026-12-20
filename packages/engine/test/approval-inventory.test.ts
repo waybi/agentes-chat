@@ -139,7 +139,7 @@ const SENSITIVE_KEYS = [
 ];
 
 describe("list_pending_approvals read-only inventory", () => {
-  test("tool policy treats it as a read for people, routines and unattended runs, even at always", () => {
+  test("tool policy allows people, routines and agent runs, and asks a person for an app's message (ADR 0252)", () => {
     const tool = { name: LIST_PENDING_APPROVALS_TOOL, scope: "approvals:read", sensitive: false };
     for (const level of ["risky", "always", "never"] as const) {
       expect(toolPolicy({ kind: "person", personId: "person-1" }, tool, level)).toEqual({
@@ -151,8 +151,9 @@ describe("list_pending_approvals read-only inventory", () => {
       expect(toolPolicy({ kind: "unattended", personId: null, reason: "agent" }, tool, level)).toEqual({
         action: "allow",
       });
+      // An integration app's message feeds the run from outside: reading approvals asks a person (ADR 0252).
       expect(toolPolicy({ kind: "unattended", personId: null, reason: "app", appId: "app" }, tool, level)).toEqual({
-        action: "allow",
+        action: "approve",
       });
     }
   });
@@ -682,5 +683,79 @@ describe("list_pending_approvals read-only inventory", () => {
     expect(asInventory(limited).pendingCount).toBe(3);
     expect(asInventory(limited).items).toHaveLength(3);
     expect(limited.content).toContain("Pending approvals: 3");
+  });
+
+  test("S2 and privacy keywords in title or why trigger strong redaction", async () => {
+    await setupInventory();
+    const ctx = await directCtx(f.owner.id);
+    const cases = [
+      { title: "Reveal /Volumes/StoreVault backup #21", why: "Routine check." },
+      { title: "StoreVault export #22", why: "Routine check." },
+      { title: "导出 账号 数据 #23", why: "Routine check." },
+      { title: "查看 隐私 设置 #24", why: "Routine check." },
+      { title: "Approve routine job", why: "Needs StoreVault access and 隐私 data." },
+      { title: "Approve shipment", why: "Review 账号 手机号 身份证 银行 records." },
+    ];
+    const rows = [];
+    for (const c of cases) rows.push(await addApproval(c));
+
+    const out = await invoke(ctx);
+    expect(out.isError).toBeFalsy();
+    const byId = new Map(asInventory(out).items.map((item) => [item.approvalId, item]));
+    for (const row of rows) {
+      expect(byId.get(row.id)).toMatchObject({ title: REDACTED, redacted: true });
+    }
+    const whole = `${out.content}\n${JSON.stringify(out.data)}`;
+    for (const raw of ["StoreVault", "隐私", "账号", "手机号", "身份证", "银行", "/Volumes"]) {
+      expect(whole).not.toContain(raw);
+    }
+  });
+
+  test("a DM approval returns the fixed DM channel name without leaking the internal name", async () => {
+    await setupInventory();
+    const internalName = "dm-secret-internal-canary";
+    const [dm] = await f.db
+      .insert(schema.channels)
+      .values({
+        orgId: f.org.id,
+        name: internalName,
+        kind: "dm",
+        visibility: "private",
+        dmKey: `a:${f.agent.id}|u:${f.owner.id}`,
+      })
+      .returning();
+    if (!dm) throw new Error("no dm");
+    const approval = await addApproval({ channelId: dm.id, title: "Approve DM matter #60" });
+
+    const out = await invoke(await directCtx(f.owner.id));
+    expect(out.isError).toBeFalsy();
+    const item = asInventory(out).items.find((entry) => entry.approvalId === approval.id);
+    expect(item).toMatchObject({ targetChannelId: dm.id, targetChannelName: "DM" });
+    const whole = `${out.content}\n${JSON.stringify(out.data)}`;
+    expect(whole).not.toContain(internalName);
+  });
+
+  test("only_actionable filters across newer view-only approvals before applying limit", async () => {
+    await setupInventory();
+    const bia = await addMember(f.db, f.org.id, "member", "bia");
+    await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: bia.id });
+    const newerViewOnly = await addApproval({
+      title: "Approve team plan #71",
+      ownerUserId: f.owner.id,
+      createdAt: new Date(NOW.getTime() - 10 * 60_000),
+    });
+    const olderActionable = await addApproval({
+      title: "Approve refund #72",
+      ownerUserId: bia.id,
+      createdAt: new Date(NOW.getTime() - 2 * HOUR),
+    });
+
+    const out = await invoke(await directCtx(bia.id), { only_actionable: true, limit: 1 });
+    expect(out.isError).toBeFalsy();
+    const data = asInventory(out);
+    expect(data.pendingCount).toBe(1);
+    expect(data.items.map((item) => item.approvalId)).toEqual([olderActionable.id]);
+    expect(data.items[0]?.canDecide).toBe(true);
+    expect(data.items.some((item) => item.approvalId === newerViewOnly.id)).toBe(false);
   });
 });

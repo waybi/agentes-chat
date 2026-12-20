@@ -9298,6 +9298,10 @@
       "label": "Leer tareas",
       "description": "Listar y leer tareas."
     },
+    "approvals_read": {
+      "label": "Leer aprobaciones pendientes",
+      "description": "Listar aprobaciones pendientes como resúmenes con datos ocultos, solo lectura."
+    },
     "calendar_read": {
       "label": "Ver calendario",
       "description": "Ver eventos y tiempo libre."
@@ -16497,6 +16501,7 @@
       "list_issue_columns": "Listar columnas del tablero",
       "request_public_link": "Solicitar enlace público",
       "list_issues": "Listar issues",
+      "list_pending_approvals": "Listar aprobaciones pendientes",
       "search_issues": "Buscar issues",
       "update_issue": "Actualizar issue",
       "issue_write": "Crear o actualizar un issue",
@@ -22443,6 +22448,10 @@
     "list_issues": {
       "label": "Ver tareas",
       "description": "Lista y abre tareas."
+    },
+    "list_pending_approvals": {
+      "label": "Ver aprobaciones pendientes",
+      "description": "Lista aprobaciones pendientes como resúmenes con datos ocultos, solo lectura."
     },
     "create_issue": {
       "label": "Crear tarea",

@@ -8719,6 +8719,10 @@
       "label": "读取任务",
       "description": "列出和读取任务。"
     },
+    "approvals_read": {
+      "label": "查看待批审批",
+      "description": "以脱敏摘要形式只读列出待批审批。"
+    },
     "calendar_read": {
       "label": "查看日历",
       "description": "查看日程和空闲时间。"
@@ -15486,6 +15490,7 @@
       "list_issue_columns": "列出看板列",
       "request_public_link": "申请公开链接",
       "list_issues": "列出 Issue",
+      "list_pending_approvals": "列出待批审批",
       "search_issues": "搜索 Issue",
       "update_issue": "更新 Issue",
       "issue_write": "创建或更新 Issue",
@@ -21245,6 +21250,10 @@
     "list_issues": {
       "label": "查看任务",
       "description": "列出并打开任务。"
+    },
+    "list_pending_approvals": {
+      "label": "查看待批审批",
+      "description": "以脱敏摘要形式只读列出待批审批。"
     },
     "create_issue": {
       "label": "创建任务",

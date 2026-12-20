@@ -29,7 +29,7 @@ const INVISIBLE =
   // biome-ignore lint/suspicious/noMisleadingCharacterClass: deliberately strips invisible combining and filler characters
   /[\u00AD\u034F\u115F\u1160\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\u3164\uFE00-\uFE0F\uFEFF\uFFA0]|[\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]/gu;
 const SENSITIVE_ASCII =
-  /(?:^|[^a-z0-9])(?:secrets?|vaults?|mails?|mailbox(?:es)?|emails?|stores?|tokens?|cookies?|bearers?|authorizations?|api\s*keys?|passwords?|passwds?|credentials?|private\s*keys?)(?=$|[^a-z0-9])/;
+  /(?:^|[^a-z0-9])(?:secrets?|vaults?|storevault|mails?|mailbox(?:es)?|emails?|stores?|ledgers?|finance|financial|pii|banks?|s2|tokens?|cookies?|bearers?|authorizations?|api\s*keys?|passwords?|passwds?|credentials?|private\s*keys?)(?=$|[^a-z0-9])/;
 const SENSITIVE_WORDS = [
   "财务",
   "账本",
@@ -44,6 +44,11 @@ const SENSITIVE_WORDS = [
   "保险库",
   "机密",
   "秘密",
+  "账号",
+  "隐私",
+  "银行",
+  "身份证",
+  "手机号",
 ];
 const ISSUE_NUMBER = /(?:^|[^\p{L}\p{N}_#&])#([1-9]\d{0,5})(?![\p{L}\p{N}_])/u;
 
@@ -246,7 +251,9 @@ export function createListPendingApprovalsTool(options: ApprovalInventoryOptions
 
         const views = await listApprovals(ctx.db, viewer, ctx.orgId, {
           status: "pending",
-          limit,
+          // When only actionable approvals are wanted, read the largest window listApprovals allows before filtering,
+          // otherwise newer view-only approvals would push older actionable ones out of the limit window.
+          limit: onlyActionable ? 500 : limit,
           ...(agentId ? { agentId } : {}),
         });
 
@@ -261,13 +268,13 @@ export function createListPendingApprovalsTool(options: ApprovalInventoryOptions
             : [],
           channelIds.length > 0
             ? ctx.db
-                .select({ id: channels.id, name: channels.name })
+                .select({ id: channels.id, name: channels.name, kind: channels.kind })
                 .from(channels)
                 .where(and(eq(channels.orgId, ctx.orgId), inArray(channels.id, channelIds)))
             : [],
         ]);
         const handles = new Map(agentRows.map((row) => [row.id, row.handle]));
-        const channelNames = new Map(channelRows.map((row) => [row.id, row.name]));
+        const channelNames = new Map(channelRows.map((row) => [row.id, row.kind === "dm" ? "DM" : row.name]));
 
         const projected: PendingApprovalItem[] = views.map((view) => {
           const created = new Date(view.createdAt);
@@ -312,7 +319,7 @@ export function createListPendingApprovalsTool(options: ApprovalInventoryOptions
           };
         });
 
-        const items = onlyActionable ? projected.filter((item) => item.canDecide) : projected;
+        const items = onlyActionable ? projected.filter((item) => item.canDecide).slice(0, limit) : projected;
         const generatedAt = now.toISOString();
         return {
           content: formatContent(generatedAt, items),
