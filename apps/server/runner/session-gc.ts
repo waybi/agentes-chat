@@ -24,6 +24,8 @@ export const DEFAULT_ANTIGRAVITY_SESSION_GC_DAYS = 7;
 export const DEFAULT_ANTIGRAVITY_TRASH_RETAIN_DAYS = 3;
 /** Only these subfolders under `<home>/.gemini/antigravity` may be scanned or moved. */
 export const ANTIGRAVITY_SESSION_CACHE_SUBDIRS = ["conversations", "brain", "implicit"] as const;
+/** Only these subfolders under `<home>/.gemini/antigravity-cli` may be scanned or moved. */
+export const ANTIGRAVITY_CLI_SESSION_CACHE_SUBDIRS = ["brain", "conversations"] as const;
 /** First low-frequency runner maintenance check (5 minutes after startup). */
 export const ANTIGRAVITY_SESSION_GC_FIRST_MS = 5 * 60_000;
 /** How often the runner checks its Antigravity account folders. */
@@ -41,6 +43,16 @@ export function antigravitySessionGcDays(env: NodeJS.ProcessEnv = process.env): 
 /** Where an Antigravity account's session cache lives. */
 export const antigravitySessionDir = (home: string, subdir: (typeof ANTIGRAVITY_SESSION_CACHE_SUBDIRS)[number]) =>
   path.join(home, ".gemini", "antigravity", subdir);
+/** Where an Antigravity CLI account's session cache lives. */
+export const antigravityCliSessionDir = (
+  home: string,
+  subdir: (typeof ANTIGRAVITY_CLI_SESSION_CACHE_SUBDIRS)[number],
+) => path.join(home, ".gemini", "antigravity-cli", subdir);
+/** All strictly whitelisted Antigravity session cache directories scanned by GC. */
+export const antigravitySessionCacheDirs = (home: string): string[] => [
+  ...ANTIGRAVITY_CLI_SESSION_CACHE_SUBDIRS.map((subdir) => antigravityCliSessionDir(home, subdir)),
+  ...ANTIGRAVITY_SESSION_CACHE_SUBDIRS.map((subdir) => antigravitySessionDir(home, subdir)),
+];
 /** Where expired session cache entries are parked before their final delete. */
 export const antigravityTrashDir = (home: string) => path.join(home, ".trash");
 
@@ -214,7 +226,8 @@ function ensureTrashDir(trashDir: string) {
 /**
  * Moves expired Antigravity session cache entries into `<home>/.trash` and deletes trash past its retention. The whole
  * run holds the account home's cross-process lock (`agyHomeLockDir`) and never touches config, sign-in or agent files:
- * only direct children of `.gemini/antigravity/{conversations,brain,implicit}` are candidates, and `.trash` is the
+ * only direct children of `.gemini/antigravity-cli/{brain,conversations}` and
+ * `.gemini/antigravity/{conversations,brain,implicit}` are candidates, and `.trash` is the
  * only destination for a rename. With `dryRun: true` nothing is written to disk.
  */
 export function gcAntigravitySessions(opts: {
@@ -295,8 +308,7 @@ export function gcAntigravitySessions(opts: {
         const active = opts.activeChatIds ?? new Set<string>();
         const cutoff = nowMs - maxAgeDays * DAY_MS;
         const eligible: { source: string; name: string; relative: string; bytes: number; mtimeMs: number }[] = [];
-        for (const subdir of ANTIGRAVITY_SESSION_CACHE_SUBDIRS) {
-          const dir = antigravitySessionDir(home, subdir);
+        for (const dir of antigravitySessionCacheDirs(home)) {
           if (!isRealDirectory(dir)) continue;
           let names: string[];
           try {

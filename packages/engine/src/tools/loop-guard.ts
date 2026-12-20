@@ -11,6 +11,7 @@ const DETERMINISTIC_CODES: ReadonlySet<string> = new Set([
   "tool.invalid_input",
   "tool.unknown",
   "tool.not_allowed",
+  "tool.not_found",
   "tool.surface",
   "tool.personal_lost",
   "tool.credential",
@@ -19,12 +20,16 @@ const DETERMINISTIC_CODES: ReadonlySet<string> = new Set([
 /** Deterministic gateway refusal kinds (`output.data.refusal`) eligible for loop-guard counting. */
 const DETERMINISTIC_REFUSALS: ReadonlySet<string> = new Set(["policy", "noAccess", "surface", "credential"]);
 
-/** Deterministic error content prefixes eligible for loop-guard counting. */
+/** Deterministic error content prefixes eligible for loop-guard counting (matched case-insensitively). */
 const DETERMINISTIC_PREFIXES: readonly (readonly [prefix: string, code: string])[] = [
-  ["Invalid input:", "tool.invalid_input"],
-  ["Unknown tool", "tool.unknown"],
-  ["Not allowed:", "tool.not_allowed"],
-  ["Not found: item_id", "tool.invalid_input"],
+  ["invalid input:", "tool.invalid_input"],
+  ["unknown tool", "tool.unknown"],
+  ["not allowed:", "tool.not_allowed"],
+  ["not found: item_id", "tool.invalid_input"],
+  ["not found or not readable", "tool.not_found"],
+  ["channel ", "tool.not_found"],
+  ["file not found", "tool.not_found"],
+  ["this address points to an internal network", "tool.not_allowed"],
 ];
 
 /**
@@ -90,7 +95,7 @@ export function isDeterministicToolFailure(output: ToolOutput): string | null {
   if (code && DETERMINISTIC_CODES.has(code)) return code;
   const refusal = typeof output.data?.refusal === "string" ? output.data.refusal : null;
   if (refusal && DETERMINISTIC_REFUSALS.has(refusal)) return `refusal.${refusal}`;
-  const content = typeof output.content === "string" ? output.content : "";
+  const content = typeof output.content === "string" ? output.content.toLowerCase() : "";
   for (const [prefix, mapped] of DETERMINISTIC_PREFIXES) {
     if (content.startsWith(prefix)) return mapped;
   }

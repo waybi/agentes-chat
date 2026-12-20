@@ -242,6 +242,79 @@ describe("runner local Antigravity session GC", () => {
     expect(readFileSync(path.join(newEntry, "file.txt"), "utf8")).toBe("new");
   });
 
+  test("scans .gemini/antigravity-cli/{brain,conversations} alongside .gemini/antigravity while protecting config/auth/active/referenced files", () => {
+    const home = tempDir("agy-gc-cli-");
+    dirs.push(home);
+    const old = NOW - 12 * DAY_MS;
+    const recent = NOW - 1 * DAY_MS;
+
+    // Stale entries under .gemini/antigravity-cli/{brain,conversations} and legacy .gemini/antigravity/conversations.
+    writeFileAt(path.join(home, ".gemini/antigravity-cli/brain/stale-cli-brain/state.json"), "1234", old);
+    ageTree(path.join(home, ".gemini/antigravity-cli/brain/stale-cli-brain"), old);
+    writeFileAt(path.join(home, ".gemini/antigravity-cli/conversations/stale-cli-conv.pb"), "56789", old);
+    writeFileAt(path.join(home, ".gemini/antigravity/conversations/stale-legacy-conv/a.txt"), "abc", old);
+    ageTree(path.join(home, ".gemini/antigravity/conversations/stale-legacy-conv"), old);
+
+    // Kept entries under .gemini/antigravity-cli: active, referenced, and fresh.
+    writeFileAt(path.join(home, ".gemini/antigravity-cli/conversations/active-cli.pb"), "active", old);
+    writeFileAt(path.join(home, ".gemini/antigravity-cli/brain/referenced-cli/data.bin"), "ref", old);
+    ageTree(path.join(home, ".gemini/antigravity-cli/brain/referenced-cli"), old);
+    writeFileAt(path.join(home, ".gemini/antigravity-cli/conversations/fresh-cli.pb"), "fresh", recent);
+
+    // Protected files & non-whitelisted directories under .gemini/antigravity-cli must never be touched.
+    const protectedFiles: Record<string, string> = {
+      ".gemini/antigravity-cli/settings.json": '{"theme":"dark"}',
+      ".gemini/antigravity-cli/oauth-token": '{"token":"secret"}',
+      ".gemini/antigravity-cli/auth/credentials.json": '{"refresh":"secret"}',
+      ".gemini/antigravity-cli/implicit/unlisted-cache": "not-whitelisted-under-cli",
+    };
+    for (const [rel, content] of Object.entries(protectedFiles)) writeFileAt(path.join(home, rel), content, old);
+    ageTree(path.join(home, ".gemini/antigravity-cli/auth"), old);
+    ageTree(path.join(home, ".gemini/antigravity-cli/implicit"), old);
+
+    const chatsFile = path.join(home, "brain", "antigravity-chats.json");
+    writeFileAt(chatsFile, JSON.stringify({ "acc:s1": "referenced-cli", "acc:s2": "active-cli" }), NOW);
+
+    const result = gcAntigravitySessions({
+      home,
+      chatsFile,
+      activeChatIds: new Set(["active-cli"]),
+      maxAgeDays: 7,
+      trashRetainDays: 3,
+      now: () => NOW,
+    });
+
+    expect(result).toMatchObject({
+      dryRun: false,
+      scannedEntries: 6,
+      eligibleEntries: 3,
+      eligibleBytes: 4 + 5 + 3,
+      movedEntries: 3,
+      movedBytes: 4 + 5 + 3,
+      keptActive: 1,
+      keptReferenced: 1,
+      keptFresh: 1,
+      failures: 0,
+    });
+
+    // Stale entries from both roots were moved to .trash.
+    expect(existsSync(path.join(home, ".gemini/antigravity-cli/brain/stale-cli-brain"))).toBe(false);
+    expect(existsSync(path.join(home, ".gemini/antigravity-cli/conversations/stale-cli-conv.pb"))).toBe(false);
+    expect(existsSync(path.join(home, ".gemini/antigravity/conversations/stale-legacy-conv"))).toBe(false);
+    const names = trashNames(home);
+    expect(names.some((name) => /^\d+-stale-cli-brain$/.test(name))).toBe(true);
+    expect(names.some((name) => /^\d+-stale-cli-conv\.pb$/.test(name))).toBe(true);
+    expect(names.some((name) => /^\d+-stale-legacy-conv$/.test(name))).toBe(true);
+
+    // Active, referenced, fresh, and all protected/non-whitelisted files remain untouched.
+    expect(existsSync(path.join(home, ".gemini/antigravity-cli/conversations/active-cli.pb"))).toBe(true);
+    expect(existsSync(path.join(home, ".gemini/antigravity-cli/brain/referenced-cli/data.bin"))).toBe(true);
+    expect(existsSync(path.join(home, ".gemini/antigravity-cli/conversations/fresh-cli.pb"))).toBe(true);
+    for (const [rel, content] of Object.entries(protectedFiles)) {
+      expect(readFileSync(path.join(home, rel), "utf8")).toBe(content);
+    }
+  });
+
   test("parses RUNNER_SESSION_GC_DAYS (default 7, 0 disables)", () => {
     expect(antigravitySessionGcDays({})).toBe(7);
     expect(antigravitySessionGcDays({ RUNNER_SESSION_GC_DAYS: "0" })).toBe(0);

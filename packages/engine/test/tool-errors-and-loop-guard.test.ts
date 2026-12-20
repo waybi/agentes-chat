@@ -6,6 +6,8 @@ import {
   createChannel,
   createContextToolSource,
   createToolGateway,
+  createWikiPage,
+  createWikiToolSource,
   grantScopes,
   invokeToolForRun,
   postPersonMessage,
@@ -159,6 +161,7 @@ describe("context/tools.ts: read_conversation and expand errors", () => {
     // Non-existent channel lists readable public channels sorted by name.
     const missingChan = await call("read_conversation", { channel: "#does-not-exist" });
     expect(missingChan.isError).toBe(true);
+    expect(missingChan.data).toEqual({ code: "tool.not_found" });
     expect(missingChan.content).toContain('Channel "#does-not-exist" not found or not readable.');
     expect(missingChan.content).toContain("Readable channels: #engineering, #general.");
     expect(missingChan.content).toContain("Do not retry with the same name.");
@@ -167,15 +170,22 @@ describe("context/tools.ts: read_conversation and expand errors", () => {
     // Unreadable private channel uses the exact same message format and does not leak existence.
     const privateByName = await call("read_conversation", { channel: "secret-private" });
     expect(privateByName.isError).toBe(true);
+    expect(privateByName.data).toEqual({ code: "tool.not_found" });
     expect(privateByName.content).toBe(
       'Channel "#secret-private" not found or not readable. Readable channels: #engineering, #general. Do not retry with the same name.',
     );
 
     const privateByUuid = await call("read_conversation", { channel: secretPrivate.id });
     expect(privateByUuid.isError).toBe(true);
+    expect(privateByUuid.data).toEqual({ code: "tool.not_found" });
     expect(privateByUuid.content).toBe(
       `Channel "${secretPrivate.id}" not found or not readable. Readable channels: #engineering, #general. Do not retry with the same name.`,
     );
+
+    // Non-existent message UUID returns structured tool.not_found.
+    const missingMsg = await call("read_conversation", { message: "11111111-2222-4333-8444-555555555555" });
+    expect(missingMsg.isError).toBe(true);
+    expect(missingMsg.data).toEqual({ code: "tool.not_found" });
 
     // Invalid message format returns format guidance.
     const badMsg = await call("read_conversation", { message: "not-a-uuid-or-link" });
@@ -213,9 +223,50 @@ describe("context/tools.ts: read_conversation and expand errors", () => {
 
     const missingUuid = await call("11111111-2222-4333-8444-555555555555");
     expect(missingUuid.isError).toBe(true);
+    expect(missingUuid.data).toEqual({ code: "tool.not_found" });
     expect(missingUuid.content).toBe(
       "Not found or not readable in this conversation's scope. Do not retry the same item_id; use search_context or read_conversation.",
     );
+  });
+
+  test("read_wiki_page transparently accepts slug and title aliases alongside page", async () => {
+    f = await setup();
+    const created = await createWikiPage(
+      { db: f.db, pubsub: f.pubsub },
+      { type: "person", userId: f.owner.id },
+      f.org.id,
+      { title: "Deployment Runbook", body: "Step 1: run bun test." },
+    );
+    const gateway = createToolGateway({
+      sources: [createWikiToolSource({ pubsub: f.pubsub })],
+    });
+    await grantScopes(f.db, f.org.id, f.agent.id, [{ scope: "wiki:read", connectionId: null }]);
+    const ctx = await ctxOf(f);
+    const call = async (input: Record<string, unknown>) => {
+      const res = await gateway.invoke(ctx, {
+        toolUseId: `tu_${Math.random()}`,
+        name: "read_wiki_page",
+        input,
+      });
+      if (res.type !== "result") throw new Error(`unexpected ${res.type}`);
+      return res.output;
+    };
+
+    const byPage = await call({ page: created.slug });
+    expect(byPage.isError).not.toBe(true);
+    expect(byPage.content).toContain("Step 1: run bun test.");
+
+    const bySlug = await call({ slug: created.slug });
+    expect(bySlug.isError).not.toBe(true);
+    expect(bySlug.content).toContain("Step 1: run bun test.");
+
+    const byTitle = await call({ title: "Deployment Runbook" });
+    expect(byTitle.isError).not.toBe(true);
+    expect(byTitle.content).toContain("Step 1: run bun test.");
+
+    const empty = await call({});
+    expect(empty.isError).toBe(true);
+    expect(empty.data).toEqual({ code: "tool.invalid_input" });
   });
 });
 
@@ -241,6 +292,7 @@ describe("loop-guard.ts: pure unit tests", () => {
       "tool.invalid_input",
       "tool.unknown",
       "tool.not_allowed",
+      "tool.not_found",
       "tool.surface",
       "tool.personal_lost",
       "tool.credential",
@@ -262,6 +314,22 @@ describe("loop-guard.ts: pure unit tests", () => {
     expect(isDeterministicToolFailure({ content: "Not found: item_id must be a 36-char UUID", isError: true })).toBe(
       "tool.invalid_input",
     );
+    expect(
+      isDeterministicToolFailure({ content: 'Channel "#missing" not found or not readable.', isError: true }),
+    ).toBe("tool.not_found");
+    expect(
+      isDeterministicToolFailure({
+        content: "Not found or not readable in this conversation's scope.",
+        isError: true,
+      }),
+    ).toBe("tool.not_found");
+    expect(isDeterministicToolFailure({ content: "file not found: /tmp/x", isError: true })).toBe("tool.not_found");
+    expect(isDeterministicToolFailure({ content: "File not found: abc is no file", isError: true })).toBe(
+      "tool.not_found",
+    );
+    expect(
+      isDeterministicToolFailure({ content: "This address points to an internal network", isError: true }),
+    ).toBe("tool.not_allowed");
 
     // Transient / unknown / non-error -> always null
     expect(isDeterministicToolFailure({ content: "ok", isError: false, data: { code: "tool.invalid_input" } })).toBe(

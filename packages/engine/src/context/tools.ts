@@ -553,6 +553,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           content:
             "Not found or not readable in this conversation's scope. Do not retry the same item_id; use search_context or read_conversation.",
           isError: true,
+          data: { code: "tool.not_found" },
         };
         const from = (channelIds: string[]) =>
           asker && channelIds.includes(asker.channelId) ? `From ${privateFrom(asker.name)}:\n` : "";
@@ -633,7 +634,11 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         additionalProperties: false,
       },
       async execute(input, ctx) {
-        const notFound = { content: "Not found, or not a conversation you can read.", isError: true };
+        const notFound = {
+          content: "Not found, or not a conversation you can read.",
+          isError: true,
+          data: { code: "tool.not_found" },
+        };
         if ([input.message, input.channel, input.thread_id].filter((v) => str(v).trim()).length > 1) {
           return { content: "Give only one of message, channel or thread_id.", isError: true };
         }
@@ -705,6 +710,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             return {
               content: `Channel "${shownRef}" not found or not readable.${list} Do not retry with the same name.`,
               isError: true,
+              data: { code: "tool.not_found" },
             };
           }
           place = { channelId: found.id, threadId: null };
