@@ -770,7 +770,7 @@ function normalizeCm3(raw: unknown, rec?: Record<string, unknown>): Cm3Conclusio
   return null;
 }
 
-function normalizeProduct(raw: unknown, envelope?: Record<string, unknown>): SourcingProduct {
+function normalizeProduct(raw: unknown, envelope?: Record<string, unknown>, basePath?: string): SourcingProduct {
   const rec = asRecord(raw) ?? {};
   const merged = envelope ? { ...envelope, ...rec } : rec;
   const noonSku = asString(pick(rec, ["noonSku", "noon_sku", "sku", "skuId", "sku_id"])) ?? "—";
@@ -821,7 +821,11 @@ function normalizeProduct(raw: unknown, envelope?: Record<string, unknown>): Sou
     title,
     hasTitle,
     noonUrl: safeHttpUrl(pick(rec, ["noonUrl", "noon_url", "noonLink", "noon_link"])),
-    imageUrl: safeImageUrl(pick(rec, ["imageUrl", "image_url", "image", "thumbnail", "thumbnailUrl", "mainImage"])),
+    imageUrl:
+      safeImageUrl(pick(rec, ["imageUrl", "image_url", "image", "thumbnail", "thumbnailUrl", "mainImage"])) ??
+      (basePath && id !== "—" && asString(pick(rec, ["image_path", "imagePath", "anchor_image_path", "anchorImagePath"]))
+        ? `${basePath}/api/sourcing/products/${encodeURIComponent(id)}/image`
+        : null),
     anchorPrice,
     publicFloorPrice,
     negotiatedFloorPrice,
@@ -951,11 +955,11 @@ function sortProducts(list: SourcingProduct[], sort: ProductSortKey = "default")
   return copy;
 }
 
-function normalizeProductsPage(raw: unknown, params: ProductsQuery = {}): ProductsPage {
+function normalizeProductsPage(raw: unknown, params: ProductsQuery = {}, basePath?: string): ProductsPage {
   const isRawArray = Array.isArray(raw);
   const rec = asRecord(raw) ?? {};
   const items = isRawArray ? raw : asArray(pick(rec, ["products", "items", "data", "rows", "list", "results"]));
-  const allProducts = items.map((item) => normalizeProduct(item));
+  const allProducts = items.map((item) => normalizeProduct(item, undefined, basePath));
   const rawTotal = asNumber(pick(rec, ["total", "count", "totalCount", "total_count"])) ?? allProducts.length;
   const stats = computeCatalogStats(allProducts, rawTotal);
 
@@ -1201,7 +1205,7 @@ function normalizeCircuits(raw: unknown): CircuitAlert[] {
   });
 }
 
-function normalizeSentinel(raw: unknown): SentinelData {
+function normalizeSentinel(raw: unknown, basePath?: string): SentinelData {
   if (Array.isArray(raw)) {
     const runs = raw.map(normalizeRun);
     const circuits = runs
@@ -1218,7 +1222,7 @@ function normalizeSentinel(raw: unknown): SentinelData {
     .filter((alert) => alert.status === "pending_verify" || alert.status === "pending" || alert.status === "");
   const runs = asArray(pick(rec, ["runs", "runsHistory", "history", "batches", "sentinelRuns"])).map(normalizeRun);
   const poolRaw = asArray(pick(rec, ["pool", "monitorPool", "monitor_pool", "monitored", "monitorProducts"]));
-  const pool = poolRaw.map((item) => normalizeProduct(item));
+  const pool = poolRaw.map((item) => normalizeProduct(item, undefined, basePath));
   let circuits = normalizeCircuits(
     pick(rec, ["circuits", "circuitAlerts", "circuit_alerts", "circuitBreakers", "breakers"]),
   );
@@ -1519,7 +1523,7 @@ export class SourcingClient {
         pageSize: params.pageSize,
       },
     });
-    return normalizeProductsPage(raw, params);
+    return normalizeProductsPage(raw, params, this.base);
   }
 
   async product(id: string, signal?: AbortSignal): Promise<SourcingProduct> {
@@ -1527,7 +1531,7 @@ export class SourcingClient {
     const rec = asRecord(raw) ?? {};
     const inner = pick(rec, ["product", "data", "item"]);
     const source = asRecord(inner) ?? rec;
-    return normalizeProduct(source, rec);
+    return normalizeProduct(source, rec, this.base);
   }
 
   async checkDuplicate(input: CheckDuplicateInput, signal?: AbortSignal): Promise<CheckDuplicateResult> {
@@ -1664,7 +1668,7 @@ export class SourcingClient {
   }
 
   async sentinel(signal?: AbortSignal): Promise<SentinelData> {
-    return normalizeSentinel(await this.request<unknown>("GET", "/api/sourcing/sentinel/runs", { signal }));
+    return normalizeSentinel(await this.request<unknown>("GET", "/api/sourcing/sentinel/runs", { signal }), this.base);
   }
 
   async resolveAlert(alertId: string, input: AlertResolveInput, signal?: AbortSignal): Promise<void> {
