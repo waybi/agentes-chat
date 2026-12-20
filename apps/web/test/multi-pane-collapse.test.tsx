@@ -3,6 +3,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
+import { act, cleanup, render } from "@testing-library/react";
 import {
   registerDockedPane,
   resetSplitDockForTest,
@@ -12,7 +13,6 @@ import {
   unregisterDockedPane,
   useSplitDockState,
 } from "@/components/split-pane-dock";
-import { act, cleanup, render } from "@testing-library/react";
 import { builtCss, declarations } from "./built-css";
 
 afterEach(() => {
@@ -31,7 +31,9 @@ function DockProbe() {
       data-expanded-count={String(dock.expandedCount)}
       data-pane-count={String(dock.panes.length)}
       data-main-label={dock.mainMeta?.label ?? ""}
-      data-panes={dock.panes.map((p) => `${p.id}:${p.collapsed ? "collapsed" : "open"}:${dock.canCollapsePane(p.id)}`).join("|")}
+      data-panes={dock.panes
+        .map((p) => `${p.id}:${p.collapsed ? "collapsed" : "open"}:${dock.canCollapsePane(p.id)}`)
+        .join("|")}
     />
   );
 }

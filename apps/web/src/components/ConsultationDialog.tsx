@@ -388,7 +388,11 @@ export function ConsultationDialog({
   );
 
   const railLabel = several
-    ? `${head?.name ?? from.name} ⇄ ${namesText(t, choices.map((ch) => nameOf(ch.agentId)), 1)}`
+    ? `${head?.name ?? from.name} ⇄ ${namesText(
+        t,
+        choices.map((ch) => nameOf(ch.agentId)),
+        1,
+      )}`
     : `${from.name} ⇄ ${to.name}`;
 
   if (wide) {

@@ -77,13 +77,7 @@ export function PresenceBadge({ presence, size = "sm", ring = true, className }:
         </>
       )}
       {presence === "waiting" && (
-        <circle
-          className="ac-presence__mark ac-presence__mark--stroke"
-          cx={c}
-          cy={c}
-          r={1.65}
-          strokeWidth={1.2}
-        />
+        <circle className="ac-presence__mark ac-presence__mark--stroke" cx={c} cy={c} r={1.65} strokeWidth={1.2} />
       )}
     </svg>
   );
