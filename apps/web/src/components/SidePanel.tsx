@@ -150,7 +150,7 @@ export function SidePanel({
     return () => {
       unregisterDockedPane(paneId);
     };
-  }, [isSplitDocked, paneId]);
+  }, [isSplitDocked, paneId, effectiveRailLabel, railIcon]);
 
   useLayoutEffect(() => {
     if (!isSplitDocked) return;
