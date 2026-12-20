@@ -8,20 +8,23 @@ import {
   type IssuesViewChange,
   isDefaultIssuesView,
   issueAssigneeKeys,
+  issueInView,
   PRIORITY_ORDER,
 } from "@agenteschat/client/lib/issues-view";
 import {
   Button,
-  FilterMenu,
+  cx,
+  Dialog,
+  DialogBody,
+  DialogFooter,
+  fold,
   Icon,
   type IconName,
-  MenuCheckboxItem,
-  MenuHeading,
-  MenuSeparator,
+  SearchField,
   Segmented,
   Switch,
 } from "@agenteschat/ui";
-import { useId } from "react";
+import { useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { actorFromKey, actorKey, NO_ACTOR, useActors } from "@/components/actors";
@@ -36,8 +39,9 @@ const toggled = <V extends string>(list: V[], value: V) =>
   list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
 
 /**
- * "Filtro" and the filters in use. One menu filters by assignee (me, each agent and person with a task here, nobody),
- * by priority and by label (the ones the tasks here have); each filter in use shows as a chip that opens the same menu, with a × to take it off.
+ * "Filtro" and the filters in use: keeps the toolbar compact on one line, and opens a centered all-in-one-screen
+ * dialog showing every assignee in a multi-column grid (with live counts and one-click "only" isolation), plus
+ * priority and every label below without scrolling.
  */
 export function IssueFilters({
   view,
@@ -45,7 +49,7 @@ export function IssueFilters({
   onChange,
 }: {
   view: IssuesView;
-  /** The tasks loaded: who has one is who the menu offers. */
+  /** The tasks loaded: who has one is who the filter dialog offers. */
   issues: Issue[];
   onChange: (change: IssuesViewChange) => void;
 }) {
@@ -53,72 +57,89 @@ export function IssueFilters({
   const { me } = useOrg();
   const actors = useActors();
   const copy = useFilterCopy();
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const isZh = i18n.language.toLowerCase().startsWith("zh");
+  const onlyText = isZh ? "仅看" : "Only";
+  const onlyMeText = isZh ? "只看我" : "Only me";
+  const allAssigneesText = isZh ? "全部负责人" : "All assignees";
+  const doneText = isZh ? "完成" : t("common.close");
+  const clearText = isZh ? "清空" : copy.clearAll;
+
   const mine: Actor = { type: "person", id: me.user.id };
-  const keys = new Set([...issues.flatMap(issueAssigneeKeys), ...view.assignees]);
-  keys.delete(actorKey(mine));
+  const myKey = actorKey(mine);
+
+  // Precompute assignee keys once per issue list for accurate cross-dimension counts.
+  const indexed = useMemo(() => issues.map((issue) => ({ issue, keys: issueAssigneeKeys(issue) })), [issues]);
+
+  const counts = useMemo(() => {
+    const now = Date.now();
+    const baseView: IssuesView = { ...view, assignees: [], priorities: [], labels: [] };
+    const noAssigneeView: IssuesView = { ...view, assignees: [] };
+    const noPriorityView: IssuesView = { ...view, priorities: [] };
+    const noLabelView: IssuesView = { ...view, labels: [] };
+
+    const byAssignee = new Map<string, number>();
+    const byPriority = new Map<IssuePriority, number>();
+    const byLabel = new Map<string, number>();
+    let totalInScope = 0;
+    let matched = 0;
+
+    for (const { issue, keys } of indexed) {
+      if (issueInView(issue, keys, baseView, now)) totalInScope += 1;
+      if (issueInView(issue, keys, view, now)) matched += 1;
+      if (issueInView(issue, keys, noAssigneeView, now)) {
+        for (const k of keys) byAssignee.set(k, (byAssignee.get(k) ?? 0) + 1);
+      }
+      if (issueInView(issue, keys, noPriorityView, now)) {
+        byPriority.set(issue.priority, (byPriority.get(issue.priority) ?? 0) + 1);
+      }
+      if (issueInView(issue, keys, noLabelView, now)) {
+        for (const l of issue.labels) byLabel.set(l, (byLabel.get(l) ?? 0) + 1);
+      }
+    }
+    return { byAssignee, byPriority, byLabel, totalInScope, matched };
+  }, [indexed, view]);
+
+  const keys = new Set([...indexed.flatMap((x) => x.keys), ...view.assignees]);
+  keys.delete(myKey);
   keys.delete(NO_ACTOR);
-  // Agents first, then people, each by name.
-  const kind = (a: Actor) => (a.type === "agent" ? 0 : 1);
+  // Agents and people sorted by live task count descending, then name.
   const others = [...keys]
     .map((k) => actorFromKey(k))
     .filter((a): a is Actor => a !== null)
-    .sort((a, b) => kind(a) - kind(b) || actors.name(a).localeCompare(actors.name(b), i18n.language));
+    .sort((a, b) => {
+      const diff = (counts.byAssignee.get(actorKey(b)) ?? 0) - (counts.byAssignee.get(actorKey(a)) ?? 0);
+      if (diff !== 0) return diff;
+      return actors.name(a).localeCompare(actors.name(b), i18n.language);
+    });
+
   const nameOf = (key: string) => {
     const actor = actorFromKey(key);
     return actor ? actors.name(actor) : t("issues.noAssignee");
   };
+
   const labels = [...new Set([...issues.flatMap((i) => i.labels), ...view.labels])].sort((a, b) =>
     a.localeCompare(b, i18n.language),
   );
+
   const who: { key: string; label: string; actor: Actor | null }[] = [
-    { key: actorKey(mine), label: t("issues.me"), actor: mine },
+    { key: myKey, label: t("issues.me"), actor: mine },
     ...others.map((a) => ({ key: actorKey(a), label: actors.name(a), actor: a })),
     { key: NO_ACTOR, label: t("issues.noAssignee"), actor: null },
   ];
-  const items = (
-    <>
-      <MenuHeading>{t("issues.assigneeFilter")}</MenuHeading>
-      {who.map((o) => (
-        <MenuCheckboxItem
-          key={o.key}
-          checked={view.assignees.includes(o.key)}
-          onCheckedChange={() => onChange({ assignees: toggled(view.assignees, o.key) })}
-          leading={
-            o.actor ? <ActorAvatar actor={o.actor} name={o.label} size="xs" /> : <Icon name="person" size={16} />
-          }
-        >
-          {o.label}
-        </MenuCheckboxItem>
-      ))}
-      <MenuSeparator />
-      <MenuHeading>{t("issues.priorityFilter")}</MenuHeading>
-      {PRIORITY_ORDER.map((p) => (
-        <MenuCheckboxItem
-          key={p}
-          icon={PRIORITY_ICON[p]}
-          checked={view.priorities.includes(p)}
-          onCheckedChange={() => onChange({ priorities: toggled(view.priorities, p) })}
-        >
-          {t(`issues.priority.${p}`)}
-        </MenuCheckboxItem>
-      ))}
-      {labels.length > 0 && (
-        <>
-          <MenuSeparator />
-          <MenuHeading>{t("issues.labelFilter")}</MenuHeading>
-          {labels.map((l) => (
-            <MenuCheckboxItem
-              key={l}
-              checked={view.labels.includes(l)}
-              onCheckedChange={() => onChange({ labels: toggled(view.labels, l) })}
-            >
-              {l}
-            </MenuCheckboxItem>
-          ))}
-        </>
-      )}
-    </>
-  );
+
+  const foldedQuery = fold(query.trim());
+  const visibleWho = foldedQuery
+    ? who.filter((o) => {
+        const display = o.actor ? actors.name(o.actor) : o.label;
+        return fold(o.label).includes(foldedQuery) || fold(display).includes(foldedQuery);
+      })
+    : who;
+  const visibleLabels = foldedQuery ? labels.filter((l) => fold(l).includes(foldedQuery)) : labels;
+
+  const totalActive = view.assignees.length + view.priorities.length + view.labels.length;
+
   const chips: { key: string; icon: IconName; filter: string; value: string; clear: () => void }[] = [
     ...view.assignees.map((k) => ({
       key: k,
@@ -142,20 +163,248 @@ export function IssueFilters({
       clear: () => onChange({ labels: view.labels.filter((x) => x !== l) }),
     })),
   ];
+
+  const openDialog = () => {
+    setQuery("");
+    setOpen(true);
+  };
+
   return (
-    <FilterMenu
-      label={t("issues.filters")}
-      buttonText={t("issues.filterButton")}
-      chips={chips.map((c) => ({
-        key: c.key,
-        icon: c.icon,
-        text: t("issues.filterValue", { filter: c.filter, value: c.value }),
-        clearLabel: copy.clearOf(c.value),
-        clear: c.clear,
-      }))}
-    >
-      {items}
-    </FilterMenu>
+    <>
+      <span className="ac-filterbar">
+        {chips.map((c) => (
+          <span key={c.key} className="ac-filter ac-filter--active">
+            <button type="button" className="ac-filter__trigger" onClick={openDialog}>
+              <Icon name={c.icon} size={14} />
+              <span className="ac-filter__text">{t("issues.filterValue", { filter: c.filter, value: c.value })}</span>
+            </button>
+            <button type="button" className="ac-filter__clear" aria-label={copy.clearOf(c.value)} onClick={c.clear}>
+              <Icon name="close" size={14} />
+            </button>
+          </span>
+        ))}
+        <Button
+          size="sm"
+          icon="filter"
+          iconOnly={chips.length > 0}
+          aria-label={t("issues.filterButton")}
+          onClick={openDialog}
+        >
+          {t("issues.filterButton")}
+        </Button>
+      </span>
+
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) setQuery("");
+        }}
+        title={t("issues.filters")}
+        closeLabel={t("common.close")}
+        size="lg"
+        className="issues-filter-dialog"
+      >
+        <div className="issues-filter-dialog__tools">
+          <div className="issues-filter-dialog__search">
+            <SearchField
+              size="sm"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onClear={() => setQuery("")}
+              clearLabel={copy.clearSearch}
+              aria-label={copy.searchLabel}
+              placeholder={copy.searchPlaceholder}
+            />
+          </div>
+          <div className="issues-filter-dialog__quick">
+            <Button
+              size="sm"
+              variant={view.assignees.length === 1 && view.assignees[0] === myKey ? "primary" : "ghost"}
+              onClick={() => onChange({ assignees: [myKey] })}
+            >
+              {onlyMeText}
+            </Button>
+            {view.assignees.length > 0 && (
+              <Button size="sm" variant="ghost" onClick={() => onChange({ assignees: [] })}>
+                {allAssigneesText}
+              </Button>
+            )}
+          </div>
+        </div>
+
+        <DialogBody className="issues-filter-dialog__body">
+          <section className="issues-filter-section" aria-label={t("issues.assigneeFilter")}>
+            <div className="issues-filter-section__head">
+              <span className="issues-filter-section__title">
+                {t("issues.assigneeFilter")}
+                <span className="issues-filter-section__count tabular">({visibleWho.length})</span>
+              </span>
+              {view.assignees.length > 0 && (
+                <button
+                  type="button"
+                  className="ac-link issues-filter-section__clear"
+                  onClick={() => onChange({ assignees: [] })}
+                >
+                  {clearText} ({view.assignees.length})
+                </button>
+              )}
+            </div>
+            {visibleWho.length === 0 ? (
+              <p className="issues-filter-empty">{copy.noResults}</p>
+            ) : (
+              <div className="issues-filter-grid">
+                {visibleWho.map((o) => {
+                  const checked = view.assignees.includes(o.key);
+                  const count = counts.byAssignee.get(o.key) ?? 0;
+                  const muted = count === 0 && !checked && o.key !== myKey;
+                  return (
+                    <div key={o.key} className={cx("issues-filter-card", checked && "is-checked", muted && "is-muted")}>
+                      <button
+                        type="button"
+                        aria-pressed={checked}
+                        className="issues-filter-card__main"
+                        title={o.label}
+                        onClick={() => onChange({ assignees: toggled(view.assignees, o.key) })}
+                      >
+                        <span className={cx("issues-filter-card__box", checked && "is-checked")} aria-hidden="true">
+                          {checked && <Icon name="check" size={14} />}
+                        </span>
+                        <span className="issues-filter-card__avatar">
+                          {o.actor ? (
+                            <ActorAvatar actor={o.actor} name={o.label} size="xs" />
+                          ) : (
+                            <Icon name="person" size={16} />
+                          )}
+                        </span>
+                        <span className="issues-filter-card__name">{o.label}</span>
+                        <span className={cx("issues-filter-card__count tabular", count === 0 && "is-zero")}>
+                          {count}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        className="issues-filter-card__only"
+                        aria-label={`${onlyText} ${o.label}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onChange({ assignees: [o.key] });
+                        }}
+                      >
+                        {onlyText}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          <div className="issues-filter-bottom">
+            <section className="issues-filter-section" aria-label={t("issues.priorityFilter")}>
+              <div className="issues-filter-section__head">
+                <span className="issues-filter-section__title">{t("issues.priorityFilter")}</span>
+                {view.priorities.length > 0 && (
+                  <button
+                    type="button"
+                    className="ac-link issues-filter-section__clear"
+                    onClick={() => onChange({ priorities: [] })}
+                  >
+                    {clearText}
+                  </button>
+                )}
+              </div>
+              <div className="issues-filter-pills">
+                {PRIORITY_ORDER.map((p) => {
+                  const checked = view.priorities.includes(p);
+                  const count = counts.byPriority.get(p) ?? 0;
+                  return (
+                    <button
+                      key={p}
+                      type="button"
+                      aria-pressed={checked}
+                      className={cx("issues-filter-pill", checked && "is-checked")}
+                      onClick={() => onChange({ priorities: toggled(view.priorities, p) })}
+                    >
+                      <Icon name={PRIORITY_ICON[p]} size={14} />
+                      <span>{t(`issues.priority.${p}`)}</span>
+                      <span className="issues-filter-pill__count tabular">{count}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            {labels.length > 0 && (
+              <section
+                className="issues-filter-section issues-filter-section--labels"
+                aria-label={t("issues.labelFilter")}
+              >
+                <div className="issues-filter-section__head">
+                  <span className="issues-filter-section__title">
+                    {t("issues.labelFilter")}
+                    <span className="issues-filter-section__count tabular">({visibleLabels.length})</span>
+                  </span>
+                  {view.labels.length > 0 && (
+                    <button
+                      type="button"
+                      className="ac-link issues-filter-section__clear"
+                      onClick={() => onChange({ labels: [] })}
+                    >
+                      {clearText} ({view.labels.length})
+                    </button>
+                  )}
+                </div>
+                {visibleLabels.length === 0 ? (
+                  <p className="issues-filter-empty">{copy.noResults}</p>
+                ) : (
+                  <div className="issues-filter-pills">
+                    {visibleLabels.map((l) => {
+                      const checked = view.labels.includes(l);
+                      const count = counts.byLabel.get(l) ?? 0;
+                      return (
+                        <button
+                          key={l}
+                          type="button"
+                          aria-pressed={checked}
+                          className={cx(
+                            "issues-filter-pill",
+                            checked && "is-checked",
+                            count === 0 && !checked && "is-muted",
+                          )}
+                          onClick={() => onChange({ labels: toggled(view.labels, l) })}
+                        >
+                          <span>{l}</span>
+                          <span className="issues-filter-pill__count tabular">{count}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
+          </div>
+        </DialogBody>
+
+        <DialogFooter
+          bar
+          note={
+            isZh
+              ? `当前命中 ${counts.matched} / ${counts.totalInScope} 个任务`
+              : `${counts.matched} / ${counts.totalInScope}`
+          }
+        >
+          {totalActive > 0 && (
+            <Button size="sm" variant="ghost" onClick={() => onChange({ assignees: [], priorities: [], labels: [] })}>
+              {copy.clearAll} ({totalActive})
+            </Button>
+          )}
+          <Button size="sm" variant="primary" onClick={() => setOpen(false)}>
+            {doneText}
+          </Button>
+        </DialogFooter>
+      </Dialog>
+    </>
   );
 }
 
