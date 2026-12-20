@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { PERMISSION_TOOL, type PubSub } from "@agenteschat/adapters";
 import { and, type Database, type Executor, eq, inArray, isNull, type SQL, schema, sql } from "@agenteschat/db";
 import { linkRunActions, publishMessageActions } from "./agent-actions";
@@ -494,6 +495,11 @@ async function recordBridgeEffects(
   if (update) await publishChannelEvent(deps.pubsub, { type: "memory.updated", ...where, update });
 }
 
+/** Lightweight SHA-256 fingerprint of a transcript's `system` blocks to skip redundant writes when unchanged. */
+export function systemBlocksFingerprint(system: unknown): string {
+  return createHash("sha256").update(pgSafeStringify(system ?? null)).digest("hex");
+}
+
 /**
  * The run's transcript to store from the engine's own copy. The bridge keeps a
  * computer brain's side effects on the row (`bridgeEffects`) while the engine
@@ -501,14 +507,29 @@ async function recordBridgeEffects(
  * would bring files it already took back (the same file twice on the reply) or
  * drop ones kept since. The row's value stays as it is, as for the messages a
  * tool boundary handed the turn (`BOUNDARY_IN_FLIGHT`).
+ *
+ * When `options.keepSystem` is true (caller verified the row already holds the
+ * identical `system` blocks), `system` is omitted from the serialized JSONB
+ * parameter and preserved in-place from `agent_runs.transcript -> 'system'` to
+ * cut ~50–60KB write amplification on repeated mid-run saves.
  */
-export function storedTranscript(t: object): SQL {
+export function storedTranscript(t: object, options: { keepSystem?: boolean } = {}): SQL {
   const {
     [BRIDGE_EFFECTS]: _kept,
     [BRIDGE_CALLS]: _calls,
     [BOUNDARY_IN_FLIGHT]: _inFlight,
     ...rest
   } = t as Record<string, unknown>;
+  if (options.keepSystem) {
+    const { system: _system, ...withoutSystem } = rest;
+    return sql`(${pgSafeStringify(withoutSystem)}::jsonb || jsonb_strip_nulls(jsonb_build_object(
+      'system'::text, ${agentRuns.transcript} -> 'system'::text,
+      ${BRIDGE_EFFECTS}::text, ${agentRuns.transcript} -> ${BRIDGE_EFFECTS}::text,
+      ${BRIDGE_CALLS}::text, ${agentRuns.transcript} -> ${BRIDGE_CALLS}::text,
+      ${USAGE_GRANT}::text, ${agentRuns.transcript} -> ${USAGE_GRANT}::text,
+      ${BOUNDARY_IN_FLIGHT}::text, ${agentRuns.transcript} -> ${BOUNDARY_IN_FLIGHT}::text
+    )))`;
+  }
   return sql`(${pgSafeStringify(rest)}::jsonb || jsonb_strip_nulls(jsonb_build_object(
     ${BRIDGE_EFFECTS}::text, ${agentRuns.transcript} -> ${BRIDGE_EFFECTS}::text,
     ${BRIDGE_CALLS}::text, ${agentRuns.transcript} -> ${BRIDGE_CALLS}::text,

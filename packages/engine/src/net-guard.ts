@@ -193,12 +193,26 @@ function internalNameRefused(host: string, localMcp = false): boolean {
   return !hostOnAllowList(host);
 }
 
+/** Whether an address is in RFC 2544 benchmarking range (`198.18.0.0/15`), commonly used by TUN/fake-IP proxies (e.g. Clash). */
+export function isFakeIpRange(address: string): boolean {
+  const ip = plainAddress(address);
+  if (isIP(ip) !== 4) return false;
+  const [a = 0, b = 0] = ipv4Parts(ip);
+  return a === 198 && (b === 18 || b === 19);
+}
+
+const FAKE_IP_HINT =
+  "This address points to an internal network (resolved to 198.18.0.0/15, typically a local TUN/fake-IP proxy; set OUTBOUND_ALLOW_CIDRS=198.18.0.0/15 if intentional)";
+
 /**
  * The refusal of an address on a private network, with its host (logged by the server, named by the apps along with
- * the settings that would allow it).
+ * the settings that would allow it). Distinguishes pure RFC 2544 fake-IP (`198.18.0.0/15`) DNS answers from real LAN
+ * without relaxing the default block.
  */
-export const internalAddress = (host: string) =>
-  new ValidationError("This address points to an internal network", "url.internal", { host });
+export const internalAddress = (host: string, fakeIpOnly = false) =>
+  new ValidationError(fakeIpOnly ? FAKE_IP_HINT : "This address points to an internal network", "url.internal", {
+    host,
+  });
 
 /** An http:// address for a custom MCP server whose host isn't on the operator's lists (or is public). */
 const httpNotListed = (host: string) =>
@@ -255,8 +269,10 @@ export async function assertPublicHttpsUrl(
       throw new ValidationError(`Couldn't find ${host}`, "url.not_found", { host });
     }
   }
-  if (addresses.length === 0 || addresses.some((address) => refusedAddress(address, host, local))) {
-    throw internalAddress(host);
+  const refused = addresses.filter((address) => refusedAddress(address, host, local));
+  if (addresses.length === 0 || refused.length > 0) {
+    const fakeIpOnly = !isIP(host) && refused.length > 0 && refused.every((address) => isFakeIpRange(address));
+    throw internalAddress(host, fakeIpOnly);
   }
   if (http && addresses.some((address) => !isBlockedAddress(address))) throw httpNotListed(host);
   return url;
@@ -472,7 +488,11 @@ export function publicHttpsFetch(
         throw new TypeError(`Couldn't find ${host}`);
       }
       if (addresses.length === 0) throw new TypeError(`Couldn't find ${host}`);
-      if (addresses.some((a) => refused(a.address))) throw new OutboundAddressError();
+      const refusedList = addresses.filter((a) => refused(a.address));
+      if (refusedList.length > 0) {
+        const fakeIpOnly = refusedList.every((a) => isFakeIpRange(a.address));
+        throw new OutboundAddressError(fakeIpOnly ? FAKE_IP_HINT : undefined);
+      }
       pinned = addresses.find((a) => a.family === 4) ?? (addresses[0] as { address: string; family: number });
     }
     const body = bodyBytes(init.body);

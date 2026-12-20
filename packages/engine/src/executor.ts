@@ -431,6 +431,7 @@ import {
   runMessageMeta,
   type StartedRoutineRun,
   storedTranscript,
+  systemBlocksFingerprint,
   takeBridgeResult,
   waitOf,
 } from "./run-tools";
@@ -3064,11 +3065,18 @@ async function executeRunInner(
     return r === "reply" ? words : r === "held" ? held : `${held}\n\n${words}`;
   };
 
-  const saveTranscript = (tx: Executor, t: Transcript) =>
-    tx
+  // Track the fingerprint of the last `system` array persisted to `agent_runs.transcript` so repeated mid-run saves
+  // omit unchanged ~50-60KB `system` blocks from the serialized JSONB parameter and preserve them in-place in SQL.
+  let lastSavedSystemHash: string | null = transcript ? systemBlocksFingerprint(transcript.system) : null;
+  const saveTranscript = async (tx: Executor, t: Transcript) => {
+    const hash = systemBlocksFingerprint(t.system);
+    const keepSystem = lastSavedSystemHash !== null && hash === lastSavedSystemHash;
+    await tx
       .update(agentRuns)
-      .set({ transcript: storedTranscript(t), updatedAt: new Date(), ...worked() })
+      .set({ transcript: storedTranscript(t, { keepSystem }), updatedAt: new Date(), ...worked() })
       .where(eq(agentRuns.id, run.id));
+    lastSavedSystemHash = hash;
+  };
 
   // What the bridge kept stays on the row until taken (`takeBridgeResult`); this copy never carries it.
   if (transcript) delete (transcript as unknown as Record<string, unknown>).bridgeEffects;

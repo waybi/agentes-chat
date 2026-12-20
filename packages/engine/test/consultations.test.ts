@@ -1517,12 +1517,35 @@ describe("ask_agent", () => {
         .where(eq(schema.machines.id, machine.id));
       return expireConsultations({ db: f.db }, at);
     };
-    expect(await sweepAt(new Date(now + CONSULTATION_HUNG_MS + CONSULTATION_TTL_MS))).toBe(0);
+    expect(await sweepAt(new Date(now + CONSULTATION_KNOWN_WAIT_MS - CONSULTATION_TTL_MS))).toBe(0);
     expect((await consultations())[0]?.status).toBe("open");
-    expect(await sweepAt(new Date(now + CONSULTATION_KNOWN_WAIT_MS + 60_000))).toBe(1);
+    expect(await sweepAt(new Date(now + CONSULTATION_KNOWN_WAIT_MS + CONSULTATION_TTL_MS))).toBe(1);
     expect((await consultations())[0]?.answer).toContain(
-      "it stayed in line for room on its computer for over 24 hours",
+      "it stayed in line for room on its computer for over 2 hours",
     );
+  });
+
+  test("non-home consult_reply notice truncates injected answer body to <= 2,000 chars while keeping refs", () => {
+    f = undefined as unknown as Fixture;
+    const longAnswer = "A".repeat(4_500);
+    const notice = consultationNotice(
+      {
+        id: "00000000-0000-4000-8000-000000000123",
+        kind: "question",
+        status: "answered",
+        answer: longAnswer,
+        question: "Please summarize the report",
+        askerRunId: "00000000-0000-4000-8000-000000000456",
+        askerAgentId: "00000000-0000-4000-8000-000000000789",
+        targetAgentId: "00000000-0000-4000-8000-000000000999",
+      },
+      "infra",
+      { home: false },
+    );
+    const bodyPart = notice.text.split("\n\n(you asked:")[0] ?? "";
+    expect(bodyPart.length).toBeLessThanOrEqual(2_000);
+    expect(notice.text).toContain("[ref:00000000-0000-4000-8000-000000000123]");
+    expect(notice.refs?.consultationId).toBe("00000000-0000-4000-8000-000000000123");
   });
 
   test("stopping a helper alone: its asker wakes knowing who stopped it and not to ask again", async () => {
