@@ -2502,7 +2502,7 @@ function ChannelView({
     chrome?.panel
       ? null
       : {
-          label: dmAgent ? dmAgent.name : chrome?.dmPersonId ? channel.name : `#${channel.name}`,
+          label: dmAgent ? dmAgent.name : channel.name,
           kind: dmAgent || chrome?.dmPersonId ? "dm" : "channel",
           agentId: dmAgent?.id,
           avatarName: dmAgent?.name,

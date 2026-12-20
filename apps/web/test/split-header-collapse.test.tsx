@@ -173,7 +173,7 @@ describe("compact channel header & collapsible split messages pane", () => {
     expect(aside.querySelector(".digest-pane__grip")).toBeNull();
     const showBtn = within(aside).getByRole("button", { name: "Mostrar painel de mensagens" });
     expect(showBtn.getAttribute("aria-pressed")).toBe("true");
-    expect(showBtn.textContent).toContain("Mensagens");
+    expect(showBtn.textContent?.trim()).toBe("");
 
     // Click again to restore left messages pane.
     await act(async () => fireEvent.click(showBtn));

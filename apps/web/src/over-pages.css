@@ -1151,7 +1151,7 @@ html:not([data-pointer]) .wiki-link:focus-visible {
   justify-content: space-between;
   padding: var(--space-2) 0;
   border-radius: 0;
-  background: #eef0f4;
+  background: #f1f2f5;
   box-shadow: none;
   border-left: 1px solid var(--line);
   overflow: hidden;
@@ -1181,7 +1181,7 @@ html:not([data-pointer]) .wiki-link:focus-visible {
   transition: background-color 0.14s ease, color 0.14s ease;
 }
 .split-rail:hover {
-  background: #e5e8ef;
+  background: #e9ecf1;
 }
 .split-rail__hit:hover {
   color: var(--ink);
@@ -1194,15 +1194,20 @@ html:not([data-pointer]) .wiki-link:focus-visible {
   flex: none;
 }
 .split-rail__arrow {
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-full);
-  background: var(--glass-float-bg);
-  box-shadow: var(--glass-float-shadow);
-  color: var(--accent);
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink2);
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+.split-rail:hover .split-rail__arrow {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
 }
 .split-rail__badge {
   font-size: 9px;
@@ -1365,13 +1370,14 @@ html:not([data-pointer]) .wiki-link:focus-visible {
   box-shadow: var(--glass-float-shadow-hover);
 }
 .thread-panel .thread-head__split-toggle.ac-btn[aria-pressed="true"] {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--glass-float-bg);
+  color: var(--ink);
   box-shadow: var(--glass-float-shadow);
 }
 .thread-panel .thread-head__split-toggle.ac-btn[aria-pressed="true"]:hover {
-  background: color-mix(in srgb, var(--accent) 16%, var(--raised));
-  color: var(--accent);
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: var(--glass-float-shadow-hover);
 }
 .thread-panel .thread-head__tools > .ac-btn.ac-btn--icon[aria-pressed="true"],
 .thread-panel .thread-head__tools > .ac-btn.ac-btn--icon[aria-pressed="true"]:hover {

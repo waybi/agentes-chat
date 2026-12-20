@@ -185,15 +185,13 @@ export function ThreadHeader({
             size="xs"
             variant="tool"
             icon="sidebar"
-            iconOnly={!splitPane.mainCollapsed}
+            iconOnly
             className="thread-head__split-toggle"
             aria-label={t(splitPane.mainCollapsed ? "threads.side.showMessages" : "threads.side.hideMessages")}
             aria-pressed={splitPane.mainCollapsed}
             title={t(splitPane.mainCollapsed ? "threads.side.showMessages" : "threads.side.hideMessages")}
             onClick={splitPane.toggleMainCollapsed}
-          >
-            {splitPane.mainCollapsed ? t("threads.side.showMessagesShort") : null}
-          </Button>
+          />
         )}
         <span className="thread-head__who" aria-hidden="true">
           {people.length > 0 ? (
