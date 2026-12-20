@@ -149,7 +149,7 @@ function linkName(link: HTMLAnchorElement): string {
 }
 
 /** The site's own keys for menu bar items: when both fire, the menu's echo is dropped. */
-const OWN_KEYS: Record<string, string> = { k: "search", "[": "back", "]": "forward" };
+const OWN_KEYS: Record<string, string> = { b: "toggleSidebar", k: "search", "[": "back", "]": "forward" };
 const ECHO_MS = 400;
 
 /**
