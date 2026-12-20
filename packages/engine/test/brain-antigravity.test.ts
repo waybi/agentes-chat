@@ -7,6 +7,7 @@ import {
 } from "@agenteschat/adapters";
 import {
   ANTIGRAVITY_MODELS,
+  antigravityQuotaBucket,
   GEMINI_ENTERPRISE_PROVIDER,
   sharedSignIn,
   signInProviderOf,
@@ -23,6 +24,7 @@ import {
   bindingReset,
   clearPlanLimits,
   computerBrainUnavailable,
+  forgetPlanLimit,
   NO_AI_CODES,
   notePlanLimit,
   planLimitOf,
@@ -134,6 +136,66 @@ test("a Gemini limit is known only from the refused turn: until the reset its wo
   notePlanLimit("m1", "antigravity", undefined, now, ACCOUNT.id);
   expect(planLimitOf("m1", "antigravity", ACCOUNT.id, null, now + 60_000)).toEqual({ until: null });
   expect(planLimitOf("m1", "antigravity", ACCOUNT.id, null, now + UNKNOWN_LIMIT_MS)).toBeNull();
+  clearPlanLimits();
+});
+
+test("Antigravity quota limits are isolated by model pool (Gemini vs Claude/GPT)", () => {
+  const now = Date.parse("2030-01-01T12:00:00.000Z");
+  const reset = new Date(now + 4 * 3600_000).toISOString();
+  const status = {
+    name: "box",
+    online: true,
+    execAllowed: true,
+    protocol: ANTIGRAVITY_PROTOCOL,
+    pairedByUserId: "u1",
+    executors: { antigravity: { version: "agy 1.5.25" }, detectedAt: new Date(now).toISOString() },
+  } as unknown as MachineStatus;
+
+  expect(antigravityQuotaBucket(undefined)).toBe("gemini");
+  expect(antigravityQuotaBucket(null)).toBe("gemini");
+  expect(antigravityQuotaBucket("auto")).toBe("gemini");
+  expect(antigravityQuotaBucket("gemini-4-neon-high")).toBe("gemini");
+  expect(antigravityQuotaBucket("claude-opus-5-5-high")).toBe("claude_gpt");
+  expect(antigravityQuotaBucket("gpt-oss-120b-medium")).toBe("claude_gpt");
+
+  // Claude hitting its limit blocks Claude/GPT models on the same Antigravity account, never Gemini models.
+  notePlanLimit("m1", "antigravity", reset, now, ACCOUNT.id, "claude-opus-5-5-high");
+  expect(planLimitOf("m1", "antigravity", ACCOUNT.id, null, now, false, "claude-opus-5-5-high")).toEqual({
+    until: Date.parse(reset),
+  });
+  expect(planLimitOf("m1", "antigravity", ACCOUNT.id, null, now, false, "claude-sonnet-5-5-medium")).toEqual({
+    until: Date.parse(reset),
+  });
+  expect(planLimitOf("m1", "antigravity", ACCOUNT.id, null, now, false, "gpt-oss-120b-medium")).toEqual({
+    until: Date.parse(reset),
+  });
+  expect(planLimitOf("m1", "antigravity", ACCOUNT.id, null, now, false, "gemini-4-neon-high")).toBeNull();
+  expect(planLimitOf("m1", "antigravity", ACCOUNT.id, null, now, false, undefined)).toBeNull();
+
+  expect(
+    computerBrainUnavailable("antigravity", "m1", status, now, ACCOUNT, true, null, "claude-sonnet-5-5-medium"),
+  ).toMatchObject({ code: "plan_limit", resetsAt: reset });
+  expect(
+    computerBrainUnavailable("antigravity", "m1", status, now, ACCOUNT, true, null, "gemini-4-neon-high"),
+  ).toBeNull();
+  expect(computerBrainUnavailable("antigravity", "m1", status, now, ACCOUNT, true, null, undefined)).toBeNull();
+
+  // A Gemini turn succeeding does not clear Claude's active limit.
+  forgetPlanLimit("m1", "antigravity", ACCOUNT.id, "gemini-4-neon-high");
+  expect(planLimitOf("m1", "antigravity", ACCOUNT.id, null, now, false, "claude-opus-5-5-high")).toEqual({
+    until: Date.parse(reset),
+  });
+
+  // A Claude/GPT turn succeeding clears the Claude/GPT bucket.
+  forgetPlanLimit("m1", "antigravity", ACCOUNT.id, "claude-sonnet-5-5-medium");
+  expect(planLimitOf("m1", "antigravity", ACCOUNT.id, null, now, false, "claude-opus-5-5-high")).toBeNull();
+
+  // Conversely, a Gemini limit does not block Claude/GPT models.
+  notePlanLimit("m1", "antigravity", reset, now, ACCOUNT.id, "gemini-4-neon-high");
+  expect(planLimitOf("m1", "antigravity", ACCOUNT.id, null, now, false, "gemini-3.8-flash-high")).toEqual({
+    until: Date.parse(reset),
+  });
+  expect(planLimitOf("m1", "antigravity", ACCOUNT.id, null, now, false, "claude-opus-5-5-high")).toBeNull();
   clearPlanLimits();
 });
 

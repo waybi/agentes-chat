@@ -17,6 +17,7 @@ import {
 import { and, desc, type Executor, eq, isNotNull, ne, schema, sql } from "@agenteschat/db";
 import { AUTO_MODEL, isAutoModel } from "@agenteschat/providers";
 import {
+  antigravityQuotaBucket,
   autoPlanModel,
   claudeCodeModel,
   modelLimitOf,
@@ -132,9 +133,13 @@ export async function recordRunBrain(db: Executor, runId: string, kind: BrainKin
  * stored usage (`storedPlanLimit`), which a deploy or another replica reads too. `until` null: the reset isn't known.
  */
 const planLimits = new Map<string, { until: number | null; seen: number }>();
+/** Antigravity meters Gemini and Claude/GPT models in separate quota buckets; other brains share one limit per account. */
+const limitScope = (kind: BrainKind, model?: string | null) =>
+  kind === "antigravity" ? `:${antigravityQuotaBucket(model)}` : "";
+
 /** No account: the computer's own sign-in. Each account (ADR 0041) has its own plan, so its own limit. */
-const limitKey = (machineId: string, kind: BrainKind, accountId?: string) =>
-  `${machineId}:${kind}:${accountId ?? OWN_SIGN_IN}`;
+const limitKey = (machineId: string, kind: BrainKind, accountId?: string, model?: string | null) =>
+  `${machineId}:${kind}:${accountId ?? OWN_SIGN_IN}${limitScope(kind, model)}`;
 
 /** How long a limit with no known reset holds after it was seen: then a turn asks the plan again. */
 export const UNKNOWN_LIMIT_MS = 30 * 60_000;
@@ -146,17 +151,23 @@ export function notePlanLimit(
   resetsAt?: string,
   now = Date.now(),
   accountId?: string,
+  model?: string | null,
 ) {
   const until = resetsAt ? Date.parse(resetsAt) : Number.NaN;
-  planLimits.set(limitKey(machineId, kind, accountId), {
+  planLimits.set(limitKey(machineId, kind, accountId, model), {
     until: Number.isFinite(until) && until > now ? until : null,
     seen: now,
   });
 }
 
 /** A turn on this plan went through: the limit seen here no longer holds. */
-export function forgetPlanLimit(machineId: string, kind: BrainKind, accountId?: string) {
-  planLimits.delete(limitKey(machineId, kind, accountId));
+export function forgetPlanLimit(machineId: string, kind: BrainKind, accountId?: string, model?: string | null) {
+  if (kind === "antigravity" && model === undefined) {
+    planLimits.delete(limitKey(machineId, kind, accountId, "gemini"));
+    planLimits.delete(limitKey(machineId, kind, accountId, "claude"));
+    return;
+  }
+  planLimits.delete(limitKey(machineId, kind, accountId, model));
 }
 
 /** Tests: forget the plan limits seen. */
@@ -211,8 +222,14 @@ export const creditsUnknown = (kind: BrainKind, usage: PlanUsage | null | undefi
   kind === "codex" && usage?.creditsOn === true && usage.credits === undefined;
 
 /** A turn on this sign-in was refused for its limit, seen by this process, and that still holds. */
-export function planRefusedHere(machineId: string, kind: BrainKind, accountId?: string, now = Date.now()) {
-  return limitSeen(limitKey(machineId, kind, accountId), now) !== null;
+export function planRefusedHere(
+  machineId: string,
+  kind: BrainKind,
+  accountId?: string,
+  now = Date.now(),
+  model?: string | null,
+) {
+  return limitSeen(limitKey(machineId, kind, accountId, model), now) !== null;
 }
 
 /**
@@ -262,9 +279,10 @@ export function planLimitOf(
   now = Date.now(),
   /** The agent may spend what the plan's owner pays (`paysExtraUsage`). */
   mayPay = false,
+  model?: string | null,
 ): { until: number | null } | null {
   const goesOn = mayPay && usage?.limited !== true && extraUsageLeft(usage);
-  return planLimitNow(limitKey(machineId, kind, accountId), usage, now, goesOn);
+  return planLimitNow(limitKey(machineId, kind, accountId, model), usage, now, goesOn);
 }
 
 /** The account's windows a refusal's words may name that come back on a fixed day for each model too (OpenCode Go's week and month). */
@@ -467,7 +485,7 @@ export function computerBrainUnavailable(
     };
   }
   const goesOn = mayPay && paidUsageOpen(kind, usage, now);
-  const limited = planLimitNow(limitKey(machineId, kind, account?.id), usage, now, goesOn);
+  const limited = planLimitNow(limitKey(machineId, kind, account?.id, model), usage, now, goesOn);
   if (limited) {
     return {
       code: "plan_limit",

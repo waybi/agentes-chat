@@ -5667,7 +5667,7 @@ async function executeRunInner(
     const found = refusalScope(account.provider, plan.model, error.message, stored);
     const resetsAt = error.resetsAt ?? (found.scope === "account" ? undefined : found.resetsAt);
     if (found.scope === "account") {
-      notePlanLimit(machineId, plan.kind, resetsAt, Date.now(), account.id);
+      notePlanLimit(machineId, plan.kind, resetsAt, Date.now(), account.id, plan.model ?? null);
       return resetsAt ? { resetsAt } : {};
     }
     // The region a model needs, the model switched off for the key, or no subscription: nothing resets them.
@@ -6735,7 +6735,7 @@ async function executeRunInner(
                 // window resets, not `UNKNOWN_LIMIT_MS`, so no new work asks the plan again every half hour.
                 const full = resetsAt ? null : storedPlanLimit(turnPlan.usage ?? null)?.until;
                 const until = resetsAt ?? (full ? new Date(full).toISOString() : undefined);
-                notePlanLimit(machineId, turnPlan.kind, until, Date.now(), turnPlan.account?.id);
+                notePlanLimit(machineId, turnPlan.kind, until, Date.now(), turnPlan.account?.id, turnPlan.model ?? null);
               }
             },
             ...(deps.planLimitGraceMs !== undefined ? { limitGraceMs: deps.planLimitGraceMs } : {}),
@@ -6877,7 +6877,7 @@ async function executeRunInner(
           // The plan had room for this turn: the runs parked on its limit go on now, not at their own timers.
           const planMachine = turnPlan.session?.machineId;
           if (planMachine && !turnLimited) {
-            forgetPlanLimit(planMachine, turnPlan.kind, account?.id);
+            forgetPlanLimit(planMachine, turnPlan.kind, account?.id, turnPlan.model ?? null);
             const ownModel = ownLimitsModel(account?.provider, turnPlan.model);
             if (account && ownModel)
               later(async () => {

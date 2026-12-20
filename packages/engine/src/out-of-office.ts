@@ -25,7 +25,9 @@ export type OutOfOfficeAgent = Pick<
   Agent,
   "id" | "orgId" | "model" | "credentialId" | "brain" | "brainAccountId" | "machineId" | "monthlyBudgetNanoUsd"
 > &
-  Pick<Agent, "ownerUserId" | "brainAccountPinned" | "builtin" | "brainAccountLentBy">;
+  Pick<Agent, "ownerUserId" | "brainAccountPinned" | "builtin" | "brainAccountLentBy"> & {
+    brainModel?: string | null;
+  };
 
 export interface OutOfOfficeOptions {
   now?: Date;
@@ -70,7 +72,7 @@ export async function outOfOffice(
     const account = a.brainAccountId ? accounts.get(a.brainAccountId) : undefined;
     const usable = account && account.machineId === a.machineId && account.kind === kind ? account : undefined;
     const usage = usable ? usable.usage : (machines.get(a.machineId)?.[kind] ?? null);
-    const limited = planLimitOf(a.machineId, kind, usable?.id, usage, ms, paysExtraUsage(a));
+    const limited = planLimitOf(a.machineId, kind, usable?.id, usage, ms, paysExtraUsage(a), a.brainModel);
     if (limited) out.set(a.id, { reason: "plan", until: limited.until !== null ? new Date(limited.until) : null });
     const own = usable ?? { id: OWN_SIGN_IN, machineId: a.machineId, kind, provider: null, usage };
     if (limited && movesOn(a, own)) chained.push({ agent: a, own, until: limited.until });
@@ -107,6 +109,7 @@ export async function outOfOffice(
         r.usage as PlanUsage | null,
         ms,
         r.createdBy === a.ownerUserId,
+        a.brainModel,
       );
       if (!limit) {
         room = true;
@@ -229,6 +232,7 @@ export async function outOfOfficeIds(
       model: agents.model,
       credentialId: agents.credentialId,
       brain: agents.brain,
+      brainModel: agents.brainModel,
       brainAccountId: agents.brainAccountId,
       machineId: agents.machineId,
       monthlyBudgetNanoUsd: agents.monthlyBudgetNanoUsd,
