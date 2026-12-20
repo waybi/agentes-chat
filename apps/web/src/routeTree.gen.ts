@@ -48,6 +48,7 @@ import { Route as OrgOrgIdProposalsRouteImport } from './routes/org.$orgId.propo
 import { Route as OrgOrgIdRoutinesRouteImport } from './routes/org.$orgId.routines'
 import { Route as OrgOrgIdSearchRouteImport } from './routes/org.$orgId.search'
 import { Route as OrgOrgIdSettingsRouteImport } from './routes/org.$orgId.settings'
+import { Route as OrgOrgIdSourcingRouteImport } from './routes/org.$orgId.sourcing'
 import { Route as OrgOrgIdTaskManagerRouteImport } from './routes/org.$orgId.task-manager'
 import { Route as OrgOrgIdTeamRouteImport } from './routes/org.$orgId.team'
 import { Route as OrgOrgIdUnreadsRouteImport } from './routes/org.$orgId.unreads'
@@ -275,6 +276,11 @@ const OrgOrgIdSettingsRoute = OrgOrgIdSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => OrgOrgIdRoute,
 } as any)
+const OrgOrgIdSourcingRoute = OrgOrgIdSourcingRouteImport.update({
+  id: '/sourcing',
+  path: '/sourcing',
+  getParentRoute: () => OrgOrgIdRoute,
+} as any)
 const OrgOrgIdTaskManagerRoute = OrgOrgIdTaskManagerRouteImport.update({
   id: '/task-manager',
   path: '/task-manager',
@@ -479,6 +485,7 @@ export interface FileRoutesByFullPath {
   '/org/$orgId/routines': typeof OrgOrgIdRoutinesRoute
   '/org/$orgId/search': typeof OrgOrgIdSearchRoute
   '/org/$orgId/settings': typeof OrgOrgIdSettingsRoute
+  '/org/$orgId/sourcing': typeof OrgOrgIdSourcingRoute
   '/org/$orgId/task-manager': typeof OrgOrgIdTaskManagerRoute
   '/org/$orgId/team': typeof OrgOrgIdTeamRoute
   '/org/$orgId/unreads': typeof OrgOrgIdUnreadsRoute
@@ -550,6 +557,7 @@ export interface FileRoutesByTo {
   '/org/$orgId/routines': typeof OrgOrgIdRoutinesRoute
   '/org/$orgId/search': typeof OrgOrgIdSearchRoute
   '/org/$orgId/settings': typeof OrgOrgIdSettingsRoute
+  '/org/$orgId/sourcing': typeof OrgOrgIdSourcingRoute
   '/org/$orgId/task-manager': typeof OrgOrgIdTaskManagerRoute
   '/org/$orgId/team': typeof OrgOrgIdTeamRoute
   '/org/$orgId/unreads': typeof OrgOrgIdUnreadsRoute
@@ -623,6 +631,7 @@ export interface FileRoutesById {
   '/org/$orgId/routines': typeof OrgOrgIdRoutinesRoute
   '/org/$orgId/search': typeof OrgOrgIdSearchRoute
   '/org/$orgId/settings': typeof OrgOrgIdSettingsRoute
+  '/org/$orgId/sourcing': typeof OrgOrgIdSourcingRoute
   '/org/$orgId/task-manager': typeof OrgOrgIdTaskManagerRoute
   '/org/$orgId/team': typeof OrgOrgIdTeamRoute
   '/org/$orgId/unreads': typeof OrgOrgIdUnreadsRoute
@@ -697,6 +706,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/routines'
     | '/org/$orgId/search'
     | '/org/$orgId/settings'
+    | '/org/$orgId/sourcing'
     | '/org/$orgId/task-manager'
     | '/org/$orgId/team'
     | '/org/$orgId/unreads'
@@ -768,6 +778,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/routines'
     | '/org/$orgId/search'
     | '/org/$orgId/settings'
+    | '/org/$orgId/sourcing'
     | '/org/$orgId/task-manager'
     | '/org/$orgId/team'
     | '/org/$orgId/unreads'
@@ -840,6 +851,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/routines'
     | '/org/$orgId/search'
     | '/org/$orgId/settings'
+    | '/org/$orgId/sourcing'
     | '/org/$orgId/task-manager'
     | '/org/$orgId/team'
     | '/org/$orgId/unreads'
@@ -1178,6 +1190,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgOrgIdSettingsRouteImport
       parentRoute: typeof OrgOrgIdRoute
     }
+    '/org/$orgId/sourcing': {
+      id: '/org/$orgId/sourcing'
+      path: '/sourcing'
+      fullPath: '/org/$orgId/sourcing'
+      preLoaderRoute: typeof OrgOrgIdSourcingRouteImport
+      parentRoute: typeof OrgOrgIdRoute
+    }
     '/org/$orgId/task-manager': {
       id: '/org/$orgId/task-manager'
       path: '/task-manager'
@@ -1411,6 +1430,7 @@ interface OrgOrgIdRouteChildren {
   OrgOrgIdRoutinesRoute: typeof OrgOrgIdRoutinesRoute
   OrgOrgIdSearchRoute: typeof OrgOrgIdSearchRoute
   OrgOrgIdSettingsRoute: typeof OrgOrgIdSettingsRoute
+  OrgOrgIdSourcingRoute: typeof OrgOrgIdSourcingRoute
   OrgOrgIdTaskManagerRoute: typeof OrgOrgIdTaskManagerRoute
   OrgOrgIdTeamRoute: typeof OrgOrgIdTeamRoute
   OrgOrgIdUnreadsRoute: typeof OrgOrgIdUnreadsRoute
@@ -1458,6 +1478,7 @@ const OrgOrgIdRouteChildren: OrgOrgIdRouteChildren = {
   OrgOrgIdRoutinesRoute: OrgOrgIdRoutinesRoute,
   OrgOrgIdSearchRoute: OrgOrgIdSearchRoute,
   OrgOrgIdSettingsRoute: OrgOrgIdSettingsRoute,
+  OrgOrgIdSourcingRoute: OrgOrgIdSourcingRoute,
   OrgOrgIdTaskManagerRoute: OrgOrgIdTaskManagerRoute,
   OrgOrgIdTeamRoute: OrgOrgIdTeamRoute,
   OrgOrgIdUnreadsRoute: OrgOrgIdUnreadsRoute,

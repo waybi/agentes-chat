@@ -17,6 +17,7 @@ import { groupWho } from "@/components/GroupCover";
 import { GroupFace } from "@/components/GroupFace";
 import { NavToggle } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
+import { MainPaneCollapseButton } from "@/components/split-pane-dock";
 import { StretchStatusPill } from "@/components/StretchStatusPill";
 import { HeaderSearch } from "@/components/search/HeaderSearch";
 import { ConversationViewSwitch } from "@/components/threads/ConversationViewSwitch";
@@ -179,7 +180,7 @@ export function ChannelHeader({
                     {t("channel.settingsNav.members")}
                   </MenuItem>
                 )}
-                <MenuItem icon="sidebar" onSelect={onColumn}>
+                <MenuItem icon="info" onSelect={onColumn}>
                   {t(columnOpen ? "channel.header.hideDetails" : "channel.header.showDetails")}
                 </MenuItem>
                 {personal && (
@@ -225,7 +226,7 @@ export function ChannelHeader({
                 size="xs"
                 variant="tool"
                 iconOnly
-                icon="sidebar"
+                icon="info"
                 className="channel__icon channel__side-toggle"
                 aria-label={t("sideColumn.title")}
                 aria-pressed={columnOpen}
@@ -234,6 +235,7 @@ export function ChannelHeader({
               />
             </>
           )}
+          <MainPaneCollapseButton label={`#${channel.name}`} />
         </div>
       </div>
       {isMember && (compact || threadsDialogOpen) && (

@@ -2391,7 +2391,12 @@
     "unreadThreads_one": "Konular: okunmamış yanıtı olan {{count}} konu",
     "unreadThreads_other": "Konular: okunmamış yanıtı olan {{count}} konu",
     "unreadNotifications_one": "{{count}} okunmamış bildirim",
-    "unreadNotifications_other": "{{count}} okunmamış bildirim"
+    "unreadNotifications_other": "{{count}} okunmamış bildirim",
+    "sourcing": "Seçim ve tedarik",
+    "moreWhat": {
+      "sourcing": "Ürün seçimi ve tedarik zinciri tezgahı",
+      "sourcingPersonal": "Ürün seçimi ve tedarik zinciri"
+    }
   },
   "aiChoice": {
     "autoEffort": "Seçtiğin modelde her görev için ne kadar düşüneceğini seçer."
@@ -26554,5 +26559,210 @@
     "csvText": "Söylenen",
     "recorded": "Kaydedildi",
     "watch": "İzle"
+  },
+  "sourcing": {
+    "actions": {
+      "legacyUi": "Eski panel",
+      "refresh": "Yenile"
+    },
+    "check": {
+      "chooseImage": "Görsel seç",
+      "desc": "Noon SKU, başlık ve fiyatı girin. Önce görsel kopyaları kontrol etmek için bir görsel ekleyin.",
+      "image": "Ürün görseli",
+      "noMatch": "Eşleşme yok. Ürün yeni olarak kaydedilebilir.",
+      "price": "Fiyat",
+      "sku": "Noon SKU kodu",
+      "skuPlaceholder": "örn. N12345678",
+      "skuRequired": "Bir Noon SKU girin.",
+      "submit": "Kopyaları kontrol et",
+      "titleField": "Başlık"
+    },
+    "columns": {
+      "anchor": "Çapa fiyatı",
+      "lastChecked": "Son fiyat kontrolü",
+      "monitor": "İzleme düzeyi",
+      "product": "Ürün",
+      "publicFloor": "Genel taban fiyat",
+      "verify": "Doğrulama"
+    },
+    "drawer": {
+      "alerts": "Bekleyen düşük fiyat uyarıları",
+      "anchor": "Noon çapa görseli",
+      "cm3": "CM3 sonucu",
+      "deltaScan": "Düşük fiyatları tara",
+      "excludeTerms": "Hariç tutulan terimler",
+      "findSuppliers": "Tedarikçi bul (önce kopyaları kontrol et)",
+      "groupEmpty": "Stil satırı yok",
+      "groupExcluded": "Hariç (excluded_*)",
+      "groupFloor": "Taban adayları (floor)",
+      "groupPending": "Bekleyen kaynaklar (b_pending)",
+      "groupStable": "Kararlı karşılaştırma (a_stable)",
+      "label": "Ürün ayrıntıları",
+      "link": "1688 bağlantısı",
+      "monitor": "İzleme düzeyini değiştir",
+      "noAlerts": "Bekleyen uyarı yok",
+      "noCm3": "Henüz CM3 sonucu yok",
+      "noImage": "Görsel yok",
+      "quote": "Teklif",
+      "risk": "Risk durumu",
+      "rule": "Aynı kalıp, model ve renk aynı ürün sayılır. Farklı arka plan yine sayılır. Tek başına benzer başlık sayılmaz.",
+      "ruleTitle": "Aynı model kuralı",
+      "searchTerms": "Arama terimleri",
+      "styleRow": "Stil satırı",
+      "supplier": "Tedarikçi",
+      "suppliers": "Tedarikçi stil satırları",
+      "trendEmpty": "Henüz fiyat kaydı yok",
+      "trendSummary": "Son {{count}} kontrol, aralık {{min}} ile {{max}} arası",
+      "trendTitle": "Fiyat kaydı eğilimi"
+    },
+    "errors": {
+      "circuit": "Seçim hizmeti kendini korumak için yeni işleri duraklattı. Daha sonra yeniden deneyin.",
+      "forbidden": "Bu çalışma alanı seçim modülünü kullanamaz.",
+      "image": "Görsel 2 MiB altına sıkıştırılamadı. Daha küçük bir görsel seçin.",
+      "job": "Seçim işi başarısız oldu. Yeniden deneyin.",
+      "number": "Geçerli bir sayı girin."
+    },
+    "jobs": {
+      "done": "İş tamamlandı, veriler yenileniyor",
+      "started": "İş gönderildi, şimdi işleniyor"
+    },
+    "kpi": {
+      "alerts": "Doğrulanacak düşük fiyat uyarıları",
+      "monitored": "İzlenen öncelikli ürünler",
+      "products": "Kayıtlı ürünler",
+      "verified": "Doğrulanmış kaynaklar"
+    },
+    "monitor": {
+      "commaHint": "Terimleri virgülle ayırın",
+      "threshold": "Fiyat eşiği",
+      "tier": "Düzey",
+      "title": "İzleme düzeyi"
+    },
+    "negotiate": {
+      "noStyles": "Kaydedilecek stil satırı henüz yok.",
+      "priceRequired": "Geçerli bir pazarlık taban fiyatı girin.",
+      "style": "Stil satırı seç",
+      "styleHint": "Tam stil satırını seçin. Diğer satırlar sizin yerinize asla doldurulmaz.",
+      "styleRequired": "Belirli bir stil satırı seçin.",
+      "title": "Pazarlık taban fiyatını kaydet"
+    },
+    "negotiatedFloor": "Pazarlık taban fiyatı",
+    "newCheck": "Yeni / kopya kontrolü",
+    "none": "Yok",
+    "offline": {
+      "body": "Seçim hizmeti şu anda çevrimdışı veya ulaşılamıyor. Diğer özellikler çalışmaya devam eder.",
+      "notConfigured": "Seçim bu çalışma alanında henüz yapılandırılmadı. Diğer özellikler çalışmaya devam eder.",
+      "timeout": "Seçim hizmeti yanıt vermekte çok gecikti. Birazdan yeniden deneyin."
+    },
+    "pager": {
+      "info": "Sayfa {{page}} / {{pages}}",
+      "next": "Sonraki",
+      "prev": "Önceki",
+      "total": "{{total}} ürün"
+    },
+    "radar": {
+      "allCat": "Tüm kategoriler",
+      "empty": "Radar verisi yok",
+      "monitorRuns": "İzleyici çalıştırmaları",
+      "noonRadar": "Noon radarı",
+      "notMatched": "Eşleşme yok. Dönen ayrıntılar:",
+      "offline": "Salt okunur radar akışı şu anda kullanılamıyor.",
+      "send": "Tezgaha gönder ve kontrol et",
+      "sent": "Çalışma tezgahına gönderildi",
+      "source": "Kaynak",
+      "xhsKeywords": "Xiaohongshu anahtar kelimeleri",
+      "xhsNotes": "Xiaohongshu notları"
+    },
+    "saved": "Kaydedildi, veriler yenileniyor",
+    "sentinel": {
+      "alerts": "Uyarılar",
+      "circuitBroken": "Devre açık",
+      "circuitNone": "Devre uyarısı yok",
+      "circuitTitle": "Devre uyarıları",
+      "confirm": "Doğrula ve ekle",
+      "confirmDesc": "Stil satırı adını ve düzeyi girin. Onaydan sonra genel taban fiyat yenilenir.",
+      "confirmTitle": "Aynı model kaynağını doğrula",
+      "discovered": "Bulunan fiyat",
+      "dismiss": "Yanlış olarak reddet",
+      "dismissReason": "Neden",
+      "dismissReasonRequired": "Bir neden girin.",
+      "drop": "Düşüş",
+      "dropValue": "{{amount}} ({{percent}}%)",
+      "floor": "Güncel genel taban fiyat",
+      "foundAt": "Bulunma zamanı",
+      "pendingEmpty": "Bekleyen düşük fiyat uyarısı yok",
+      "pendingTitle": "Doğrulanacak düşük fiyat uyarıları",
+      "poolEmpty": "İzleme havuzu boş",
+      "poolTitle": "İzleme havuzu",
+      "quickScan": "Hızlı tarama",
+      "runsEmpty": "Henüz inceleme turu yok",
+      "runsTitle": "İnceleme turları",
+      "scanned": "Taranan",
+      "styleName": "Stil satırı adı",
+      "styleNameRequired": "Stil satırı adını girin.",
+      "tier": {
+        "pending": "Bekliyor",
+        "primary": "Birincil"
+      },
+      "tierRole": "Düzey",
+      "tierRoleRequired": "Bir düzey seçin."
+    },
+    "suppliers": {
+      "category": "Kategori",
+      "categoryAll": "Tüm kategoriler",
+      "emptyBody": "Filtreleri değiştirip yeniden deneyin.",
+      "emptyTitle": "Eşleşen tedarikçi yok",
+      "export": "CSV dışa aktar",
+      "factory": "Fabrika profili",
+      "links": "1688 bağlantıları",
+      "missingName": "Mağaza adı eksik",
+      "noLinks": "1688 bağlantısı yok",
+      "noProducts": "Bağlı ürün yok",
+      "products": "Bağlı Noon ürünleri",
+      "region": "Bölge",
+      "regionAll": "Tüm bölgeler",
+      "search": "Tedarikçi, mağaza veya stil ara",
+      "stage": "İş birliği aşaması",
+      "stageAll": "Tüm aşamalar",
+      "styleRows": "Stil satırları",
+      "stylesEmpty": "Stil satırı yok"
+    },
+    "tabs": {
+      "radar": "Seçim radarı",
+      "sentinel": "Düşük fiyat nöbetçisi",
+      "suppliers": "Tedarikçi tabanı",
+      "workbench": "Seçim ve kaynak tezgahı"
+    },
+    "tier": {
+      "core": "Öncelikli",
+      "off": "Kapalı",
+      "watch": "İzle"
+    },
+    "title": "Ürün seçimi ve tedarik zinciri",
+    "verify": {
+      "pending": "Toplu dolduruldu, doğrulama gerekli",
+      "verified": "Doğrulandı"
+    },
+    "visual": {
+      "desc": "Olası bir aynı model eşleşmesi bulundu. Karar vermeden önce iki görseli karşılaştırın.",
+      "hamming": "Hamming uzaklığı",
+      "hit": "Eşleşen görsel",
+      "level": "Eşleşme düzeyi",
+      "pool": "Geçmiş kaynak havuzu",
+      "poolEmpty": "Geçmiş kaynak yok",
+      "query": "Sorgu görseli",
+      "reject": "Farklı model, yine de ara",
+      "rejected": "Farklı model olarak işaretlendi ve arama sürdü.",
+      "reuse": "Geçmiş kaynağı yeniden kullan",
+      "reused": "Geçmiş kaynak yeniden kullanıldı.",
+      "title": "Görsel aynı model eşleşmesi"
+    },
+    "workbench": {
+      "emptyBody": "Sağ üstteki Yeni / kopya kontrolü ile başlayın.",
+      "emptyTitle": "Henüz ürün yok",
+      "filterAll": "Tüm doğrulama durumları",
+      "searchPlaceholder": "Noon SKU veya başlık ara",
+      "thumbAlt": "{{title}} küçük resmi"
+    }
   }
 }

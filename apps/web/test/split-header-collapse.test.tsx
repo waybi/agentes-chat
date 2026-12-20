@@ -163,26 +163,26 @@ describe("compact channel header & collapsible split messages pane", () => {
     expect(aside.getAttribute("data-main-collapsed")).toBeNull();
     expect(aside.querySelector(".digest-pane__grip")).toBeTruthy();
 
-    // Click toggle to hide left messages pane.
-    const hideBtn = within(aside).getByRole("button", { name: "Ocultar painel de mensagens" });
-    expect(hideBtn.getAttribute("aria-pressed")).toBe("false");
+    // Click collapse button in the left channel header to fold left messages pane into its 42px rail.
+    const hideBtn = document.querySelector("button.split-col-collapse-btn") as HTMLButtonElement;
+    expect(hideBtn).toBeTruthy();
     await act(async () => fireEvent.click(hideBtn));
     await settle(2);
 
     expect(aside.getAttribute("data-main-collapsed")).toBe("true");
     expect(aside.querySelector(".digest-pane__grip")).toBeNull();
-    const showBtn = within(aside).getByRole("button", { name: "Mostrar painel de mensagens" });
-    expect(showBtn.getAttribute("aria-pressed")).toBe("true");
-    expect(showBtn.textContent).toContain("Mensagens");
+    const mainRailBtn = document.querySelector("aside.split-rail--main button.split-rail__hit") as HTMLButtonElement;
+    expect(mainRailBtn).toBeTruthy();
 
-    // Click again to restore left messages pane.
-    await act(async () => fireEvent.click(showBtn));
+    // Click the collapsed rail to restore left messages pane.
+    await act(async () => fireEvent.click(mainRailBtn));
     await settle(2);
     expect(aside.getAttribute("data-main-collapsed")).toBeNull();
     expect(aside.querySelector(".digest-pane__grip")).toBeTruthy();
 
     // Collapse again, close thread panel, and verify left pane is no longer hidden.
-    await act(async () => fireEvent.click(within(aside).getByRole("button", { name: "Ocultar painel de mensagens" })));
+    const hideBtnAgain = document.querySelector("button.split-col-collapse-btn") as HTMLButtonElement;
+    await act(async () => fireEvent.click(hideBtnAgain));
     await settle(2);
     expect(aside.getAttribute("data-main-collapsed")).toBe("true");
     const closeBtn = within(aside).getByRole("button", { name: "Fechar painel" });

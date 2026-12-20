@@ -2392,7 +2392,12 @@
     "unreadThreads_one": "Threads: {{count}} met ongelezen antwoorden",
     "unreadThreads_other": "Threads: {{count}} met ongelezen antwoorden",
     "unreadNotifications_one": "{{count}} ongelezen melding",
-    "unreadNotifications_other": "{{count}} ongelezen meldingen"
+    "unreadNotifications_other": "{{count}} ongelezen meldingen",
+    "sourcing": "Selectie en inkoop",
+    "moreWhat": {
+      "sourcing": "Werkbank voor selectie en toeleveringsketen",
+      "sourcingPersonal": "Selectie en toeleveringsketen"
+    }
   },
   "aiChoice": {
     "autoEffort": "Kiest per taak hoeveel er wordt nagedacht, met het model dat je koos."
@@ -26817,5 +26822,210 @@
     "csvText": "Gezegd",
     "recorded": "Opgenomen",
     "watch": "Bekijken"
+  },
+  "sourcing": {
+    "actions": {
+      "legacyUi": "Oud dashboard",
+      "refresh": "Vernieuwen"
+    },
+    "check": {
+      "chooseImage": "Afbeelding kiezen",
+      "desc": "Voer de Noon-SKU, titel en prijs in. Voeg een afbeelding toe om eerst visuele duplicaten te controleren.",
+      "image": "Productafbeelding",
+      "noMatch": "Geen overeenkomst. Het product kan als nieuw worden vastgelegd.",
+      "price": "Prijs",
+      "sku": "Noon-SKU",
+      "skuPlaceholder": "bijv. N12345678",
+      "skuRequired": "Voer een Noon-SKU in.",
+      "submit": "Duplicaten controleren",
+      "titleField": "Titel"
+    },
+    "columns": {
+      "anchor": "Ankerprijs",
+      "lastChecked": "Laatste prijscontrole",
+      "monitor": "Monitoringsniveau",
+      "product": "Artikel",
+      "publicFloor": "Openbare bodemprijs",
+      "verify": "Verificatie"
+    },
+    "drawer": {
+      "alerts": "Openstaande laagsteprijsmeldingen",
+      "anchor": "Noon-ankerafbeelding",
+      "cm3": "CM3-conclusie",
+      "deltaScan": "Lage prijzen scannen",
+      "excludeTerms": "Uitgesloten termen",
+      "findSuppliers": "Leveranciers vinden (eerst duplicaten controleren)",
+      "groupEmpty": "Geen stijlregels",
+      "groupExcluded": "Uitgesloten (excluded_*)",
+      "groupFloor": "Bodemkandidaten (floor)",
+      "groupPending": "Openstaande bronnen (b_pending)",
+      "groupStable": "Stabiele vergelijking (a_stable)",
+      "label": "Productdetails",
+      "link": "1688-link",
+      "monitor": "Monitoringsniveau wijzigen",
+      "noAlerts": "Geen openstaande meldingen",
+      "noCm3": "Nog geen CM3-conclusie",
+      "noImage": "Geen afbeelding",
+      "quote": "Offerte",
+      "risk": "Risico",
+      "rule": "Zelfde mal, model en kleur maken hetzelfde artikel. Een andere achtergrond telt toch. Een vergelijkbare titel alleen niet.",
+      "ruleTitle": "Regel voor hetzelfde model",
+      "searchTerms": "Zoektermen",
+      "styleRow": "Stijlregel",
+      "supplier": "Leverancier",
+      "suppliers": "Stijlregels per leverancier",
+      "trendEmpty": "Nog geen prijsmetingen",
+      "trendSummary": "Laatste {{count}} controles, bereik van {{min}} tot {{max}}",
+      "trendTitle": "Prijsverloop van metingen"
+    },
+    "errors": {
+      "circuit": "De selectiedienst heeft nieuwe opdrachten gepauzeerd om zichzelf te beschermen. Probeer het later opnieuw.",
+      "forbidden": "Deze werkruimte mag de selectiemodule niet gebruiken.",
+      "image": "De afbeelding kon niet onder 2 MiB worden gecomprimeerd. Kies een kleinere afbeelding.",
+      "job": "De selectieopdracht is mislukt. Probeer het opnieuw.",
+      "number": "Voer een geldig getal in."
+    },
+    "jobs": {
+      "done": "Opdracht klaar, gegevens worden vernieuwd",
+      "started": "Opdracht verzonden, wordt verwerkt"
+    },
+    "kpi": {
+      "alerts": "Laagsteprijsmeldingen te controleren",
+      "monitored": "Gemonitorde prioriteitsproducten",
+      "products": "Vastgelegde producten",
+      "verified": "Geverifieerde bronnen"
+    },
+    "monitor": {
+      "commaHint": "Scheid termen met komma's",
+      "threshold": "Prijsdrempel",
+      "tier": "Niveau",
+      "title": "Monitoringsniveau"
+    },
+    "negotiate": {
+      "noStyles": "Er zijn nog geen stijlregels om vast te leggen.",
+      "priceRequired": "Voer een geldige onderhandelde bodemprijs in.",
+      "style": "Stijlregel kiezen",
+      "styleHint": "Kies de exacte stijlregel. Andere regels worden nooit voor u ingevuld.",
+      "styleRequired": "Kies een specifieke stijlregel.",
+      "title": "Onderhandelde bodemprijs vastleggen"
+    },
+    "negotiatedFloor": "Onderhandelde bodemprijs",
+    "newCheck": "Nieuw / duplicaat controleren",
+    "none": "Geen",
+    "offline": {
+      "body": "De selectiedienst is nu offline of niet bereikbaar. Andere functies blijven werken.",
+      "notConfigured": "Selectie is nog niet ingesteld in deze werkruimte. Andere functies blijven werken.",
+      "timeout": "De selectiedienst deed er te lang over om te antwoorden. Probeer het zo opnieuw."
+    },
+    "pager": {
+      "info": "Pagina {{page}} van {{pages}}",
+      "next": "Volgende",
+      "prev": "Vorige",
+      "total": "{{total}} producten"
+    },
+    "radar": {
+      "allCat": "Alle categorieën",
+      "empty": "Geen radargegevens",
+      "monitorRuns": "Monitorruns",
+      "noonRadar": "Noon-radar",
+      "notMatched": "Geen overeenkomst. Teruggegeven details:",
+      "offline": "De alleen-lezen radarfeed is nu niet beschikbaar.",
+      "send": "Naar werkbank sturen en controleren",
+      "sent": "Naar de werkbank gestuurd",
+      "source": "Bron",
+      "xhsKeywords": "Xiaohongshu-trefwoorden",
+      "xhsNotes": "Xiaohongshu-notities"
+    },
+    "saved": "Opgeslagen, gegevens worden vernieuwd",
+    "sentinel": {
+      "alerts": "Meldingen",
+      "circuitBroken": "Stroomkring open",
+      "circuitNone": "Geen stroomkringmeldingen",
+      "circuitTitle": "Stroomkringmeldingen",
+      "confirm": "Verifiëren en toevoegen",
+      "confirmDesc": "Voer de naam van de stijlregel en het niveau in. De openbare bodemprijs wordt na bevestigen vernieuwd.",
+      "confirmTitle": "Bron van hetzelfde model verifiëren",
+      "discovered": "Gevonden prijs",
+      "dismiss": "Als onwaar afwijzen",
+      "dismissReason": "Reden",
+      "dismissReasonRequired": "Voer een reden in.",
+      "drop": "Daling",
+      "dropValue": "{{amount}} ({{percent}}%)",
+      "floor": "Huidige openbare bodemprijs",
+      "foundAt": "Gevonden op",
+      "pendingEmpty": "Geen openstaande laagsteprijsmeldingen",
+      "pendingTitle": "Laagsteprijsmeldingen te controleren",
+      "poolEmpty": "De monitoringspool is leeg",
+      "poolTitle": "Monitoringspool",
+      "quickScan": "Snelle scan",
+      "runsEmpty": "Nog geen inspectierondes",
+      "runsTitle": "Inspectierondes",
+      "scanned": "Gescaad",
+      "styleName": "Naam van de stijlregel",
+      "styleNameRequired": "Voer de naam van de stijlregel in.",
+      "tier": {
+        "pending": "Openstaand",
+        "primary": "Primair"
+      },
+      "tierRole": "Niveau",
+      "tierRoleRequired": "Kies een niveau."
+    },
+    "suppliers": {
+      "category": "Categorie",
+      "categoryAll": "Alle categorieën",
+      "emptyBody": "Pas de filters aan en probeer het opnieuw.",
+      "emptyTitle": "Geen overeenkomende leveranciers",
+      "export": "CSV exporteren",
+      "factory": "Fabrieksprofiel",
+      "links": "1688-links",
+      "missingName": "Winkelnaam ontbreekt",
+      "noLinks": "Geen 1688-links",
+      "noProducts": "Geen gekoppelde producten",
+      "products": "Gekoppelde Noon-producten",
+      "region": "Regio",
+      "regionAll": "Alle regio's",
+      "search": "Zoek leveranciers, winkels of stijlen",
+      "stage": "Samenwerkingsfase",
+      "stageAll": "Alle fases",
+      "styleRows": "Stijlregels",
+      "stylesEmpty": "Geen stijlregels"
+    },
+    "tabs": {
+      "radar": "Selectieradar",
+      "sentinel": "Laagsteprijswacht",
+      "suppliers": "Leveranciersbestand",
+      "workbench": "Selectie- en bronwerkbank"
+    },
+    "tier": {
+      "core": "Prioriteit",
+      "off": "Uit",
+      "watch": "Volgen"
+    },
+    "title": "Selectie en toeleveringsketen",
+    "verify": {
+      "pending": "In bulk gevuld, nog verifiëren",
+      "verified": "Geverifieerd"
+    },
+    "visual": {
+      "desc": "Er is een mogelijke overeenkomst van hetzelfde model gevonden. Vergelijk beide afbeeldingen voordat u beslist.",
+      "hamming": "Hamming-afstand",
+      "hit": "Gevonden afbeelding",
+      "level": "Overeenkomstniveau",
+      "pool": "Historische bronnenpool",
+      "poolEmpty": "Geen historische bronnen",
+      "query": "Vraagafbeelding",
+      "reject": "Ander model, toch zoeken",
+      "rejected": "Gemarkeerd als ander model en het zoeken ging verder.",
+      "reuse": "Historische bron hergebruiken",
+      "reused": "Historische bron hergebruikt.",
+      "title": "Visuele overeenkomst van hetzelfde model"
+    },
+    "workbench": {
+      "emptyBody": "Begin met Nieuw / duplicaat controleren rechtsboven.",
+      "emptyTitle": "Nog geen producten",
+      "filterAll": "Alle verificatiestaten",
+      "searchPlaceholder": "Zoek Noon-SKU of titel",
+      "thumbAlt": "Miniatuur van {{title}}"
+    }
   }
 }

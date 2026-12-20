@@ -488,6 +488,22 @@ export const Sidebar = memo(function Sidebar() {
   const rail = !compact && collapsed;
   const float = tablet && !collapsed;
 
+  // ⌘B / Ctrl+B toggles the sidebar rail (or compact drawer), yielding to rich-text editors where it toggles bold.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.repeat) return;
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+      if (e.key.toLowerCase() !== "b") return;
+      const target = e.target;
+      if (target instanceof HTMLElement && target.isContentEditable) return;
+      e.preventDefault();
+      if (compact) drawer?.toggle();
+      else toggleCollapsed();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [compact, drawer, toggleCollapsed]);
+
   // Each row opens its DM: the agents that talk to me, and any whose DM holds something for me whoever it answers, a
   // teammate's private agent too (unlisted, so from every agent: ADR 0085 addendum of 2026-11-29). The rest stay on
   // Equipe, with the sectors (ADR 0260).
@@ -982,13 +998,14 @@ export const Sidebar = memo(function Sidebar() {
   // The sidebar's toggle, in one place at every width: the column's foot in a team's, beside the bell in a personal
   // one. In a phone's drawer it closes the drawer.
   const collapseLabel = compact ? t("shell.closeNav") : collapsed ? t("shell.expandNav") : t("shell.collapseNav");
+  const collapseTitle = `${collapseLabel} (${modKey()} B)`;
   const collapseProps = {
     variant: "ghost",
     iconOnly: true,
     icon: "sidebar",
     "data-sidebar-toggle": "",
     "aria-label": collapseLabel,
-    title: collapseLabel,
+    title: collapseTitle,
     "aria-expanded": compact || !collapsed,
     onClick: compact ? () => drawer?.close({ restoreFocus: true }) : toggleCollapsed,
   } as const;
@@ -1150,7 +1167,7 @@ export const Sidebar = memo(function Sidebar() {
               className="sidebar__tile sidebar__collapse"
               data-sidebar-toggle=""
               aria-label={collapseLabel}
-              title={collapseLabel}
+              title={collapseTitle}
               aria-expanded={collapseProps["aria-expanded"]}
               onClick={collapseProps.onClick}
             >

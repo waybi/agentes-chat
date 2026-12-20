@@ -21,7 +21,7 @@ describe("the sidebar's defaults by the workspace's mode (ADR 0159)", () => {
   test("a team's: the default when no mode is given, the inbox always in sight (ADR 0218)", () => {
     expect(sidebarSections()).toEqual(SIDEBAR_SECTIONS);
     expect(sidebarItemOrder()).toEqual(SIDEBAR_ITEMS);
-    expect(inSight(false)).toEqual(["waiting", "threads", "issues", "drive", "team"]);
+    expect(inSight(false)).toEqual(["waiting", "threads", "issues", "drive", "team", "sourcing"]);
     expect(sidebarPlace(undefined, "issues")).toBe("always");
   });
 
@@ -45,6 +45,7 @@ describe("the sidebar's defaults by the workspace's mode (ADR 0159)", () => {
       "wiki",
       "dashboards",
       "taskManager",
+      "sourcing",
     ] as const)
       expect(sidebarPlace({}, id, true)).toBe("more");
   });

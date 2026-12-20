@@ -27,6 +27,7 @@ import { actorKey, useActors } from "@/components/actors";
 import { NavToggle } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { useSplitPane } from "@/components/SidePanel";
+import { SplitPanelIcon } from "@/components/split-pane-dock";
 import { useDirectory } from "@/hooks/useDirectory";
 import { publicOrigin } from "@/lib/public-origin";
 import { useToast } from "@/lib/toast";
@@ -180,19 +181,17 @@ export function ThreadHeader({
             onClick={onBack}
           />
         )}
-        {onClose && splitPane?.split && (
+        {onClose && splitPane?.canCollapse && (
           <Button
             size="xs"
             variant="tool"
-            icon="sidebar"
-            iconOnly={!splitPane.mainCollapsed}
+            iconOnly
             className="thread-head__split-toggle"
-            aria-label={t(splitPane.mainCollapsed ? "threads.side.showMessages" : "threads.side.hideMessages")}
-            aria-pressed={splitPane.mainCollapsed}
-            title={t(splitPane.mainCollapsed ? "threads.side.showMessages" : "threads.side.hideMessages")}
-            onClick={splitPane.toggleMainCollapsed}
+            aria-label="折叠当前话题栏"
+            title="折叠当前话题栏"
+            onClick={splitPane.toggleCollapsed}
           >
-            {splitPane.mainCollapsed ? t("threads.side.showMessagesShort") : null}
+            <SplitPanelIcon side="right" />
           </Button>
         )}
         <span className="thread-head__who" aria-hidden="true">

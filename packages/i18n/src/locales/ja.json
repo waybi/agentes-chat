@@ -2312,7 +2312,12 @@
     "unreadMark": "未読",
     "unreadMentions_other": "あなたへのメンション {{count}} 件",
     "unreadThreads_other": "スレッド: 未読の返信あり {{count}} 件",
-    "unreadNotifications_other": "{{count}}件の未読の通知"
+    "unreadNotifications_other": "{{count}}件の未読の通知",
+    "sourcing": "選品と調達",
+    "moreWhat": {
+      "sourcing": "選品とサプライチェーンのワークベンチ",
+      "sourcingPersonal": "選品とサプライチェーン"
+    }
   },
   "aiChoice": {
     "autoEffort": "選んだモデルで、タスクごとにどれだけ考えるかを選びます。"
@@ -25850,5 +25855,210 @@
     "csvText": "発言",
     "recorded": "録画済み",
     "watch": "見る"
+  },
+  "sourcing": {
+    "actions": {
+      "legacyUi": "旧ダッシュボード",
+      "refresh": "更新"
+    },
+    "check": {
+      "chooseImage": "画像を選択",
+      "desc": "Noon SKU、タイトル、価格を入力します。画像を添付すると、先に視覚的な重複を確認します。",
+      "image": "商品画像",
+      "noMatch": "一致なし。新しい商品として登録できます。",
+      "price": "価格",
+      "sku": "Noon の SKU 番号",
+      "skuPlaceholder": "例: N12345678",
+      "skuRequired": "Noon SKU を入力してください。",
+      "submit": "重複を確認",
+      "titleField": "タイトル"
+    },
+    "columns": {
+      "anchor": "アンカー価格",
+      "lastChecked": "最終価格確認",
+      "monitor": "監視ティア",
+      "product": "商品",
+      "publicFloor": "公開下限価格",
+      "verify": "検証状態"
+    },
+    "drawer": {
+      "alerts": "未確認の低価格アラート",
+      "anchor": "Noon のアンカー画像",
+      "cm3": "CM3 の結論",
+      "deltaScan": "低価格を増分スキャン",
+      "excludeTerms": "除外キーワード",
+      "findSuppliers": "仕入れ先を探す（先に重複確認）",
+      "groupEmpty": "スタイル行なし",
+      "groupExcluded": "除外済み（excluded_*）",
+      "groupFloor": "下限候補（floor）",
+      "groupPending": "確認待ちの仕入れ先（b_pending）",
+      "groupStable": "安定比較（a_stable）",
+      "label": "商品の詳細",
+      "link": "1688 のリンク",
+      "monitor": "監視ティアを変更",
+      "noAlerts": "未確認のアラートなし",
+      "noCm3": "CM3 の結論はまだありません",
+      "noImage": "画像なし",
+      "quote": "見積",
+      "risk": "リスク",
+      "rule": "同じ型、モデル、色なら同じ商品です。背景が違っても同じです。タイトルが似ているだけでは判定しません。",
+      "ruleTitle": "同一モデルの判定ルール",
+      "searchTerms": "検索キーワード",
+      "styleRow": "スタイル行",
+      "supplier": "仕入れ先",
+      "suppliers": "仕入れ先のスタイル行",
+      "trendEmpty": "価格スナップショットはまだありません",
+      "trendSummary": "直近 {{count}} 回の確認、範囲 {{min}} から {{max}}",
+      "trendTitle": "価格スナップショットの推移"
+    },
+    "errors": {
+      "circuit": "選品サービスが自己保護のため新しいジョブを一時停止しました。後で再試行してください。",
+      "forbidden": "このワークスペースでは選品モジュールを使えません。",
+      "image": "画像を 2 MiB 未満に圧縮できませんでした。もっと小さい画像を選んでください。",
+      "job": "選品ジョブに失敗しました。再試行してください。",
+      "number": "有効な数値を入力してください。"
+    },
+    "jobs": {
+      "done": "ジョブ完了、データを更新中",
+      "started": "ジョブ送信済み、処理中"
+    },
+    "kpi": {
+      "alerts": "確認待ちの低価格アラート",
+      "monitored": "監視対象の重点商品",
+      "products": "登録済みの商品",
+      "verified": "検証済みの仕入れ先"
+    },
+    "monitor": {
+      "commaHint": "キーワードはカンマで区切ります",
+      "threshold": "価格しきい値",
+      "tier": "ティア",
+      "title": "監視ティア"
+    },
+    "negotiate": {
+      "noStyles": "記録できるスタイル行はまだありません。",
+      "priceRequired": "有効な交渉下限価格を入力してください。",
+      "style": "スタイル行を選択",
+      "styleHint": "正確なスタイル行を選びます。他の行が自動で埋まることはありません。",
+      "styleRequired": "具体的なスタイル行を選んでください。",
+      "title": "交渉下限価格を記録"
+    },
+    "negotiatedFloor": "交渉下限価格",
+    "newCheck": "新規 / 重複確認",
+    "none": "なし",
+    "offline": {
+      "body": "選品サービスがオフラインまたは到達不能です。他の機能は引き続き使えます。",
+      "notConfigured": "このワークスペースでは選品がまだ設定されていません。他の機能は引き続き使えます。",
+      "timeout": "選品サービスの応答が遅すぎました。少し後で再試行してください。"
+    },
+    "pager": {
+      "info": "{{page}} / {{pages}} ページ",
+      "next": "次へ",
+      "prev": "前へ",
+      "total": "{{total}} 件の商品"
+    },
+    "radar": {
+      "allCat": "全カテゴリ",
+      "empty": "レーダーデータなし",
+      "monitorRuns": "監視ラン",
+      "noonRadar": "Noon レーダー",
+      "notMatched": "一致なし。返された詳細:",
+      "offline": "読み取り専用のレーダーフィードは現在利用できません。",
+      "send": "ワークベンチへ送って確認",
+      "sent": "ワークベンチへ送信しました",
+      "source": "データ元",
+      "xhsKeywords": "Xiaohongshu のキーワード",
+      "xhsNotes": "Xiaohongshu のノート"
+    },
+    "saved": "保存しました、データを更新中",
+    "sentinel": {
+      "alerts": "アラート",
+      "circuitBroken": "サーキット開放",
+      "circuitNone": "サーキットアラートなし",
+      "circuitTitle": "サーキットアラート",
+      "confirm": "検証して登録",
+      "confirmDesc": "スタイル行名とティアを入力します。確認後に公開下限価格が更新されます。",
+      "confirmTitle": "同一モデルの仕入れ先を検証",
+      "discovered": "発見価格",
+      "dismiss": "誤りとして却下",
+      "dismissReason": "理由",
+      "dismissReasonRequired": "理由を入力してください。",
+      "drop": "下落幅",
+      "dropValue": "{{amount}}（{{percent}}%）",
+      "floor": "現在の公開下限価格",
+      "foundAt": "発見日時",
+      "pendingEmpty": "未確認の低価格アラートなし",
+      "pendingTitle": "確認待ちの低価格アラート",
+      "poolEmpty": "監視プールは空です",
+      "poolTitle": "監視プール",
+      "quickScan": "即時スキャン",
+      "runsEmpty": "検査履歴はまだありません",
+      "runsTitle": "検査履歴",
+      "scanned": "スキャン数",
+      "styleName": "スタイル行名",
+      "styleNameRequired": "スタイル行名を入力してください。",
+      "tier": {
+        "pending": "確認待ち",
+        "primary": "メイン"
+      },
+      "tierRole": "ティア",
+      "tierRoleRequired": "ティアを選んでください。"
+    },
+    "suppliers": {
+      "category": "カテゴリ",
+      "categoryAll": "全カテゴリ",
+      "emptyBody": "条件を調整して再試行してください。",
+      "emptyTitle": "条件に合う仕入れ先がありません",
+      "export": "CSV を書き出す",
+      "factory": "工場プロフィール",
+      "links": "1688 のリンク",
+      "missingName": "店名未入力",
+      "noLinks": "1688 のリンクなし",
+      "noProducts": "関連商品なし",
+      "products": "関連する Noon 商品",
+      "region": "地域",
+      "regionAll": "全地域",
+      "search": "仕入れ先、店舗、スタイルを検索",
+      "stage": "協力段階",
+      "stageAll": "全段階",
+      "styleRows": "スタイル行",
+      "stylesEmpty": "スタイル行なし"
+    },
+    "tabs": {
+      "radar": "選品レーダー",
+      "sentinel": "低価格センチネル",
+      "suppliers": "仕入れ先ベース",
+      "workbench": "選品と仕入れ先のワークベンチ"
+    },
+    "tier": {
+      "core": "重点",
+      "off": "オフ",
+      "watch": "監視"
+    },
+    "title": "選品とサプライチェーン",
+    "verify": {
+      "pending": "一括補完、検証待ち",
+      "verified": "検証済み"
+    },
+    "visual": {
+      "desc": "同一モデルの候補が見つかりました。判断の前に 2 枚の画像を比べてください。",
+      "hamming": "ハミング距離",
+      "hit": "一致した画像",
+      "level": "一致レベル",
+      "pool": "過去の仕入れ先プール",
+      "poolEmpty": "過去の仕入れ先なし",
+      "query": "照会画像",
+      "reject": "別モデルとして強制再検索",
+      "rejected": "別モデルとして記録し、検索を続けました。",
+      "reuse": "過去の仕入れ先を再利用",
+      "reused": "過去の仕入れ先を再利用しました。",
+      "title": "視覚的な同一モデル確認"
+    },
+    "workbench": {
+      "emptyBody": "右上の「新規 / 重複確認」から登録を始めてください。",
+      "emptyTitle": "選品商品はまだありません",
+      "filterAll": "すべての検証状態",
+      "searchPlaceholder": "Noon SKU やタイトルを検索",
+      "thumbAlt": "{{title}} のサムネイル"
+    }
   }
 }

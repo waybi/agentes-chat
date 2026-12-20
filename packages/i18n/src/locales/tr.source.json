@@ -64865,5 +64865,503 @@
   },
   "threads.side.showMessagesShort": {
     "value": "Show messages"
+  },
+  "shell.moreWhat.sourcing": {
+    "value": "Sourcing and supply chain workbench"
+  },
+  "shell.moreWhat.sourcingPersonal": {
+    "value": "Sourcing and supply chain"
+  },
+  "shell.sourcing": {
+    "value": "Sourcing"
+  },
+  "sourcing.actions.legacyUi": {
+    "value": "Legacy dashboard"
+  },
+  "sourcing.actions.refresh": {
+    "value": "Refresh"
+  },
+  "sourcing.check.chooseImage": {
+    "value": "Choose image"
+  },
+  "sourcing.check.desc": {
+    "value": "Enter the Noon SKU, title and price. Attach an image to check visual duplicates first."
+  },
+  "sourcing.check.image": {
+    "value": "Product image"
+  },
+  "sourcing.check.noMatch": {
+    "value": "No existing match. This can be catalogued as a new product."
+  },
+  "sourcing.check.price": {
+    "value": "Price"
+  },
+  "sourcing.check.sku": {
+    "value": "Noon SKU"
+  },
+  "sourcing.check.skuPlaceholder": {
+    "value": "e.g. N12345678"
+  },
+  "sourcing.check.skuRequired": {
+    "value": "Enter a Noon SKU."
+  },
+  "sourcing.check.submit": {
+    "value": "Check duplicates"
+  },
+  "sourcing.check.titleField": {
+    "value": "Title"
+  },
+  "sourcing.columns.anchor": {
+    "value": "Anchor price"
+  },
+  "sourcing.columns.lastChecked": {
+    "value": "Last price check"
+  },
+  "sourcing.columns.monitor": {
+    "value": "Monitor tier"
+  },
+  "sourcing.columns.product": {
+    "value": "Product"
+  },
+  "sourcing.columns.publicFloor": {
+    "value": "Public floor"
+  },
+  "sourcing.columns.verify": {
+    "value": "Verification"
+  },
+  "sourcing.drawer.alerts": {
+    "value": "Pending low-price alerts"
+  },
+  "sourcing.drawer.anchor": {
+    "value": "Noon anchor image"
+  },
+  "sourcing.drawer.cm3": {
+    "value": "CM3 conclusion"
+  },
+  "sourcing.drawer.deltaScan": {
+    "value": "Scan low prices"
+  },
+  "sourcing.drawer.excludeTerms": {
+    "value": "Excluded terms"
+  },
+  "sourcing.drawer.findSuppliers": {
+    "value": "Find suppliers (check duplicates first)"
+  },
+  "sourcing.drawer.groupEmpty": {
+    "value": "No style rows"
+  },
+  "sourcing.drawer.groupExcluded": {
+    "value": "Excluded (excluded_*)"
+  },
+  "sourcing.drawer.groupFloor": {
+    "value": "Floor candidates (floor)"
+  },
+  "sourcing.drawer.groupPending": {
+    "value": "Pending sources (b_pending)"
+  },
+  "sourcing.drawer.groupStable": {
+    "value": "Stable comparison (a_stable)"
+  },
+  "sourcing.drawer.label": {
+    "value": "Product details"
+  },
+  "sourcing.drawer.link": {
+    "value": "1688 link"
+  },
+  "sourcing.drawer.monitor": {
+    "value": "Change monitor tier"
+  },
+  "sourcing.drawer.noAlerts": {
+    "value": "No pending alerts"
+  },
+  "sourcing.drawer.noCm3": {
+    "value": "No CM3 conclusion yet"
+  },
+  "sourcing.drawer.noImage": {
+    "value": "No image"
+  },
+  "sourcing.drawer.quote": {
+    "value": "Quote"
+  },
+  "sourcing.drawer.risk": {
+    "value": "Risk"
+  },
+  "sourcing.drawer.rule": {
+    "value": "Same mold, model and color make a match. A different backdrop still counts. A similar title alone does not."
+  },
+  "sourcing.drawer.ruleTitle": {
+    "value": "Same-model rule"
+  },
+  "sourcing.drawer.searchTerms": {
+    "value": "Search terms"
+  },
+  "sourcing.drawer.styleRow": {
+    "value": "Style row"
+  },
+  "sourcing.drawer.supplier": {
+    "value": "Supplier"
+  },
+  "sourcing.drawer.suppliers": {
+    "value": "Supplier style rows"
+  },
+  "sourcing.drawer.trendEmpty": {
+    "value": "No price snapshots yet"
+  },
+  "sourcing.drawer.trendSummary": {
+    "value": "Last {{count}} checks, range {{min}} to {{max}}"
+  },
+  "sourcing.drawer.trendTitle": {
+    "value": "Price snapshot trend"
+  },
+  "sourcing.errors.circuit": {
+    "value": "The sourcing service paused new jobs to protect itself. Try again later."
+  },
+  "sourcing.errors.forbidden": {
+    "value": "This workspace can't use the sourcing module."
+  },
+  "sourcing.errors.image": {
+    "value": "The image couldn't be compressed under 2 MiB. Choose a smaller image."
+  },
+  "sourcing.errors.job": {
+    "value": "The sourcing job failed. Try again."
+  },
+  "sourcing.errors.number": {
+    "value": "Enter a valid number."
+  },
+  "sourcing.jobs.done": {
+    "value": "Job finished, refreshing data"
+  },
+  "sourcing.jobs.started": {
+    "value": "Job submitted, working on it"
+  },
+  "sourcing.kpi.alerts": {
+    "value": "Low-price alerts to verify"
+  },
+  "sourcing.kpi.monitored": {
+    "value": "Monitored priority products"
+  },
+  "sourcing.kpi.products": {
+    "value": "Products catalogued"
+  },
+  "sourcing.kpi.verified": {
+    "value": "Verified sources"
+  },
+  "sourcing.monitor.commaHint": {
+    "value": "Separate terms with commas"
+  },
+  "sourcing.monitor.threshold": {
+    "value": "Price threshold"
+  },
+  "sourcing.monitor.tier": {
+    "value": "Tier"
+  },
+  "sourcing.monitor.title": {
+    "value": "Monitor tier"
+  },
+  "sourcing.negotiate.noStyles": {
+    "value": "There are no style rows to record yet."
+  },
+  "sourcing.negotiate.priceRequired": {
+    "value": "Enter a valid negotiated floor."
+  },
+  "sourcing.negotiate.style": {
+    "value": "Choose style row"
+  },
+  "sourcing.negotiate.styleHint": {
+    "value": "Pick the exact style row. Other rows are never filled in for you."
+  },
+  "sourcing.negotiate.styleRequired": {
+    "value": "Choose a specific style row."
+  },
+  "sourcing.negotiate.title": {
+    "value": "Record negotiated floor"
+  },
+  "sourcing.negotiatedFloor": {
+    "value": "Negotiated floor"
+  },
+  "sourcing.newCheck": {
+    "value": "New / duplicate check"
+  },
+  "sourcing.none": {
+    "value": "None"
+  },
+  "sourcing.offline.body": {
+    "value": "The sourcing service is offline or unreachable right now. Other features keep working."
+  },
+  "sourcing.offline.notConfigured": {
+    "value": "Sourcing isn't configured in this workspace yet. Other features keep working."
+  },
+  "sourcing.offline.timeout": {
+    "value": "The sourcing service took too long to answer. Try again in a moment."
+  },
+  "sourcing.pager.info": {
+    "value": "Page {{page}} of {{pages}}"
+  },
+  "sourcing.pager.next": {
+    "value": "Next"
+  },
+  "sourcing.pager.prev": {
+    "value": "Previous"
+  },
+  "sourcing.pager.total": {
+    "value": "{{total}} products"
+  },
+  "sourcing.radar.allCat": {
+    "value": "All categories"
+  },
+  "sourcing.radar.empty": {
+    "value": "No radar data"
+  },
+  "sourcing.radar.monitorRuns": {
+    "value": "Monitor runs"
+  },
+  "sourcing.radar.noonRadar": {
+    "value": "Noon radar"
+  },
+  "sourcing.radar.notMatched": {
+    "value": "No existing match. Returned workbench details:"
+  },
+  "sourcing.radar.offline": {
+    "value": "The read-only radar feed is unavailable right now."
+  },
+  "sourcing.radar.send": {
+    "value": "Send to workbench and check"
+  },
+  "sourcing.radar.sent": {
+    "value": "Sent to the workbench"
+  },
+  "sourcing.radar.source": {
+    "value": "Source"
+  },
+  "sourcing.radar.xhsKeywords": {
+    "value": "Xiaohongshu keywords"
+  },
+  "sourcing.radar.xhsNotes": {
+    "value": "Xiaohongshu notes"
+  },
+  "sourcing.saved": {
+    "value": "Saved, refreshing data"
+  },
+  "sourcing.sentinel.alerts": {
+    "value": "Alerts"
+  },
+  "sourcing.sentinel.circuitBroken": {
+    "value": "Circuit open"
+  },
+  "sourcing.sentinel.circuitNone": {
+    "value": "No circuit alerts"
+  },
+  "sourcing.sentinel.circuitTitle": {
+    "value": "Circuit alerts"
+  },
+  "sourcing.sentinel.confirm": {
+    "value": "Verify and add"
+  },
+  "sourcing.sentinel.confirmDesc": {
+    "value": "Enter the style row name and tier. The public floor refreshes after confirming."
+  },
+  "sourcing.sentinel.confirmTitle": {
+    "value": "Verify same-model source"
+  },
+  "sourcing.sentinel.discovered": {
+    "value": "Found price"
+  },
+  "sourcing.sentinel.dismiss": {
+    "value": "Dismiss as false"
+  },
+  "sourcing.sentinel.dismissReason": {
+    "value": "Reason"
+  },
+  "sourcing.sentinel.dismissReasonRequired": {
+    "value": "Enter a reason."
+  },
+  "sourcing.sentinel.drop": {
+    "value": "Drop"
+  },
+  "sourcing.sentinel.dropValue": {
+    "value": "{{amount}} ({{percent}}%)"
+  },
+  "sourcing.sentinel.floor": {
+    "value": "Current public floor"
+  },
+  "sourcing.sentinel.foundAt": {
+    "value": "Found at"
+  },
+  "sourcing.sentinel.pendingEmpty": {
+    "value": "No pending low-price alerts"
+  },
+  "sourcing.sentinel.pendingTitle": {
+    "value": "Low-price alerts to verify"
+  },
+  "sourcing.sentinel.poolEmpty": {
+    "value": "The monitoring pool is empty"
+  },
+  "sourcing.sentinel.poolTitle": {
+    "value": "Monitoring pool"
+  },
+  "sourcing.sentinel.quickScan": {
+    "value": "Quick scan"
+  },
+  "sourcing.sentinel.runsEmpty": {
+    "value": "No inspection runs yet"
+  },
+  "sourcing.sentinel.runsTitle": {
+    "value": "Inspection runs"
+  },
+  "sourcing.sentinel.scanned": {
+    "value": "Scanned"
+  },
+  "sourcing.sentinel.styleName": {
+    "value": "Style row name"
+  },
+  "sourcing.sentinel.styleNameRequired": {
+    "value": "Enter the style row name."
+  },
+  "sourcing.sentinel.tier.pending": {
+    "value": "Pending"
+  },
+  "sourcing.sentinel.tier.primary": {
+    "value": "Primary"
+  },
+  "sourcing.sentinel.tierRole": {
+    "value": "Tier"
+  },
+  "sourcing.sentinel.tierRoleRequired": {
+    "value": "Choose a tier."
+  },
+  "sourcing.suppliers.category": {
+    "value": "Category"
+  },
+  "sourcing.suppliers.categoryAll": {
+    "value": "All categories"
+  },
+  "sourcing.suppliers.emptyBody": {
+    "value": "Adjust the filters and try again."
+  },
+  "sourcing.suppliers.emptyTitle": {
+    "value": "No matching suppliers"
+  },
+  "sourcing.suppliers.export": {
+    "value": "Export CSV"
+  },
+  "sourcing.suppliers.factory": {
+    "value": "Factory profile"
+  },
+  "sourcing.suppliers.links": {
+    "value": "1688 links"
+  },
+  "sourcing.suppliers.missingName": {
+    "value": "Missing shop name"
+  },
+  "sourcing.suppliers.noLinks": {
+    "value": "No 1688 links"
+  },
+  "sourcing.suppliers.noProducts": {
+    "value": "No linked products"
+  },
+  "sourcing.suppliers.products": {
+    "value": "Linked Noon products"
+  },
+  "sourcing.suppliers.region": {
+    "value": "Region"
+  },
+  "sourcing.suppliers.regionAll": {
+    "value": "All regions"
+  },
+  "sourcing.suppliers.search": {
+    "value": "Search suppliers, shops or styles"
+  },
+  "sourcing.suppliers.stage": {
+    "value": "Cooperation stage"
+  },
+  "sourcing.suppliers.stageAll": {
+    "value": "All stages"
+  },
+  "sourcing.suppliers.styleRows": {
+    "value": "Style rows"
+  },
+  "sourcing.suppliers.stylesEmpty": {
+    "value": "No style rows"
+  },
+  "sourcing.tabs.radar": {
+    "value": "Sourcing radar"
+  },
+  "sourcing.tabs.sentinel": {
+    "value": "Low-price sentinel"
+  },
+  "sourcing.tabs.suppliers": {
+    "value": "Supplier catalog"
+  },
+  "sourcing.tabs.workbench": {
+    "value": "Sourcing workbench"
+  },
+  "sourcing.tier.core": {
+    "value": "Core"
+  },
+  "sourcing.tier.off": {
+    "value": "Off"
+  },
+  "sourcing.tier.watch": {
+    "value": "Watch"
+  },
+  "sourcing.title": {
+    "value": "Sourcing & supply chain"
+  },
+  "sourcing.verify.pending": {
+    "value": "Backfilled, needs verification"
+  },
+  "sourcing.verify.verified": {
+    "value": "Verified"
+  },
+  "sourcing.visual.desc": {
+    "value": "A possible same-model match was found. Compare both images before deciding."
+  },
+  "sourcing.visual.hamming": {
+    "value": "Hamming distance"
+  },
+  "sourcing.visual.hit": {
+    "value": "Matched image"
+  },
+  "sourcing.visual.level": {
+    "value": "Match level"
+  },
+  "sourcing.visual.pool": {
+    "value": "Historical source pool"
+  },
+  "sourcing.visual.poolEmpty": {
+    "value": "No historical sources"
+  },
+  "sourcing.visual.query": {
+    "value": "Query image"
+  },
+  "sourcing.visual.reject": {
+    "value": "Different model, search anyway"
+  },
+  "sourcing.visual.rejected": {
+    "value": "Marked as a different model and continued searching."
+  },
+  "sourcing.visual.reuse": {
+    "value": "Reuse historical source"
+  },
+  "sourcing.visual.reused": {
+    "value": "Historical source reused."
+  },
+  "sourcing.visual.title": {
+    "value": "Visual same-model match"
+  },
+  "sourcing.workbench.emptyBody": {
+    "value": "Start with New / duplicate check in the top right."
+  },
+  "sourcing.workbench.emptyTitle": {
+    "value": "No products yet"
+  },
+  "sourcing.workbench.filterAll": {
+    "value": "All verification states"
+  },
+  "sourcing.workbench.searchPlaceholder": {
+    "value": "Search Noon SKU or title"
+  },
+  "sourcing.workbench.thumbAlt": {
+    "value": "Thumbnail of {{title}}"
   }
 }

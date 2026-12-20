@@ -43,7 +43,8 @@ import { MetaLine } from "@/components/MetaLine";
 import { useNow } from "@/components/missions/MissionBits";
 import { useMediaQuery } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
-import { SidePanel } from "@/components/SidePanel";
+import { SidePanel, useSplitPane } from "@/components/SidePanel";
+import { SplitPanelIcon } from "@/components/split-pane-dock";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 
@@ -362,34 +363,6 @@ export function ConsultationDialog({
         </div>
       )}
       {rows}
-      {c?.status === "answered" && c.answer && !said && (
-        <div className="ac-consult__body ac-consult__body--inline consult-answer">
-          <small>{t("chat.consultation.answerOf", { name: to.name, context: to.context })}</small>
-          <div className="ac-consult__text">
-            <MessageBody body={c.answer} resolveMention={dir.mentionName} mentionTone={dir.mentionTone} />
-          </div>
-        </div>
-      )}
-      {/* At work, the consulted agent's face over it wears its aura (ADR 0084 §26): the words alone. An answer kept
-          with the agents (its run answers agents only) still says it came. */}
-      {c && state && (state !== "answered" || !c.answer) && (
-        <p className={cx("cn-line", state !== "working" && "ac-iconline")} aria-live="polite">
-          {state !== "working" && (
-            <Icon
-              name={
-                state === "delivered" || state === "answered"
-                  ? "check"
-                  : state === "waiting" || state === "offline" || state === "handedOn"
-                    ? "waiting"
-                    : "clock"
-              }
-              size={14}
-            />
-          )}
-          <span className="cn-line__text">{consultLineLabel(t, state, c, to)}</span>
-          {reason && <span className="cn-line__text">{reason}</span>}
-        </p>
-      )}
     </section>
   );
 
@@ -414,16 +387,31 @@ export function ConsultationDialog({
     </>
   );
 
+  const railLabel = several
+    ? `${head?.name ?? from.name} ⇄ ${namesText(t, choices.map((ch) => nameOf(ch.agentId)), 1)}`
+    : `${from.name} ⇄ ${to.name}`;
+
   if (wide) {
     return (
       <ChannelActionsContext.Provider value={actions}>
-        <SidePanel docked label={label} onClose={onClose} className="consult-pane">
+        <SidePanel
+          docked
+          label={label}
+          railLabel={railLabel}
+          railIcon="swap"
+          storageKey="agentes.consultPanePct"
+          onClose={onClose}
+          className="consult-pane"
+        >
           <header className="consult-pane__head">
-            <div className="consult-pane__who">
-              {leadingNode}
-              <div className="consult-pane__titles">
-                <div className="consult-pane__title">{titleNode}</div>
-                <div className="consult-pane__sub">{subtitleNode}</div>
+            <div className="consult-pane__lead">
+              <ConsultPaneCollapseButton label={railLabel} />
+              <div className="consult-pane__who">
+                {leadingNode}
+                <div className="consult-pane__titles">
+                  <div className="consult-pane__title">{titleNode}</div>
+                  <div className="consult-pane__sub">{subtitleNode}</div>
+                </div>
               </div>
             </div>
             <div className="consult-pane__close">
@@ -516,6 +504,25 @@ export function ConsultationDialog({
         </DialogFooter>
       </Dialog>
     </ChannelActionsContext.Provider>
+  );
+}
+
+function ConsultPaneCollapseButton({ label }: { label: string }) {
+  const splitPane = useSplitPane();
+  if (!splitPane?.canCollapse) return null;
+  const tip = `折叠「${label}」栏`;
+  return (
+    <Button
+      size="xs"
+      variant="tool"
+      iconOnly
+      className="consult-pane__collapse"
+      aria-label={tip}
+      title={tip}
+      onClick={splitPane.toggleCollapsed}
+    >
+      <SplitPanelIcon side="right" />
+    </Button>
   );
 }
 
