@@ -1002,17 +1002,17 @@ test.skipIf(!posix)(
   20_000,
 );
 
-test("timeout defaults and env overrides: OPENCODE_SILENCE_MS (6m) and OPENCODE_MAX_TURN_MS (20m/30m, 0 disables)", () => {
+test("timeout defaults and env overrides: OPENCODE_SILENCE_MS (6m) and OPENCODE_MAX_TURN_MS (disabled by default)", () => {
   expect(OPENCODE_SILENCE_MS).toBe(6 * 60_000);
-  expect(DEFAULT_OPENCODE_MAX_TURN_MS).toBe(20 * 60_000);
-  expect(DEFAULT_OPENCODE_BACKGROUND_MAX_TURN_MS).toBe(30 * 60_000);
+  expect(DEFAULT_OPENCODE_MAX_TURN_MS).toBe(0);
+  expect(DEFAULT_OPENCODE_BACKGROUND_MAX_TURN_MS).toBe(0);
 
-  expect(opencodeMaxTurnMs(false, {})).toBe(20 * 60_000);
-  expect(opencodeMaxTurnMs(true, {})).toBe(30 * 60_000);
+  expect(opencodeMaxTurnMs(false, {})).toBe(0);
+  expect(opencodeMaxTurnMs(true, {})).toBe(0);
   expect(opencodeMaxTurnMs(false, { OPENCODE_MAX_TURN_MS: "0" })).toBe(0);
   expect(opencodeMaxTurnMs(true, { OPENCODE_MAX_TURN_MS: "0" })).toBe(0);
   expect(opencodeMaxTurnMs(false, { OPENCODE_MAX_TURN_MS: "45000" })).toBe(45_000);
-  expect(opencodeMaxTurnMs(false, { OPENCODE_MAX_TURN_MS: "nope" })).toBe(20 * 60_000);
+  expect(opencodeMaxTurnMs(false, { OPENCODE_MAX_TURN_MS: "nope" })).toBe(0);
 
   expect(opencodeSilenceMs(false, {})).toBe(6 * 60_000);
   expect(opencodeSilenceMs(true, {})).toBe(20 * 60_000);

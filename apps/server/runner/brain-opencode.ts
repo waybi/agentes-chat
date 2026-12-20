@@ -94,10 +94,10 @@ export const OPENCODE_SILENCE_MS = 6 * 60_000;
  * minutes) and a retry after it: then the turn stops as a failure, never as a limit.
  */
 export const OPENCODE2_SILENCE_MS = 20 * 60_000;
-/** Wall-clock ceiling for an interactive OpenCode turn (`OPENCODE_MAX_TURN_MS`, `0` disables). */
-export const DEFAULT_OPENCODE_MAX_TURN_MS = 20 * 60_000;
-/** Wall-clock ceiling for a background OpenCode turn (`OPENCODE_MAX_TURN_MS` overrides when set). */
-export const DEFAULT_OPENCODE_BACKGROUND_MAX_TURN_MS = 30 * 60_000;
+/** Wall-clock ceiling for an interactive OpenCode turn (`OPENCODE_MAX_TURN_MS`, disabled by default). */
+export const DEFAULT_OPENCODE_MAX_TURN_MS = 0;
+/** Wall-clock ceiling for a background OpenCode turn (`OPENCODE_MAX_TURN_MS`, disabled by default). */
+export const DEFAULT_OPENCODE_BACKGROUND_MAX_TURN_MS = 0;
 
 /** Parses a non-negative millisecond timeout env var (`0` disables; invalid or unset falls back). */
 function parseTimeoutMs(raw: string | undefined, fallback: number): number {

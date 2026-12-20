@@ -95,8 +95,8 @@ function baseInput(dir: string) {
 describe("brain-antigravity silence & wall-clock timeout watchdog", () => {
   test("exports expected default timeout constants", () => {
     expect(DEFAULT_AGY_SILENCE_MS).toBe(6 * 60_000);
-    expect(DEFAULT_AGY_MAX_TURN_MS).toBe(15 * 60_000);
-    expect(DEFAULT_AGY_BACKGROUND_MAX_TURN_MS).toBe(30 * 60_000);
+    expect(DEFAULT_AGY_MAX_TURN_MS).toBe(0);
+    expect(DEFAULT_AGY_BACKGROUND_MAX_TURN_MS).toBe(0);
   });
 
   test("triggers turn_silence when child stops emitting output, flushes buffered text, and emits stalled + error", async () => {
