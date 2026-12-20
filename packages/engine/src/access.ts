@@ -102,6 +102,7 @@ export const BUILTIN_TOOLS: Record<string, string[]> = {
     "generate_video",
   ],
   "issues:read": ["list_issues", "list_issue_columns"],
+  "approvals:read": ["list_pending_approvals"],
   "issues:write": ["create_issue", "update_issue", "comment_issue"],
   "calendar:read": ["list_events", "find_free_time"],
   "calendar:write": ["propose_event"],
@@ -301,6 +302,11 @@ export const BUILTIN_TOOL_INFO: Record<string, { label: string; description: str
   },
   list_issues: { label: "View issues", description: "Lists and opens issues." },
   list_issue_columns: { label: "View board columns", description: "Lists the board columns and their stages." },
+  list_pending_approvals: {
+    label: "List pending approvals",
+    description:
+      "Lists pending approvals this person may see, read-only and redacted, with remaining time, flags and links.",
+  },
   create_issue: { label: "Create issue", description: "Creates an issue with acceptance criteria." },
   update_issue: { label: "Update issue", description: "Changes status or priority, or links a PR." },
   comment_issue: { label: "Comment on issue", description: "Comments on progress in an issue." },

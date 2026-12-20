@@ -1,10 +1,13 @@
 import { and, asc, eq, gt, schema, sql } from "@agenteschat/db";
+import { type ApprovalInventoryOptions, createListPendingApprovalsTool } from "./approval-inventory";
 import { approverIds, deciderName, namesLabel, namesOf } from "./approvals";
 import { findMember, plainName } from "./chat-tools";
 import { cutText } from "./format";
 import { maySql } from "./permissions";
 import { actionHash } from "./tools/gateway";
 import type { ToolContext, ToolDefinition, ToolSource } from "./tools/types";
+
+export * from "./approval-inventory";
 
 const { agents, approvals, organizationMemberRoles, organizationMembers, orgRoles } = schema;
 
@@ -146,7 +149,7 @@ const str = (v: unknown) => (typeof v === "string" ? v : "");
  * who decided and their note. Every agent and brain has it (scope ""); a mission's own `request_approval` wins in
  * its thread (the missions source comes first).
  */
-export function createApprovalRequestToolSource(): ToolSource {
+export function createApprovalRequestToolSource(options: ApprovalInventoryOptions = {}): ToolSource {
   const tool: ToolDefinition = {
     name: REQUEST_APPROVAL_TOOL,
     description:
@@ -225,5 +228,5 @@ export function createApprovalRequestToolSource(): ToolSource {
       };
     },
   };
-  return { name: "approval-requests", tools: async () => [tool] };
+  return { name: "approval-requests", tools: async () => [tool, createListPendingApprovalsTool(options)] };
 }
