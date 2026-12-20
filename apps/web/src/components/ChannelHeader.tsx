@@ -180,7 +180,7 @@ export function ChannelHeader({
                     {t("channel.settingsNav.members")}
                   </MenuItem>
                 )}
-                <MenuItem icon="sidebar" onSelect={onColumn}>
+                <MenuItem icon="info" onSelect={onColumn}>
                   {t(columnOpen ? "channel.header.hideDetails" : "channel.header.showDetails")}
                 </MenuItem>
                 {personal && (
@@ -226,7 +226,7 @@ export function ChannelHeader({
                 size="xs"
                 variant="tool"
                 iconOnly
-                icon="sidebar"
+                icon="info"
                 className="channel__icon channel__side-toggle"
                 aria-label={t("sideColumn.title")}
                 aria-pressed={columnOpen}

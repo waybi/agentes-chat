@@ -223,7 +223,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
                 size="xs"
                 variant="tool"
                 iconOnly
-                icon="sidebar"
+                icon="info"
                 className="channel__icon dm-side-toggle"
                 aria-label={t("agentSide.label")}
                 aria-pressed={side.open}
