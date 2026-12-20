@@ -156,6 +156,10 @@ export const BUILTIN_SCOPES: Record<string, { label: string; description: string
     description: "Create, edit, organize and delete Drive files, and generate images.",
   },
   "issues:read": { label: "Read issues", description: "List and read issues." },
+  "approvals:read": {
+    label: "Read pending approvals",
+    description: "List pending approvals this person may see, as redacted summaries (read-only).",
+  },
   "calendar:read": { label: "View calendar", description: "View events and free time." },
   "calendar:write": {
     label: "Propose events",

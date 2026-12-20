@@ -511,6 +511,7 @@ const GROUP_LABELS: Record<string, string> = {
   [DASHBOARD_GROUP]: "Dashboards and widgets (numbers and charts kept up to date, boards to share)",
   [LIVE_FILES_GROUP]: "Live spreadsheets, slides, canvases and documents, and pictures in them",
   issues: "Issues",
+  approvals: "Approvals (pending approvals to review)",
   calendar: "Calendar",
   schedule: "Schedule, reminders and routines",
   wiki: "Organization wiki",
