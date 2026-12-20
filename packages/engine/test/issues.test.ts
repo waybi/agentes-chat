@@ -5,6 +5,7 @@ import {
   addChannelMember,
   addRunStep,
   askAgentToImplement,
+  boardColumns,
   buildRunContext,
   commentIssue,
   createAgent,
@@ -25,8 +26,10 @@ import {
   NEW_AGENT_DEFAULTS,
   NotFoundError,
   postPersonMessage,
+  redoAgentAction,
   searchVisible,
   setCriterion,
+  undoAgentAction,
   updateIssue,
   ValidationError,
   type WorkActor,
@@ -896,5 +899,214 @@ describe("issues", () => {
       NotFoundError,
     );
     expect((await getIssue(f.db, inSecret, f.org.id, { id: hidden.id })).githubUrl).toBeNull();
+  });
+});
+
+describe("updateIssue agent done gate", () => {
+  const depsOf = (fx: Fixture) => ({ db: fx.db, pubsub: fx.pubsub });
+  const agentOf = (fx: Fixture) => ({ type: "agent" as const, agentId: fx.agent.id, channelId: fx.general.id });
+  const doneColumnOf = async (fx: Fixture) => {
+    const column = (await boardColumns(fx.db, fx.org.id)).find((c) => c.stage === "done");
+    if (!column) throw new Error("no done column");
+    return column;
+  };
+  const updaterOf = async (fx: Fixture, runId: string) => {
+    const ctx = {
+      db: fx.db,
+      orgId: fx.org.id,
+      agentId: fx.agent.id,
+      runId,
+      channelId: fx.general.id,
+      threadRootId: crypto.randomUUID(),
+      triggerMessageId: crypto.randomUUID(),
+    };
+    const tools = await createIssueToolSource(fx.artifactDeps).tools(ctx);
+    const tool = tools.find((t) => t.name === "update_issue");
+    if (!tool) throw new Error("no update_issue");
+    return (input: Record<string, unknown>) => tool.execute(input, ctx);
+  };
+
+  test("agent cannot set status done while criteria are unchecked", async () => {
+    f = await setup();
+    const deps = depsOf(f);
+    const owner = person(f.owner.id);
+    const issue = await createIssue(deps, owner, f.org.id, {
+      title: "Publicar o relatório",
+      criteria: ["Primeira", "Segunda", "Terceira"],
+    });
+    await setCriterion(deps, owner, f.org.id, issue.id, issue.criteria[1]?.id ?? "", true);
+    const error = await updateIssue(deps, agentOf(f), f.org.id, issue.id, { status: "done" }).catch((e) => e);
+    expect(error).toBeInstanceOf(ValidationError);
+    expect(error.message).toContain("Acceptance criteria still unchecked: 1, 3");
+    expect(error.message).toContain("done_criteria");
+    const after = await getIssue(f.db, owner, f.org.id, { id: issue.id });
+    expect(after.status).toBe("todo");
+    expect(after.criteria.map((c) => c.done)).toEqual([false, true, false]);
+  });
+
+  test("agent cannot move to a done column while criteria are unchecked", async () => {
+    f = await setup();
+    const deps = depsOf(f);
+    const owner = person(f.owner.id);
+    const done = await doneColumnOf(f);
+    const issue = await createIssue(deps, owner, f.org.id, { title: "Fechar a entrega", criteria: ["Falta"] });
+    const error = await updateIssue(deps, agentOf(f), f.org.id, issue.id, { columnId: done.id }).catch((e) => e);
+    expect(error).toBeInstanceOf(ValidationError);
+    expect(error.message).toContain("Acceptance criteria still unchecked: 1");
+    const after = await getIssue(f.db, owner, f.org.id, { id: issue.id });
+    expect(after.status).toBe("todo");
+    expect(after.columnId).toBe(issue.columnId);
+    expect(after.criteria.map((c) => c.done)).toEqual([false]);
+  });
+
+  test("update_issue tool refuses done with unchecked criteria and leaves the database unchanged", async () => {
+    f = await setup();
+    const deps = depsOf(f);
+    const owner = person(f.owner.id);
+    const issue = await createIssue(deps, owner, f.org.id, { title: "Sem fechar", criteria: ["Um", "Dois"] });
+    const update = await updaterOf(f, crypto.randomUUID());
+    const result = await update({ issue: issue.id, status: "done" });
+    expect(result.isError).toBe(true);
+    expect(result.content).toContain("Failed:");
+    expect(result.content).toContain("1, 2");
+    expect(result.content).toContain("done_criteria");
+    const after = await getIssue(f.db, owner, f.org.id, { id: issue.id });
+    expect(after.status).toBe("todo");
+    expect(after.criteria.map((c) => c.done)).toEqual([false, false]);
+  });
+
+  test("update_issue checks every remaining criterion and sets done in one call", async () => {
+    f = await setup();
+    const deps = depsOf(f);
+    const owner = person(f.owner.id);
+    const done = await doneColumnOf(f);
+
+    const byStatus = await createIssue(deps, owner, f.org.id, { title: "Status", criteria: ["Um", "Dois"] });
+    const update = await updaterOf(f, crypto.randomUUID());
+    const checked = await update({ issue: byStatus.id, status: "done", done_criteria: [1, 2] });
+    expect(checked.isError).toBeUndefined();
+    expect(checked.content).toContain(`Updated #${byStatus.number}`);
+    const afterStatus = await getIssue(f.db, owner, f.org.id, { id: byStatus.id });
+    expect(afterStatus.status).toBe("done");
+    expect(afterStatus.criteria.map((c) => c.done)).toEqual([true, true]);
+
+    const byColumn = await createIssue(deps, owner, f.org.id, { title: "Coluna", criteria: ["Um", "Dois"] });
+    const columnResult = await update({ issue: byColumn.id, column: done.id, done_criteria: [1, 2] });
+    expect(columnResult.isError).toBeUndefined();
+    const afterColumn = await getIssue(f.db, owner, f.org.id, { id: byColumn.id });
+    expect(afterColumn.status).toBe("done");
+    expect(afterColumn.columnId).toBe(done.id);
+    expect(afterColumn.criteria.map((c) => c.done)).toEqual([true, true]);
+
+    // No runId: the same atomic transaction path, without actWithUndo's outer transaction.
+    const noRun = await createIssue(deps, owner, f.org.id, { title: "Sem run", criteria: ["Um", "Dois"] });
+    const updateNoRun = await updaterOf(f, "");
+    const noRunResult = await updateNoRun({ issue: noRun.id, status: "done", done_criteria: [1, 2] });
+    expect(noRunResult.isError).toBeUndefined();
+    const afterNoRun = await getIssue(f.db, owner, f.org.id, { id: noRun.id });
+    expect(afterNoRun.status).toBe("done");
+    expect(afterNoRun.criteria.map((c) => c.done)).toEqual([true, true]);
+  });
+
+  test("update_issue with partial done_criteria and done rolls back whole, with and without a run", async () => {
+    f = await setup();
+    const deps = depsOf(f);
+    const owner = person(f.owner.id);
+    const issue = await createIssue(deps, owner, f.org.id, { title: "Parcial", criteria: ["Um", "Dois"] });
+
+    const withRun = await updaterOf(f, crypto.randomUUID());
+    const partial = await withRun({ issue: issue.id, status: "done", done_criteria: [1] });
+    expect(partial.isError).toBe(true);
+    expect(partial.content).toContain("Acceptance criteria still unchecked: 2");
+    let after = await getIssue(f.db, owner, f.org.id, { id: issue.id });
+    expect(after.status).toBe("todo");
+    expect(after.criteria.map((c) => c.done)).toEqual([false, false]);
+
+    const withoutRun = await updaterOf(f, "");
+    const partialNoRun = await withoutRun({ issue: issue.id, status: "done", done_criteria: [1] });
+    expect(partialNoRun.isError).toBe(true);
+    expect(partialNoRun.content).toContain("Acceptance criteria still unchecked: 2");
+    after = await getIssue(f.db, owner, f.org.id, { id: issue.id });
+    expect(after.status).toBe("todo");
+    expect(after.criteria.map((c) => c.done)).toEqual([false, false]);
+    const events = (await listIssueActivity(f.db, owner, f.org.id, issue.id)).map((a) => a.event);
+    expect(events).not.toContain("criterion_checked");
+  });
+
+  test("agent may set done with empty or checked criteria, use other statuses, and edit a done issue", async () => {
+    f = await setup();
+    const deps = depsOf(f);
+    const owner = person(f.owner.id);
+    const agent = agentOf(f);
+
+    const empty = await createIssue(deps, owner, f.org.id, { title: "Sem critérios" });
+    expect((await updateIssue(deps, agent, f.org.id, empty.id, { status: "done" })).status).toBe("done");
+
+    const checked = await createIssue(deps, owner, f.org.id, { title: "Checado", criteria: ["Um", "Dois"] });
+    for (const c of checked.criteria) await setCriterion(deps, owner, f.org.id, checked.id, c.id, true);
+    expect((await updateIssue(deps, agent, f.org.id, checked.id, { status: "done" })).status).toBe("done");
+
+    const moving = await createIssue(deps, owner, f.org.id, { title: "Estados", criteria: ["Pendente"] });
+    for (const status of ["in_progress", "in_review", "todo", "canceled"] as const) {
+      expect((await updateIssue(deps, agent, f.org.id, moving.id, { status })).status).toBe(status);
+    }
+
+    const done = await createIssue(deps, owner, f.org.id, { title: "Já feita", criteria: ["Pendente"] });
+    await updateIssue(deps, owner, f.org.id, done.id, { status: "done" });
+    const edited = await updateIssue(deps, agent, f.org.id, done.id, { title: "Renomeada", labels: ["ok"] });
+    expect(edited).toMatchObject({ status: "done", title: "Renomeada", labels: ["ok"] });
+
+    // The gate reads the criteria as they will be after this same patch.
+    const trimmed = await createIssue(deps, owner, f.org.id, { title: "Só a checada", criteria: ["Um", "Dois"] });
+    await setCriterion(deps, owner, f.org.id, trimmed.id, trimmed.criteria[0]?.id ?? "", true);
+    const keptOnly = await updateIssue(deps, agent, f.org.id, trimmed.id, {
+      status: "done",
+      criteria: [{ id: trimmed.criteria[0]?.id, text: "Um" }],
+    });
+    expect(keptOnly.status).toBe("done");
+    expect(keptOnly.criteria.map((c) => c.done)).toEqual([true]);
+  });
+
+  test("a person may set done or move to a done column with unchecked criteria", async () => {
+    f = await setup();
+    const deps = depsOf(f);
+    const owner = person(f.owner.id);
+    const done = await doneColumnOf(f);
+
+    const byStatus = await createIssue(deps, owner, f.org.id, { title: "Pessoa status", criteria: ["Falta"] });
+    const closed = await updateIssue(deps, owner, f.org.id, byStatus.id, { status: "done" });
+    expect(closed.status).toBe("done");
+    expect(closed.criteria.map((c) => c.done)).toEqual([false]);
+
+    const byColumn = await createIssue(deps, owner, f.org.id, { title: "Pessoa coluna", criteria: ["Falta"] });
+    const moved = await updateIssue(deps, owner, f.org.id, byColumn.id, { columnId: done.id });
+    expect(moved.status).toBe("done");
+    expect(moved.columnId).toBe(done.id);
+    expect(moved.criteria.map((c) => c.done)).toEqual([false]);
+  });
+
+  test("agent undo and redo still restore a checked-criteria done change", async () => {
+    f = await setup();
+    const deps = depsOf(f);
+    const owner = person(f.owner.id);
+    const ctx = await runContext(f);
+    const issue = await createIssue(deps, owner, f.org.id, { title: "Desfazer", criteria: ["Um", "Dois"] });
+    const tools = await createIssueToolSource(f.artifactDeps).tools(ctx);
+    const tool = tools.find((t) => t.name === "update_issue");
+    if (!tool) throw new Error("no update_issue");
+    const result = await tool.execute({ issue: issue.id, status: "done", done_criteria: [1, 2] }, ctx);
+    expect(result.isError).toBeUndefined();
+    const [action] = await f.db.select().from(schema.agentActions).where(eq(schema.agentActions.runId, ctx.runId));
+    if (!action) throw new Error("no action recorded");
+
+    await undoAgentAction(deps, f.owner.id, f.org.id, action.id);
+    const undone = await getIssue(f.db, owner, f.org.id, { id: issue.id });
+    expect(undone.status).toBe("todo");
+    expect(undone.criteria.map((c) => c.done)).toEqual([false, false]);
+
+    await redoAgentAction(deps, f.owner.id, f.org.id, action.id);
+    const redone = await getIssue(f.db, owner, f.org.id, { id: issue.id });
+    expect(redone.status).toBe("done");
+    expect(redone.criteria.map((c) => c.done)).toEqual([true, true]);
   });
 });

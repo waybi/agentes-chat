@@ -1261,6 +1261,17 @@ export async function updateIssue(
   // A board column carries its stage; a bare status lands on top of the stage's first column.
   const column = patch.columnId ? await columnForMove(db, orgId, patch.columnId) : null;
   const status = column?.stage ?? patch.status;
+  const nextCriteria =
+    patch.criteria !== undefined ? editedCriteria(current.criteria, patch.criteria) : current.criteria;
+  // An agent may not close a task while any acceptance criterion is still unchecked.
+  if (actor.type === "agent" && status === "done") {
+    const unchecked = nextCriteria.flatMap((c, k) => (c.done ? [] : [k + 1]));
+    if (unchecked.length > 0) {
+      throw new ValidationError(
+        `Acceptance criteria still unchecked: ${unchecked.join(", ")}. Check them with update_issue (done_criteria) before marking the task done.`,
+      );
+    }
+  }
   if (column) set.columnId = column.id;
   if (status && status !== current.status) {
     set.status = status;
@@ -1322,7 +1333,7 @@ export async function updateIssue(
     );
   }
   if (patch.criteria !== undefined) {
-    const criteria = editedCriteria(current.criteria, patch.criteria);
+    const criteria = nextCriteria;
     const same =
       criteria.length === current.criteria.length &&
       criteria.every((c, k) => c.id === current.criteria[k]?.id && c.text === current.criteria[k]?.text);
