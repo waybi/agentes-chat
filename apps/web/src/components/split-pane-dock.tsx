@@ -215,6 +215,27 @@ export function useRegisterMainPane(meta: MainPaneMeta | null) {
   }, [label, kind, agentId, avatarName]);
 }
 
+/** Rounded-rectangle split-panel icon: divider on left for left-column collapse, on right for right-column collapse. */
+export function SplitPanelIcon({ side, size = 16 }: { side: "left" | "right"; size?: number }) {
+  const dividerX = side === "left" ? 9 : 15;
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="3" y="4" width="18" height="16" rx="3.5" />
+      <line x1={dividerX} y1="4" x2={dividerX} y2="20" />
+    </svg>
+  );
+}
+
 /**
  * Circular glass collapse button placed inside the main column header (both ChannelHeader and DmPage header)
  * whenever a docked split pane is open beside it.
@@ -228,12 +249,13 @@ export function MainPaneCollapseButton({ label }: { label?: string }) {
       size="xs"
       variant="tool"
       iconOnly
-      icon="chevronLeft"
       className="channel__icon split-col-collapse-btn"
       aria-label={tip}
       title={tip}
       onClick={() => setMainPaneCollapsed(true)}
-    />
+    >
+      <SplitPanelIcon side="left" />
+    </Button>
   );
 }
 
@@ -269,7 +291,7 @@ export function CollapsedPaneRail({
       <button type="button" className="split-rail__hit" title={expandLabel} aria-label={expandLabel} onClick={onExpand}>
         <span className="split-rail__top">
           <span className="split-rail__arrow" aria-hidden="true">
-            <Icon name={side === "left" ? "chevronRight" : "chevronLeft"} size={14} />
+            <SplitPanelIcon side={side} size={15} />
           </span>
           {autoCollapsed && <span className="split-rail__badge">自动</span>}
         </span>

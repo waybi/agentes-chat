@@ -1416,6 +1416,39 @@ html:not([data-pointer]) .wiki-link:focus-visible {
 .consult-pane__head > * {
   pointer-events: auto;
 }
+.consult-pane__lead {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.consult-pane__collapse.ac-btn.ac-btn--icon {
+  flex: none;
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  padding: 0;
+  border-radius: var(--radius-full);
+  background: var(--glass-float-bg);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: var(--glass-float-shadow);
+  color: var(--ink2);
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.12s ease;
+}
+.consult-pane__collapse.ac-btn.ac-btn--icon:hover {
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: var(--glass-float-shadow-hover);
+}
+.consult-pane__collapse.ac-btn.ac-btn--icon:active:not(:disabled) {
+  transform: scale(0.95);
+  background: color-mix(in srgb, var(--ink) 8%, var(--raised));
+  color: var(--ink);
+}
 .consult-pane__who {
   box-sizing: border-box;
   display: inline-flex;

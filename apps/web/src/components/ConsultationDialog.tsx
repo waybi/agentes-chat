@@ -44,6 +44,7 @@ import { useNow } from "@/components/missions/MissionBits";
 import { useMediaQuery } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { SidePanel, useSplitPane } from "@/components/SidePanel";
+import { SplitPanelIcon } from "@/components/split-pane-dock";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 
@@ -403,15 +404,17 @@ export function ConsultationDialog({
           className="consult-pane"
         >
           <header className="consult-pane__head">
-            <div className="consult-pane__who">
-              {leadingNode}
-              <div className="consult-pane__titles">
-                <div className="consult-pane__title">{titleNode}</div>
-                <div className="consult-pane__sub">{subtitleNode}</div>
+            <div className="consult-pane__lead">
+              <ConsultPaneCollapseButton label={railLabel} />
+              <div className="consult-pane__who">
+                {leadingNode}
+                <div className="consult-pane__titles">
+                  <div className="consult-pane__title">{titleNode}</div>
+                  <div className="consult-pane__sub">{subtitleNode}</div>
+                </div>
               </div>
             </div>
             <div className="consult-pane__close">
-              <ConsultPaneCollapseButton label={railLabel} />
               <CloseButton variant="tool" size="xs" label={t("common.close")} onClick={onClose} />
             </div>
           </header>
@@ -513,11 +516,13 @@ function ConsultPaneCollapseButton({ label }: { label: string }) {
       size="xs"
       variant="tool"
       iconOnly
-      icon="chevronRight"
+      className="consult-pane__collapse"
       aria-label={tip}
       title={tip}
       onClick={splitPane.toggleCollapsed}
-    />
+    >
+      <SplitPanelIcon side="right" />
+    </Button>
   );
 }
 

@@ -27,6 +27,7 @@ import { actorKey, useActors } from "@/components/actors";
 import { NavToggle } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { useSplitPane } from "@/components/SidePanel";
+import { SplitPanelIcon } from "@/components/split-pane-dock";
 import { useDirectory } from "@/hooks/useDirectory";
 import { publicOrigin } from "@/lib/public-origin";
 import { useToast } from "@/lib/toast";
@@ -180,6 +181,19 @@ export function ThreadHeader({
             onClick={onBack}
           />
         )}
+        {onClose && splitPane?.canCollapse && (
+          <Button
+            size="xs"
+            variant="tool"
+            iconOnly
+            className="thread-head__split-toggle"
+            aria-label="折叠当前话题栏"
+            title="折叠当前话题栏"
+            onClick={splitPane.toggleCollapsed}
+          >
+            <SplitPanelIcon side="right" />
+          </Button>
+        )}
         <span className="thread-head__who" aria-hidden="true">
           {people.length > 0 ? (
             <AvatarStack>
@@ -261,17 +275,6 @@ export function ThreadHeader({
               </>
             )}
           </MoreMenu>
-          {onClose && splitPane?.canCollapse && (
-            <Button
-              size="xs"
-              variant="tool"
-              iconOnly
-              icon="chevronRight"
-              aria-label="折叠当前话题栏"
-              title="折叠当前话题栏"
-              onClick={splitPane.toggleCollapsed}
-            />
-          )}
           {onClose && (
             <>
               {/* A mission's thread has a page of its own (its plan on top); workbench mode exposes expand for all threads. */}
