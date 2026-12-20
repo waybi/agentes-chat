@@ -180,19 +180,6 @@ export function ThreadHeader({
             onClick={onBack}
           />
         )}
-        {onClose && splitPane?.split && (
-          <Button
-            size="xs"
-            variant="tool"
-            icon="sidebar"
-            iconOnly
-            className="thread-head__split-toggle"
-            aria-label={t(splitPane.mainCollapsed ? "threads.side.showMessages" : "threads.side.hideMessages")}
-            aria-pressed={splitPane.mainCollapsed}
-            title={t(splitPane.mainCollapsed ? "threads.side.showMessages" : "threads.side.hideMessages")}
-            onClick={splitPane.toggleMainCollapsed}
-          />
-        )}
         <span className="thread-head__who" aria-hidden="true">
           {people.length > 0 ? (
             <AvatarStack>
