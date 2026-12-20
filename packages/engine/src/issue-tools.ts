@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, schema, sql } from "@agenteschat/db";
+import { and, type Database, eq, inArray, isNull, schema, sql } from "@agenteschat/db";
 import { type ActionRecord, type AgentActionParams, actWithUndo } from "./agent-actions";
 import { issueDiff, issueSnapshot } from "./agent-undo";
 import { currentHandles } from "./agents";
@@ -702,7 +702,7 @@ export function createIssueToolSource(deps: ArtifactDeps): ToolSource {
     {
       name: UPDATE_ISSUE_TOOL,
       description:
-        "Move a task to a board column (list_issue_columns), even within a stage, or change its status, priority, title, description, assignees, labels, project or due date. Check acceptance criteria you met, attach files or link a PR (moves to review by default). The person sees the change with Undo.",
+        "Move a task to a board column (list_issue_columns), even within a stage, or change its status, priority, title, description, assignees, labels, project or due date. Check acceptance criteria you met, attach files or link a PR (moves to review by default). Before marking it done (status done or a done column), every acceptance criterion must be checked: pass all remaining ones in done_criteria in this same call, or the change is refused. The person sees the change with Undo.",
       scope: "issues:write",
       inputSchema: {
         type: "object",
@@ -740,7 +740,8 @@ export function createIssueToolSource(deps: ArtifactDeps): ToolSource {
             type: "array",
             items: { type: "integer", minimum: 1 },
             maxItems: 50,
-            description: "Acceptance criteria now met, by their number (1, 2…) as list_issues shows them.",
+            description:
+              "Acceptance criteria now met, by their number (1, 2…) as list_issues shows them. When marking the task done, include every remaining unchecked one here in the same call; the change is refused if any is left unchecked.",
           },
           files: filesField("File ids to attach."),
         },
@@ -779,37 +780,36 @@ export function createIssueToolSource(deps: ArtifactDeps): ToolSource {
           const files = asked.length
             ? await bringToTask(deps, ctx, (await find(deps, ctx, str(input.issue))).id, asked)
             : { brought: [], refused: [] };
-          const latest = await actWithUndo(
-            ctx,
-            async (db) => {
-              const d = { ...deps, db };
-              const current = await find(d, ctx, str(input.issue));
-              before = issueSnapshot(current);
-              const i = await updateIssue(d, actorOf(ctx), ctx.orgId, current.id, {
-                ...(files.brought.length ? { addFiles: files.brought } : {}),
-                columnId,
-                status: (input.status as IssueStatus | undefined) ?? undefined,
-                priority: (input.priority as IssuePriority | undefined) ?? undefined,
-                title: str(input.title) || undefined,
-                description: typeof input.description === "string" ? input.description : undefined,
-                ...(assignees !== undefined ? { assignees } : {}),
-                ...(Array.isArray(input.labels) ? { labels: input.labels.map(String) } : {}),
-                ...(projectId !== undefined ? { projectId } : {}),
-                ...(due !== undefined ? { dueDate: due || null } : {}),
-                ...(typeof input.github_url === "string" ? { githubUrl: input.github_url } : {}),
-                ...(afterIssueId !== undefined ? { afterIssueId } : {}),
-                ...(url && prNumber ? { addPullRequest: { number: prNumber, url } } : {}),
-              });
-              const done = Array.isArray(input.done_criteria) ? input.done_criteria.map(Number) : [];
-              let last = i;
-              for (const n of [...new Set(done)]) {
-                const c = last.criteria[n - 1];
-                if (c && !c.done) last = await setCriterion(d, actorOf(ctx), ctx.orgId, i.id, c.id, true);
-              }
-              return last;
-            },
-            (i, db) => issueChange({ ...deps, db }, ctx, before, i),
-          );
+          // Check the criteria and move the task in one transaction: a partial check plus done rolls back whole.
+          const apply = async (db: Database) => {
+            const d = { ...deps, db };
+            const current = await find(d, ctx, str(input.issue));
+            before = issueSnapshot(current);
+            const done = Array.isArray(input.done_criteria) ? input.done_criteria.map(Number) : [];
+            let last = current;
+            for (const n of [...new Set(done)]) {
+              const c = last.criteria[n - 1];
+              if (c && !c.done) last = await setCriterion(d, actorOf(ctx), ctx.orgId, current.id, c.id, true);
+            }
+            return updateIssue(d, actorOf(ctx), ctx.orgId, current.id, {
+              ...(files.brought.length ? { addFiles: files.brought } : {}),
+              columnId,
+              status: (input.status as IssueStatus | undefined) ?? undefined,
+              priority: (input.priority as IssuePriority | undefined) ?? undefined,
+              title: str(input.title) || undefined,
+              description: typeof input.description === "string" ? input.description : undefined,
+              ...(assignees !== undefined ? { assignees } : {}),
+              ...(Array.isArray(input.labels) ? { labels: input.labels.map(String) } : {}),
+              ...(projectId !== undefined ? { projectId } : {}),
+              ...(due !== undefined ? { dueDate: due || null } : {}),
+              ...(typeof input.github_url === "string" ? { githubUrl: input.github_url } : {}),
+              ...(afterIssueId !== undefined ? { afterIssueId } : {}),
+              ...(url && prNumber ? { addPullRequest: { number: prNumber, url } } : {}),
+            });
+          };
+          const latest = ctx.runId
+            ? await actWithUndo(ctx, apply, (i, db) => issueChange({ ...deps, db }, ctx, before, i))
+            : await ctx.db.transaction(async (tx) => apply(tx as unknown as Database));
           const added = newAssignees(latest.assignees, snapshotAssignees(before));
           return {
             content: `Updated ${await lineOf(deps, ctx, latest)}${filesNote(latest, files)}${(afterIssueId && waitsLine(latest)) || (await handOverLine(deps, ctx, latest, added))}`,
