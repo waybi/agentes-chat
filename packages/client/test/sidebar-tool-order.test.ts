@@ -14,8 +14,13 @@ const order: SidebarItem[] = [...SIDEBAR_ITEMS];
 
 describe("the tools' order", () => {
   test("a tool dropped before or after another takes that place; on itself or an unknown one, nothing moves", () => {
-    expect(placeTool(order, "drive", "threads", "before").slice(0, 3)).toEqual(["waiting", "drive", "threads"]);
-    expect(placeTool(order, "drive", "issues", "after").slice(1, 4)).toEqual(["threads", "issues", "drive"]);
+    expect(placeTool(order, "drive", "threads", "before").slice(0, 4)).toEqual([
+      "waiting",
+      "approvals",
+      "drive",
+      "threads",
+    ]);
+    expect(placeTool(order, "drive", "issues", "after").slice(1, 4)).toEqual(["approvals", "threads", "issues"]);
     expect(placeTool(order, "drive", "drive", "after")).toEqual(order);
     expect(placeTool(order, "drive", "nope" as SidebarItem, "after")).toEqual(order);
     expect(new Set(placeTool(order, "calendar", "threads", "before")).size).toBe(order.length);
@@ -33,16 +38,16 @@ describe("the tools' order", () => {
   });
 
   test("a tool this build has no page for (newer, or removed) is dropped, one the saved order lacks comes last", () => {
-    // The inbox took over approvals and agent improvements.
+    // Approvals is a tool again; Proposals is gone and a newer server's tool is unknown.
     const saved = ["drive", "from_a_newer_server", "approvals", "proposals", "threads"] as SidebarItem[];
     const known = knownToolOrder(saved);
-    expect(known.slice(0, 2)).toEqual(["drive", "threads"]);
+    expect(known.slice(0, 3)).toEqual(["drive", "approvals", "threads"]);
     expect([...known].sort()).toEqual([...SIDEBAR_ITEMS].sort());
     expect(knownToolOrder([])).toEqual(order);
   });
 
   test("the setup dialog moves a tool one place in the whole order", () => {
-    expect(moveSection(order, "issues", -1).slice(0, 3)).toEqual(["waiting", "issues", "threads"]);
+    expect(moveSection(order, "issues", -1).slice(0, 3)).toEqual(["waiting", "approvals", "issues"]);
     expect(moveSection(order, "taskManager", 1).slice(-2)).toEqual(["sourcing", "taskManager"]);
     expect(moveSection(order, "sourcing", 1)).toEqual(order);
   });

@@ -231,7 +231,18 @@ export interface ToolResult {
   /** Pictures and PDFs the tool returned, for the CLI to show (`MCP_IMAGES_PROTOCOL`). */
   images?: ToolImage[];
   /** The call is gated: the run pauses until a person decides (ADR 0015 approval or ask_user). */
-  pause?: { kind: "approval" | "input"; id: string };
+  pause?: {
+    kind: "approval" | "input";
+    id: string;
+    /** When an approval card was delivered to another conversation: where it landed and its links. */
+    approvalId?: string;
+    messageId?: string;
+    channelId?: string;
+    threadRootId?: string;
+    title?: string;
+    directLink?: string;
+    messageLink?: string;
+  };
 }
 
 /** A person's message handed to a computer brain's turn in progress (live steering). */

@@ -446,6 +446,8 @@ export interface NotificationLatest {
   steps?: { done: number; total: number; failedAt?: number };
   suggestions?: string[];
   expiresAt?: string;
+  /** An approval's one-off reminder before its deadline (`notifyApprovalExpiring`). */
+  expiringSoon?: boolean;
   round?: number;
   rounds?: number;
   /**
@@ -1123,6 +1125,7 @@ export async function remindNotifications(
   latest: NotificationLatest,
   key: string,
   to?: string[],
+  options: { includeRead?: boolean } = {},
 ): Promise<number> {
   if (to && to.length === 0) return 0;
   const now = nowOf(deps);
@@ -1135,7 +1138,8 @@ export async function remindNotifications(
         eq(notifications.groupKey, groupKey),
         isNull(notifications.doneAt),
         to ? inArray(notifications.userId, to) : undefined,
-        to ? isNull(notifications.readAt) : undefined,
+        // Waiting asks are still reminded once opened; other rows only while unread (unless the caller opts in).
+        to && !options.includeRead ? isNull(notifications.readAt) : undefined,
       ),
     )
     .returning();
@@ -1553,7 +1557,15 @@ export async function markAllNotificationsRead(
   const rows = await deps.db
     .update(notifications)
     .set({ readAt: now })
-    .where(and(visible(orgId, userId, now), filterSql(filter), isNull(notifications.readAt)))
+    .where(
+      and(
+        visible(orgId, userId, now),
+        filterSql(filter),
+        isNull(notifications.readAt),
+        // An ask waiting on the person (an approval, a question) is not "read" away: it stays until it is answered.
+        eq(notifications.waiting, false),
+      ),
+    )
     .returning({ id: notifications.id });
   if (rows.length > 0) await publishCounts(deps, orgId, userId);
   return { ids: rows.map((r) => r.id) };

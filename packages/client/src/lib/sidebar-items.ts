@@ -3,6 +3,7 @@ import type { SidebarItem, SidebarItems, SidebarPlace, SidebarSection } from "..
 /** The tools at the top of the sidebar, in their order (mirrors `SIDEBAR_ITEMS`, packages/engine/src/sidebar-items.ts). */
 export const SIDEBAR_ITEMS: readonly SidebarItem[] = [
   "waiting",
+  "approvals",
   "threads",
   "issues",
   "wiki",
@@ -21,6 +22,7 @@ export const SIDEBAR_ITEMS: readonly SidebarItem[] = [
 export const SIDEBAR_DEFAULTS: Record<SidebarItem, SidebarPlace> = {
   // The inbox is always in sight: the one place for what waits on the person and what is new.
   waiting: "always",
+  approvals: "always",
   threads: "always",
   issues: "always",
   wiki: "more",
@@ -44,6 +46,7 @@ export const SIDEBAR_DEFAULTS: Record<SidebarItem, SidebarPlace> = {
 export const PERSONAL_SIDEBAR_DEFAULTS: Record<SidebarItem, SidebarPlace> = {
   // The inbox is always in sight: the one place for what waits on the person and what is new.
   waiting: "always",
+  approvals: "auto",
   threads: "more",
   issues: "more",
   wiki: "more",
@@ -68,6 +71,7 @@ export const sidebarDefaults = (personal = false) => (personal ? PERSONAL_SIDEBA
  */
 export const PERSONAL_SIDEBAR_ITEMS: readonly SidebarItem[] = [
   "waiting",
+  "approvals",
   "routines",
   "drive",
   "calendar",
@@ -97,7 +101,7 @@ export const offeredTools = (order: readonly SidebarItem[], code: boolean | unde
   offersCode(code, saved) ? [...order] : order.filter((id) => id !== "code");
 
 /** The tools with a count in the sidebar: only these can wait in More until there is something (`auto`). */
-export const SIDEBAR_COUNTED: readonly SidebarItem[] = ["waiting", "threads"];
+export const SIDEBAR_COUNTED: readonly SidebarItem[] = ["waiting", "approvals", "threads"];
 
 /** The sidebar's sections in their default order (mirrors `SIDEBAR_SECTIONS`, packages/engine/src/sidebar-items.ts). */
 export const SIDEBAR_SECTIONS: readonly SidebarSection[] = ["tools", "channels", "agents", "people"];

@@ -56,6 +56,7 @@ import {
   updateChannel,
   wakesLater,
 } from "../src";
+import { appPageLink, messageLink } from "../src/message-links";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { fakeRunner, pairMachine, RUNNER } from "./machine-fixtures";
 import { ALL_GITHUB_SCOPES, fakeGithub } from "./tool-fixtures";
@@ -300,8 +301,10 @@ describe("ask_agent", () => {
     });
     const infra = await addInfra();
     await grantScopes(f.db, f.org.id, infra.id, ALL_GITHUB_SCOPES);
+    const events = f.listen(f.general.id);
     const ask = await post("@dev deploy the fix");
     await drainOutbox(f.db, f.handlers);
+    await Bun.sleep(5);
 
     const [approval] = await f.db.select().from(schema.approvals);
     expect(approval).toMatchObject({
@@ -314,8 +317,48 @@ describe("ask_agent", () => {
     const timeline = await whereAsked();
     const card = timeline.find((m) => m.meta.approvalId === approval?.id);
     expect(card?.author).toMatchObject({ type: "agent", id: infra.id });
+    const directLink = `${appPageLink(f.org.id, `/notifications?approval=${approval?.id}`)}`;
+    const link = messageLink(f.org.id, {
+      id: card?.id ?? "",
+      channelId: card?.channelId ?? "",
+      threadId: card?.threadId ?? null,
+    });
+    expect(card?.meta).toMatchObject({
+      approvalId: approval?.id,
+      messageId: card?.id,
+      channelId: f.general.id,
+      threadRootId: approval?.threadRootId,
+      title: approval?.title,
+      directLink,
+      messageLink: link,
+    });
+    expect(directLink).toEndWith(`/org/${f.org.id}/notifications?approval=${approval?.id}`);
+    expect(link).toContain(`?m=${card?.id}`);
+    // The conversation that asked hears where the approval card landed.
+    const consult = (await consultations())[0];
+    const announced = events.find(
+      (e) =>
+        e.type === "agent.consultation" &&
+        e.runId === consult?.askerRunId &&
+        Array.isArray(e.approvalCards) &&
+        e.approvalCards.length > 0,
+    );
+    const cards = announced?.approvalCards as Array<Record<string, unknown>> | undefined;
+    expect(cards?.[0]).toEqual({
+      approvalId: approval?.id,
+      messageId: card?.id,
+      channelId: f.general.id,
+      threadRootId: approval?.threadRootId,
+      title: approval?.title,
+      directLink,
+      messageLink: link,
+    });
+    // The consultation's own conversation view carries the same links on the card's meta.
+    const conversation = await consultationConversation(f.db, f.org.id, f.general.id, consult?.id ?? "");
+    const shown = conversation?.messages.find((m) => m.meta.approvalId === approval?.id);
+    expect(shown?.meta).toMatchObject({ directLink, messageLink: link, messageId: card?.id });
     expect(github.executed).toHaveLength(0);
-    expect((await consultations())[0]?.status).toBe("open");
+    expect(consult?.status).toBe("open");
   });
 
   test("approved where the person asked: the consulted agent goes on, and that conversation hears so", async () => {

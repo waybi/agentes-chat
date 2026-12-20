@@ -435,7 +435,7 @@ export function CodeBlock({
           </>
         }
       >
-        <DialogBody className={cx("code-viewer__body", drawing && previewSrc && "code-viewer__body--canvas")}>
+        <DialogBody className={cx("code-viewer__body", Boolean(drawing && previewSrc) && "code-viewer__body--canvas")}>
           {drawing ? (
             previewSrc ? (
               <DiagramCanvas

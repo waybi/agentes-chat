@@ -211,13 +211,22 @@ const tokenEnds = sql`(coalesce(ma.signed_in_at, ma.created_at) + make_interval(
 const tokenEndsSoon = (at: SQL) => sql`ma.status = 'active' and ma.auth_method = 'setup_token'
   and ${tokenEnds} > ${at} and ${tokenEnds} < (${at} + make_interval(secs => ${SIGN_IN_SOON_MS / 1000}))`;
 
-/** An ask left unread for hours and not reminded yet, over `notifications n`. */
-const unreadAsk = (at: SQL) => sql`n.waiting and n.done_at is null and n.read_at is null
+/**
+ * An ask left waiting for hours and not reminded yet, over `notifications n`: unread is not required (an approval
+ * or question the person opened still waits on them), but an approval is only eligible while it is pending and not
+ * past its deadline.
+ */
+const unreadAsk = (at: SQL) => sql`n.waiting and n.done_at is null
   and (n.snoozed_until is null or n.snoozed_until <= ${at})
   and n.kind in (${sql.join(
     REMINDED_KINDS.map((k) => sql`${k}`),
     sql`, `,
   )})
+  and (n.kind <> 'approval' or exists (
+    select 1 from approvals a
+    where a.org_id = n.org_id and a.id::text = n.source->>'approvalId'
+      and a.status = 'pending' and a.expires_at > ${at}
+  ))
   and n.created_at < (${at} - make_interval(secs => ${UNANSWERED_MS / 1000}))
   and n.created_at > (${at} - make_interval(secs => ${OLD_NEWS_MS / 1000}))
   and n.latest->>'reminder' is null`;
@@ -1173,11 +1182,15 @@ async function remindUnread(deps: NotificationDeps, orgId: string, now: Date): P
     const mine = and(inboxVisible(orgId, p.user_id, now), eq(notifications.waiting, true));
     const asked = and(
       eq(notifications.waiting, true),
-      isNull(notifications.readAt),
       inArray(notifications.kind, REMINDED_KINDS),
       lt(notifications.createdAt, new Date(now.getTime() - UNANSWERED_MS)),
       gt(notifications.createdAt, new Date(now.getTime() - OLD_NEWS_MS)),
       sql`${notifications.latest}->>'reminder' is null`,
+      sql`(${notifications.kind} <> 'approval' or exists (
+        select 1 from approvals a
+        where a.org_id = ${orgId} and a.id::text = ${notifications.source}->>'approvalId'
+          and a.status = 'pending' and a.expires_at > ${at}
+      ))`,
     );
     let rows = await db
       .select({ id: notifications.id, kind: notifications.kind, groupKey: notifications.groupKey })
@@ -1225,6 +1238,7 @@ async function remindUnread(deps: NotificationDeps, orgId: string, now: Date): P
       { reminder: true, still: rows.length },
       `team_watch:${p.day}`,
       [p.user_id],
+      { includeRead: true },
     );
   }
   return reminded;

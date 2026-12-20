@@ -1124,6 +1124,12 @@ export const envVars = {
     description: "Email approvers a digest of requests still waiting after this many hours (requests expire at 24 h).",
     section: "Email",
   },
+  APPROVAL_PLANNING_TTL_HOURS: {
+    schema: z.coerce.number().min(1).max(720).default(72),
+    description:
+      "How many hours a low-risk planning, research or scoping approval request waits before expiring (default 72). High-risk requests and tools other than request_approval always expire after 24 h.",
+    section: "Agents",
+  },
   FIREBASE_SERVICE_ACCOUNT: {
     schema: z
       .string()
