@@ -830,11 +830,25 @@ export function hardPromptKeyOf(promptParts: Record<string, string>): string {
 
 /** A conversation's session is picked up again only this soon after its last turn (its prompt cache is gone after). */
 export const SESSION_IDLE_MS = 60 * 60_000;
+/** Default maximum input tokens for resuming a hot session (#455). */
+export const DEFAULT_SESSION_MAX_INPUT_TOKENS = 240_000;
+
+/**
+ * Resolves the session input token threshold from `SESSION_MAX_INPUT_TOKENS` (positive integer),
+ * falling back to `DEFAULT_SESSION_MAX_INPUT_TOKENS` (240_000) when unset or invalid.
+ */
+export function sessionMaxInputTokens(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = env.SESSION_MAX_INPUT_TOKENS?.trim();
+  if (!raw || !/^\d+$/.test(raw)) return DEFAULT_SESSION_MAX_INPUT_TOKENS;
+  const n = Number(raw);
+  return Number.isSafeInteger(n) && n > 0 ? n : DEFAULT_SESSION_MAX_INPUT_TOKENS;
+}
+
 /**
  * …and only while it holds less than this as its last turn ended (what that turn's last model call read, cache
  * included): past it every turn re-reads a huge history, so a fresh session starts with the recent messages instead.
  */
-export const SESSION_MAX_INPUT_TOKENS = 150_000;
+export const SESSION_MAX_INPUT_TOKENS = sessionMaxInputTokens();
 
 /** Whether a session already ran on the machine (plan usage recorded for one of its runs): resume it. A hint: the runner checks its own disk. */
 async function sessionUsed(db: Executor, run: AgentRun, kind: BrainKind, sessionId: string) {
@@ -977,7 +991,8 @@ async function sessionFor(
     const currentHardKey =
       options.hardPromptKey ?? (options.promptParts ? hardPromptKeyOf(options.promptParts) : options.promptKey);
     const sameHardPrompt = currentHardKey === undefined || lastHardKey === currentHardKey;
-    if (recent && last.input < SESSION_MAX_INPUT_TOKENS && sameHardPrompt) {
+    const maxInputTokens = sessionMaxInputTokens();
+    if (recent && last.input < maxInputTokens && sameHardPrompt) {
       id = last.sessionId;
       partsRead = last.partsRead;
       refreshRead = last.refreshRead;
@@ -996,7 +1011,7 @@ async function sessionFor(
         !SOFT_PROMPT_KEYS.has(k) && was[k] !== v ? [k] : [],
       );
       notPickedUp = [
-        ...(last.input >= SESSION_MAX_INPUT_TOKENS ? ["size"] : []),
+        ...(last.input >= maxInputTokens ? ["size"] : []),
         ...(sameHardPrompt ? [] : parts.length > 0 && last.promptParts ? parts : ["prompt"]),
       ];
     }
