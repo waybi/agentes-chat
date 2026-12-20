@@ -1,15 +1,31 @@
 import type { PubSub } from "@agenteschat/adapters";
-import { and, asc, type Database, type Executor, eq, gt, rowsOf, schema, sql } from "@agenteschat/db";
+import {
+  and,
+  asc,
+  type Database,
+  type Executor,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  lte,
+  or,
+  rowsOf,
+  schema,
+  sql,
+} from "@agenteschat/db";
 import { activeCoversTo } from "./approval-covers";
 import { adminsDecide, decidableBySql, decidingKeys, notifiedIds } from "./approvals";
 import { ownsAgentSql } from "./audience";
 import { personAgentDmKey } from "./dms";
 import { NotFoundError } from "./errors";
+import { publishMessageCreated } from "./events";
 import { stringsOf } from "./format";
+import { type Message, messageView } from "./messages";
 import { enqueue } from "./outbox";
 import { defineLodiLane } from "./right-hand-lane";
 import { readLodiPrefs } from "./right-hand-prefs";
-import { lodiFor, postFromLodi, saidOnce, setCardOnMessage } from "./right-hand-proactive";
+import { type LodiPost, lodiFor, postFromLodi, saidOnce } from "./right-hand-proactive";
 import { localDate } from "./rrule";
 import { accountInUse } from "./standing";
 import { REQUEST_PERMISSION_TOOL } from "./tools/permission";
@@ -35,10 +51,12 @@ import { REQUEST_PERMISSION_TOOL } from "./tools/permission";
 
 export const APPROVALS_DIGEST_JOB = "approvals_digest.post";
 
-const { approvals, organizationMembers, users } = schema;
+const { approvals, messages, organizationMembers, users } = schema;
 
 /** How many must wait on one person before the right hand sums them up. */
-export const DIGEST_FROM = 3;
+export const DIGEST_FROM = 1;
+/** An approval blocking a run or mission for longer than this pushes its digest once (per approval and local day). */
+export const DIGEST_BLOCKING_AFTER_MS = 4 * 3600_000;
 const WAIT_MS = 10 * 60_000;
 /** A card older than this is left alone: rewriting it would change something nobody is looking at any more. */
 const FRESH_MS = 12 * 3600_000;
@@ -145,6 +163,43 @@ const cardOf = (userId: string, approvalIds: string[], why = "") => ({
   params: { approvalIds, why, digest: true },
 });
 
+/** The waiting approvals that block a run or mission and have waited over `DIGEST_BLOCKING_AFTER_MS`. */
+async function blockingWaiting(db: Executor, orgId: string, ids: string[], now: Date): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const rows = await db
+    .select({ id: approvals.id })
+    .from(approvals)
+    .where(
+      and(
+        eq(approvals.orgId, orgId),
+        inArray(approvals.id, ids),
+        eq(approvals.status, "pending"),
+        lte(approvals.createdAt, new Date(now.getTime() - DIGEST_BLOCKING_AFTER_MS)),
+        or(isNotNull(approvals.runId), isNotNull(approvals.missionId)),
+      ),
+    );
+  return rows.map((r) => r.id);
+}
+
+/**
+ * Claims this local day's push for the blocking approvals of one digest post (atomic with the post's transaction).
+ * `cardKey`: an existing card pushes at most once a day. True when at least one approval was claimed and, with a
+ * card, the card's day was claimed too.
+ */
+async function claimDigestPush(
+  tx: Executor,
+  orgId: string,
+  day: string,
+  blockingIds: string[],
+  cardKey?: string,
+): Promise<boolean> {
+  if (blockingIds.length === 0) return false;
+  if (cardKey && !(await saidOnce(tx, orgId, `approvals_digest.push_card:${cardKey}:${day}`))) return false;
+  let claimed = false;
+  for (const id of blockingIds) if (await saidOnce(tx, orgId, `approvals_digest.push:${id}:${day}`)) claimed = true;
+  return claimed;
+}
+
 /** The job. True when a card of the last hours holds what waits on the person once it ends. */
 export async function postApprovalsDigest(
   deps: { db: Database; pubsub?: PubSub },
@@ -165,6 +220,7 @@ export async function postApprovalsDigest(
   if (!lodi) return false;
   const waiting = await digestWaitingOn(db, orgId, userId, now);
   if (waiting.length < DIGEST_FROM) return false;
+  const blocking = await blockingWaiting(db, orgId, waiting, now);
 
   const fresh = (tx: Executor) => lastCard(tx, orgId, lodi.id, userId, new Date(now.getTime() - FRESH_MS));
   const open = (card: { ids: string[] } | null) => card?.ids.some((id) => waiting.includes(id)) === true;
@@ -176,8 +232,43 @@ export async function postApprovalsDigest(
     const settled = all.filter((id) => !waiting.includes(id));
     const dropped = new Set(settled.slice(0, Math.max(0, all.length - MAX_ON_CARD)));
     const ids = all.filter((id) => !dropped.has(id));
-    if (ids.join() !== last.ids.join()) await setCardOnMessage(deps, orgId, last.id, cardOf(userId, ids, last.why));
-    return true;
+    const changed = ids.join() !== last.ids.join();
+    if (!changed && blocking.length === 0) return true;
+    const day = localDate(now, member.dayTimezone);
+    let push = false;
+    let updated: Message | null = null;
+    await db.transaction(async (tx) => {
+      await readLodiPrefs(tx, orgId, userId, true);
+      const claimed = await claimDigestPush(tx, orgId, day, blocking, last.id);
+      const [current] = await tx
+        .select({ meta: messages.meta })
+        .from(messages)
+        .where(and(eq(messages.orgId, orgId), eq(messages.id, last.id)));
+      if (!current) return;
+      const meta = { ...current.meta };
+      if (changed) meta.actionCard = cardOf(userId, ids, last.why);
+      if (claimed) {
+        push = true;
+        meta.forUserId = userId;
+        await enqueue(tx, {
+          orgId,
+          kind: "notifications.message",
+          payload: { messageId: last.id },
+          dedupeKey: `notifications.message:${last.id}:digest:${day}`,
+          maxAttempts: 4,
+        });
+      }
+      if (changed || claimed) {
+        const [row] = await tx
+          .update(messages)
+          .set({ meta })
+          .where(and(eq(messages.orgId, orgId), eq(messages.id, last.id)))
+          .returning();
+        updated = row ?? null;
+      }
+    });
+    if (updated && deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(updated));
+    return push || changed || open(await fresh(db));
   }
   const day = localDate(now, member.dayTimezone);
   /** Takes one of the day's places, inside the post's transaction: a post that fails gives it back. */
@@ -186,7 +277,7 @@ export async function postApprovalsDigest(
       if (await saidOnce(tx, orgId, `approvals_digest.day:${userId}:${day}:${n}`)) return true;
     return false;
   };
-  const posted = await postFromLodi(deps, orgId, userId, {
+  const post: LodiPost = {
     bodyCode: "action_approvals",
     meta: { actionCard: cardOf(userId, waiting) },
     push: false,
@@ -194,10 +285,13 @@ export async function postApprovalsDigest(
     // workers post one after the other and the second sees the first one's card.
     posted: async (tx) => {
       await readLodiPrefs(tx, orgId, userId, true);
-      return open(await fresh(tx)) || !(await placeLeft(tx));
+      if (open(await fresh(tx)) || !(await placeLeft(tx))) return true;
+      post.push = await claimDigestPush(tx, orgId, day, blocking);
+      return false;
     },
     lodi,
-  });
+  };
+  const posted = await postFromLodi(deps, orgId, userId, post);
   // Not posted: another worker's card holds them, or the day's places are spent and none does.
   return posted !== null || open(await fresh(db));
 }

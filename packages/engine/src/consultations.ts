@@ -52,7 +52,7 @@ import { deliverNoticeToRun, resumeRunWithResult } from "./run-resume";
 import { inConversationRun } from "./run-scope";
 import { runState } from "./run-state";
 import { tellAgentStopped } from "./run-stopped";
-import { type ArtifactLink, REPLY_FILES_MAX } from "./run-tools";
+import { type ApprovalCardLink, type ArtifactLink, REPLY_FILES_MAX } from "./run-tools";
 import {
   type AgentRun,
   continuableEnd,
@@ -2201,9 +2201,10 @@ export async function onConsultedRunFinished(
   run: { id: string; orgId: string },
   status: "done" | "failed" | "canceled" | "waiting_approval" | "waiting_input",
   error?: string,
+  approvalCards: readonly ApprovalCardLink[] = [],
 ) {
   if (status === "waiting_approval" || status === "waiting_input") {
-    await announceConsultationChange(deps, run).catch(() => {});
+    await announceConsultationChange(deps, run, approvalCards).catch(() => {});
     const askers = await deps.db
       .selectDistinct({ id: agentConsultations.askerRunId })
       .from(agentConsultations)
@@ -2997,6 +2998,7 @@ async function exchangeMessages(
 export async function announceConsultationChange(
   deps: { db: Database; pubsub?: PubSub },
   run: { id: string; orgId: string },
+  approvalCards: readonly ApprovalCardLink[] = [],
 ) {
   if (!deps.pubsub) return;
   const rows = await deps.db
@@ -3024,6 +3026,7 @@ export async function announceConsultationChange(
       threadId: replyThreadOf(r),
       runId: r.runId,
       consultationId: r.id,
+      ...(approvalCards.length > 0 ? { approvalCards: [...approvalCards] } : {}),
     }).catch(() => {});
   }
 }

@@ -141,6 +141,7 @@ describe("a personal workspace's sidebar", () => {
       .map((l) => l.querySelector(".ac-menu__label")?.firstChild?.textContent);
     expect(names).toEqual([
       "Início",
+      "Aprovações",
       "Drive",
       "Calendário",
       "Tarefas",
@@ -155,6 +156,21 @@ describe("a personal workspace's sidebar", () => {
     expect(within(menu).getByRole("button", { name: /Ir para/ })).toBeTruthy();
     // One line a tool, its name alone: every row of More one height, none wrapping a line under its name.
     expect(menu.querySelector(".ac-menu__desc")).toBeNull();
+  });
+
+  test("approvals default to auto in a personal workspace: in sight with a pending count while one waits", async () => {
+    const state = personal();
+    const waiting = state.approvals[0];
+    if (!waiting) throw new Error("no approval seed");
+    Object.assign(waiting, { status: "pending", canDecide: true });
+    await go(state);
+    const rows = [...nav().querySelectorAll(".sidebar__tools .sidebar__item-label")].map((l) => l.textContent);
+    expect(rows).toEqual(["Caixa de entrada", "Aprovações", "Loja de apps"]);
+    const link = within(nav()).getByRole("link", { name: /^Aprovações/ });
+    expect(link.getAttribute("href")).toBe(`/org/${ORG_ID}/approvals`);
+    expect(link.getAttribute("data-unread")).toBeNull();
+    expect(link.querySelector(".sidebar__unread")?.textContent).toBe("1");
+    expect(link.querySelector(".sidebar__unread")?.getAttribute("aria-label")).toBe("1 aprovação pendente");
   });
 
   test("a tool set to show when there's something comes into sight beside the inbox while something waits", async () => {

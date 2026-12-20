@@ -434,6 +434,46 @@ export const actionHash = (action: {
 }) => sha256(canonicalJson(action));
 
 export const APPROVAL_TTL_MS = 24 * 3600_000;
+/** Low-risk planning, research or scoping approvals wait longer (overridable by `APPROVAL_PLANNING_TTL_HOURS`). */
+export const APPROVAL_LOW_RISK_TTL_MS = 72 * 3600_000;
+export const APPROVAL_PLANNING_TTL_HOURS = 72;
+/** Asking for a decision is the one tool whose approval can take the low-risk TTL. */
+const REQUEST_APPROVAL_TOOL = "request_approval";
+/** High-risk words in an approval's text: store writes/listings, price/stock edits, deletes, deploy-ish actions, sends, money, keys, permissions. */
+const HIGH_RISK_APPROVAL_TEXT =
+  /写店|店铺|上架|上新|下架|改价|调价|价格|库存|删除|合并|部署|回滚|推送|发邮件|发送邮件|邮件通知|发消息|发送消息|通知客户|外发|付款|支付|密钥|私钥|凭证|权限|\b(?:merge|deploy|rollback|revert|push|delete|remove|destroy|drop|publish|release|launch|listing|price|pricing|inventory|stock|send|email|mail|message|dm|payment|pay|invoice|billing|refund|secret|key|keys|token|credential|credentials|password|permission|permissions|access|admin)\b/i;
+
+/** `APPROVAL_PLANNING_TTL_HOURS` as a positive finite number of hours, else the default 72. */
+export function approvalPlanningTtlHours(env: Record<string, string | undefined> = process.env): number {
+  const raw = env.APPROVAL_PLANNING_TTL_HOURS;
+  if (raw === undefined || raw.trim() === "") return APPROVAL_PLANNING_TTL_HOURS;
+  const hours = Number(raw);
+  return Number.isFinite(hours) && hours > 0 ? hours : APPROVAL_PLANNING_TTL_HOURS;
+}
+
+/**
+ * How long an approval waits: high-risk actions (and every tool but `request_approval`) keep the 24h TTL; a
+ * low-risk `request_approval` (planning, research, scoping) takes the configurable 72h TTL, unless its parameters
+ * name a high-risk action.
+ */
+export function approvalTtlMs(
+  tool: string | { name: string },
+  params: unknown,
+  isHighRisk: boolean,
+  env: Record<string, string | undefined> = process.env,
+): number {
+  const name = typeof tool === "string" ? tool : tool.name;
+  if (isHighRisk || name !== REQUEST_APPROVAL_TOOL) return APPROVAL_TTL_MS;
+  let text = "";
+  try {
+    text = typeof params === "string" ? params : JSON.stringify(params ?? {});
+  } catch {
+    text = String(params);
+  }
+  if (HIGH_RISK_APPROVAL_TEXT.test(text)) return APPROVAL_TTL_MS;
+  return approvalPlanningTtlHours(env) * 3600_000;
+}
+
 /** How much of a call's `describe().detail` an approval card keeps. */
 export const APPROVAL_DETAIL_CHARS = 2000;
 const TOOL_NAME = /^[a-zA-Z0-9_-]{1,64}$/;
@@ -1042,6 +1082,7 @@ export function createToolGateway(deps: {
     const unasked = unaskedAtNever(level, tool, authority);
     const described = tool.describe?.(input) ?? { title: tool.name, detail: canonicalJson(input) };
     const connectionId = tool.connectionId ?? null;
+    const risky = highRisk(tool.name, tool.scope, ownToolName(tool));
     const [approval] = await ctx.db
       .insert(approvals)
       .values({
@@ -1062,9 +1103,9 @@ export function createToolGateway(deps: {
         ownerUserId: owner.ownerUserId,
         ownerRoleId: owner.ownerRoleId,
         requestedByUserId: authority.personId,
-        highRisk: highRisk(tool.name, tool.scope, ownToolName(tool)),
-        // Decided by its time at the latest (else its run asks then), and within a day like any request.
-        expiresAt: new Date(Math.min(slot.runAt.getTime(), now().getTime() + APPROVAL_TTL_MS)),
+        highRisk: risky,
+        // Decided by its time at the latest (else its run asks then), and within its TTL (24h, or 72h for low-risk planning).
+        expiresAt: new Date(Math.min(slot.runAt.getTime(), now().getTime() + approvalTtlMs(tool.name, input, risky))),
         // One exact action for one run's time: approving it ahead is for that time only.
         approveAlwaysOff: "once",
         routineId: slot.routineId,
@@ -2143,6 +2184,7 @@ export function createToolGateway(deps: {
           ? await tool.cardDetail(call.input, ctx).catch(() => described.detail ?? "")
           : (described.detail ?? "");
         const connectionId = tool.connectionId ?? null;
+        const risky = highRisk(tool.name, tool.scope, ownToolName(tool));
         const [approval] = await ctx.db
           .insert(approvals)
           .values({
@@ -2164,13 +2206,13 @@ export function createToolGateway(deps: {
             origin: authority ? approvalOrigin(authority) : null,
             ownerUserId: owner.ownerUserId,
             ownerRoleId: owner.ownerRoleId,
-            expiresAt: new Date(now().getTime() + APPROVAL_TTL_MS),
+            expiresAt: new Date(now().getTime() + approvalTtlMs(tool.name, params, risky)),
             approveAlways: remember,
             // Not offered: why, for the card. A path that asks without a kind for a reason of its own says `once`.
             approveAlwaysOff: remember ? null : (alwaysOffAt(tool, call.input, authority, level) ?? "once"),
             approvers: asked?.approvers ?? null,
             requestedByUserId: authority ? (authority.personId ?? routineCreatorOf(authority)) : null,
-            highRisk: highRisk(tool.name, tool.scope, ownToolName(tool)),
+            highRisk: risky,
           })
           .onConflictDoNothing()
           .returning();

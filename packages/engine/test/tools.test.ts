@@ -3,8 +3,14 @@ import { asc, eq, schema } from "@agenteschat/db";
 import { issuedBy } from "@agenteschat/db/testing";
 import { textOf } from "@agenteschat/providers";
 import {
+  APPROVAL_LOW_RISK_TTL_MS,
+  APPROVAL_PLANNING_TTL_HOURS,
+  APPROVAL_TTL_MS,
   actionHash,
+  approvalPlanningTtlHours,
+  approvalTtlMs,
   canonicalJson,
+  createApprovalRequestToolSource,
   createJobHandlers,
   createToolGateway,
   decideApproval,
@@ -32,6 +38,76 @@ afterEach(() => f?.close());
 
 /** The agent's required reason for an action that asks a person (ADR 0053 §8). */
 const WHY = "The tests pass on main and the PR was reviewed: merging closes the release ticket.";
+
+describe("approval TTLs", () => {
+  const HOUR = 3_600_000;
+  test("low-risk planning gets 72h (overridable), high-risk actions and words keep 24h", () => {
+    expect(APPROVAL_LOW_RISK_TTL_MS).toBe(72 * HOUR);
+    expect(APPROVAL_PLANNING_TTL_HOURS).toBe(72);
+    expect(APPROVAL_TTL_MS).toBe(24 * HOUR);
+    expect(approvalTtlMs("request_approval", { summary: "立项调研新市场", details: "输出规划方案" }, false)).toBe(
+      72 * HOUR,
+    );
+    for (const high of [
+      "写店铺并上架新品",
+      "修改价格和库存",
+      "删除旧数据",
+      "merge this PR",
+      "deploy to production",
+      "rollback release",
+      "push to main",
+      "发送邮件给客户",
+      "对外发送消息",
+      "付款并支付发票",
+      "修改密钥和权限",
+    ]) {
+      expect(approvalTtlMs("request_approval", { summary: high }, false)).toBe(24 * HOUR);
+    }
+    expect(approvalTtlMs("request_approval", { summary: "立项调研" }, true)).toBe(24 * HOUR);
+    expect(approvalTtlMs("github_merge_pr", { repo: "a/b", pr: 1 }, false)).toBe(24 * HOUR);
+    expect(approvalPlanningTtlHours({ APPROVAL_PLANNING_TTL_HOURS: "96" })).toBe(96);
+    expect(approvalTtlMs("request_approval", { summary: "调研" }, false, { APPROVAL_PLANNING_TTL_HOURS: "48" })).toBe(
+      48 * HOUR,
+    );
+    for (const bad of ["0", "-3", "nope", "Infinity", ""])
+      expect(approvalPlanningTtlHours({ APPROVAL_PLANNING_TTL_HOURS: bad })).toBe(72);
+  });
+
+  test("request_approval stores 72h for planning and 24h when its text names a high-risk action", async () => {
+    for (const [summary, expected] of [
+      ["立项调研：梳理新市场并给出规划方案", 72 * HOUR],
+      ["写店上架新品并修改价格", 24 * HOUR],
+    ] as const) {
+      f = await setup({
+        toolSources: [createApprovalRequestToolSource()],
+        reply: (req) => {
+          const last = JSON.stringify(req.messages.at(-1)?.content);
+          if (last.includes("tool_result")) return { chunks: ["Ok."] };
+          if (last.includes("peça a aprovação"))
+            return {
+              chunks: [],
+              toolUses: [
+                {
+                  name: "request_approval",
+                  input: { why: WHY, summary, details: "Plan the work and confirm before acting." },
+                },
+              ],
+            };
+          return { chunks: ["Feito."] };
+        },
+      });
+      await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+        body: "@dev peça a aprovação",
+      });
+      await drainOutbox(f.db, f.handlers);
+      const [approval] = await f.db.select().from(schema.approvals);
+      expect(approval?.tool).toBe("request_approval");
+      expect((approval?.expiresAt.getTime() ?? 0) - (approval?.createdAt.getTime() ?? 0)).toBeCloseTo(expected, -4);
+      await f.close();
+      f = undefined as unknown as Fixture;
+    }
+  });
+});
 
 describe("validateJson", () => {
   const schemaDef = {

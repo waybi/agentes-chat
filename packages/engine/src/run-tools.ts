@@ -22,6 +22,7 @@ import { type PendingFeedbackOffer, pendingFeedbackOfferOf } from "./feedback-of
 import { pgSafeStringify } from "./format";
 import type { Judge } from "./judge";
 import { queueLiveActivityRun } from "./live-activity-queue";
+import { appPageLink, messageLink } from "./message-links";
 import { insertMessage, type Message, messageView } from "./messages";
 import { notifyMissionApproval } from "./mission-tools";
 import { notifyQuestion } from "./notification-producers";
@@ -952,6 +953,17 @@ export interface PauseRequests {
   secretRequestIds: string[];
 }
 
+/** Where a consulted run's approval card landed in another conversation, and its clickable links. */
+export interface ApprovalCardLink {
+  approvalId: string;
+  messageId: string;
+  channelId: string;
+  threadRootId: string;
+  title: string;
+  directLink: string;
+  messageLink: string;
+}
+
 /** The cards one pause posted (in the caller's transaction): `publishPauseCards` announces them after the commit. */
 export interface PostedPause {
   messages: Message[];
@@ -962,6 +974,8 @@ export interface PostedPause {
   withReceipts: string[];
   /** Older requests the new ones replaced (`supersedeApprovals`). */
   superseded: Approval[];
+  /** Cross-conversation approval cards delivered to the asker's conversation (`consultationOrigin`). */
+  approvalCards: ApprovalCardLink[];
 }
 
 /** A run's trigger, as its messages and cards read it. */
@@ -1030,6 +1044,7 @@ export async function postPauseCards(tx: Executor, run: RunRow, requests: PauseR
     secrets: [],
     withReceipts: [],
     superseded: [],
+    approvalCards: [],
   };
   if (requests.approvals.length + requests.questions.length + requests.secretRequestIds.length === 0) return out;
   const trigger = await runTriggerOf(tx, run);
@@ -1157,13 +1172,13 @@ export async function postPauseCards(tx: Executor, run: RunRow, requests: PauseR
       ...(approval.why ? { why: approval.why } : {}),
       ...(approval.origin ? { origin: approval.origin } : {}),
     };
-    const to =
-      !brief && approval.channelId !== run.channelId
-        ? {
-            channelId: approval.channelId,
-            threadId: await consultationCardThread(tx, run.orgId, run.id, approval.threadRootId),
-          }
-        : home;
+    const crossSession = !brief && approval.channelId !== run.channelId;
+    const to = crossSession
+      ? {
+          channelId: approval.channelId,
+          threadId: await consultationCardThread(tx, run.orgId, run.id, approval.threadRootId),
+        }
+      : home;
     // Several requests of the agent in one conversation share one card: this one joins it, live.
     const joined = await openApprovalCard(tx, {
       orgId: run.orgId,
@@ -1174,7 +1189,13 @@ export async function postPauseCards(tx: Executor, run: RunRow, requests: PauseR
       exceptId: approval.id,
     });
     if (joined && (await linkRunActions(tx, run.orgId, run.id, joined)) > 0) out.withReceipts.push(joined);
-    const messageId = joined ?? (await card(to, `Approval request: ${approval.title}`, meta)).id;
+    let message: Message | null = null;
+    let messageId: string;
+    if (joined) messageId = joined;
+    else {
+      message = await card(to, `Approval request: ${approval.title}`, meta);
+      messageId = message.id;
+    }
     const [linked] = await tx
       .update(approvals)
       .set({
@@ -1185,8 +1206,47 @@ export async function postPauseCards(tx: Executor, run: RunRow, requests: PauseR
       })
       .where(eq(approvals.id, approval.id))
       .returning();
-    out.approvals.push(linked ?? approval);
-    out.superseded.push(...(await supersedeApprovals(tx, linked ?? approval)));
+    const current = linked ?? approval;
+    out.approvals.push(current);
+    out.superseded.push(...(await supersedeApprovals(tx, current)));
+    if (crossSession) {
+      const directLink = appPageLink(run.orgId, `/notifications?approval=${approval.id}`);
+      const link = messageLink(run.orgId, { id: messageId, channelId: to.channelId, threadId: to.threadId });
+      const receipt: ApprovalCardLink = {
+        approvalId: approval.id,
+        messageId,
+        channelId: to.channelId,
+        threadRootId: current.threadRootId,
+        title: current.title,
+        directLink,
+        messageLink: link,
+      };
+      out.approvalCards.push(receipt);
+      const [stored] = await tx
+        .select({ meta: messages.meta })
+        .from(messages)
+        .where(and(eq(messages.orgId, run.orgId), eq(messages.id, messageId)));
+      const nextMeta = {
+        ...(stored?.meta ?? message?.meta ?? {}),
+        // A card shared by several approvals keeps the first one's id; this request's receipt has its own.
+        approvalId: stored?.meta?.approvalId ?? approval.id,
+        messageId,
+        channelId: receipt.channelId,
+        threadRootId: receipt.threadRootId,
+        title: receipt.title,
+        directLink,
+        messageLink: link,
+      };
+      await tx
+        .update(messages)
+        .set({ meta: nextMeta })
+        .where(and(eq(messages.orgId, run.orgId), eq(messages.id, messageId)));
+      if (message) message.meta = nextMeta;
+      else {
+        const local = out.messages.find((m) => m.id === messageId);
+        if (local) local.meta = nextMeta;
+      }
+    }
   }
   return out;
 }
@@ -1294,6 +1354,7 @@ export async function suspendRunForTool(
           : [],
       secretRequestIds: gated.type === "secret" ? [gated.requestId] : [],
     });
+    const card = gated.type === "approval" ? pause.approvalCards.find((c) => c.approvalId === gated.approval.id) : null;
     // The engine's resume reads the pending calls from the transcript.
     const pendingCall = {
       toolUseId: call.id,
@@ -1303,6 +1364,16 @@ export async function suspendRunForTool(
       // Asked in a turn still running: a decision before it ends resumes the run only once it ends.
       inTurn: true,
       ...(gated.type === "approval" ? { approvalId: gated.approval.id } : {}),
+      ...(card
+        ? {
+            messageId: card.messageId,
+            channelId: card.channelId,
+            threadRootId: card.threadRootId,
+            title: card.title,
+            directLink: card.directLink,
+            messageLink: card.messageLink,
+          }
+        : {}),
       ...(questionId ? { questionId, askedAt: Date.now() } : {}),
       ...(gated.type === "secret" ? { secretRequestId: gated.requestId } : {}),
       ...(gated.type === "wait" ? { waitId: gated.id } : {}),
@@ -1350,13 +1421,28 @@ export async function suspendRunForTool(
     // own events reach only the agents' DM, which nobody has open). The turn's end says it again.
     await announceAgentStatus(deps.pubsub, run.orgId, run.agentId).catch(() => {});
     await queueLiveActivityRun(deps.db, run).catch(() => {});
-    await announceConsultationChange(deps, run).catch(() => {});
+    await announceConsultationChange(deps, run, posted.pause.approvalCards).catch(() => {});
   }
 
   if (gated.type === "approval") {
+    const card = posted.pause.approvalCards.find((c) => c.approvalId === gated.approval.id);
     return {
       content: `Asked a person to approve: ${gated.approval.title}.${gated.offers ? ` ${gated.offers}` : ""} ${APPROVAL_PAUSE_NEXT}`,
-      pause: { kind: "approval", id: gated.approval.id },
+      pause: {
+        kind: "approval",
+        id: gated.approval.id,
+        ...(card
+          ? {
+              approvalId: card.approvalId,
+              messageId: card.messageId,
+              channelId: card.channelId,
+              threadRootId: card.threadRootId,
+              title: card.title,
+              directLink: card.directLink,
+              messageLink: card.messageLink,
+            }
+          : {}),
+      },
     };
   }
   if (gated.type === "secret") {

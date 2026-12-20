@@ -18,22 +18,22 @@ const inSight = (personal: boolean) =>
   sidebarItemOrder(personal).filter((id) => inSidebarList(sidebarPlace({}, id, personal), 0));
 
 describe("the sidebar's defaults by the workspace's mode (ADR 0159)", () => {
-  test("a team's: the default when no mode is given, the inbox always in sight (ADR 0218)", () => {
+  test("a team's: the default when no mode is given, the inbox and approvals always in sight", () => {
     expect(sidebarSections()).toEqual(SIDEBAR_SECTIONS);
     expect(sidebarItemOrder()).toEqual(SIDEBAR_ITEMS);
-    expect(inSight(false)).toEqual(["waiting", "threads", "issues", "drive", "team", "sourcing"]);
+    expect(inSight(false)).toEqual(["waiting", "approvals", "threads", "issues", "drive", "team", "sourcing"]);
     expect(sidebarPlace(undefined, "issues")).toBe("always");
+    expect(sidebarPlace(undefined, "approvals")).toBe("always");
   });
 
-  test("personal: every tool in More but the inbox, in sight with or without something waiting (ADR 0218)", () => {
+  test("personal: every tool in More but the inbox, approvals only while something waits (ADR 0218)", () => {
     expect(inSight(true)).toEqual(["waiting"]);
     expect(sidebarDefaults(true).waiting).toBe("always");
+    expect(sidebarDefaults(true).approvals).toBe("auto");
     expect(inSidebarList(sidebarPlace({}, "waiting", true), 2)).toBe(true);
-    // Both histories belong to the inbox.
-    for (const personal of [true, false]) {
-      expect(Object.keys(sidebarDefaults(personal))).not.toContain("approvals");
-      expect(Object.keys(sidebarDefaults(personal))).not.toContain("proposals");
-    }
+    expect(inSidebarList(sidebarPlace({}, "approvals", true), 2)).toBe(true);
+    expect(inSidebarList(sidebarPlace({}, "approvals", true), 0)).toBe(false);
+    for (const personal of [true, false]) expect(Object.keys(sidebarDefaults(personal))).not.toContain("proposals");
     for (const id of [
       "routines",
       "drive",
@@ -75,6 +75,6 @@ describe("the sidebar's defaults by the workspace's mode (ADR 0159)", () => {
   test("a saved order keeps its tools; the ones it lacks follow in the mode's order", () => {
     expect(knownToolOrder([], true)).toEqual([...PERSONAL_SIDEBAR_ITEMS]);
     expect(knownToolOrder([])).toEqual([...SIDEBAR_ITEMS]);
-    expect(knownToolOrder(["wiki"], true).slice(0, 3)).toEqual(["wiki", "waiting", "routines"]);
+    expect(knownToolOrder(["wiki"], true).slice(0, 3)).toEqual(["wiki", "waiting", "approvals"]);
   });
 });

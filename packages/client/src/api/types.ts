@@ -2305,6 +2305,17 @@ export interface ActiveRun {
 }
 
 /** Real-time channel events (packages/engine/src/events.ts, docs/adr/0010-realtime.md). */
+/** Where a consulted run's approval card landed in another conversation, and its clickable links. */
+export interface ApprovalCardLink {
+  approvalId: string;
+  messageId: string;
+  channelId: string;
+  threadRootId: string;
+  title: string;
+  directLink: string;
+  messageLink: string;
+}
+
 export type ChannelEvent =
   /** `message` is left out when too big for the server's pub/sub (read it over HTTP); its thread and run still come. */
   | {
@@ -2528,6 +2539,8 @@ export type ChannelEvent =
       threadId: string;
       runId: string;
       consultationId: string;
+      /** Cross-conversation approval cards the consulted run posted where the person asked, with their links. */
+      approvalCards?: ApprovalCardLink[];
     }
   /** A browser command waits for a shared browser profile another holds (ADR 0110); `wait: null` once it ended. */
   | {
@@ -9021,6 +9034,7 @@ export interface NoticePrefs {
 /** A tool at the top of the sidebar (`SIDEBAR_ITEMS` in packages/engine/src/sidebar-items.ts). */
 export type SidebarItem =
   | "waiting"
+  | "approvals"
   | "threads"
   | "issues"
   | "wiki"

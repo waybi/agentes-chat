@@ -410,6 +410,7 @@ import { deliverNoticeToRun } from "./run-resume";
 import { runState } from "./run-state";
 import { issueRunToolToken, revokeRunToolTokens } from "./run-tool-tokens";
 import {
+  type ApprovalCardLink,
   type ArtifactLink,
   absorbBrowserCall,
   absorbToolData,
@@ -1100,6 +1101,13 @@ export interface Transcript {
       toolUseId: string;
       name: string;
       approvalId?: string;
+      /** Where a cross-conversation approval card landed, and its links (`ApprovalCardLink`). */
+      messageId?: string;
+      channelId?: string;
+      threadRootId?: string;
+      title?: string;
+      directLink?: string;
+      messageLink?: string;
       /** `ask_user`: the question this call waits on. */
       questionId?: string;
       /** `request_secret`: the request this call waits on (ADR 0027). */
@@ -1854,6 +1862,8 @@ async function executeRunInner(
     passed?: true,
     /** `waiting_input` on its plan's limit or its budget: the apps say it answers when that renews. */
     usage?: "plan" | "budget",
+    /** Cross-conversation approval cards posted by this pause, announced to the conversation that asked. */
+    approvalCards: ApprovalCardLink[] = [],
   ) => {
     for (const id of withReceipts.splice(0)) {
       await publishMessageActions({ db, pubsub: deps.pubsub }, run.orgId, id).catch(() => {});
@@ -1955,10 +1965,33 @@ async function executeRunInner(
     if ((status === "waiting_approval" || status === "waiting_input") && !run.background)
       await releaseHeldInbox(db, deps.pubsub, run.id).catch(() => null);
     // It answered another agent's question (ADR 0034), or a task the right hand handed it: the asker hears it.
-    if (channelRow && answersHandOffs(channelRow))
-      await onConsultedRunFinished({ db, pubsub: deps.pubsub, judge: deps.context?.judge }, run, status, error).catch(
-        () => {},
-      );
+    if (channelRow && answersHandOffs(channelRow)) {
+      const cards =
+        approvalCards.length > 0
+          ? approvalCards
+          : (transcript?.pending?.calls ?? []).flatMap((c) =>
+              c.approvalId && c.messageId && c.channelId && c.threadRootId && c.title && c.directLink && c.messageLink
+                ? [
+                    {
+                      approvalId: c.approvalId,
+                      messageId: c.messageId,
+                      channelId: c.channelId,
+                      threadRootId: c.threadRootId,
+                      title: c.title,
+                      directLink: c.directLink,
+                      messageLink: c.messageLink,
+                    },
+                  ]
+                : [],
+            );
+      await onConsultedRunFinished(
+        { db, pubsub: deps.pubsub, judge: deps.context?.judge },
+        run,
+        status,
+        error,
+        cards,
+      ).catch(() => {});
+    }
     // A mission's run ended: unless it waits on a person, the mission goes on by itself a while later.
     if (status === "done" && brainPlan?.missionId && !run.background)
       await scheduleKeepGoing(db, { id: brainPlan.missionId, orgId: run.orgId }).catch(() => {});
@@ -7604,6 +7637,20 @@ async function executeRunInner(
             questions: asks,
             secretRequestIds: secretAsks,
           });
+          // A cross-conversation approval card carries where it landed and its links on the pending call.
+          for (const c of calls) {
+            if (!c.approvalId) continue;
+            const card = pause.approvalCards.find((x) => x.approvalId === c.approvalId);
+            if (!card) continue;
+            Object.assign(c, {
+              messageId: card.messageId,
+              channelId: card.channelId,
+              threadRootId: card.threadRootId,
+              title: card.title,
+              directLink: card.directLink,
+              messageLink: card.messageLink,
+            });
+          }
           t.postedUpTo = t.messages.length;
           t.postedCount += (lead ? 1 : 0) + pause.messages.length;
           await saveTranscript(tx, t);
@@ -7625,7 +7672,7 @@ async function executeRunInner(
         const waitingFor =
           asks.length > 0 || secretAsks.length > 0 || waits.length > 0 ? "waiting_input" : "waiting_approval";
         await publishChannelEvent(deps.pubsub, event(waitingFor));
-        await finished(waitingFor);
+        await finished(waitingFor, undefined, undefined, undefined, undefined, undefined, posted.pause.approvalCards);
         return;
       }
 

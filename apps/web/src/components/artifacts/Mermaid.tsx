@@ -141,7 +141,7 @@ export function MermaidOrCode({ text }: { text: string }) {
       text={text}
       previewSrc={drawing?.src}
       previewAlt={alt}
-      previewWidth={drawing?.width}
+      previewWidth={drawing?.width ?? undefined}
       action={
         draw && (
           <Button variant="ghost" size="sm" onClick={draw}>

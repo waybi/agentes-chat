@@ -39,6 +39,7 @@ import {
 import type { MessageView, ReactionCount } from "./messages";
 import { isQuietNotice } from "./notices";
 import { stripSentinel } from "./reply-policy";
+import type { ApprovalCardLink } from "./run-tools";
 import type { TeamProposalCard } from "./team-proposals";
 import { redactCredentials } from "./tool-detail";
 import type { WorkView } from "./works";
@@ -240,6 +241,8 @@ export type ChannelEvent =
       threadId: string | null;
       runId: string;
       consultationId: string;
+      /** Cross-conversation approval cards the consulted run posted where the person asked, with their links. */
+      approvalCards?: ApprovalCardLink[];
     }
   /**
    * The agent started a tool call (`tool` = its name; `connector` = the app, for MCP tools) or finished (`tool: null`,
