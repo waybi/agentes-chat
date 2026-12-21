@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-22
+- Superseded in part by: ADR 0313 (the Approvals sidebar entry of §5)
 - Extends: ADR 0172 (what waits on me: one count, one list), ADR 0071 (a click on a notification opens it as the
   inbox does)
 - Code: web `apps/web/src/pages/NotificationsPage.tsx` (`InboxRow`, `InboxRead`, `HistoryRead`, the filter menu),
@@ -38,7 +39,8 @@ buttons, so a few waiting items filled the screen.
    and the inbox's count adds them (`useInboxWaiting`). The page of all proposals stays, in More.
 5. **One entry in the sidebar.** The tool that was "Waiting on you" is the inbox: always in sight, its count what
    waits on the person, its name bold while something is unread. Approvals is no longer a tool (a saved place for it
-   is ignored), and the bell is gone.
+   is ignored), and the bell is gone. (Superseded by ADR 0313: Approvals is a counted tool again, team default
+   `always` and personal default `auto`, opening the /org/$orgId/approvals redirect to the waiting inbox.)
 6. **The phone.** The Activity tab is the inbox: what waits is rows of the list, the filters are the bar's menu, and
    a request or a question opens on a pushed screen with the decision at its foot, where a request was a sheet and a
    question went to its conversation. A device's notice keeps its card, since it is decided on it.

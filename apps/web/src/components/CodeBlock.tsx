@@ -31,15 +31,7 @@ const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
  * - Supports wheel/pinch zoom anchored at cursor, pointer drag-to-pan, double-click Fit <-> 1:1 toggle,
  *   and a compact floating zoom bar.
  */
-function DiagramCanvas({
-  src,
-  alt,
-  naturalWidthHint,
-}: {
-  src: string;
-  alt: string;
-  naturalWidthHint?: number;
-}) {
+function DiagramCanvas({ src, alt, naturalWidthHint }: { src: string; alt: string; naturalWidthHint?: number }) {
   const stageRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
@@ -50,24 +42,21 @@ function DiagramCanvas({
   const viewRef = useRef(view);
   viewRef.current = view;
 
-  const computeFit = useCallback(
-    (imgSize: { w: number; h: number } | null) => {
-      const stage = stageRef.current;
-      if (!stage || !imgSize || imgSize.w <= 0 || imgSize.h <= 0) return null;
-      const vw = stage.clientWidth;
-      const vh = stage.clientHeight;
-      if (vw <= 0 || vh <= 0) return null;
-      const padX = 56;
-      const padY = 84;
-      const fitScale = clampZoom(Math.min((vw - padX) / imgSize.w, (vh - padY) / imgSize.h, 1.5));
-      return {
-        scale: fitScale,
-        x: (vw - imgSize.w * fitScale) / 2,
-        y: (vh - imgSize.h * fitScale) / 2,
-      };
-    },
-    [],
-  );
+  const computeFit = useCallback((imgSize: { w: number; h: number } | null) => {
+    const stage = stageRef.current;
+    if (!stage || !imgSize || imgSize.w <= 0 || imgSize.h <= 0) return null;
+    const vw = stage.clientWidth;
+    const vh = stage.clientHeight;
+    if (vw <= 0 || vh <= 0) return null;
+    const padX = 56;
+    const padY = 84;
+    const fitScale = clampZoom(Math.min((vw - padX) / imgSize.w, (vh - padY) / imgSize.h, 1.5));
+    return {
+      scale: fitScale,
+      x: (vw - imgSize.w * fitScale) / 2,
+      y: (vh - imgSize.h * fitScale) / 2,
+    };
+  }, []);
 
   const fitToView = useCallback(
     (overrideSize?: { w: number; h: number }) => {
@@ -210,6 +199,8 @@ function DiagramCanvas({
       <div
         ref={stageRef}
         className={cx("diagram-canvas__stage", dragging && "diagram-canvas__stage--dragging")}
+        role="img"
+        aria-label={alt}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
@@ -367,24 +358,17 @@ export function CodeBlock({
         </span>
       </div>
       {drawing ? (
-        <div
+        <Button
+          variant="bare"
           className="code-card__preview code-card__preview--clickable"
-          role="button"
-          tabIndex={0}
           aria-label={t("common.fullScreen")}
           onClick={expand}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              expand();
-            }
-          }}
         >
           {drawing}
           <span className="code-card__preview-hint" aria-hidden="true">
             点击全屏查看
           </span>
-        </div>
+        </Button>
       ) : (
         <pre className="code-card__code" data-wrap={pretty || undefined}>
           <code>
@@ -402,7 +386,7 @@ export function CodeBlock({
         actions={
           <>
             {hasPreview && (
-              <div className="code-viewer__seg" role="group" aria-label="视图切换">
+              <fieldset className="code-viewer__seg" aria-label="视图切换">
                 <button
                   type="button"
                   className={cx("code-viewer__seg-btn", !code && "is-active")}
@@ -419,7 +403,7 @@ export function CodeBlock({
                 >
                   源码
                 </button>
-              </div>
+              </fieldset>
             )}
             {!drawing && (
               <Button variant="ghost" size="sm" aria-pressed={wrap} onClick={() => setWrap((w) => !w)}>
@@ -435,14 +419,10 @@ export function CodeBlock({
           </>
         }
       >
-        <DialogBody className={cx("code-viewer__body", drawing && previewSrc && "code-viewer__body--canvas")}>
+        <DialogBody className={cx("code-viewer__body", Boolean(drawing && previewSrc) && "code-viewer__body--canvas")}>
           {drawing ? (
             previewSrc ? (
-              <DiagramCanvas
-                src={previewSrc}
-                alt={previewAlt ?? label}
-                naturalWidthHint={previewWidth}
-              />
+              <DiagramCanvas src={previewSrc} alt={previewAlt ?? label} naturalWidthHint={previewWidth} />
             ) : (
               <div className="code-viewer__preview">{drawing}</div>
             )

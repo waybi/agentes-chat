@@ -96,7 +96,10 @@ export function SourcingWorkbenchPage() {
 
   useEffect(() => {
     if (!tierMenu && !marginTipOpen) return;
-    const onGlobalClick = () => {
+    const onGlobalClick = (event: MouseEvent) => {
+      if (event.target instanceof Element && event.target.closest(".sourcing-tip-popover, .sourcing-tier-popover")) {
+        return;
+      }
       setTierMenu(null);
       setMarginTipOpen(false);
     };
@@ -383,7 +386,7 @@ export function SourcingWorkbenchPage() {
           <div className="sourcing-stack">
             {/* Single-Row Linear-style Quick Filter + Search + Sort Bar */}
             <div className="sourcing-command-bar">
-              <div className="sourcing-segmented" role="group" aria-label="快捷筛选">
+              <fieldset className="sourcing-segmented" aria-label="快捷筛选">
                 {quickPills.map((pill) => (
                   <button
                     key={pill.id}
@@ -398,7 +401,7 @@ export function SourcingWorkbenchPage() {
                     {pill.label}
                   </button>
                 ))}
-              </div>
+              </fieldset>
 
               <div className="sourcing-command-bar__right">
                 <div className="sourcing-command-bar__search">
@@ -492,11 +495,7 @@ export function SourcingWorkbenchPage() {
                             <span className="sourcing-th-tip__badge">?</span>
                           </button>
                           {marginTipOpen ? (
-                            <div
-                              className="sourcing-tip-popover"
-                              role="tooltip"
-                              onClick={(e) => e.stopPropagation()}
-                            >
+                            <div className="sourcing-tip-popover" role="tooltip">
                               <div className="sourcing-tip-popover__title">预估净利率（粗算口径）</div>
                               <p className="sourcing-tip-popover__body">{ROUGH_MARGIN_DISCLAIMER}</p>
                             </div>
@@ -596,7 +595,7 @@ export function SourcingWorkbenchPage() {
 
       {/* Linear-style Floating Obsidian Bulk Action Dock */}
       {selectedIds.size > 0 ? (
-        <div className="sourcing-bulk-dock" role="region" aria-label="批量操作">
+        <section className="sourcing-bulk-dock" aria-label="批量操作">
           <span className="sourcing-bulk-dock__count">已选 {selectedIds.size} 项</span>
           <span className="sourcing-bulk-dock__divider" aria-hidden="true" />
           <button
@@ -632,17 +631,12 @@ export function SourcingWorkbenchPage() {
           >
             <Icon name="close" size={14} />
           </button>
-        </div>
+        </section>
       ) : null}
 
       {/* Floating Tier Popover Menu (replaces clunky table <select>) */}
       {tierMenu ? (
-        <div
-          className="sourcing-tier-popover"
-          style={{ top: tierMenu.top, left: tierMenu.left }}
-          role="menu"
-          onClick={(e) => e.stopPropagation()}
-        >
+        <div className="sourcing-tier-popover" style={{ top: tierMenu.top, left: tierMenu.left }} role="menu">
           <button
             type="button"
             className="sourcing-tier-popover__item"
@@ -744,8 +738,7 @@ function WorkbenchRow({
   const barWidth = profit ? Math.max(6, Math.min(100, (profit.netMarginPct / 50) * 100)) : 0;
 
   const costBasis = product.negotiatedFloorPrice ?? product.publicFloorPrice;
-  const costKind =
-    product.negotiatedFloorPrice !== null ? "实谈" : product.publicFloorPrice !== null ? "公开" : null;
+  const costKind = product.negotiatedFloorPrice !== null ? "实谈" : product.publicFloorPrice !== null ? "公开" : null;
 
   return (
     <tr

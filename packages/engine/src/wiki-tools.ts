@@ -174,6 +174,8 @@ export function createWikiToolSource(deps: Omit<WikiDeps, "db">): ToolSource {
         type: "object",
         properties: {
           page: pageRef,
+          slug: pageRef,
+          title: pageRef,
           offset: {
             type: "integer",
             minimum: 0,
@@ -181,19 +183,26 @@ export function createWikiToolSource(deps: Omit<WikiDeps, "db">): ToolSource {
             description: "Resume at the returned character offset.",
           },
         },
-        required: ["page"],
         additionalProperties: false,
       },
       async execute(input, ctx) {
+        const ref = (str(input.page) || str(input.slug) || str(input.title)).trim();
+        if (!ref) {
+          return {
+            content: 'Invalid input: specify the wiki page in "page" (title or slug).',
+            isError: true,
+            data: { code: "tool.invalid_input" },
+          };
+        }
         try {
           const actor = await wikiActorOfCall(ctx);
           if (
-            (await wikiPageHeld(ctx.db, actor, ctx.orgId, str(input.page))) &&
+            (await wikiPageHeld(ctx.db, actor, ctx.orgId, ref)) &&
             (await sendHeldToDm({ db: ctx.db, pubsub: deps.pubsub }, heldRun(ctx)))
           ) {
             return { content: RESTRICTED_HERE };
           }
-          const p = await getWikiPage(ctx.db, actor, ctx.orgId, str(input.page));
+          const p = await getWikiPage(ctx.db, actor, ctx.orgId, ref);
           await recordWikiReads(ctx.db, {
             orgId: ctx.orgId,
             agentId: ctx.agentId,
@@ -218,7 +227,7 @@ export function createWikiToolSource(deps: Omit<WikiDeps, "db">): ToolSource {
               .join("\n\n"),
           };
         } catch (error) {
-          return pageFailed(error, ctx, str(input.page));
+          return pageFailed(error, ctx, ref);
         }
       },
     },

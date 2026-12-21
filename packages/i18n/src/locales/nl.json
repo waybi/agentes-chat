@@ -9068,6 +9068,10 @@
       "label": "Taken lezen",
       "description": "Taken bekijken en lezen."
     },
+    "approvals_read": {
+      "label": "Openstaande goedkeuringen lezen",
+      "description": "Openstaande goedkeuringen als afgeschermde samenvattingen weergeven, alleen-lezen."
+    },
     "calendar_read": {
       "label": "Agenda bekijken",
       "description": "Afspraken en vrije tijd bekijken."
@@ -16088,6 +16092,7 @@
       "list_issue_columns": "Bordkolommen tonen",
       "request_public_link": "Openbare link aanvragen",
       "list_issues": "Issues weergeven",
+      "list_pending_approvals": "Openstaande goedkeuringen weergeven",
       "search_issues": "Issues zoeken",
       "update_issue": "Issue bijwerken",
       "issue_write": "Issue maken of bijwerken",
@@ -21947,6 +21952,10 @@
     "list_issues": {
       "label": "Taken bekijken",
       "description": "Toont en opent taken."
+    },
+    "list_pending_approvals": {
+      "label": "Openstaande goedkeuringen bekijken",
+      "description": "Toont openstaande goedkeuringen als afgeschermde samenvattingen, alleen-lezen."
     },
     "create_issue": {
       "label": "Taak maken",

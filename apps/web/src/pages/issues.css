@@ -2339,3 +2339,283 @@ html:not([data-pointer]) .task-talk__summary:focus-visible {
     flex: 1;
   }
 }
+
+/* ── Filter dialog (IssuesToolbar): all-in-one-screen modal ─────────────── */
+.issues-filter-dialog__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0 var(--dialog-pad) 12px;
+  border-bottom: 1px solid var(--line);
+}
+.issues-filter-dialog__search {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.issues-filter-dialog__quick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.issues-filter-dialog__body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-top: 16px;
+}
+.issues-filter-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.issues-filter-section__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.issues-filter-section__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink2);
+}
+.issues-filter-section__count {
+  font-weight: 500;
+  color: var(--faint);
+}
+.issues-filter-section__clear {
+  font-size: 12px;
+}
+.issues-filter-empty {
+  margin: 0;
+  padding: 16px 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--faint);
+}
+
+/* Multi-column assignee grid: 4 columns on desktop so every assignee fits in one screen. */
+.issues-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 900px) {
+  .issues-filter-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .issues-filter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 420px) {
+  .issues-filter-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.issues-filter-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border-radius: var(--radius-md);
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line2);
+  transition:
+    box-shadow 0.14s ease,
+    background-color 0.14s ease,
+    opacity 0.14s ease;
+}
+.issues-filter-card:hover {
+  background: color-mix(in srgb, var(--ink) 3%, var(--raised));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 28%, transparent);
+}
+.issues-filter-card.is-checked {
+  background: color-mix(in srgb, var(--ink) 5%, var(--raised));
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+.issues-filter-card.is-muted {
+  opacity: 0.6;
+}
+.issues-filter-card.is-muted:hover,
+.issues-filter-card.is-muted:focus-within {
+  opacity: 1;
+}
+.issues-filter-card__main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+html:not([data-pointer]) .issues-filter-card__main:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.issues-filter-card__box {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  background: var(--field-bg, var(--raised));
+  box-shadow: inset 0 0 0 1.5px var(--line2);
+  color: var(--raised);
+  transition:
+    background-color 0.12s ease,
+    box-shadow 0.12s ease;
+}
+.issues-filter-card__box.is-checked {
+  background: var(--ink);
+  box-shadow: none;
+}
+.issues-filter-card__avatar {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+}
+.issues-filter-card__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--ink2);
+}
+.issues-filter-card.is-checked .issues-filter-card__name {
+  font-weight: 600;
+  color: var(--ink);
+}
+.issues-filter-card__count {
+  flex: none;
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--sunken);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: center;
+  transition: opacity 0.12s ease;
+}
+.issues-filter-card__count.is-zero {
+  background: transparent;
+  color: var(--faint);
+}
+.issues-filter-card__only {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--raised);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+.issues-filter-card:hover .issues-filter-card__only,
+.issues-filter-card__only:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+.issues-filter-card:hover .issues-filter-card__count,
+.issues-filter-card:has(.issues-filter-card__only:focus-visible) .issues-filter-card__count {
+  opacity: 0;
+}
+
+/* Priority & Labels row below the assignee grid */
+.issues-filter-bottom {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 720px) {
+  .issues-filter-bottom {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+}
+.issues-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.issues-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line2);
+  color: var(--ink2);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 18px;
+  cursor: pointer;
+  transition:
+    background-color 0.12s ease,
+    box-shadow 0.12s ease,
+    color 0.12s ease,
+    opacity 0.12s ease;
+}
+.issues-filter-pill:hover {
+  background: color-mix(in srgb, var(--ink) 4%, var(--raised));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 30%, transparent);
+  color: var(--ink);
+}
+.issues-filter-pill.is-checked {
+  background: var(--ink);
+  box-shadow: none;
+  color: var(--raised);
+}
+.issues-filter-pill.is-muted {
+  opacity: 0.6;
+}
+.issues-filter-pill.is-muted:hover {
+  opacity: 1;
+}
+.issues-filter-pill__count {
+  font-size: 11px;
+  opacity: 0.7;
+}
+html:not([data-pointer]) .issues-filter-pill:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}

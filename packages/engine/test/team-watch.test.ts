@@ -14,6 +14,7 @@ import {
   renderPush,
   routineFailureEnd,
   runRoutineNow,
+  setLodiPrefs,
   wakeSnoozedNotifications,
 } from "../src";
 import { APPROVALS_DIGEST_JOB, approvalsDigestLane } from "../src/approvals-digest";
@@ -1205,12 +1206,13 @@ describe("what it reminds of", () => {
     const read = await ask(f.owner.id, ago(6 * HOUR), { readAt: ago(HOUR) });
     const recent = await ask(f.owner.id, ago(HOUR));
     await watch();
-    expect((await reread(oldest.id)).latest).toMatchObject({ reminder: true, still: 2 });
+    expect((await reread(oldest.id)).latest).toMatchObject({ reminder: true, still: 3 });
     expect((await reread(oldest.id)).updatedAt.getTime()).toBe(NOW.getTime());
     // Reminded with the first one: marked, not moved, so no second push.
     expect((await reread(other.id)).latest.reminder).toBe(true);
     expect((await reread(other.id)).updatedAt.getTime()).toBe(other.updatedAt.getTime());
-    expect((await reread(read.id)).latest.reminder).toBeUndefined();
+    // Opened but still waiting: it is reminded too, and stays read.
+    expect((await reread(read.id)).latest.reminder).toBe(true);
     expect((await reread(read.id)).readAt).not.toBeNull();
     expect((await reread(recent.id)).latest.reminder).toBeUndefined();
 
@@ -1239,7 +1241,7 @@ describe("what it reminds of", () => {
     expect((await reread(row.id)).latest.reminder).toBe(true);
   });
 
-  test("one push a day, to the person alone, and only for what they have not read", async () => {
+  test("one push a day to the person, and an opened ask still reminder-worthy", async () => {
     f = await setup({ rightHand: true });
     const admin = await addMember(f.db, f.org.id, "admin", "bia");
     for (const user of [f.owner, admin])
@@ -1248,7 +1250,7 @@ describe("what it reminds of", () => {
         platform: "ios",
         locale: "pt-BR",
       });
-    // One ask told to both: the owner left it unread, the admin read it.
+    // One ask told to both: the owner left it unread, the admin read it (still waiting on them).
     const mine = await ask(f.owner.id, ago(8 * HOUR), { groupKey: "agent_question:shared" });
     const theirs = await ask(admin.id, ago(8 * HOUR), { groupKey: "agent_question:shared", readAt: ago(HOUR) });
     await ask(f.owner.id, ago(6 * HOUR));
@@ -1256,12 +1258,13 @@ describe("what it reminds of", () => {
     await watch();
     await watch(new Date(NOW.getTime() + 10 * MIN));
     await watch(new Date(NOW.getTime() + 2 * HOUR));
-    expect(await pushes()).toBe(1);
+    expect(await pushes()).toBe(2);
     expect((await reread(mine.id)).latest).toMatchObject({ reminder: true, still: 3 });
-    expect((await reread(theirs.id)).readAt).not.toBeNull();
-    expect((await reread(theirs.id)).latest.reminder).toBeUndefined();
+    expect((await reread(theirs.id)).latest).toMatchObject({ reminder: true, still: 1 });
+    expect((await reread(theirs.id)).readAt).toBeNull();
 
-    // The helper itself: with `to`, a group's rows of other people and read rows stay as they are.
+    // The helper itself: with `to`, a group's rows of other people and read rows stay as they are unless asked.
+    await f.db.update(schema.notifications).set({ readAt: NOW }).where(eq(schema.notifications.id, theirs.id));
     const again = await remindNotifications(
       { db: f.db, pubsub: f.pubsub, now: () => NOW },
       f.org.id,
@@ -1271,7 +1274,7 @@ describe("what it reminds of", () => {
       [admin.id],
     );
     expect(again).toBe(0);
-    expect(await pushes()).toBe(1);
+    expect(await pushes()).toBe(2);
   });
 
   /** Approvals waiting on `userId` since before anything summed them up, each with its row in their inbox. */
@@ -1357,8 +1360,9 @@ describe("what it reminds of", () => {
       .set({ audienceMode: "owner", ownerUserId: f.owner.id })
       .where(eq(schema.agents.id, (await lodiOf()).id));
     const theirs = await oldApprovals(bia.id);
-    // Two waiting: under what the digest sums up.
+    // No digest card for the owner (the switch is off): approvals remind like any other ask.
     const few = (await oldApprovals(f.owner.id, 2)).asked;
+    await setLodiPrefs(f.db, f.org.id, f.owner.id, { digestOff: true });
     await watch();
     expect(await lodiSaid()).toEqual([]);
     expect((await reread(theirs.asked[0]?.id ?? "")).latest).toMatchObject({ reminder: true, still: 3 });
@@ -1380,6 +1384,56 @@ describe("what it reminds of", () => {
     await watch();
     expect((await reread(week.id)).latest).toMatchObject({ reminder: true, still: 1 });
     expect((await reread(old.id)).latest.reminder).toBeUndefined();
+  });
+
+  test("an opened approval still waiting is reminded, while a decided or expired one is not", async () => {
+    f = await setup({ rightHand: true });
+    // The digest is off, so the opened pending approval is reminded directly (not replaced by a digest card).
+    await setLodiPrefs(f.db, f.org.id, f.owner.id, { digestOff: true });
+    const insert = async (over: Partial<typeof schema.approvals.$inferInsert> = {}) => {
+      const [row] = await f.db
+        .insert(schema.approvals)
+        .values({
+          orgId: f.org.id,
+          agentId: f.agent.id,
+          channelId: f.general.id,
+          threadRootId: crypto.randomUUID(),
+          toolUseId: `tool-${crypto.randomUUID()}`,
+          tool: "github_merge",
+          scope: "github:pr.merge",
+          params: {},
+          actionHash: `hash-${crypto.randomUUID()}`,
+          title: "Merge PR",
+          expiresAt: new Date(NOW.getTime() + 24 * HOUR),
+          ...over,
+        })
+        .returning();
+      if (!row) throw new Error("no approval");
+      return row;
+    };
+    const pending = await insert();
+    const decided = await insert({ status: "approved", decidedAt: new Date(NOW.getTime() - HOUR) });
+    const expired = await insert({ expiresAt: new Date(NOW.getTime() - HOUR) });
+    const rowFor = (approvalId: string) =>
+      ask(f.owner.id, ago(8 * HOUR), {
+        kind: "approval",
+        groupKey: `approval:${approvalId}`,
+        source: { approvalId },
+        readAt: ago(HOUR),
+      });
+    const open = await rowFor(pending.id);
+    const closed = await rowFor(decided.id);
+    const gone = await rowFor(expired.id);
+    expect(await enqueueTeamWatches(f.db, NOW)).toBe(1);
+    await watch();
+    expect((await reread(open.id)).latest.reminder).toBe(true);
+    expect((await reread(closed.id)).latest.reminder).toBeUndefined();
+    expect((await reread(gone.id)).latest.reminder).toBeUndefined();
+    // A second look the same day does not queue or repeat it.
+    expect(await enqueueTeamWatches(f.db, new Date(NOW.getTime() + 10 * MIN))).toBe(0);
+    await watch(new Date(NOW.getTime() + 10 * MIN));
+    expect((await reread(open.id)).updatedAt.getTime()).toBe(NOW.getTime());
+    expect((await reread(closed.id)).latest.reminder).toBeUndefined();
   });
 
   test("a reminded item snoozed and back says its own line, not that day's count", async () => {

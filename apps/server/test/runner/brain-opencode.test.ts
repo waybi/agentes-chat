@@ -11,17 +11,22 @@ import { AcpError } from "../../runner/acp";
 import { type CodexBrainEvent, CodexThreads } from "../../runner/brain-codex";
 import {
   acpProblem,
+  DEFAULT_OPENCODE_BACKGROUND_MAX_TURN_MS,
+  DEFAULT_OPENCODE_MAX_TURN_MS,
   githubConfigDir,
   OPENCODE_CHAT_PERMISSION,
+  OPENCODE_SILENCE_MS,
   OpencodeTurnReader,
   opencodeBridge,
   opencodeConfig,
   opencodeConfigDir,
+  opencodeMaxTurnMs,
   opencodePermissions,
   opencodeProblem,
   opencodePrompt,
   opencodeSessionKey,
   opencodeSessionsFile,
+  opencodeSilenceMs,
   opencodeTurnEnv,
   runOpencodeTurn,
 } from "../../runner/brain-opencode";
@@ -44,7 +49,14 @@ const realHome = process.env.HOME;
 const realDataHome = process.env.XDG_DATA_HOME;
 afterEach(async () => {
   for (const m of managers.splice(0)) await m.close();
-  for (const name of ["FAKE_OPENCODE_LOG", "FAKE_OPENCODE_VERSION", "OPENCODE_PERMISSION", "ANTHROPIC_API_KEY"]) {
+  for (const name of [
+    "FAKE_OPENCODE_LOG",
+    "FAKE_OPENCODE_VERSION",
+    "OPENCODE_PERMISSION",
+    "OPENCODE_MAX_TURN_MS",
+    "OPENCODE_SILENCE_MS",
+    "ANTHROPIC_API_KEY",
+  ]) {
     delete process.env[name];
   }
   process.env.HOME = realHome;
@@ -239,7 +251,7 @@ test("steps: a new one begins with output after a tool ended, or in another mess
   expect(reader.steps).toBe(2);
 });
 
-test("the prompt's usage: every input token, cache included, thinking as output", () => {
+test("the prompt's usage: every input token, cache included, thinking as output, and lastContext reported", () => {
   const reader = new OpencodeTurnReader();
   expect(
     reader.usage(
@@ -255,6 +267,18 @@ test("the prompt's usage: every input token, cache included, thinking as output"
       model: "opencode/glm-5.3",
       cacheRead: 100,
       cacheWrite: 5,
+      lastContext: 1005,
+    },
+  ]);
+  // When ACP usage_update reports current context occupancy (`used`), lastContext prefers it.
+  reader.update({ sessionUpdate: "usage_update", used: 42_000, size: 200_000 });
+  expect(reader.usage({ inputTokens: 1000, outputTokens: 50 })).toEqual([
+    {
+      type: "usage",
+      input: 1000,
+      output: 50,
+      source: "plan",
+      lastContext: 42_000,
     },
   ]);
   expect(reader.usage({ inputTokens: 0, outputTokens: 0 })).toEqual([]);
@@ -523,6 +547,7 @@ for (const version of VERSIONS) {
         output: 40,
         source: "plan",
         cacheRead: 100,
+        lastContext: 1040,
       });
       expect(events.filter((e) => e.type === "text_delta").map((e) => (e as { text: string }).text)).toEqual([
         "Let me check.",
@@ -973,6 +998,70 @@ test.skipIf(!posix)(
         retryable: true,
       },
     ]);
+  },
+  20_000,
+);
+
+test("timeout defaults and env overrides: OPENCODE_SILENCE_MS (6m) and OPENCODE_MAX_TURN_MS (disabled by default)", () => {
+  expect(OPENCODE_SILENCE_MS).toBe(6 * 60_000);
+  expect(DEFAULT_OPENCODE_MAX_TURN_MS).toBe(0);
+  expect(DEFAULT_OPENCODE_BACKGROUND_MAX_TURN_MS).toBe(0);
+
+  expect(opencodeMaxTurnMs(false, {})).toBe(0);
+  expect(opencodeMaxTurnMs(true, {})).toBe(0);
+  expect(opencodeMaxTurnMs(false, { OPENCODE_MAX_TURN_MS: "0" })).toBe(0);
+  expect(opencodeMaxTurnMs(true, { OPENCODE_MAX_TURN_MS: "0" })).toBe(0);
+  expect(opencodeMaxTurnMs(false, { OPENCODE_MAX_TURN_MS: "45000" })).toBe(45_000);
+  expect(opencodeMaxTurnMs(false, { OPENCODE_MAX_TURN_MS: "nope" })).toBe(0);
+
+  expect(opencodeSilenceMs(false, {})).toBe(6 * 60_000);
+  expect(opencodeSilenceMs(true, {})).toBe(20 * 60_000);
+  expect(opencodeSilenceMs(false, { OPENCODE_SILENCE_MS: "0" })).toBe(0);
+  expect(opencodeSilenceMs(true, { OPENCODE_SILENCE_MS: "120000" })).toBe(120_000);
+});
+
+test.skipIf(!posix)(
+  "wall-clock timeout (OPENCODE_MAX_TURN_MS) cancels long turns with turn_timeout, and OPENCODE_MAX_TURN_MS=0 disables it",
+  async () => {
+    const root = tempDir("brain-opencode-timeout-");
+    dirs.push(root);
+    const { home, ws } = turnContext(root);
+    const log = path.join(root, "opencode.log");
+    process.env.FAKE_OPENCODE_LOG = log;
+    const events: CodexBrainEvent[] = [];
+    const input = {
+      runId: RUN,
+      sessionId: SESSION,
+      cwd: ws,
+      system: "",
+      prompt: "SLEEP",
+      mcp: { token: "t" },
+      agentId: AGENT.id,
+    };
+    const opts = {
+      sessions: new CodexThreads(path.join(root, "sessions.json")),
+      emit: (e: CodexBrainEvent) => events.push(e),
+      signal: new AbortController().signal,
+      runnerHome: home,
+      spawn: fakeSpawn,
+    };
+
+    // Short wall-clock limit stops a turn even while a tool is running (silence watchdog wouldn't fire).
+    await runOpencodeTurn(input, { ...opts, maxTurnMs: 250 });
+    expect(methods(log)).toContain("session/cancel");
+    expect(events.some((e) => e.type === "stalled" && e.phase === "model" && e.resumed === false)).toBe(true);
+    expect(events.at(-1)).toMatchObject({
+      type: "error",
+      code: "turn_timeout",
+      retryable: false,
+    });
+
+    // OPENCODE_MAX_TURN_MS=0 disables wall-clock timeout so a normal turn completes.
+    events.length = 0;
+    process.env.OPENCODE_MAX_TURN_MS = "0";
+    await runOpencodeTurn({ ...input, runId: run(2), prompt: "hi" }, opts);
+    expect(events.at(-1)).toMatchObject({ type: "done", text: "All good." });
+    expect(events.find((e) => e.type === "usage")).toMatchObject({ lastContext: 1040 });
   },
   20_000,
 );

@@ -15,6 +15,8 @@ import {
   setWikiPagesAgents,
   updateChannel,
   type WikiActor,
+  wikiIndex,
+  wikiIndexLimit,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { channelRoutine, fire } from "./routine-fixtures";
@@ -230,4 +232,25 @@ test("a routine keeps the wiki on demand even when its message and room topic na
   expect(prompt(request)).not.toContain("# Organization wiki");
   expect(prompt(request)).not.toContain("Acme's monthly allowance");
   expect(request.tools?.map((t) => t.name)).toContain("read_wiki_page");
+});
+
+test("wikiIndex defaults to 15 entries with pagination offset 15 and respects WIKI_INDEX_LIMIT", async () => {
+  expect(wikiIndexLimit({})).toBe(15);
+  expect(wikiIndexLimit({ WIKI_INDEX_LIMIT: "25" })).toBe(25);
+  expect(wikiIndexLimit({ WIKI_INDEX_LIMIT: "0" })).toBe(15);
+
+  f = await setup({ wikiTools: true });
+  for (let i = 1; i <= 20; i += 1) {
+    await page(`Page ${String(i).padStart(2, "0")}`, `Body ${i}`);
+  }
+  const actor = await reader();
+  const firstPage = await wikiIndex(f.db, actor, f.org.id, { prompt: true });
+  const bulletLines = firstPage.split("\n").filter((l) => l.startsWith("- "));
+  expect(bulletLines).toHaveLength(15);
+  expect(firstPage).toContain("More pages: list_wiki_pages with offset 15.");
+
+  const secondPage = await wikiIndex(f.db, actor, f.org.id, { offset: 15, prompt: true });
+  const secondBullets = secondPage.split("\n").filter((l) => l.startsWith("- "));
+  expect(secondBullets).toHaveLength(5);
+  expect(secondPage).not.toContain("More pages:");
 });

@@ -551,7 +551,12 @@ export async function resolveSecretRequestNotifications(deps: NotificationDeps, 
 const approvalGroupKey = (approval: Pick<ApprovalRow, "id" | "messageId">) =>
   approval.messageId ? `approval-card:${approval.messageId}` : `approval:${approval.id}`;
 
-export async function notifyApproval(deps: NotificationDeps, approval: ApprovalRow, deciders: string[]) {
+export async function notifyApproval(
+  deps: NotificationDeps,
+  approval: ApprovalRow,
+  deciders: string[],
+  options: { noPush?: boolean } = {},
+) {
   const [[channel], cardThreads, [first]] = await Promise.all([
     deps.db
       .select({ kind: channels.kind, name: channels.name })
@@ -593,7 +598,29 @@ export async function notifyApproval(deps: NotificationDeps, approval: ApprovalR
       ...(channel?.kind === "channel" ? { label: channel.name } : {}),
     },
     latest: approvalLatest(approval, await sealedPlace(deps, approval.orgId, approval.threadRootId, approval.runId)),
+    ...(options.noPush ? { noPush: deciders } : {}),
   });
+}
+
+/**
+ * Reminds whoever decides an approval that it is about to expire: its open notification row is updated (or created)
+ * and pushed once, keyed by the approval (the caller claims the once-only key with `saidOnce`).
+ */
+export async function notifyApprovalExpiring(
+  deps: NotificationDeps,
+  approval: ApprovalRow,
+  deciders: string[],
+): Promise<number> {
+  if (deciders.length === 0) return 0;
+  await notifyApproval(deps, approval, deciders, { noPush: true });
+  return remindNotifications(
+    deps,
+    approval.orgId,
+    approvalGroupKey(approval),
+    { expiresAt: approval.expiresAt.toISOString(), expiringSoon: true },
+    `approval_expiring_soon:${approval.id}`,
+    deciders,
+  );
 }
 
 /** `sealed`: asked in a confidential thread (ADR 0190), so neither its title nor its why leaves its card. */

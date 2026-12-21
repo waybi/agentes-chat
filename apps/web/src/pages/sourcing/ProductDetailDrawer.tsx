@@ -15,7 +15,7 @@ import {
   Locked,
   Select,
 } from "@agenteschat/ui";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { SidePanel } from "@/components/SidePanel";
@@ -404,6 +404,7 @@ export function ProductDetailDrawer({
 }
 
 function RoughProfitCalculator({ product }: { product: SourcingProduct }) {
+  const fieldId = useId();
   const [sarText, setSarText] = useState(() => (product.anchorPrice !== null ? String(product.anchorPrice) : ""));
   const [costText, setCostText] = useState(() => {
     const base = product.negotiatedFloorPrice ?? product.publicFloorPrice;
@@ -415,6 +416,7 @@ function RoughProfitCalculator({ product }: { product: SourcingProduct }) {
   );
   const [shippingText, setShippingText] = useState(String(DEFAULT_ROUGH_PROFIT_ASSUMPTIONS.firstLegCny));
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: product.id resets typed drafts even when prices match
   useEffect(() => {
     setSarText(product.anchorPrice !== null ? String(product.anchorPrice) : "");
     const base = product.negotiatedFloorPrice ?? product.publicFloorPrice;
@@ -443,7 +445,12 @@ function RoughProfitCalculator({ product }: { product: SourcingProduct }) {
       : null;
 
   const targetMaxCost25 =
-    Number.isFinite(sar) && sar > 0 && Number.isFinite(fx) && fx > 0 && Number.isFinite(feePct) && Number.isFinite(shipping)
+    Number.isFinite(sar) &&
+    sar > 0 &&
+    Number.isFinite(fx) &&
+    fx > 0 &&
+    Number.isFinite(feePct) &&
+    Number.isFinite(shipping)
       ? Math.max(0, Math.round((sar * fx * (1 - feePct / 100 - 0.25) - shipping) * 10) / 10)
       : null;
 
@@ -476,25 +483,47 @@ function RoughProfitCalculator({ product }: { product: SourcingProduct }) {
       </div>
 
       <div className="sourcing-calc__grid">
-        <label className="sourcing-calc__field">
+        <label className="sourcing-calc__field" htmlFor={`${fieldId}-sar`}>
           <span>售价 (SAR)</span>
-          <Input value={sarText} onChange={(e) => setSarText(e.target.value)} inputMode="decimal" placeholder="107.1" />
+          <Input
+            id={`${fieldId}-sar`}
+            value={sarText}
+            onChange={(e) => setSarText(e.target.value)}
+            inputMode="decimal"
+            placeholder="107.1"
+          />
         </label>
-        <label className="sourcing-calc__field">
+        <label className="sourcing-calc__field" htmlFor={`${fieldId}-cost`}>
           <span>采购底价 (¥)</span>
-          <Input value={costText} onChange={(e) => setCostText(e.target.value)} inputMode="decimal" placeholder="60.0" />
+          <Input
+            id={`${fieldId}-cost`}
+            value={costText}
+            onChange={(e) => setCostText(e.target.value)}
+            inputMode="decimal"
+            placeholder="60.0"
+          />
         </label>
-        <label className="sourcing-calc__field">
+        <label className="sourcing-calc__field" htmlFor={`${fieldId}-fx`}>
           <span>汇率</span>
-          <Input value={fxText} onChange={(e) => setFxText(e.target.value)} inputMode="decimal" />
+          <Input id={`${fieldId}-fx`} value={fxText} onChange={(e) => setFxText(e.target.value)} inputMode="decimal" />
         </label>
-        <label className="sourcing-calc__field">
+        <label className="sourcing-calc__field" htmlFor={`${fieldId}-fee`}>
           <span>佣金履约 (%)</span>
-          <Input value={feePctText} onChange={(e) => setFeePctText(e.target.value)} inputMode="decimal" />
+          <Input
+            id={`${fieldId}-fee`}
+            value={feePctText}
+            onChange={(e) => setFeePctText(e.target.value)}
+            inputMode="decimal"
+          />
         </label>
-        <label className="sourcing-calc__field">
+        <label className="sourcing-calc__field" htmlFor={`${fieldId}-shipping`}>
           <span>头程 (¥)</span>
-          <Input value={shippingText} onChange={(e) => setShippingText(e.target.value)} inputMode="decimal" />
+          <Input
+            id={`${fieldId}-shipping`}
+            value={shippingText}
+            onChange={(e) => setShippingText(e.target.value)}
+            inputMode="decimal"
+          />
         </label>
       </div>
 
@@ -504,7 +533,10 @@ function RoughProfitCalculator({ product }: { product: SourcingProduct }) {
             <span className="sourcing-stack-bar__seg sourcing-stack-bar__seg--cost" style={{ width: `${costPct}%` }} />
             <span className="sourcing-stack-bar__seg sourcing-stack-bar__seg--fee" style={{ width: `${feeBarPct}%` }} />
             <span className="sourcing-stack-bar__seg sourcing-stack-bar__seg--ship" style={{ width: `${shipPct}%` }} />
-            <span className="sourcing-stack-bar__seg sourcing-stack-bar__seg--profit" style={{ width: `${profitBarPct}%` }} />
+            <span
+              className="sourcing-stack-bar__seg sourcing-stack-bar__seg--profit"
+              style={{ width: `${profitBarPct}%` }}
+            />
           </div>
           <div className="sourcing-stack-legend">
             <span>
@@ -530,7 +562,9 @@ function RoughProfitCalculator({ product }: { product: SourcingProduct }) {
       <div className="sourcing-calc__results">
         <div className="sourcing-calc__metric">
           <span className="sourcing-calc__metric-label">折合营收</span>
-          <strong className="sourcing-calc__metric-val">{estimate ? `¥ ${estimate.revenueCny.toFixed(1)}` : "—"}</strong>
+          <strong className="sourcing-calc__metric-val">
+            {estimate ? `¥ ${estimate.revenueCny.toFixed(1)}` : "—"}
+          </strong>
         </div>
         <div className="sourcing-calc__metric">
           <span className="sourcing-calc__metric-label">预估单件净利</span>

@@ -56,6 +56,7 @@ import {
   updateChannel,
   wakesLater,
 } from "../src";
+import { appPageLink, messageLink } from "../src/message-links";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { fakeRunner, pairMachine, RUNNER } from "./machine-fixtures";
 import { ALL_GITHUB_SCOPES, fakeGithub } from "./tool-fixtures";
@@ -300,8 +301,10 @@ describe("ask_agent", () => {
     });
     const infra = await addInfra();
     await grantScopes(f.db, f.org.id, infra.id, ALL_GITHUB_SCOPES);
+    const events = f.listen(f.general.id);
     const ask = await post("@dev deploy the fix");
     await drainOutbox(f.db, f.handlers);
+    await Bun.sleep(5);
 
     const [approval] = await f.db.select().from(schema.approvals);
     expect(approval).toMatchObject({
@@ -314,8 +317,48 @@ describe("ask_agent", () => {
     const timeline = await whereAsked();
     const card = timeline.find((m) => m.meta.approvalId === approval?.id);
     expect(card?.author).toMatchObject({ type: "agent", id: infra.id });
+    const directLink = `${appPageLink(f.org.id, `/notifications?approval=${approval?.id}`)}`;
+    const link = messageLink(f.org.id, {
+      id: card?.id ?? "",
+      channelId: card?.channelId ?? "",
+      threadId: card?.threadId ?? null,
+    });
+    expect(card?.meta).toMatchObject({
+      approvalId: approval?.id,
+      messageId: card?.id,
+      channelId: f.general.id,
+      threadRootId: approval?.threadRootId,
+      title: approval?.title,
+      directLink,
+      messageLink: link,
+    });
+    expect(directLink).toEndWith(`/org/${f.org.id}/notifications?approval=${approval?.id}`);
+    expect(link).toContain(`?m=${card?.id}`);
+    // The conversation that asked hears where the approval card landed.
+    const consult = (await consultations())[0];
+    const announced = events.find(
+      (e) =>
+        e.type === "agent.consultation" &&
+        e.runId === consult?.askerRunId &&
+        Array.isArray(e.approvalCards) &&
+        e.approvalCards.length > 0,
+    );
+    const cards = announced?.approvalCards as Array<Record<string, unknown>> | undefined;
+    expect(cards?.[0]).toEqual({
+      approvalId: approval?.id,
+      messageId: card?.id,
+      channelId: f.general.id,
+      threadRootId: approval?.threadRootId,
+      title: approval?.title,
+      directLink,
+      messageLink: link,
+    });
+    // The consultation's own conversation view carries the same links on the card's meta.
+    const conversation = await consultationConversation(f.db, f.org.id, f.general.id, consult?.id ?? "");
+    const shown = conversation?.messages.find((m) => m.meta.approvalId === approval?.id);
+    expect(shown?.meta).toMatchObject({ directLink, messageLink: link, messageId: card?.id });
     expect(github.executed).toHaveLength(0);
-    expect((await consultations())[0]?.status).toBe("open");
+    expect(consult?.status).toBe("open");
   });
 
   test("approved where the person asked: the consulted agent goes on, and that conversation hears so", async () => {
@@ -1517,12 +1560,35 @@ describe("ask_agent", () => {
         .where(eq(schema.machines.id, machine.id));
       return expireConsultations({ db: f.db }, at);
     };
-    expect(await sweepAt(new Date(now + CONSULTATION_HUNG_MS + CONSULTATION_TTL_MS))).toBe(0);
+    expect(await sweepAt(new Date(now + CONSULTATION_KNOWN_WAIT_MS - CONSULTATION_TTL_MS))).toBe(0);
     expect((await consultations())[0]?.status).toBe("open");
-    expect(await sweepAt(new Date(now + CONSULTATION_KNOWN_WAIT_MS + 60_000))).toBe(1);
+    expect(await sweepAt(new Date(now + CONSULTATION_KNOWN_WAIT_MS + CONSULTATION_TTL_MS))).toBe(1);
     expect((await consultations())[0]?.answer).toContain(
-      "it stayed in line for room on its computer for over 24 hours",
+      "it stayed in line for room on its computer for over 2 hours",
     );
+  });
+
+  test("non-home consult_reply notice truncates injected answer body to <= 2,000 chars while keeping refs", () => {
+    f = undefined as unknown as Fixture;
+    const longAnswer = "A".repeat(4_500);
+    const notice = consultationNotice(
+      {
+        id: "00000000-0000-4000-8000-000000000123",
+        kind: "question",
+        status: "answered",
+        answer: longAnswer,
+        question: "Please summarize the report",
+        askerRunId: "00000000-0000-4000-8000-000000000456",
+        askerAgentId: "00000000-0000-4000-8000-000000000789",
+        targetAgentId: "00000000-0000-4000-8000-000000000999",
+      },
+      "infra",
+      { home: false },
+    );
+    const bodyPart = notice.text.split("\n\n(you asked:")[0] ?? "";
+    expect(bodyPart.length).toBeLessThanOrEqual(2_000);
+    expect(notice.text).toContain("[ref:00000000-0000-4000-8000-000000000123]");
+    expect(notice.refs?.consultationId).toBe("00000000-0000-4000-8000-000000000123");
   });
 
   test("stopping a helper alone: its asker wakes knowing who stopped it and not to ask again", async () => {

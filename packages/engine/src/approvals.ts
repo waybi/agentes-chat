@@ -12,6 +12,7 @@ import {
   isNotNull,
   isNull,
   lt,
+  lte,
   ne,
   or,
   rowsOf,
@@ -53,15 +54,24 @@ import { auditLabel } from "./connectors/personal";
 import { learnFromRefusal } from "./context/feedback";
 import type { MemoryJudging } from "./context/items";
 import { ConflictError, ForbiddenError, NotFoundError } from "./errors";
-import { publishChannelEvent, publishUserEvent } from "./events";
+import { publishChannelEvent, publishMessageCreated, publishUserEvent } from "./events";
 import { type MailPreview, parseMailDetail, withoutReplyPrefix } from "./mail/preview";
-import { notifyApproval, notifyNewcomers, resolveApprovalNotifications } from "./notification-producers";
+import { insertMessage, messageView } from "./messages";
+import {
+  notifyApproval,
+  notifyApprovalExpiring,
+  notifyNewcomers,
+  resolveApprovalNotifications,
+} from "./notification-producers";
 import { can, type Membership, requirePermission } from "./organizations";
 import { enqueue } from "./outbox";
 import { quietEnd, withMootRequest } from "./parked-asks";
 import { maySql, type RolePermission } from "./permissions";
+import { saidOnce } from "./right-hand-proactive";
 import { accountInUse } from "./standing";
 import { fileConversationReaderSql, taskReaderSql } from "./task-access";
+import { ensureTaskConversation } from "./task-conversation";
+import { redactCredentials } from "./tool-detail";
 import { AHEAD_GRACE_MS, type Approval, asksByChoice, isSensitive, readsSqlOnly, routineCall } from "./tools/gateway";
 import { canonicalJson } from "./tools/json-schema";
 import { REQUEST_PERMISSION_TOOL } from "./tools/permission";
@@ -1675,23 +1685,95 @@ async function auditDecision(
   });
 }
 
+/** How long before a pending approval's deadline its deciders are reminded once (in-app and push). */
+export const APPROVAL_EXPIRING_SOON_MS = 4 * 3600_000;
+
+/** Pending approvals whose deadline is within the next four hours, reminded once each (`saidOnce`). */
+async function remindExpiringApprovals(deps: { db: Database; pubsub?: PubSub }, now: Date) {
+  const soon = new Date(now.getTime() + APPROVAL_EXPIRING_SOON_MS);
+  const rows = await deps.db
+    .select()
+    .from(approvals)
+    .where(and(eq(approvals.status, "pending"), gt(approvals.expiresAt, now), lte(approvals.expiresAt, soon)));
+  for (const row of rows) {
+    try {
+      if (!(await saidOnce(deps.db, row.orgId, `approval.expiring_soon:${row.id}`))) continue;
+      const deciders = await notifiedIds(deps.db, row);
+      await notifyApprovalExpiring({ db: deps.db, pubsub: deps.pubsub, now: () => now }, row, deciders);
+    } catch {
+      // A reminder that fails never blocks the expiry sweep.
+    }
+  }
+}
+
+/** The first `#123` ticket number in an approval's title, else its why. */
+function linkedIssueNumber(approval: Pick<Approval, "title" | "why">): number | null {
+  for (const text of [approval.title, approval.why]) {
+    const match = /#(\d+)/.exec(text);
+    if (!match?.[1]) continue;
+    const number = Number(match[1]);
+    if (Number.isSafeInteger(number) && number > 0) return number;
+  }
+  return null;
+}
+
+/**
+ * Leaves a note in the linked ticket's conversation when an approval expires unanswered: the approval id, its
+ * redacted title, when it expired and how to continue. Silent when there is no linked ticket or the write fails.
+ */
+async function noteExpiredApproval(deps: { db: Database; pubsub?: PubSub }, approval: Approval) {
+  const number = linkedIssueNumber(approval);
+  if (number === null) return;
+  const [issue] = await deps.db
+    .select({ id: issues.id, createdByType: issues.createdByType, createdById: issues.createdById })
+    .from(issues)
+    .where(and(eq(issues.orgId, approval.orgId), eq(issues.number, number)))
+    .limit(1);
+  if (!issue) return;
+  const [author] = await deps.db
+    .select({ id: agents.id })
+    .from(agents)
+    .where(and(eq(agents.orgId, approval.orgId), eq(agents.id, approval.agentId)));
+  if (!author) return;
+  const title = redactCredentials(approval.title).replace(/\s+/g, " ").trim();
+  const snippet = title.length > 120 ? `${title.slice(0, 119)}…` : title || "未命名审批";
+  const body = `审批 ${approval.id} 已过期（过期时间：${approval.expiresAt.toISOString()}）：${snippet}。如需继续请重新发起审批。`;
+  const conversation = await ensureTaskConversation(deps.db, issue.id);
+  const message = await insertMessage(deps.db, {
+    orgId: approval.orgId,
+    channelId: conversation.channelId,
+    threadId: conversation.rootId,
+    author: { type: "agent", agentId: approval.agentId, runId: null, hop: 1, stretchId: null },
+    body,
+    meta: {
+      approvalExpired: {
+        approvalId: approval.id,
+        issueId: issue.id,
+        expiresAt: approval.expiresAt.toISOString(),
+      },
+    },
+  });
+  if (deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(message));
+}
+
 /**
  * Marks pending approvals past their deadline as expired and resumes their runs (worker, every minute), and actions
  * approved ahead that didn't run by their time and grace (a routine paused or moved, a run too late): from then on
  * their run asks a person again.
  */
 export async function expireApprovals(deps: { db: Database; pubsub: PubSub }, now = new Date()) {
-  const expired = await deps.db.transaction(async (tx) => {
-    const rows = await tx
+  await remindExpiringApprovals(deps, now).catch(() => {});
+  const { pendingExpired, lapsed } = await deps.db.transaction(async (tx) => {
+    const pendingExpired = await tx
       .update(approvals)
       .set({ status: "expired" })
       .where(and(eq(approvals.status, "pending"), lt(approvals.expiresAt, now)))
       .returning();
-    for (const row of rows) {
+    for (const row of pendingExpired) {
       await enqueueResume(tx, row);
       await auditDecision(tx, row, null);
     }
-    await wakeLine(tx, rows);
+    await wakeLine(tx, pendingExpired);
     const lapsed = await tx
       .update(approvals)
       .set({ status: "expired" })
@@ -1704,9 +1786,11 @@ export async function expireApprovals(deps: { db: Database; pubsub: PubSub }, no
       )
       .returning();
     for (const row of lapsed) await auditDecision(tx, row, null);
-    return [...rows, ...lapsed];
+    return { pendingExpired, lapsed };
   });
+  const expired = [...pendingExpired, ...lapsed];
   for (const row of expired) await publishApproval(deps, row, "approval.decided");
+  for (const row of pendingExpired) await noteExpiredApproval(deps, row).catch(() => {});
   await resolveStaleApprovalNotifications(deps).catch(() => {});
   // The same minute's safety net for runs waiting their turn behind a request whose run ended (`approval-order.ts`).
   await resumeHeldRuns(deps.db, now).catch(() => 0);

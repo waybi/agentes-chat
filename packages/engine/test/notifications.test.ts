@@ -458,6 +458,58 @@ test("one-off notifications are idempotent; done, undo, read-all and the cursor"
   await expect(markNotificationRead(deps(), f.owner.id, f.org.id, target, true)).rejects.toBeInstanceOf(NotFoundError);
 });
 
+test("mark all read leaves waiting asks unread and marks ordinary unread rows", async () => {
+  f = await setup();
+  const { bia } = await people();
+  await makeAdmin(f.db, f.org.id, bia.id);
+  await notify(deps(), {
+    orgId: f.org.id,
+    userIds: [bia.id],
+    kind: "mention",
+    groupKey: "mention:ordinary",
+    source: { channelId: f.general.id },
+    latest: { text: "ordinary" },
+  });
+  const [approval] = await f.db
+    .insert(schema.approvals)
+    .values({
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      channelId: f.general.id,
+      threadRootId: crypto.randomUUID(),
+      toolUseId: "tool-mark-all",
+      tool: "github_merge",
+      scope: "github:pr.merge",
+      params: { pr: 43 },
+      actionHash: "hash-mark-all",
+      title: "Merge PR #43",
+      expiresAt: new Date(Date.now() + 3_600_000),
+    })
+    .returning();
+  await notify(deps(), {
+    orgId: f.org.id,
+    userIds: [bia.id],
+    kind: "approval",
+    groupKey: "approval:mark-all",
+    waiting: true,
+    actor: { type: "agent", id: f.agent.id },
+    source: { approvalId: approval?.id },
+  });
+  expect((await inbox(bia.id)).counts).toMatchObject({ all: 2, waiting: 1, unread: 2 });
+
+  const { ids } = await markAllNotificationsRead(deps(), bia.id, f.org.id, "all");
+  const rows = await f.db.select().from(schema.notifications).where(eq(schema.notifications.userId, bia.id));
+  const ordinary = rows.find((r) => r.kind === "mention");
+  const waiting = rows.find((r) => r.kind === "approval");
+  expect(ids).toEqual([ordinary?.id ?? ""]);
+  expect(ordinary?.readAt).not.toBeNull();
+  expect(waiting?.readAt).toBeNull();
+  expect((await inbox(bia.id)).counts).toMatchObject({ unread: 1, waiting: 1 });
+  // The waiting filter itself never marks waiting asks read either.
+  expect((await markAllNotificationsRead(deps(), bia.id, f.org.id, "waiting")).ids).toEqual([]);
+  expect((await inbox(bia.id)).items.find((n) => n.kind === "approval")?.readAt).toBeNull();
+});
+
 test("Concluídas lists what the person marked done for 30 days, the latest first; Mover de volta brings it back", async () => {
   f = await setup();
   const { bia } = await people();

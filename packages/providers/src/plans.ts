@@ -781,6 +781,18 @@ export const ANTIGRAVITY_PAID_MODEL = /^gemini-4-argon-/;
 /** The Antigravity CLI also lists other makers' models (Claude, GPT-OSS): the Gemini plan offers Gemini only. */
 export const isAntigravityGemini = (id: string) => id.startsWith("gemini-");
 
+/**
+ * The Antigravity quota pool a model draws from: Google meters Gemini models and third-party Claude/GPT models in
+ * separate 5-hour and weekly buckets. Empty / `auto`: the CLI's default is Gemini (`gemini`).
+ */
+export type AntigravityQuotaBucket = "gemini" | "claude_gpt";
+
+export function antigravityQuotaBucket(model?: string | null): AntigravityQuotaBucket {
+  const id = (model ?? "").trim().toLowerCase();
+  if (!id || id === "auto" || isAntigravityGemini(id)) return "gemini";
+  return "claude_gpt";
+}
+
 /** An Antigravity model's name from the reserve (`gemini-4-argon-high` → "Gemini 4 Argon (High)"); else the slug. */
 export const antigravityLabel = (id: string) => ANTIGRAVITY_MODELS.find((m) => m.id === id)?.label ?? id;
 

@@ -1,6 +1,6 @@
 import type { PlanUsage, PubSub } from "@agenteschat/adapters";
 import { and, type Database, desc, type Executor, eq, inArray, or, type SQL, schema, sql } from "@agenteschat/db";
-import { OWN_SIGN_IN } from "@agenteschat/providers/plans";
+import { antigravityQuotaBucket, OWN_SIGN_IN } from "@agenteschat/providers/plans";
 import { extraUsageLeft, PLAN_PAUSE, planBinding, planState } from "@agenteschat/ui/plan-state";
 import { ACCESS_COLUMNS, type AgentAccessFields, managesRoutinesOf, OWNER_COLUMNS, REACH_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
@@ -91,12 +91,17 @@ interface LineRow {
 const waitModelSql = sql<string | null>`case when ${runState}->'waitingForBrain' ? 'model'
   then coalesce(${runState}->'waitingForBrain'->>'model', '') end`;
 
+/** Antigravity wait keys group Gemini and Claude/GPT models into separate reset buckets. */
+const isAntigravityWaitKey = (key: string) => key.includes(":antigravity:");
+
 /**
- * Two waits on one sign-in wait for the same reset unless they are on different models (a model's own weekly limit):
- * those keep their own head and their own timers.
+ * Two waits on one sign-in wait for the same reset unless they are on different models (a model's own weekly limit)
+ * or different Antigravity quota buckets (Gemini vs Claude/GPT): those keep their own head and their own timers.
  */
-const sameReset = (a: LineRow, model: string | null | undefined) =>
-  a.model == null || model == null || a.model === model;
+const sameReset = (a: LineRow, model: string | null | undefined, key = "") => {
+  if (isAntigravityWaitKey(key)) return antigravityQuotaBucket(a.model) === antigravityQuotaBucket(model);
+  return a.model == null || model == null || a.model === model;
+};
 
 /** The order of a usage line: by group, then by when each first paused. Parking again never changes a place. */
 const inLineOrder = (a: LineRow, b: LineRow) =>
@@ -141,7 +146,7 @@ export async function usageWaitPlace(
   const others = (await lineRows(db, run.orgId, key)).filter((r) => r.id !== run.id);
   const me: LineRow = { ...run, workId: run.workId ?? null, since };
   const place = others.filter((r) => inLineOrder(r, me) < 0).length;
-  const mine = (r: LineRow) => sameReset(r, model);
+  const mine = (r: LineRow) => sameReset(r, model, key);
   return {
     place,
     head: !others.slice(0, place).some(mine),
@@ -190,7 +195,7 @@ export const LINE_SAFETY_MS = 24 * 3600_000;
 export async function lineHeadLooks(db: Executor, orgId: string, key: string, now = Date.now()) {
   // The head of each reset the line waits for (one per model with a limit of its own).
   const heads: LineRow[] = [];
-  for (const r of await lineRows(db, orgId, key)) if (!heads.some((h) => sameReset(h, r.model))) heads.push(r);
+  for (const r of await lineRows(db, orgId, key)) if (!heads.some((h) => sameReset(h, r.model, key))) heads.push(r);
   const { agentRuns } = schema;
   const soon = now + ladderDelay(0);
   for (const head of heads) {
@@ -250,8 +255,10 @@ export async function wakePlanWaits(
     createdAt: agentRuns.createdAt,
     brainAccountLentBy: runLentBy,
     builtin: agents.builtin,
+    waitModel: sql<string | null>`${runState}->'waitingForBrain'->>'model'`,
     paidRefused: sql<boolean>`coalesce(${runState}->'waitingForBrain' ? 'paidRefused', false)`,
   };
+  const antigravity = isAntigravityWaitKey(key);
   const parked = (code: SQL) =>
     and(
       eq(agentRuns.orgId, orgId),
@@ -262,7 +269,9 @@ export async function wakePlanWaits(
         or coalesce((${runState}->'usageWait'->>'parkedAt')::bigint, 0) < ${now - REPARK_STEADY_MS})`,
       room
         ? sql`not (${runState}->'waitingForBrain' ? 'scope')`
-        : sql`(not (${runState}->'waitingForBrain' ? 'model') or ${runState}->'waitingForBrain'->>'model' is not distinct from ${model})`,
+        : antigravity
+          ? undefined
+          : sql`(not (${runState}->'waitingForBrain' ? 'model') or ${runState}->'waitingForBrain'->>'model' is not distinct from ${model})`,
     );
   const limits = (
     await db
@@ -272,7 +281,11 @@ export async function wakePlanWaits(
       .where(parked(sql`${runState}->'waitingForBrain'->>'code' = 'plan_limit'`))
       .orderBy(agentRuns.createdAt)
       .limit(100)
-  ).filter((r) => !room?.paid || (paysExtraUsage(r) && (room.came === true || !r.paidRefused)));
+  ).filter(
+    (r) =>
+      (!room?.paid || (paysExtraUsage(r) && (room.came === true || !r.paidRefused))) &&
+      (Boolean(room) || !antigravity || antigravityQuotaBucket(r.waitModel) === antigravityQuotaBucket(model)),
+  );
   // Pauses have a query of their own, so the ones the reading leaves paused never take the limit waits' places.
   const reading = room?.usage;
   const pauses = reading
@@ -796,7 +809,7 @@ export async function wakeNextInLine(
   now = Date.now(),
 ): Promise<string | null> {
   const rows = await lineRows(db, orgId, key);
-  const next = rows.find((r) => sameReset(r, model));
+  const next = rows.find((r) => sameReset(r, model, key));
   if (!next) return null;
   const { outbox } = schema;
   const moved = await db

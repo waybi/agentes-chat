@@ -82,6 +82,7 @@ export const RIGHT_HAND_GRANTS: readonly string[] = [
   "drive:read",
   "drive:write",
   "issues:read",
+  "approvals:read",
   "issues:write",
   "calendar:read",
   "calendar:write",

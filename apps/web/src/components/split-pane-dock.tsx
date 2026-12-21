@@ -145,7 +145,8 @@ export function setDockedPaneCollapsed(id: string, collapsed: boolean) {
   if (!target || target.collapsed === collapsed) return;
   if (collapsed) {
     // Keep at least one column expanded across main + docked panes.
-    const expandedOther = (!state.mainCollapsed ? 1 : 0) + state.panes.filter((p) => p.id !== id && !p.collapsed).length;
+    const expandedOther =
+      (!state.mainCollapsed ? 1 : 0) + state.panes.filter((p) => p.id !== id && !p.collapsed).length;
     if (expandedOther < 1) return;
   }
   setState({

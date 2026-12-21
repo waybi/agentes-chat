@@ -88,12 +88,36 @@ const KILL_WAIT_MS = 2000;
 /** How long each step of starting (initialize, the session, the model) may take. */
 const SETUP_TIMEOUT_MS = 120_000;
 /** A turn that hears nothing from OpenCode 1.x this long, with no tool running, stops as a limit (see the header). */
-export const OPENCODE_SILENCE_MS = 5 * 60_000;
+export const OPENCODE_SILENCE_MS = 6 * 60_000;
 /**
  * The same for OpenCode 2.x, past its own wait for a provider that streams nothing (its default chunk timeout is 15
  * minutes) and a retry after it: then the turn stops as a failure, never as a limit.
  */
 export const OPENCODE2_SILENCE_MS = 20 * 60_000;
+/** Wall-clock ceiling for an interactive OpenCode turn (`OPENCODE_MAX_TURN_MS`, disabled by default). */
+export const DEFAULT_OPENCODE_MAX_TURN_MS = 0;
+/** Wall-clock ceiling for a background OpenCode turn (`OPENCODE_MAX_TURN_MS`, disabled by default). */
+export const DEFAULT_OPENCODE_BACKGROUND_MAX_TURN_MS = 0;
+
+/** Parses a non-negative millisecond timeout env var (`0` disables; invalid or unset falls back). */
+function parseTimeoutMs(raw: string | undefined, fallback: number): number {
+  const trimmed = raw?.trim();
+  if (!trimmed) return fallback;
+  if (trimmed === "0") return 0;
+  const parsed = Number.parseInt(trimmed, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+/** Effective silence timeout for OpenCode (`OPENCODE_SILENCE_MS` env overrides; `0` disables). */
+export function opencodeSilenceMs(opencode2: boolean, env: NodeJS.ProcessEnv = process.env): number {
+  return parseTimeoutMs(env.OPENCODE_SILENCE_MS, opencode2 ? OPENCODE2_SILENCE_MS : OPENCODE_SILENCE_MS);
+}
+
+/** Effective wall-clock turn timeout for OpenCode (`OPENCODE_MAX_TURN_MS` env overrides; `0` disables). */
+export function opencodeMaxTurnMs(background = false, env: NodeJS.ProcessEnv = process.env): number {
+  const fallback = background ? DEFAULT_OPENCODE_BACKGROUND_MAX_TURN_MS : DEFAULT_OPENCODE_MAX_TURN_MS;
+  return parseTimeoutMs(env.OPENCODE_MAX_TURN_MS, fallback);
+}
 
 /** `brain.turn` with `kind: "opencode"`. */
 export interface OpencodeBrainTurnRequest {
@@ -115,6 +139,10 @@ export interface OpencodeBrainTurnRequest {
   account?: string;
   permissions?: { mode?: "plan" | "work" | "chat" };
   keepAlive?: boolean;
+  /** Whether this turn runs as a background task (uses the 30-minute wall-clock ceiling by default). */
+  background?: boolean;
+  /** Optional explicit wall-clock ceiling in ms (`0` disables). */
+  maxTurnMs?: number;
   /** No account on a computer nobody connected: OpenCode's own free tier and nothing else (ADR 0132). */
   freeTier?: boolean;
 }
@@ -323,6 +351,8 @@ export class OpencodeTurnReader {
   steps = 0;
   /** A tool of OpenCode's own in a `chat` turn: why the turn stops. */
   breach?: string;
+  /** Latest context window occupancy reported by ACP `usage_update` (`used`), when available. */
+  lastContext = 0;
   private readonly tools = new Map<string, { name: string; input: unknown }>();
   private lastMessage?: string;
   private boundary = false;
@@ -400,6 +430,11 @@ export class OpencodeTurnReader {
           },
         ];
       }
+      case "usage_update": {
+        const used = num(update.used);
+        if (used > 0) this.lastContext = used;
+        return [];
+      }
       default:
         return [];
     }
@@ -413,6 +448,7 @@ export class OpencodeTurnReader {
     const input = num(usage.inputTokens) + cacheRead + cacheWrite;
     const output = num(usage.outputTokens) + num(usage.thoughtTokens);
     if (!input && !output) return [];
+    const lastContext = this.lastContext || input;
     return [
       {
         type: "usage",
@@ -422,6 +458,7 @@ export class OpencodeTurnReader {
         ...(model ? { model } : {}),
         ...(cacheRead ? { cacheRead } : {}),
         ...(cacheWrite ? { cacheWrite } : {}),
+        ...(lastContext > 0 ? { lastContext } : {}),
       },
     ];
   }
@@ -471,6 +508,10 @@ export interface OpencodeTurnInput {
   chat?: boolean;
   /** The turn's agent (for `brain.steer`). */
   agentId?: string;
+  /** Whether this turn runs as a background task (uses the 30-minute wall-clock ceiling by default). */
+  background?: boolean;
+  /** Optional explicit wall-clock ceiling in ms (`0` disables). */
+  maxTurnMs?: number;
 }
 
 export interface OpencodeTurnOptions {
@@ -482,11 +523,12 @@ export interface OpencodeTurnOptions {
   runnerHome: string;
   env?: Record<string, string>;
   redact?: (text: string) => string;
-  /** Tests: the executable, how it starts, the system, the silence limit, and the exit grace. */
+  /** Tests: the executable, how it starts, the system, the silence/wall-clock limits, and the exit grace. */
   bin?: string;
   spawn?: Spawn;
   platform?: NodeJS.Platform;
   silenceMs?: number;
+  maxTurnMs?: number;
   exitGraceMs?: number;
 }
 
@@ -638,11 +680,12 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
   const reader = new OpencodeTurnReader({ ...(input.chat ? { chat: true } : {}), ...(redact ? { redact } : {}) });
   const sessionKey = opencodeSessionKey(input.sessionId, input.account?.id, input.cwd);
   /** What the turn's callbacks change as it goes. */
+  const startedAt = Date.now();
   const s = {
     sessionId: null as string | null,
     admitted: false,
     refusedAsk: null as string | null,
-    stopping: null as "canceled" | "silence" | "breach" | null,
+    stopping: null as "canceled" | "silence" | "timeout" | "breach" | null,
     killTimer: undefined as ReturnType<typeof setTimeout> | undefined,
     /** OpenCode 2.x (its `initialize` says so): its silence is no limit (see the header). */
     opencode2: false,
@@ -707,7 +750,7 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
   });
 
   /** Asks OpenCode to stop the turn, then kills it if it doesn't. */
-  function stop(why: "canceled" | "silence" | "breach") {
+  function stop(why: "canceled" | "silence" | "timeout" | "breach") {
     if (s.stopping) return;
     s.stopping = why;
     if (s.sessionId) conn.notify("session/cancel", { sessionId: s.sessionId });
@@ -717,20 +760,39 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
   const onAbort = () => stop("canceled");
   if (opts.signal.aborted) onAbort();
   else opts.signal.addEventListener("abort", onAbort, { once: true });
-  const silenceFor = (opencode2: boolean) => opts.silenceMs ?? (opencode2 ? OPENCODE2_SILENCE_MS : OPENCODE_SILENCE_MS);
+  const silenceFor = (opencode2: boolean) => opts.silenceMs ?? opencodeSilenceMs(opencode2, inherited);
   let silenceMs = silenceFor(false);
-  const silence = setInterval(
-    () => {
-      if (s.sessionId && reader.running.size === 0 && Date.now() - conn.lastHeard > silenceMs) stop("silence");
-    },
-    Math.min(15_000, Math.max(50, silenceMs / 4)),
-  );
+  const silence =
+    silenceMs > 0
+      ? setInterval(
+          () => {
+            if (silenceMs > 0 && s.sessionId && reader.running.size === 0 && Date.now() - conn.lastHeard > silenceMs) {
+              stop("silence");
+            }
+          },
+          Math.min(15_000, Math.max(50, silenceMs / 4)),
+        )
+      : undefined;
+  const maxTurnMs = opts.maxTurnMs ?? input.maxTurnMs ?? opencodeMaxTurnMs(input.background === true, inherited);
+  const maxTurnTimer = maxTurnMs > 0 ? setTimeout(() => stop("timeout"), maxTurnMs) : undefined;
   const setup = <T>(p: Promise<T>) => within(p, SETUP_TIMEOUT_MS, "OpenCode took too long to start");
   /** A turn we stopped ends with why (true), whatever OpenCode answered meanwhile. */
   const stopped = () => {
     if (s.stopping === "canceled") fail("canceled", "The turn was canceled.");
     else if (s.stopping === "breach") {
       fail("tools_not_locked", reader.breach ?? "OpenCode called a tool of its own, so the turn stopped.");
+    } else if (s.stopping === "timeout") {
+      const elapsedMs = Math.max(maxTurnMs, Date.now() - startedAt);
+      const span =
+        maxTurnMs >= 60_000 ? `${Math.round(maxTurnMs / 60_000)} minutes` : `${Math.round(maxTurnMs / 1000)} seconds`;
+      emit({ type: "stalled", phase: "model", silentMs: elapsedMs, resumed: false });
+      emit({
+        type: "error",
+        code: "turn_timeout",
+        message: `OpenCode turn exceeded the wall-clock limit of ${span}, so the turn stopped.`,
+        retryable: false,
+        ...(reader.worked || reader.streamed ? { worked: true } : {}),
+      });
     } else if (s.stopping === "silence") {
       const span =
         silenceMs >= 60_000 ? `${Math.round(silenceMs / 60_000)} minutes` : `${Math.round(silenceMs / 1000)} seconds`;
@@ -918,7 +980,8 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
     for (const event of opencodeProblem(problem.message, reader.worked, problem.errorName)) emit(event);
   } finally {
     liveTurns.delete(input.runId);
-    clearInterval(silence);
+    if (silence) clearInterval(silence);
+    if (maxTurnTimer) clearTimeout(maxTurnTimer);
     clearTimeout(s.killTimer);
     opts.signal.removeEventListener("abort", onAbort);
     conn.close();
@@ -1027,6 +1090,10 @@ export async function handleOpencodeBrainTurn(
       ...(freeTier ? { freeTier } : {}),
       ...(chat ? { chat } : {}),
       agentId: String(req.agent.id),
+      background: req.background ?? req.keepAlive === false,
+      ...(typeof req.maxTurnMs === "number" && Number.isFinite(req.maxTurnMs) && req.maxTurnMs >= 0
+        ? { maxTurnMs: req.maxTurnMs }
+        : {}),
     },
     {
       sessions,

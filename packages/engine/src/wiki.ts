@@ -2851,6 +2851,16 @@ const inFolder = (folder: string) =>
     ? or(eq(wikiPages.folder, folder), sql`${wikiPages.folder} like ${`${folder.replace(/[%_\\]/g, "\\$&")}/%`}`)
     : undefined;
 
+/** Default number of wiki page titles included in the system prompt index (`WIKI_INDEX_LIMIT` overrides). */
+export const DEFAULT_WIKI_INDEX_LIMIT = 15;
+
+export function wikiIndexLimit(env: Record<string, string | undefined> = process.env): number {
+  const raw = env.WIKI_INDEX_LIMIT;
+  if (raw === undefined || raw.trim() === "") return DEFAULT_WIKI_INDEX_LIMIT;
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= 1 ? Math.trunc(value) : DEFAULT_WIKI_INDEX_LIMIT;
+}
+
 /** Titles only. The index is personal to this run, including everyone who can read its reply.
  * It never fetches the bodies or records a read just for showing a title. */
 export async function wikiIndex(
@@ -2862,7 +2872,7 @@ export async function wikiIndex(
   if (!options.prompt) await requireReader(db, actor, orgId);
   const offset = options.offset ?? 0;
   const folder = options.folder ? cleanFolder(options.folder) : "";
-  const limit = 40;
+  const limit = wikiIndexLimit();
   const rows = await db
     .select({ title: wikiPages.title, slug: wikiPages.slug, folder: wikiPages.folder })
     .from(wikiPages)

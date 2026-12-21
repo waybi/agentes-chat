@@ -68,7 +68,9 @@ export function estimateRoughNetProfit(
   };
 }
 
-export function roughProfitForProduct(product: Pick<SourcingProduct, "anchorPrice" | "negotiatedFloorPrice" | "publicFloorPrice">): RoughNetProfitEstimate | null {
+export function roughProfitForProduct(
+  product: Pick<SourcingProduct, "anchorPrice" | "negotiatedFloorPrice" | "publicFloorPrice">,
+): RoughNetProfitEstimate | null {
   if (product.negotiatedFloorPrice !== null && product.negotiatedFloorPrice > 0) {
     return estimateRoughNetProfit(product.anchorPrice, product.negotiatedFloorPrice, { costSource: "negotiated" });
   }
@@ -579,8 +581,7 @@ function stylesFromRelationalEnvelope(envelope: Record<string, unknown>): StyleR
       asString(pick(styleRec, ["supplierName", "supplier_name"])) ??
       "—";
     const url1688 = safeHttpUrl(
-      pick(offer ?? {}, ["offer_url", "offerUrl", "url1688", "url"]) ??
-        pick(styleRec, ["url1688", "offer_url", "url"]),
+      pick(offer ?? {}, ["offer_url", "offerUrl", "url1688", "url"]) ?? pick(styleRec, ["url1688", "offer_url", "url"]),
     );
     const matchedSkuName =
       asString(pick(styleRec, ["matched_sku_name", "matchedSkuName", "style_name", "styleName"])) ??
@@ -601,8 +602,7 @@ function stylesFromRelationalEnvelope(envelope: Record<string, unknown>): StyleR
         styleRec,
         ["negotiatedFloor", "negotiated_floor", "negotiated_price_cny"],
         ["negotiated_price_fen"],
-      ) ??
-      (link ? asNumberFromFen(link, ["effective_price_cny", "effectivePriceCny"], ["effective_price_fen"]) : null);
+      ) ?? (link ? asNumberFromFen(link, ["effective_price_cny", "effectivePriceCny"], ["effective_price_fen"]) : null);
 
     const globalExcluded = asBool(offer?.global_exclude_flag) === true;
     const excludeReason =
@@ -786,7 +786,14 @@ function normalizeProduct(raw: unknown, envelope?: Record<string, unknown>, base
     pick(merged, ["snapshots", "priceSnapshots", "price_snapshots", "priceHistory", "price_history", "history"]),
   );
   const verifyState = asString(
-    pick(rec, ["verification_status", "verificationStatus", "verifyState", "verify_state", "verificationState", "verification_state"]),
+    pick(rec, [
+      "verification_status",
+      "verificationStatus",
+      "verifyState",
+      "verify_state",
+      "verificationState",
+      "verification_state",
+    ]),
   );
   const explicitVerified = asBool(rec.verified) ?? asBool(rec.isVerified);
   const verified =
@@ -797,7 +804,15 @@ function normalizeProduct(raw: unknown, envelope?: Record<string, unknown>, base
   );
   const publicFloorPrice = asNumberFromFen(
     rec,
-    ["publicFloorPrice", "public_floor_price", "public_floor_price_cny", "publicFloor", "public_floor", "floorPrice", "floor_price"],
+    [
+      "publicFloorPrice",
+      "public_floor_price",
+      "public_floor_price_cny",
+      "publicFloor",
+      "public_floor",
+      "floorPrice",
+      "floor_price",
+    ],
     ["public_floor_price_fen", "publicFloorPriceFen"],
   );
   const negotiatedFloorPrice = asNumberFromFen(
@@ -823,7 +838,9 @@ function normalizeProduct(raw: unknown, envelope?: Record<string, unknown>, base
     noonUrl: safeHttpUrl(pick(rec, ["noonUrl", "noon_url", "noonLink", "noon_link"])),
     imageUrl:
       safeImageUrl(pick(rec, ["imageUrl", "image_url", "image", "thumbnail", "thumbnailUrl", "mainImage"])) ??
-      (basePath && id !== "—" && asString(pick(rec, ["image_path", "imagePath", "anchor_image_path", "anchorImagePath"]))
+      (basePath &&
+      id !== "—" &&
+      asString(pick(rec, ["image_path", "imagePath", "anchor_image_path", "anchorImagePath"]))
         ? `${basePath}/api/sourcing/products/${encodeURIComponent(id)}/image`
         : null),
     anchorPrice,
@@ -1067,7 +1084,8 @@ function normalizeSupplier(raw: unknown, envelope?: Record<string, unknown>): So
     pick(merged, ["products", "noonProducts", "noon_products", "linkedProducts", "linked_products"]),
   );
   const contactNote = asString(pick(rec, ["contact_note", "contactNote", "note"]));
-  const offerCount = asNumber(pick(rec, ["offer_count", "offerCount"])) ?? (offersRaw.length > 0 ? offersRaw.length : null);
+  const offerCount =
+    asNumber(pick(rec, ["offer_count", "offerCount"])) ?? (offersRaw.length > 0 ? offersRaw.length : null);
   const profileRecord = asRecord(pick(merged, ["profile", "factoryProfile", "factory_profile", "factory"])) ?? {};
   const profile = [
     ...(contactNote ? [{ label: "联系备注", value: contactNote }] : []),
@@ -1115,16 +1133,23 @@ function normalizeSupplier(raw: unknown, envelope?: Record<string, unknown>): So
 function normalizeSuppliersPage(raw: unknown, params: SuppliersQuery = {}): SuppliersPage {
   const isRawArray = Array.isArray(raw);
   const rec = asRecord(raw) ?? {};
-  const items = isRawArray
-    ? raw
-    : asArray(pick(rec, ["suppliers", "items", "data", "rows", "list", "results"]));
+  const items = isRawArray ? raw : asArray(pick(rec, ["suppliers", "items", "data", "rows", "list", "results"]));
   const allSuppliers = items.map((item) => normalizeSupplier(item));
   const facets = asRecord(pick(rec, ["facets", "filters"])) ?? rec;
   const facetList = (keys: string[]) => unique(stringList(pick(facets, keys)));
 
-  const allStages = unique([...facetList(["stages", "stageOptions", "stage_options", "cooperationStages"]), ...allSuppliers.map((s) => s.stage ?? "").filter(Boolean)]);
-  const allRegions = unique([...facetList(["regions", "regionOptions", "region_options", "areas"]), ...allSuppliers.map((s) => s.region ?? "").filter(Boolean)]);
-  const allCategories = unique([...facetList(["categories", "categoryOptions", "category_options"]), ...allSuppliers.map((s) => s.category ?? "").filter(Boolean)]);
+  const allStages = unique([
+    ...facetList(["stages", "stageOptions", "stage_options", "cooperationStages"]),
+    ...allSuppliers.map((s) => s.stage ?? "").filter(Boolean),
+  ]);
+  const allRegions = unique([
+    ...facetList(["regions", "regionOptions", "region_options", "areas"]),
+    ...allSuppliers.map((s) => s.region ?? "").filter(Boolean),
+  ]);
+  const allCategories = unique([
+    ...facetList(["categories", "categoryOptions", "category_options"]),
+    ...allSuppliers.map((s) => s.category ?? "").filter(Boolean),
+  ]);
 
   if (isRawArray || allSuppliers.length > (params.pageSize ?? Number.POSITIVE_INFINITY)) {
     let filtered = allSuppliers;
@@ -1359,7 +1384,9 @@ function normalizeCheckDuplicate(raw: unknown): CheckDuplicateResult {
       asString(pick(candidateRec, ["noonSku", "noon_sku", "sku"])) ??
       asString(pick(data, ["noonSku", "noon_sku", "sku"])),
     title: asString(pick(candidateRec, ["title", "name", "productTitle"])) ?? asString(pick(data, ["title"])),
-    price: asNumber(pick(candidateRec, ["price", "anchorPrice", "anchor_price", "noon_price_sar"])) ?? asNumber(pick(data, ["price"])),
+    price:
+      asNumber(pick(candidateRec, ["price", "anchorPrice", "anchor_price", "noon_price_sar"])) ??
+      asNumber(pick(data, ["price"])),
   };
   return {
     matched,

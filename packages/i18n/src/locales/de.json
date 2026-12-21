@@ -9034,6 +9034,10 @@
       "label": "Aufgaben lesen",
       "description": "Aufgaben auflisten und lesen."
     },
+    "approvals_read": {
+      "label": "Ausstehende Freigaben lesen",
+      "description": "Ausstehende Freigaben als geschwärzte Zusammenfassungen auflisten, schreibgeschützt."
+    },
     "calendar_read": {
       "label": "Kalender ansehen",
       "description": "Termine und freie Zeiten ansehen."
@@ -16024,6 +16028,7 @@
       "list_issue_columns": "Board-Spalten auflisten",
       "request_public_link": "Öffentlichen Link anfordern",
       "list_issues": "Issues auflisten",
+      "list_pending_approvals": "Ausstehende Freigaben auflisten",
       "search_issues": "Issues durchsuchen",
       "update_issue": "Issue ändern",
       "issue_write": "Issue erstellen oder ändern",
@@ -21874,6 +21879,10 @@
     "list_issues": {
       "label": "Aufgaben ansehen",
       "description": "Listet Aufgaben auf und öffnet sie."
+    },
+    "list_pending_approvals": {
+      "label": "Ausstehende Freigaben auflisten",
+      "description": "Listet ausstehende Freigaben als geschwärzte Zusammenfassungen auf, schreibgeschützt."
     },
     "create_issue": {
       "label": "Aufgabe erstellen",

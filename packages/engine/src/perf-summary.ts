@@ -1,6 +1,6 @@
 import { type Database, rowsOf, type SQL, sql } from "@agenteschat/db";
 import { UUID } from "./authority";
-import { SESSION_MAX_INPUT_TOKENS } from "./brains/select";
+import { sessionMaxInputTokens } from "./brains/select";
 import { ValidationError } from "./errors";
 import { codeOf } from "./operator-paging";
 import { requirePermission } from "./organizations";
@@ -505,6 +505,7 @@ export async function queryPerfSummary(
   const sinceIso = resolved.since.toISOString();
   const untilIso = resolved.until.toISOString();
   const nowMs = Date.now();
+  const maxInputTokens = sessionMaxInputTokens();
 
   const brainClause = (alias: string) => {
     if (resolved.brain === null) return sql``;
@@ -715,7 +716,7 @@ export async function queryPerfSummary(
           brain,
           count(*)::int as model_call_steps,
           count(*) filter (where last_ctx is not null)::int as steps_with_last_ctx,
-          count(*) filter (where last_ctx >= ${SESSION_MAX_INPUT_TOKENS})::int as over_limit_count,
+          count(*) filter (where last_ctx >= ${maxInputTokens})::int as over_limit_count,
           ${distSql("last_ctx", "last_ctx", "last_ctx is not null")},
           ${distSql("max_ctx", "max_ctx", "max_ctx is not null")},
           ${distSql("calls", "calls", "calls is not null")}
@@ -1652,7 +1653,7 @@ export async function queryPerfSummary(
       topFailureReasons,
     },
     sessions: {
-      sessionMaxInputTokens: SESSION_MAX_INPUT_TOKENS,
+      sessionMaxInputTokens: maxInputTokens,
       totals: sessionsTotals,
       byBrain: sessionsByBrain,
       byAgent: sessionsByAgent,

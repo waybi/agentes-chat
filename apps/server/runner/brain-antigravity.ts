@@ -221,10 +221,10 @@ export interface AntigravityBrainTurnRequest {
 
 /** Default silence timeout for an Antigravity turn (6 minutes; `AGY_SILENCE_MS`, "0" disables). */
 export const DEFAULT_AGY_SILENCE_MS = 6 * 60_000;
-/** Default single-turn wall-clock cap for an interactive Antigravity turn (15 minutes; `AGY_MAX_TURN_MS`, "0" disables). */
-export const DEFAULT_AGY_MAX_TURN_MS = 15 * 60_000;
-/** Default single-turn wall-clock cap for a background Antigravity turn (30 minutes). */
-export const DEFAULT_AGY_BACKGROUND_MAX_TURN_MS = 30 * 60_000;
+/** Default single-turn wall-clock cap for an interactive Antigravity turn (`AGY_MAX_TURN_MS`, disabled by default). */
+export const DEFAULT_AGY_MAX_TURN_MS = 0;
+/** Default single-turn wall-clock cap for a background Antigravity turn (`AGY_MAX_TURN_MS`, disabled by default). */
+export const DEFAULT_AGY_BACKGROUND_MAX_TURN_MS = 0;
 
 function resolveAgyMs(explicit: number | undefined, envName: string, fallback: number): number {
   if (explicit !== undefined) return Number.isFinite(explicit) && explicit >= 0 ? Math.floor(explicit) : fallback;

@@ -9365,6 +9365,10 @@
       "label": "Leggere le attività",
       "description": "Elencare e leggere le attività."
     },
+    "approvals_read": {
+      "label": "Leggere le approvazioni in attesa",
+      "description": "Elencare le approvazioni in attesa come riepiloghi oscurati, sola lettura."
+    },
     "calendar_read": {
       "label": "Vedere il calendario",
       "description": "Vedere eventi e tempo libero."
@@ -16596,6 +16600,7 @@
       "list_issue_columns": "Elenca le colonne della bacheca",
       "request_public_link": "Richiedi un link pubblico",
       "list_issues": "Elenca issue",
+      "list_pending_approvals": "Elenca approvazioni in attesa",
       "search_issues": "Cerca issue",
       "update_issue": "Modifica issue",
       "issue_write": "Crea o modifica una issue",
@@ -22551,6 +22556,10 @@
     "list_issues": {
       "label": "Vedi attività",
       "description": "Elenca e apre le attività."
+    },
+    "list_pending_approvals": {
+      "label": "Vedi approvazioni in attesa",
+      "description": "Elenca le approvazioni in attesa come riepiloghi oscurati, sola lettura."
     },
     "create_issue": {
       "label": "Crea attività",

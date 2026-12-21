@@ -9347,6 +9347,10 @@
       "label": "Lire les tâches",
       "description": "Lister et lire les tâches."
     },
+    "approvals_read": {
+      "label": "Lire les approbations en attente",
+      "description": "Lister les approbations en attente sous forme de résumés expurgés, en lecture seule."
+    },
     "calendar_read": {
       "label": "Voir l'agenda",
       "description": "Voir les événements et les créneaux libres."
@@ -16572,6 +16576,7 @@
       "list_issue_columns": "Lister les colonnes du tableau",
       "request_public_link": "Demander un lien public",
       "list_issues": "Lister les issues",
+      "list_pending_approvals": "Lister les approbations en attente",
       "search_issues": "Rechercher des issues",
       "update_issue": "Modifier une issue",
       "issue_write": "Créer ou modifier une issue",
@@ -22533,6 +22538,10 @@
     "list_issues": {
       "label": "Voir les tâches",
       "description": "Liste et ouvre les tâches."
+    },
+    "list_pending_approvals": {
+      "label": "Voir les approbations en attente",
+      "description": "Liste les approbations en attente sous forme de résumés expurgés, en lecture seule."
     },
     "create_issue": {
       "label": "Créer une tâche",

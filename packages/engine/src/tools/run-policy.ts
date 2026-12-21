@@ -166,7 +166,9 @@ const ROUTINE_REACH = new Set(["post_message", "send_dm", "ask_agent", "tell_age
  */
 const PUBLIC_READS = new Set(["web_search", "web_fetch", "image_search"]);
 
-/** What an app's run reads unasked: the web, and the help pages, which are public and fetch nothing. */
+/**
+ * What an app's run reads unasked: the web and the help pages, which are public and fetch nothing.
+ */
 const APP_READS = new Set([...PUBLIC_READS, "product_help"]);
 
 /** Speaks in the run's own conversation, by name. */
@@ -214,6 +216,7 @@ const HERE = new Set([
 const READS = new Set([
   "list_routines",
   "list_reminders",
+  "list_pending_approvals",
   "find_agent",
   "read_agent",
   "why_no_answer",

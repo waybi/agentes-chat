@@ -410,6 +410,7 @@ import { deliverNoticeToRun } from "./run-resume";
 import { runState } from "./run-state";
 import { issueRunToolToken, revokeRunToolTokens } from "./run-tool-tokens";
 import {
+  type ApprovalCardLink,
   type ArtifactLink,
   absorbBrowserCall,
   absorbToolData,
@@ -431,6 +432,7 @@ import {
   runMessageMeta,
   type StartedRoutineRun,
   storedTranscript,
+  systemBlocksFingerprint,
   takeBridgeResult,
   waitOf,
 } from "./run-tools";
@@ -1100,6 +1102,13 @@ export interface Transcript {
       toolUseId: string;
       name: string;
       approvalId?: string;
+      /** Where a cross-conversation approval card landed, and its links (`ApprovalCardLink`). */
+      messageId?: string;
+      channelId?: string;
+      threadRootId?: string;
+      title?: string;
+      directLink?: string;
+      messageLink?: string;
       /** `ask_user`: the question this call waits on. */
       questionId?: string;
       /** `request_secret`: the request this call waits on (ADR 0027). */
@@ -1854,6 +1863,8 @@ async function executeRunInner(
     passed?: true,
     /** `waiting_input` on its plan's limit or its budget: the apps say it answers when that renews. */
     usage?: "plan" | "budget",
+    /** Cross-conversation approval cards posted by this pause, announced to the conversation that asked. */
+    approvalCards: ApprovalCardLink[] = [],
   ) => {
     for (const id of withReceipts.splice(0)) {
       await publishMessageActions({ db, pubsub: deps.pubsub }, run.orgId, id).catch(() => {});
@@ -1955,10 +1966,33 @@ async function executeRunInner(
     if ((status === "waiting_approval" || status === "waiting_input") && !run.background)
       await releaseHeldInbox(db, deps.pubsub, run.id).catch(() => null);
     // It answered another agent's question (ADR 0034), or a task the right hand handed it: the asker hears it.
-    if (channelRow && answersHandOffs(channelRow))
-      await onConsultedRunFinished({ db, pubsub: deps.pubsub, judge: deps.context?.judge }, run, status, error).catch(
-        () => {},
-      );
+    if (channelRow && answersHandOffs(channelRow)) {
+      const cards =
+        approvalCards.length > 0
+          ? approvalCards
+          : (transcript?.pending?.calls ?? []).flatMap((c) =>
+              c.approvalId && c.messageId && c.channelId && c.threadRootId && c.title && c.directLink && c.messageLink
+                ? [
+                    {
+                      approvalId: c.approvalId,
+                      messageId: c.messageId,
+                      channelId: c.channelId,
+                      threadRootId: c.threadRootId,
+                      title: c.title,
+                      directLink: c.directLink,
+                      messageLink: c.messageLink,
+                    },
+                  ]
+                : [],
+            );
+      await onConsultedRunFinished(
+        { db, pubsub: deps.pubsub, judge: deps.context?.judge },
+        run,
+        status,
+        error,
+        cards,
+      ).catch(() => {});
+    }
     // A mission's run ended: unless it waits on a person, the mission goes on by itself a while later.
     if (status === "done" && brainPlan?.missionId && !run.background)
       await scheduleKeepGoing(db, { id: brainPlan.missionId, orgId: run.orgId }).catch(() => {});
@@ -3064,11 +3098,18 @@ async function executeRunInner(
     return r === "reply" ? words : r === "held" ? held : `${held}\n\n${words}`;
   };
 
-  const saveTranscript = (tx: Executor, t: Transcript) =>
-    tx
+  // Track the fingerprint of the last `system` array persisted to `agent_runs.transcript` so repeated mid-run saves
+  // omit unchanged ~50-60KB `system` blocks from the serialized JSONB parameter and preserve them in-place in SQL.
+  let lastSavedSystemHash: string | null = transcript ? systemBlocksFingerprint(transcript.system) : null;
+  const saveTranscript = async (tx: Executor, t: Transcript) => {
+    const hash = systemBlocksFingerprint(t.system);
+    const keepSystem = lastSavedSystemHash !== null && hash === lastSavedSystemHash;
+    await tx
       .update(agentRuns)
-      .set({ transcript: storedTranscript(t), updatedAt: new Date(), ...worked() })
+      .set({ transcript: storedTranscript(t, { keepSystem }), updatedAt: new Date(), ...worked() })
       .where(eq(agentRuns.id, run.id));
+    lastSavedSystemHash = hash;
+  };
 
   // What the bridge kept stays on the row until taken (`takeBridgeResult`); this copy never carries it.
   if (transcript) delete (transcript as unknown as Record<string, unknown>).bridgeEffects;
@@ -5626,7 +5667,7 @@ async function executeRunInner(
     const found = refusalScope(account.provider, plan.model, error.message, stored);
     const resetsAt = error.resetsAt ?? (found.scope === "account" ? undefined : found.resetsAt);
     if (found.scope === "account") {
-      notePlanLimit(machineId, plan.kind, resetsAt, Date.now(), account.id);
+      notePlanLimit(machineId, plan.kind, resetsAt, Date.now(), account.id, plan.model ?? null);
       return resetsAt ? { resetsAt } : {};
     }
     // The region a model needs, the model switched off for the key, or no subscription: nothing resets them.
@@ -6694,7 +6735,7 @@ async function executeRunInner(
                 // window resets, not `UNKNOWN_LIMIT_MS`, so no new work asks the plan again every half hour.
                 const full = resetsAt ? null : storedPlanLimit(turnPlan.usage ?? null)?.until;
                 const until = resetsAt ?? (full ? new Date(full).toISOString() : undefined);
-                notePlanLimit(machineId, turnPlan.kind, until, Date.now(), turnPlan.account?.id);
+                notePlanLimit(machineId, turnPlan.kind, until, Date.now(), turnPlan.account?.id, turnPlan.model ?? null);
               }
             },
             ...(deps.planLimitGraceMs !== undefined ? { limitGraceMs: deps.planLimitGraceMs } : {}),
@@ -6836,7 +6877,7 @@ async function executeRunInner(
           // The plan had room for this turn: the runs parked on its limit go on now, not at their own timers.
           const planMachine = turnPlan.session?.machineId;
           if (planMachine && !turnLimited) {
-            forgetPlanLimit(planMachine, turnPlan.kind, account?.id);
+            forgetPlanLimit(planMachine, turnPlan.kind, account?.id, turnPlan.model ?? null);
             const ownModel = ownLimitsModel(account?.provider, turnPlan.model);
             if (account && ownModel)
               later(async () => {
@@ -7604,6 +7645,20 @@ async function executeRunInner(
             questions: asks,
             secretRequestIds: secretAsks,
           });
+          // A cross-conversation approval card carries where it landed and its links on the pending call.
+          for (const c of calls) {
+            if (!c.approvalId) continue;
+            const card = pause.approvalCards.find((x) => x.approvalId === c.approvalId);
+            if (!card) continue;
+            Object.assign(c, {
+              messageId: card.messageId,
+              channelId: card.channelId,
+              threadRootId: card.threadRootId,
+              title: card.title,
+              directLink: card.directLink,
+              messageLink: card.messageLink,
+            });
+          }
           t.postedUpTo = t.messages.length;
           t.postedCount += (lead ? 1 : 0) + pause.messages.length;
           await saveTranscript(tx, t);
@@ -7625,7 +7680,7 @@ async function executeRunInner(
         const waitingFor =
           asks.length > 0 || secretAsks.length > 0 || waits.length > 0 ? "waiting_input" : "waiting_approval";
         await publishChannelEvent(deps.pubsub, event(waitingFor));
-        await finished(waitingFor);
+        await finished(waitingFor, undefined, undefined, undefined, undefined, undefined, posted.pause.approvalCards);
         return;
       }
 

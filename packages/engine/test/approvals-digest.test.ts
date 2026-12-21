@@ -167,14 +167,10 @@ test("a new approval queues one job a person on the next 10-minute mark at least
   expect(queued.every((j) => (j.payload as { userId: string }).userId === f.owner.id)).toBe(true);
 });
 
-test("under three nothing, three give one quiet card, a fourth joins it, and no model is called", async () => {
+test("one approval is summed up at once, a second joins the same card, and no model is called", async () => {
   f = await setup({ rightHand: true });
-  const first = [await ask(), await ask()];
-  // It answers whether a card holds what waits: the reminder of unread asks leaves approvals to it only then.
-  expect(await digest(f.owner.id)).toBe(false);
-  expect(await posts()).toEqual([]);
-
-  first.push(await ask());
+  const first = [await ask()];
+  // One waiting approval already gets its quiet card: the reminder of unread asks leaves approvals to it only then.
   expect(await digest(f.owner.id)).toBe(true);
   const [card, ...more] = await posts();
   expect(more).toEqual([]);
@@ -199,18 +195,68 @@ test("under three nothing, three give one quiet card, a fourth joins it, and no 
   await digest(f.owner.id);
   expect(await posts()).toHaveLength(1);
 
-  // A fourth, and one decided meanwhile: the same card, the decided one keeping its line.
-  const fourth = await ask();
+  // A second joins it, and the first decided meanwhile keeps its line on the same card.
+  const second = await ask();
+  await digest(f.owner.id, new Date(NOW.getTime() + 5 * 60_000));
+  expect(cardIds((await posts())[0])).toEqual([first[0]?.id ?? "", second.id]);
   await decideApprovals(deps(), f.owner.id, f.org.id, { ids: [first[0]?.id ?? ""], decision: "approve" });
   await digest(f.owner.id, new Date(NOW.getTime() + HOUR));
   const after = await posts();
   expect(after.map((m) => m.id)).toEqual([card?.id ?? ""]);
-  expect(cardIds(after[0])).toEqual([...first.map((a) => a.id), fourth.id]);
+  expect(cardIds(after[0])).toEqual([first[0]?.id ?? "", second.id]);
 
   // It never rings: no inbox row, no push, and nothing asked of a model.
   expect(await f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, "notifications.message"))).toEqual([]);
   expect(await f.db.select().from(schema.notifications)).toEqual([]);
   expect(f.provider.calls).toHaveLength(0);
+});
+
+test("a blocking approval older than four hours pushes its digest once per card and local day", async () => {
+  f = await setup({ rightHand: true });
+  const old = await ask({ createdAt: new Date(NOW.getTime() - 5 * HOUR), missionId: crypto.randomUUID() });
+  expect(await digest(f.owner.id)).toBe(true);
+  const [card] = await posts();
+  expect(cardIds(card)).toEqual([old.id]);
+  expect(card?.meta.forUserId).toBe(f.owner.id);
+  const pushes = () => f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, "notifications.message"));
+  expect((await pushes()).map((p) => p.payload)).toEqual([{ messageId: card?.id ?? "" }]);
+
+  // The same job again the same day does not push twice.
+  await digest(f.owner.id, new Date(NOW.getTime() + 10 * 60_000));
+  expect(await posts()).toHaveLength(1);
+  expect(await pushes()).toHaveLength(1);
+
+  // A new blocking approval joins the same card the same day: the card still pushes at most once that day.
+  const another = await ask({ createdAt: new Date(NOW.getTime() - 5 * HOUR), missionId: crypto.randomUUID() });
+  await digest(f.owner.id, new Date(NOW.getTime() + 20 * 60_000));
+  expect(await posts()).toHaveLength(1);
+  expect(cardIds((await posts())[0])).toEqual([old.id, another.id]);
+  expect(await pushes()).toHaveLength(1);
+});
+
+test("fresh approvals and approvals not blocking a run stay quiet, and an existing quiet card gains links on push", async () => {
+  f = await setup({ rightHand: true });
+  const pushes = () => f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, "notifications.message"));
+  // Recent (under four hours) blocking and old non-blocking approvals stay silent.
+  const recent = await ask({ createdAt: new Date(NOW.getTime() - HOUR), missionId: crypto.randomUUID() });
+  expect(await digest(f.owner.id)).toBe(true);
+  const [card] = await posts();
+  expect(cardIds(card)).toEqual([recent.id]);
+  expect(card?.meta.forUserId).toBeUndefined();
+  expect(await pushes()).toEqual([]);
+  const oldPlain = await ask({ createdAt: new Date(NOW.getTime() - 5 * HOUR) });
+  expect(await digest(f.owner.id, new Date(NOW.getTime() + 5 * 60_000))).toBe(true);
+  expect(cardIds((await posts())[0])).toEqual([recent.id, oldPlain.id]);
+  expect(await pushes()).toEqual([]);
+
+  // A second old blocking approval joins that existing quiet card: it gets the person and one push.
+  const oldBlocking = await ask({ createdAt: new Date(NOW.getTime() - 5 * HOUR), missionId: crypto.randomUUID() });
+  expect(await digest(f.owner.id, new Date(NOW.getTime() + 10 * 60_000))).toBe(true);
+  const after = await posts();
+  expect(after).toHaveLength(1);
+  expect(cardIds(after[0])).toEqual([recent.id, oldPlain.id, oldBlocking.id]);
+  expect(after[0]?.meta.forUserId).toBe(f.owner.id);
+  expect((await pushes()).map((p) => p.payload)).toEqual([{ messageId: card?.id ?? "" }]);
 });
 
 test("the card the right hand posted when asked what waits is the one that grows: the same approvals are on one card", async () => {
@@ -281,14 +327,15 @@ test("silent with the switch off, in a closed workspace, for someone gone, and w
   await postApprovalsDigest(f.jobDeps, f.org.id, {}, NOW);
   expect(await posts()).toEqual([]);
 
-  // Decided before the job ran: two are left, and two is not worth a card.
+  // Decided before the job ran: two are left, and a single waiting approval is enough for a card.
   await decideApprovals(deps(), f.owner.id, f.org.id, { ids: [three[0]?.id ?? ""], decision: "refuse" });
   await digest(f.owner.id);
-  expect(await posts()).toEqual([]);
-  // One past its deadline does not count either.
+  expect(await posts()).toHaveLength(1);
+  expect(cardIds((await posts())[0])).toEqual([three[1]?.id ?? "", three[2]?.id ?? ""]);
+  // One past its deadline does not count either, and changes nothing on the open card.
   await ask({ expiresAt: new Date(NOW.getTime() - HOUR) });
   await digest(f.owner.id);
-  expect(await posts()).toEqual([]);
+  expect(await posts()).toHaveLength(1);
   expect(f.provider.calls).toHaveLength(0);
 });
 

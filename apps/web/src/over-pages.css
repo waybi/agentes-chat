@@ -1121,12 +1121,15 @@ html:not([data-pointer]) .wiki-link:focus-visible {
   display: none;
 }
 /* Multi-split overflow guard: when 2+ expanded split panes coexist (e.g. thread + consultation), share width elastically so total width never exceeds 100% */
-.shell__pages:has(> .thread-panel--split:not([data-collapsed="true"]) ~ .thread-panel--split:not([data-collapsed="true"]))
-  > .shell__main {
+.shell__pages:has(
+  > .thread-panel--split:not([data-collapsed="true"]) ~ .thread-panel--split:not([data-collapsed="true"])
+) > .shell__main {
   flex: 0.85 1 260px;
   min-width: 260px;
 }
-.shell__pages:has(> .thread-panel--split:not([data-collapsed="true"]) ~ .thread-panel--split:not([data-collapsed="true"]))
+.shell__pages:has(
+    > .thread-panel--split:not([data-collapsed="true"]) ~ .thread-panel--split:not([data-collapsed="true"])
+  )
   > .thread-panel.thread-panel--split:not([data-collapsed="true"]) {
   flex: 1 1 0;
   min-width: 300px;
@@ -1178,7 +1181,9 @@ html:not([data-pointer]) .wiki-link:focus-visible {
   background: transparent;
   color: var(--ink2);
   cursor: pointer;
-  transition: background-color 0.14s ease, color 0.14s ease;
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease;
 }
 .split-rail:hover {
   background: #e9ecf1;
@@ -1203,7 +1208,9 @@ html:not([data-pointer]) .wiki-link:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: background-color 0.14s ease, color 0.14s ease;
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease;
 }
 .split-rail:hover .split-rail__arrow {
   background: color-mix(in srgb, var(--ink) 6%, transparent);
