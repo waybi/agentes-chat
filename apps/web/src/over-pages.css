@@ -1536,6 +1536,12 @@ html:not([data-pointer]) .wiki-link:focus-visible {
   background: color-mix(in srgb, var(--ink) 8%, var(--raised));
   color: var(--ink);
 }
+.consult-pane > .consult-dialog__choice {
+  position: relative;
+  z-index: 12;
+  margin: calc(var(--control-h-lg) + var(--space-1)) var(--space-4) var(--space-2);
+  max-width: calc(100% - 2 * var(--space-4));
+}
 .consult-pane__body {
   flex: 1 1 auto;
   min-height: 0;
@@ -1548,6 +1554,9 @@ html:not([data-pointer]) .wiki-link:focus-visible {
   min-height: 0;
   max-height: none;
   padding: calc(var(--control-h-lg) + var(--space-3)) var(--space-4) var(--space-6);
+}
+.consult-pane:has(> .consult-dialog__choice) .consult-dialog__list {
+  padding-top: var(--space-2);
 }
 .consult-pane__foot {
   flex: none;
