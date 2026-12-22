@@ -28,6 +28,7 @@ export const PERF_SUMMARY_BRAINS = [
   "grok",
   "opencode",
   "pi",
+  "doubao",
   "model",
   "unknown",
 ] as const;

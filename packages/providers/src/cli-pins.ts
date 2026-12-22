@@ -13,7 +13,17 @@ import { cliVersionAtLeast } from "./plans";
  * The seven coding CLIs, and Git for Windows' portable build (`git`), which Claude Code needs on Windows for its shell
  * (Git Bash) and the runner fetches like a CLI there.
  */
-export type PinCli = "claude" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "git";
+export type PinCli =
+  | "claude"
+  | "codex"
+  | "cursor"
+  | "opencode"
+  | "grok"
+  | "antigravity"
+  | "devin"
+  | "pi"
+  | "doubao"
+  | "git";
 
 export const PIN_CLIS: readonly PinCli[] = [
   "claude",
@@ -24,8 +34,16 @@ export const PIN_CLIS: readonly PinCli[] = [
   "antigravity",
   "devin",
   "pi",
+  "doubao",
   "git",
 ];
+
+/**
+ * CLIs the runner never fetches: the person's own installed copy is the only way to run them, so their pin carries
+ * the version to check it against and no builds. The Doubao CLI (own:doubao) is one: it is installed from npm or by
+ * hand and signed in on the computer, with no public pinned build carried here.
+ */
+export const OWN_COPY_CLIS: readonly PinCli[] = ["doubao"];
 
 /** A system the runner fetches for: `<os>-<cpu>`, `-musl` on a Linux with musl's libc. */
 export type PinPlatform =
@@ -492,6 +510,12 @@ export const CLI_PINS: CliPins = {
   },
   // Git for Windows' portable build (github.com/git-for-windows/git releases, their sha256), on Windows only: Claude
   // Code's shell there is Git Bash.
+  // The Doubao CLI: installed from npm (or by hand) and signed in on the computer (own:doubao). No public
+  // download of a pinned build is carried here, so builds is empty and the runner runs the person's own copy.
+  doubao: {
+    version: "2.41.1",
+    builds: {},
+  },
   git: {
     version: "2.56.1",
     builds: {
@@ -574,7 +598,8 @@ export function parseCliPins(v: unknown): Partial<CliPins> | null {
         ...(typeof b.from === "string" ? { from: b.from } : {}),
       };
     }
-    if (Object.keys(builds).length) out[cli] = { version: pin.version, builds };
+    // An own-copy CLI keeps its pinned version even with no builds: the runner checks the person's own copy against it.
+    if (Object.keys(builds).length || OWN_COPY_CLIS.includes(cli)) out[cli] = { version: pin.version, builds };
   }
   return Object.keys(out).length ? out : null;
 }

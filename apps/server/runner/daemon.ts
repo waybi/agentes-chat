@@ -1505,6 +1505,7 @@ export class RunnerDaemon implements RequestObserver {
       antigravity: "Antigravity CLI",
       devin: "Devin CLI",
       pi: "Pi CLI",
+      doubao: "Doubao CLI",
       commands: "commands",
       browser: "the browser",
       desktop: "the agents' desktops",
@@ -3531,7 +3532,14 @@ export class RunnerDaemon implements RequestObserver {
         };
       }
       case "brain.turn": {
-        const brain = req.kind === "codex" ? "Codex" : req.kind === "pi" ? "Pi CLI" : "Claude Code";
+        const brain =
+          req.kind === "codex"
+            ? "Codex"
+            : req.kind === "pi"
+              ? "Pi CLI"
+              : req.kind === "doubao"
+                ? "Doubao CLI"
+                : "Claude Code";
         return { kind: "brain", summary: `thinking with ${brain}`, said: { key: "thinking", brain } };
       }
       case "git.sync": {

@@ -12,6 +12,7 @@ import {
   CODEX_WINDOWS_PROTOCOL,
   CURSOR_PROTOCOL,
   DEVIN_PROTOCOL,
+  DOUBAO_PROTOCOL,
   GROK_PROTOCOL,
   GROK_WINDOWS_PROTOCOL,
   isBrainEffort,
@@ -63,6 +64,7 @@ import {
   claudeCodeModel,
   cliVersionAtLeast,
   DEVIN_MODELS,
+  DOUBAO_MODELS,
   GROK_BUILD_MODELS,
   isAntigravityGemini,
   isClaudeListedName,
@@ -164,6 +166,7 @@ export const BRAIN_KINDS: readonly BrainKind[] = [
   "antigravity",
   "devin",
   "pi",
+  "doubao",
 ];
 export const isBrainKind = (v: unknown): v is BrainKind =>
   typeof v === "string" && (BRAIN_KINDS as readonly string[]).includes(v);
@@ -307,6 +310,23 @@ export const piModels = (
       ...(efforts.length ? { efforts } : {}),
     };
   });
+
+/** The Doubao CLI's models: what it listed on the agent's computer (`doubao model list --json`), else `DOUBAO_MODELS`;
+ *  each model's reasoning levels as the CLI gave them. */
+export const doubaoModels = (
+  listed: readonly { id: string; label?: string; efforts?: string[] }[] = [],
+): BrainModelOption[] => {
+  const all: readonly { id: string; label?: string; efforts?: string[] }[] = listed.length ? listed : DOUBAO_MODELS;
+  return all.map((m) => {
+    const efforts = Array.isArray(m.efforts) ? m.efforts.filter(isBrainEffort) : [];
+    return {
+      value: m.id,
+      label: m.label || m.id,
+      ...(catalogModelOf(m.id) ? { modelId: m.id } : {}),
+      ...(efforts.length ? { efforts } : {}),
+    };
+  });
+};
 
 /** The newest Gemini the plan offers: the picker says why when it isn't among an Antigravity computer's models. */
 const ANTIGRAVITY_NEON = "gemini-4-neon";
@@ -481,6 +501,7 @@ function modelChoices(
     return antigravityModels(machine?.executors?.antigravity?.models, machine?.executors?.antigravity?.version);
   if (kind === "devin") return devinModels(machine?.executors?.devin?.models);
   if (kind === "pi") return piModels(machine?.executors?.pi?.models);
+  if (kind === "doubao") return doubaoModels(machine?.executors?.doubao?.models);
   return [];
 }
 
@@ -493,7 +514,8 @@ export function defaultBrainModel(kind: BrainKind): string | null {
     kind === "grok" ||
     kind === "antigravity" ||
     kind === "devin" ||
-    kind === "pi"
+    kind === "pi" ||
+    kind === "doubao"
   )
     return null;
   const options = brainModelOptions(kind);
@@ -662,6 +684,7 @@ type MachineLike = Parameters<typeof machineExecutors>[0] & {
       antigravity?: boolean;
       devin?: boolean;
       pi?: boolean;
+      doubao?: boolean;
     };
   } | null;
 } & Parameters<typeof machineOnline>[0];
@@ -741,6 +764,7 @@ export function brainOptions(
     cliOption(machine, "antigravity"),
     cliOption(machine, "devin"),
     cliOption(machine, "pi"),
+    cliOption(machine, "doubao"),
   ];
 }
 
@@ -750,7 +774,7 @@ export function brainOptions(
  */
 function cliOption(
   machine: MachineLike | null,
-  kind: "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi",
+  kind: "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "doubao",
 ): BrainOption {
   const tools = machine?.access?.tools;
   let reason: BrainUnavailable | undefined;
@@ -765,6 +789,7 @@ function cliOption(
       antigravity: ANTIGRAVITY_PROTOCOL,
       devin: DEVIN_PROTOCOL,
       pi: PI_PROTOCOL,
+      doubao: DOUBAO_PROTOCOL,
     }[kind]
   )
     reason = "runner_old";
@@ -2449,6 +2474,7 @@ export interface AiComputer {
     antigravity: boolean;
     devin: boolean;
     pi: boolean;
+    doubao: boolean;
     key: boolean;
   };
   /** Why a CLI of `brains` can't think there, as `brainOptions` says it. */
@@ -2463,6 +2489,7 @@ export interface AiComputer {
     antigravity: boolean;
     devin: boolean;
     pi: boolean;
+    doubao: boolean;
   };
   /**
    * "Conta deste computador": each CLI's own sign-in there, on a computer the caller connected (it is theirs, and
@@ -2526,6 +2553,7 @@ export async function listAiAccounts(deps: BrainDeps, userId: string, orgId: str
           antigravity: sharesSignIns(m, "antigravity"),
           devin: sharesSignIns(m, "devin"),
           pi: sharesSignIns(m, "pi"),
+          doubao: sharesSignIns(m, "doubao"),
           key: sharesSignIns(m, "key"),
         },
         off: Object.fromEntries(options.flatMap((o) => (o.reason ? [[o.kind, o.reason]] : []))),
@@ -2538,6 +2566,7 @@ export async function listAiAccounts(deps: BrainDeps, userId: string, orgId: str
           antigravity: can("antigravity"),
           devin: can("devin"),
           pi: can("pi"),
+          doubao: can("doubao"),
         },
         own: m.pairedByUserId === userId ? ownSignIns(m.executors, can) : {},
       };
@@ -2571,6 +2600,8 @@ function ownSignIns(
   // Pi's own: the computer user's `~/.pi/agent` providers (`models.json`) or sign-ins (`auth.json`), which its
   // `--list-models` lists (`loggedIn`). No plan, no usage: a provider's key is the person's, not a subscription here.
   if (can("pi") && executors?.pi?.loggedIn === true) out.pi = {};
+  // Doubao's own: the computer user's sign-in (`doubao auth status --verify`, `loggedIn`), never a plan nor usage here.
+  if (can("doubao") && executors?.doubao?.loggedIn === true) out.doubao = {};
   // Grok's own (ADR 0142 addendum): the computer user's `~/.grok` — its grok.com sign-in or a provider of its own
   // `config.toml` (a BYOK key) — as `grok models` lists them (`loggedIn`). No plan, no usage, as Pi's.
   if (can("grok") && executors?.grok?.loggedIn === true) out.grok = {};

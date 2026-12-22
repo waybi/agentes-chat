@@ -854,6 +854,68 @@ export const antigravityTakesEffort = (model?: string | null) =>
 export const antigravityBaseModel = (slug: string) => slug.replace(ANTIGRAVITY_LEVEL, "");
 
 /**
+ * The Doubao CLI's models where the computer listed none yet (`doubao model list --json`). The CLI's own listing
+ * replaces it wherever the runner reports one; each model's reasoning levels (`efforts`) and default effort are the
+ * CLI's own. What `doubao model list --json` listed on this computer (CLI 2.41.1, 2026-12-22).
+ * ponytail: hand-copied list, the CLI's own listing replaces it wherever the runner reports one.
+ */
+export const DOUBAO_MODELS: readonly { id: string; label: string; efforts?: string[] }[] = [
+  { id: "9", label: "Auto", efforts: ["low", "medium", "high"] },
+  { id: "seed-2-2-preview", label: "豆包 2.2 Turbo", efforts: ["low", "medium", "high"] },
+  {
+    id: "person-deepseek-v4-1-flash-261017",
+    label: "DeepSeek V4.1 Flash",
+    efforts: ["low", "medium", "high", "xhigh", "max"],
+  },
+  { id: "seed-lite-7b", label: "豆包 2.1 Lite", efforts: ["low", "medium", "high"] },
+  { id: "person-kimi-k3-2-flash", label: "Kimi 3.2 Flash", efforts: ["low", "high", "max"] },
+  {
+    id: "person-kimi-k3-1-pro-highspeed-261111",
+    label: "Kimi K3.1 Pro 高速",
+    efforts: ["low", "medium", "high", "xhigh", "max"],
+  },
+  {
+    id: "person-kimi-k3-1-pro-261111",
+    label: "Kimi K3.1 Pro",
+    efforts: ["low", "medium", "high", "xhigh", "max"],
+  },
+  { id: "person-qwen4-max", label: "Qwen 4 Max", efforts: ["low", "high", "xhigh"] },
+  { id: "person-glm-5-4", label: "GLM 5.4", efforts: ["low", "high", "max"] },
+  {
+    id: "person-deepseek-v4-pro-ga-260813",
+    label: "DeepSeek V4 Pro",
+    efforts: ["low", "medium", "high", "xhigh", "max"],
+  },
+  {
+    id: "person-kimi-k3-261111",
+    label: "Kimi K3",
+    efforts: ["low", "medium", "high", "xhigh", "max"],
+  },
+  { id: "person-glm-5-3-261111", label: "GLM 5.3", efforts: ["low", "high", "max"] },
+  { id: "person-glm-5-3-flash-261111", label: "GLM 5.3 Flash", efforts: ["low", "high", "max"] },
+  { id: "person-qwen3-8-max", label: "Qwen 3.8 Max", efforts: ["low", "high", "xhigh"] },
+  { id: "person-qwen3-8-flash", label: "Qwen 3.8 Flash", efforts: ["low", "high", "xhigh"] },
+  {
+    id: "person-minimax-m4",
+    label: "MiniMax M4",
+    efforts: ["low", "medium", "high", "xhigh", "max"],
+  },
+  {
+    id: "person-minimax-m4-highspeed",
+    label: "MiniMax M4 高速",
+    efforts: ["low", "medium", "high", "xhigh", "max"],
+  },
+  { id: "person-mimo-v2-6-pro", label: "MiMo V2.6 Pro", efforts: ["low", "medium", "high"] },
+  { id: "person-mimo-v2-6-flash", label: "MiMo V2.6 Flash", efforts: ["low", "medium", "high"] },
+  {
+    id: "person-step-5",
+    label: "Step 5",
+    efforts: ["low", "medium", "high", "xhigh", "max"],
+  },
+  { id: "4", label: "Doubao 2.1 Turbo", efforts: ["low", "medium", "high"] },
+];
+
+/**
  * The Devin CLI's models (ADR 0253) where no account on the agent's computer listed any yet (`devin models list` asks
  * Cognition: none before a sign-in). Each is a model family (its `family_uid`), run at the level the agent's effort names
  * (`devinVariant`); with none chosen the CLI's own default runs. What the accounts list comes first.

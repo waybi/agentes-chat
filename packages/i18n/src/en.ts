@@ -4390,6 +4390,7 @@ export const en = {
       antigravity: "Gemini isn't signed in on this computer. Connect a Gemini account on {{name}}'s\u00a0page.",
       devin: "Devin isn't signed in on this computer. Connect a Devin account on {{name}}'s\u00a0page.",
       pi: "Pi isn't signed in on this computer. Connect a Pi account on {{name}}'s\u00a0page.",
+      doubao: "Doubao isn't signed in on this computer. Connect a Doubao account on {{name}}'s\u00a0page.",
       opencode: "OpenCode can't think on this computer. Connect an OpenCode key on {{name}}'s\u00a0page.",
     },
     /** The same, naming the computer it isn't signed in on (`NoAiCard.computer`). */
@@ -4401,6 +4402,7 @@ export const en = {
       antigravity: "Gemini isn't signed in on {{computer}}. Connect a Gemini account on {{name}}'s\u00a0page.",
       devin: "Devin isn't signed in on {{computer}}. Connect a Devin account on {{name}}'s\u00a0page.",
       pi: "Pi isn't signed in on {{computer}}. Connect a Pi account on {{name}}'s\u00a0page.",
+      doubao: "Doubao isn't signed in on {{computer}}. Connect a Doubao account on {{name}}'s\u00a0page.",
       opencode: "OpenCode can't think on {{computer}}. Connect an OpenCode key on {{name}}'s\u00a0page.",
     },
     card: {
@@ -4483,6 +4485,7 @@ export const en = {
       gemini: "Connect your Gemini plan",
       devin: "Connect your Devin plan",
       pi: "Connect your Pi account",
+      doubao: "Connect your Doubao account",
       zen: "Connect OpenCode",
       api_key: "Add an API key",
     },
@@ -4664,6 +4667,8 @@ export const en = {
       devin: { title: "Your Devin plan", tiers: "Free, Pro, Max or Teams" },
       /** A Pi account (ADR 0269): its CLI's sign-in, whatever it thinks with. */
       pi: { title: "PI", tiers: "A subscription or your API key" },
+      /** A Doubao account (protocol 114): its CLI's sign-in on the computer, whatever it thinks with. */
+      doubao: { title: "Your Doubao account", tiers: "A subscription or your API key" },
       /** OpenCode's CLI (ADR 0132): its free models with no sign-in, or a key from OpenCode's console. */
       zen: { title: "OpenCode", tiers: "Free models, or your OpenCode key" },
       zai: { tiers: "Lite, Pro or Max" },
@@ -4781,6 +4786,7 @@ export const en = {
       antigravity: "Gemini signed in as {{email}}, not {{account}}. Sign out on Google's page and try again.",
       devin: "Devin signed in as {{email}}, not {{account}}. Sign out on Devin's page and try again.",
       pi: "Pi signed in as {{email}}, not {{account}}. Sign out on Pi's page and try again.",
+      doubao: "Doubao signed in as {{email}}, not {{account}}. Sign out on Doubao's page and try again.",
       opencode: "OpenCode signed in as {{email}}, not {{account}}. Try again with the right key.",
     },
     useAnyway: "Use {{email}}",
@@ -7729,6 +7735,7 @@ export const en = {
             antigravity: "Add a Gemini account",
             devin: "Add a Devin account",
             pi: "Add a Pi account",
+            doubao: "Add a Doubao account",
             opencode: "Add an OpenCode key",
           },
           stepOne: {
@@ -7738,6 +7745,7 @@ export const en = {
             grok: "The account with your plan",
             devin: "The account with your plan",
             pi: "The account Pi thinks with",
+            doubao: "The account Doubao thinks with",
             antigravity: "The Google account with your plan",
             antigravityEnterprise: "Your Gemini Enterprise account",
           },
@@ -7751,12 +7759,15 @@ export const en = {
             antigravity: "Sign in with Google",
             devin: "Sign in with Devin",
             pi: "Sign in with Pi",
+            doubao: "Sign in with Doubao",
           },
           /** OpenCode thinks with its free models without any key: the key is for its paid models. */
           opencodeFree: "No key needed for OpenCode's free models. A key from OpenCode's console adds its paid ones.",
           /** Cursor's sign-in ends on the computer by itself once the person signs in on its page. */
           cursorFinish: "Sign in on Cursor's page, and the sign-in finishes on {{computer}} by itself.",
           grokFinish: "Sign in on Grok's page, and the sign-in finishes on {{computer}} by itself.",
+          /** Doubao's sign-in ends on the computer by itself once the person signs in on its page. */
+          doubaoFinish: "Sign in on Doubao's page, and the sign-in finishes on {{computer}} by itself.",
           /** Under the Gemini sign-in: the other kind of Google account. */
           geminiEnterprise: "Use Gemini Enterprise instead",
           geminiPersonal: "Use a personal Google account instead",
@@ -7834,6 +7845,8 @@ export const en = {
             devin:
               "Devin signed in as {{account}}, an account you already connected. To use another, sign out on Devin's page and try again.",
             pi: "Pi signed in as {{account}}, an account you already connected. To use another, sign out on Pi's page and try again.",
+            doubao:
+              "Doubao signed in as {{account}}, an account you already connected. To use another, sign out on Doubao's page and try again.",
             opencode: "That OpenCode key is already connected as {{account}}.",
           },
           startFailed: "No answer from {{computer}}. Try again in a moment.",
@@ -13115,6 +13128,7 @@ export const en = {
       antigravity: "Gemini",
       devin: "Devin",
       pi: "Pi",
+      doubao: "Doubao",
       opencode: "OpenCode",
       needs: {
         keys: "Update agentes on the computer to use a plan's key",
@@ -15020,6 +15034,7 @@ export const en = {
       gemini: "{{model}} on the Gemini plan",
       devin: "{{model}} on the Devin plan",
       pi: "{{model}} on your Pi account",
+      doubao: "{{model}} on your Doubao account",
       zen: "{{model}} on OpenCode",
       coding: "{{model}} on {{plan}}",
       claudeOf: "{{model}} on {{owner}}'s Claude plan",
@@ -15029,6 +15044,7 @@ export const en = {
       geminiOf: "{{model}} on {{owner}}'s Gemini plan",
       devinOf: "{{model}} on {{owner}}'s Devin plan",
       piOf: "{{model}} on {{owner}}'s Pi account",
+      doubaoOf: "{{model}} on {{owner}}'s Doubao account",
       zenOf: "{{model}} on {{owner}}'s OpenCode",
       codingOf: "{{model}} on {{owner}}'s {{plan}}",
       claudeAuto: "Claude plan",
@@ -15038,6 +15054,7 @@ export const en = {
       geminiAuto: "Gemini plan",
       devinAuto: "Devin plan",
       piAuto: "Pi account",
+      doubaoAuto: "Doubao account",
       zenAuto: "OpenCode",
       codingAuto: "{{plan}}",
       claudeAutoOf: "{{owner}}'s Claude plan",
@@ -15047,6 +15064,7 @@ export const en = {
       geminiAutoOf: "{{owner}}'s Gemini plan",
       devinAutoOf: "{{owner}}'s Devin plan",
       piAutoOf: "{{owner}}'s Pi account",
+      doubaoAutoOf: "{{owner}}'s Doubao account",
       zenAutoOf: "{{owner}}'s OpenCode",
       codingAutoOf: "{{owner}}'s {{plan}}",
       on: "{{line}} on {{computer}}",
@@ -15063,6 +15081,7 @@ export const en = {
       antigravity: "Antigravity CLI",
       devin: "Devin CLI",
       pi: "Pi CLI",
+      doubao: "Doubao CLI",
     },
     foot: {
       api: "Through the API",
@@ -15077,6 +15096,7 @@ export const en = {
     antigravityText: "Uses the Gemini plan of whoever connected the computer.",
     devinText: "Uses the Devin plan of whoever connected the computer.",
     piText: "Uses the Pi account of whoever connected the computer.",
+    doubaoText: "Uses the Doubao account of whoever connected the computer.",
     opencodeText: "OpenCode's free models, or the OpenCode key of whoever connected the computer.",
     /** Cursor's models (ADR 0114), where its CLI said which the plan includes. */
     cursorModel: { inPlan: "In your Cursor plan", apiPrice: "Billed by Cursor at API prices" },
@@ -15166,6 +15186,7 @@ export const en = {
       antigravity: "Antigravity CLI · {{model}}",
       devin: "Devin CLI · {{model}}",
       pi: "Pi CLI · {{model}}",
+      doubao: "Doubao CLI · {{model}}",
       opencode: "OpenCode · {{model}}",
     },
     mission: {
@@ -19549,6 +19570,7 @@ export const en = {
         antigravity: "Antigravity CLI",
         devin: "Devin CLI",
         pi: "Pi CLI",
+        doubao: "Doubao CLI",
         commands: "commands",
         browser: "the browser",
         desktop: "the screen",
@@ -19726,6 +19748,7 @@ export const en = {
         antigravity: "Antigravity CLI",
         devin: "Devin CLI",
         pi: "Pi CLI",
+        doubao: "Doubao CLI",
         opencode: "OpenCode",
         commands: "Commands",
         browser: "Browser",
@@ -19738,6 +19761,7 @@ export const en = {
         antigravity: "Like Claude Code, with a Gemini account. Only in the allowed folders.",
         devin: "Like Claude Code, with a Devin account. Only in the allowed folders.",
         pi: "Like Claude Code, with your Pi account. Only in the allowed folders.",
+        doubao: "Like Claude Code, with your Doubao account. Only in the allowed folders.",
         opencode: "Like Claude Code, with OpenCode's free models or an OpenCode key. Only in the allowed folders.",
         commands: "Runs Terminal commands, like tests and builds.",
       },

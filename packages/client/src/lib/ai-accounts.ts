@@ -531,6 +531,7 @@ export const ACCOUNT_KINDS = [
   "antigravity",
   "devin",
   "pi",
+  "doubao",
 ] as const;
 
 /** A computer's own sign-in as "Seus planos" lists it ("Conta deste computador"). */

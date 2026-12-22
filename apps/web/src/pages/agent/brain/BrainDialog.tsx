@@ -178,6 +178,7 @@ const BROWSER_SIGN_IN: readonly MachineAccountKind[] = [
   "grok",
   "devin",
   "pi",
+  "doubao",
 ];
 
 /**

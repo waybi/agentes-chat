@@ -181,7 +181,8 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
       noAi?.own === "grok" ||
       noAi?.own === "antigravity" ||
       noAi?.own === "devin" ||
-      noAi?.own === "pi")
+      noAi?.own === "pi" ||
+      noAi?.own === "doubao")
       ? noAi.own
       : null;
   if (own) {

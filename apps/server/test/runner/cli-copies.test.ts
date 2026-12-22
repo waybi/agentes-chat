@@ -15,7 +15,13 @@ import {
 } from "node:fs";
 import path from "node:path";
 import type { CliFetchState } from "@agenteschat/adapters/machine-protocol";
-import { CLI_NO_SELF_UPDATE, CLI_PINS, type CliPins, type PinCli } from "@agenteschat/providers/cli-pins";
+import {
+  CLI_NO_SELF_UPDATE,
+  CLI_PINS,
+  type CliPins,
+  OWN_COPY_CLIS,
+  type PinCli,
+} from "@agenteschat/providers/cli-pins";
 import { ANTIGRAVITY_NEON_CLI, cliVersionAtLeast } from "@agenteschat/providers/plans";
 import {
   CLI_COMMAND,
@@ -74,6 +80,7 @@ function pinsFor(made: { sha256: string }, version = "9.9.9"): CliPins {
     antigravity: pin("antigravity"),
     devin: pin("devin"),
     pi: pin("pi"),
+    doubao: pin("doubao"),
     git: pin("git"),
   };
 }
@@ -315,6 +322,12 @@ test("every CLI the runner starts keeps from updating itself; a value already se
 
 test("the built-in pins: every CLI pinned, https and a hash for each build; the Antigravity CLI runs Gemini 4 Neon", () => {
   for (const [cli, pin] of Object.entries(CLI_PINS)) {
+    if (OWN_COPY_CLIS.includes(cli as keyof typeof CLI_PINS)) {
+      // The person's own copy only: the version is pinned, no build is fetched.
+      expect(Object.keys(pin.builds)).toHaveLength(0);
+      expect(cli in CLI_COMMAND).toBe(true);
+      continue;
+    }
     expect(Object.keys(pin.builds).length).toBeGreaterThan(0);
     for (const b of Object.values(pin.builds)) {
       expect(b?.url.startsWith("https://")).toBe(true);

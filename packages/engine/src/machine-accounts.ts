@@ -18,6 +18,7 @@ import {
   CURSOR_PROTOCOL,
   claudeLoginMethodsOf,
   DEVIN_PROTOCOL,
+  DOUBAO_PROTOCOL,
   GROK_PROTOCOL,
   GROK_WINDOWS_PROTOCOL,
   isAccountId,
@@ -1559,12 +1560,12 @@ const sharedSignInProtocol = (kind: string) =>
  */
 export function sharesSignIns(
   machine: Pick<MachineRow, "protocol" | "executors">,
-  which: "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "key",
+  which: "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "doubao" | "key",
 ): boolean {
   if (machine.protocol < SHARED_ACCOUNTS_PROTOCOL) return false;
   if (machine.executors?.mode !== "system") return true;
   // Devin's (ADR 0253) and Pi's (ADR 0269): one login per agent there, as Cursor's.
-  if (which === "cursor" || which === "devin" || which === "pi") return false;
+  if (which === "cursor" || which === "devin" || which === "pi" || which === "doubao") return false;
   return machine.protocol >= sharedSignInProtocol(which) && SHARED_SIGN_INS[which];
 }
 
@@ -1861,7 +1862,7 @@ export async function beginAccountLogin(
 ): Promise<AccountLoginView> {
   if (!isAccountKind(kind)) {
     throw new ValidationError(
-      "Choose claude_code, codex, cursor, opencode, grok, antigravity, devin or pi",
+      "Choose claude_code, codex, cursor, opencode, grok, antigravity, devin, pi or doubao",
       "account.invalid_kind",
     );
   }
@@ -1930,11 +1931,13 @@ export async function beginAccountLogin(
             ? DEVIN_PROTOCOL
             : kind === "pi"
               ? PI_PROTOCOL
-              : kind === "opencode"
-                ? OPENCODE_PROTOCOL
-                : plan
-                  ? PLAN_KEYS_PROTOCOL
-                  : ACCOUNTS_PROTOCOL,
+              : kind === "doubao"
+                ? DOUBAO_PROTOCOL
+                : kind === "opencode"
+                  ? OPENCODE_PROTOCOL
+                  : plan
+                    ? PLAN_KEYS_PROTOCOL
+                    : ACCOUNTS_PROTOCOL,
   );
   // On Windows the Antigravity CLI keeps its sign-in in the user's one Credential Manager (ADR 0143): a second
   // account would take the first one's place.

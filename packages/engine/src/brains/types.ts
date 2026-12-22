@@ -22,7 +22,8 @@ export type BrainKind =
   | "grok"
   | "antigravity"
   | "devin"
-  | "pi";
+  | "pi"
+  | "doubao";
 
 /** A brain that runs on the agent's computer with a person's plan (ADR 0114 adds Cursor). */
 export type ComputerBrainKind = Exclude<BrainKind, "model">;
@@ -37,6 +38,7 @@ export const BRAIN_NAMES: Readonly<Record<ComputerBrainKind, string>> = {
   antigravity: "Antigravity CLI",
   devin: "Devin CLI",
   pi: "Pi CLI",
+  doubao: "Doubao CLI",
 };
 
 /** The pin list's name for each computer brain's CLI (`CLI_PINS`). */
@@ -49,6 +51,7 @@ const PIN_OF_BRAIN: Readonly<Record<ComputerBrainKind, PinCli>> = {
   antigravity: "antigravity",
   devin: "devin",
   pi: "pi",
+  doubao: "doubao",
 };
 
 /** `hello.os` as the pin list names systems. */
@@ -64,7 +67,10 @@ const PIN_SYSTEM: Readonly<Record<string, string>> = { darwin: "darwin-", linux:
 export function brainRunsOn(kind: ComputerBrainKind, os: string | null | undefined): boolean {
   const prefix = os ? PIN_SYSTEM[os] : undefined;
   if (!prefix) return true;
-  return Object.keys(CLI_PINS[PIN_OF_BRAIN[kind]].builds).some((p) => p.startsWith(prefix));
+  const builds = CLI_PINS[PIN_OF_BRAIN[kind]].builds;
+  // No pinned build for any system (the Doubao CLI, installed from npm or by hand): runs wherever the runner runs it.
+  if (Object.keys(builds).length === 0) return true;
+  return Object.keys(builds).some((p) => p.startsWith(prefix));
 }
 
 /** A turn refused because its brain doesn't run on its computer's system (`brainRunsOn`): no runner asked, no retry. */
@@ -80,6 +86,7 @@ export const BRAIN_PLAN_NAMES: Readonly<Record<ComputerBrainKind, string>> = {
   antigravity: "Gemini",
   devin: "Devin",
   pi: "Pi",
+  doubao: "Doubao",
 };
 
 /**
@@ -104,7 +111,8 @@ export const isComputerBrain = (v: unknown): v is ComputerBrainKind =>
   v === "grok" ||
   v === "antigravity" ||
   v === "devin" ||
-  v === "pi";
+  v === "pi" ||
+  v === "doubao";
 
 /**
  * Brains whose shell runs in a sandbox of the CLI's own (ADR 0053 §3, 0114, 0142, 0143), the limit of what their turns

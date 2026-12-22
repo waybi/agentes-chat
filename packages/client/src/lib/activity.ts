@@ -165,6 +165,7 @@ export const CLI_PROGRAMS: Readonly<Record<string, string>> = {
   antigravity: "Antigravity",
   devin: "Devin",
   pi: "Pi CLI",
+  doubao: "Doubao CLI",
   // Git for Windows' portable build: Claude Code's shell on Windows (ADR 0228 §6).
   git: "Git",
 };
@@ -179,6 +180,7 @@ export const CLI_OF_BRAIN: Readonly<Record<string, string>> = {
   antigravity: "antigravity",
   devin: "devin",
   pi: "pi",
+  doubao: "doubao",
 };
 
 /** The tool a run's live line carries while its CLI is fetched on its computer (`<cli>|<computer>|<percent>`). */

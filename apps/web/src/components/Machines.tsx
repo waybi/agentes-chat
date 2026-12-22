@@ -589,7 +589,8 @@ function ToolsCard({ machine: m, onReduce }: { machine: Machine; onReduce: (r: R
     tool === "grok" ||
     tool === "antigravity" ||
     tool === "devin" ||
-    tool === "pi"
+    tool === "pi" ||
+    tool === "doubao"
       ? (access.tools[tool] ?? access.tools.codex)
       : access.tools[tool];
   return (
