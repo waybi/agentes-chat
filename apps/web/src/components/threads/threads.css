@@ -352,22 +352,19 @@ html:not([data-pointer]) .pins-pop__item:has(> .thread-pop__row:focus-visible) {
 .thread-head__dot {
   margin-inline: var(--meta-gap);
 }
-/* The thread's own header (`ThreadHeader`), two rows: the bar (back, faces, where it lives and its state, the glyphs)
-   and the title under it, at the header's width. A phone keeps its top's safe area and the header's sides. */
+/* The thread's own header (`ThreadHeader`), compact single-row layout: back/collapse, faces, where it lives,
+   status icon + title (ellipsis), and tools all on one bar to maximize vertical message space. */
 .channel__header.thread-head--rows {
-  flex-direction: column;
+  flex-direction: row;
   flex-wrap: nowrap;
-  align-items: stretch;
+  align-items: center;
   gap: var(--space-2);
-  padding-block: var(--space-3);
+  min-height: var(--control-h-lg);
+  padding-block: var(--space-2);
 }
 @media (max-width: 760px) {
   .channel__header.thread-head--rows {
-    padding-block: calc(env(safe-area-inset-top, 0px) + var(--space-2)) var(--space-3);
-  }
-  /* The phone's header starts 8 in, for the back's glyph: the title starts at its words, 12 in as on the right. */
-  .thread-head--rows > .thread-title {
-    padding-inline-start: var(--space-1);
+    padding-block: calc(env(safe-area-inset-top, 0px) + var(--space-2)) var(--space-2);
   }
 }
 .thread-head__bar {
@@ -377,8 +374,17 @@ html:not([data-pointer]) .pins-pop__item:has(> .thread-pop__row:focus-visible) {
   min-width: 0;
   min-height: 28px;
 }
+.thread-head--rows > .thread-head__bar {
+  display: contents;
+}
+.thread-head--rows > .thread-head__bar > :is(.ac-btn, .thread-head__split-toggle) {
+  order: 0;
+  flex: none;
+}
 /* Nothing beside the faces to rise to: they centre on the bar's line. */
 .thread-head__bar > .thread-head__who {
+  order: 1;
+  flex: none;
   align-self: center;
 }
 /* Its ⋯, full screen and × stand 8 apart, as every header's glyphs: the bar's own gap is wider from the words. */
@@ -390,9 +396,37 @@ html:not([data-pointer]) .pins-pop__item:has(> .thread-pop__row:focus-visible) {
 .thread-head__tools {
   display: contents;
 }
-/* Where it lives takes the bar's room, pushing the glyphs to its end. */
+.thread-head--rows > .thread-head__bar > .thread-head__tools {
+  order: 4;
+  flex: none;
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.thread-head--rows > .thread-head__bar > .thread-head__tools > .ac-btn + .ac-btn {
+  margin-inline-start: 0;
+}
+/* Where it lives sits compactly beside the faces, separated from the title by a quiet slash. */
 .thread-head__place {
   flex: 1;
+}
+.thread-head--rows > .thread-head__bar > .thread-head__place {
+  order: 2;
+  flex: 0 1 auto;
+  max-width: 28%;
+  font-size: var(--text-xs);
+}
+.thread-head--rows > .thread-head__bar > .thread-head__place::after {
+  content: "/";
+  margin-inline-start: var(--space-1);
+  color: var(--line-strong);
+  flex: none;
+}
+@media (max-width: 640px) {
+  .thread-head--rows > .thread-head__bar > .thread-head__place {
+    display: none;
+  }
 }
 /* The state in words, in its colour, never a pill: closed is done, archived is put away. */
 .thread-head__state--closed {
@@ -401,25 +435,34 @@ html:not([data-pointer]) .pins-pop__item:has(> .thread-pop__row:focus-visible) {
 .thread-head__state--archived {
   color: var(--faint);
 }
-/* The title under the bar, the conversation's size: one line, then "…", as a conversation header's lines are. The
-   whole of it is the thread's first message, right below. */
+/* Single-row inline title with compact status mark aligned horizontally and clean ellipsis truncation. */
 .thread-head--rows > .thread-title {
-  display: block;
-  font-size: var(--text-lg);
-  line-height: 22px;
+  order: 3;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-base);
+  line-height: 20px;
   font-weight: 600;
   letter-spacing: -0.005em;
 }
 .thread-head--rows .thread-title__text,
 .thread-head--rows .thread-title__button {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 1;
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* The title's line while the thread loads (`ChannelSkeleton`), as tall as the title's. */
 .channel__skeleton-title.thread-head__skeleton-title {
-  height: 22px;
+  order: 3;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 20px;
 }
 /* A phone: the back and the actions keep the top row, and the faces, the title and its line take the row under it,
    whole. Beside the back and three actions the line had 42px at 320 and cut its replies and time. */
@@ -1154,7 +1197,8 @@ html:not([data-pointer]) .thread-line:focus-visible {
      replies and the time never follow a lone "·". */
   @container thread-dock (max-width: 479px) {
     .thread-head__meta > .thread-head__where,
-    .thread-head__meta > .thread-head__where + [aria-hidden="true"] {
+    .thread-head__meta > .thread-head__where + [aria-hidden="true"],
+    .thread-head--rows > .thread-head__bar > .thread-head__place {
       display: none;
     }
   }

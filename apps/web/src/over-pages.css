@@ -221,12 +221,12 @@ html:not([data-pointer]) .wiki-link:focus-visible {
   -webkit-backdrop-filter: blur(16px);
   backdrop-filter: blur(16px);
 }
-.shell__main--chat:has(> .channel__body > .channel__col:not([data-offscreen]))
+.shell__main--chat:has(> .channel__header:not(.thread-head)):has(> .channel__body > .channel__col:not([data-offscreen]))
   .channel__col:not([data-offscreen]):not(:has(> .pinbar-wrap))
   .channel__messages {
   padding-top: calc(var(--control-h-lg) + var(--space-3));
 }
-.shell__main--chat:has(> .channel__body > .channel__col:not([data-offscreen]))
+.shell__main--chat:has(> .channel__header:not(.thread-head)):has(> .channel__body > .channel__col:not([data-offscreen]))
   .channel__col:not([data-offscreen]):has(> .pinbar-wrap)
   > .pinbar-wrap {
   margin-top: calc(var(--control-h-lg) + var(--space-1));
@@ -234,6 +234,14 @@ html:not([data-pointer]) .wiki-link:focus-visible {
 .shell__main--chat:has(> .channel__body > .channel__col:not([data-offscreen]))
   .channel__col:not([data-offscreen]):has(> .pinbar-wrap)
   .channel__messages {
+  padding-top: var(--space-2);
+}
+/* Non-floating thread headers sit in normal flow: zero extra top margin on pinbar and compact top padding on messages */
+.shell__main--chat:has(> .channel__header.thread-head) .channel__col > .pinbar-wrap {
+  margin-top: 0;
+  padding-top: 0;
+}
+.shell__main--chat:has(> .channel__header.thread-head) .channel__col:not(:has(> .pinbar-wrap)) .channel__messages {
   padding-top: var(--space-2);
 }
 @media (max-width: 760px) {
