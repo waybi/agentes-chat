@@ -186,8 +186,8 @@ test.skipIf(!posix)(
 
     // Two concurrent turns of different sessions: one runs after the other, never overlapping.
     const [a, b] = await Promise.all([ask(SESSION, false, "one SLOW"), ask(SESSION.replace(/d1$/, "d2"), false, "two")]);
-    expect(a.at(-1)).toMatchObject({ type: "done", text: "Doubao says: one SLOW", session: { id: "db-0001" } });
-    expect(b.at(-1)).toMatchObject({ type: "done", text: "Doubao says: two", session: { id: "db-0002" } });
+    expect(a.at(-1)).toMatchObject({ type: "done", text: "Doubao says: You are Doubao. one SLOW", session: { id: "db-0001" } });
+    expect(b.at(-1)).toMatchObject({ type: "done", text: "Doubao says: You are Doubao. two", session: { id: "db-0002" } });
     expect(logOf(log).map((l) => l.phase)).toEqual(["start", "end", "start", "end"]);
 
     // Persisted on disk: the runner's own session id -> the CLI's session id.
@@ -195,10 +195,15 @@ test.skipIf(!posix)(
     expect(kept[SESSION]).toBe("db-0001");
     expect(kept[SESSION.replace(/d1$/, "d2")]).toBe("db-0002");
 
-    // The next turn of the first session resumes db-0001.
-    const again = await ask(SESSION, true, "three");
+    // The next turn of the first session resumes db-0001, even if the server's `session.resume` hint is false
+    // (e.g., when no usage row was recorded for the first turn), and does not repeat `system`.
+    const again = await ask(SESSION, false, "three");
     expect(again.at(-1)).toMatchObject({ type: "done", text: "Doubao says: three", session: { id: "db-0001" } });
-    const last = starts(log).at(-1)?.argv ?? [];
+    const firstStart = starts(log)[0];
+    expect(firstStart?.prompt).toBe("You are Doubao.\n\none SLOW");
+    const lastStart = starts(log).at(-1);
+    expect(lastStart?.prompt).toBe("three");
+    const last = lastStart?.argv ?? [];
     expect(last.slice(last.indexOf("--resume"), last.indexOf("--resume") + 2)).toEqual(["--resume", "db-0001"]);
   },
   20_000,

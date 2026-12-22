@@ -152,6 +152,7 @@ export interface DoubaoTurnInput {
   cwd: string;
   model?: string;
   effort?: BrainEffort;
+  system?: string;
   prompt: string;
   mode?: string;
   chat?: boolean;
@@ -178,7 +179,11 @@ export async function runDoubaoTurn(input: DoubaoTurnInput, opts: DoubaoTurnOpti
   const platform = opts.platform ?? process.platform;
   const windows = platform === "win32";
   const key = input.sessionId;
-  const resume = input.resume ? opts.chats.get(key) : undefined;
+  // Like Codex and Cursor, trust the runner's persisted session map directly: the server's `session.resume`
+  // is only a hint based on recorded plan usage, which may be absent if the CLI omits usage fields.
+  const resume = opts.chats.get(key);
+  const system = !resume ? input.system?.trim() : "";
+  const fullPrompt = system ? `${system}\n\n${input.prompt}` : input.prompt;
   const base: NodeJS.ProcessEnv = {
     ...(input.chat ? withoutSignIns(process.env) : process.env),
     ...(opts.env ?? {}),
@@ -215,7 +220,7 @@ export async function runDoubaoTurn(input: DoubaoTurnInput, opts: DoubaoTurnOpti
     stderr = (stderr + stderrText.write(c)).slice(-2000);
   });
   child.stdin?.on("error", () => {});
-  child.stdin?.end(input.prompt);
+  child.stdin?.end(fullPrompt);
   let tail = "";
   let streamed = false;
   let worked = false;
@@ -364,6 +369,7 @@ export async function handleDoubaoBrainTurn(
         cwd,
         ...(typeof req.model === "string" && req.model ? { model: req.model } : {}),
         ...(req.effort ? { effort: req.effort } : {}),
+        ...(typeof req.system === "string" && req.system ? { system: req.system } : {}),
         prompt: typeof req.prompt === "string" ? req.prompt : "",
         mode: req.permissions?.mode ?? "work",
         ...(chat ? { chat } : {}),
