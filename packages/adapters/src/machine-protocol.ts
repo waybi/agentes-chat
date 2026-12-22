@@ -8,7 +8,7 @@ import type { PageLayout, PageLayoutRequest, PageSnapshot } from "./page-layout"
  */
 
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
-export const MACHINE_PROTOCOL_VERSION = 113;
+export const MACHINE_PROTOCOL_VERSION = 114;
 export const MIN_RUNNER_PROTOCOL = 1;
 /** From this protocol on, requests carry `agent` and each agent works in its own folder. */
 export const AGENT_FOLDERS_PROTOCOL = 2;
@@ -1064,6 +1064,14 @@ export const CLAUDE_RELOGIN_TOKEN_PROTOCOL = 112;
  * on every file it reaches. The server asks no computer below it.
  */
 export const SEARCH_PROTOCOL = 113;
+/**
+ * From this protocol on: the Doubao brain. `brain.turn` takes `kind: "doubao"` (the Doubao CLI,
+ * `doubao -C <cwd> -p - --output-format stream-json`, one process per turn, its stream-json events read as Claude
+ * Code's), `account` takes `kind: "doubao"` (the computer user's own Doubao sign-in, `doubao auth login`),
+ * `hello.executors.doubao` reports the CLI with its models (`doubao model list --json`), and `access.tools.doubao`
+ * turns it on or off. The server never sends any of these to an older runner.
+ */
+export const DOUBAO_PROTOCOL = 114;
 /** `search`: the most matching lines one call answers, and the most lines of context around each. */
 export const SEARCH_LIMITS = { maxResults: 200, contextLines: 5 } as const;
 /** `browser.picture`: its width, its JPEG quality, and the most bytes it takes (a larger one isn't sent). */
@@ -1673,7 +1681,16 @@ export interface ExecVault {
 }
 
 /** Which CLI an account signs in. */
-export type AccountKind = "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi";
+export type AccountKind =
+  | "claude_code"
+  | "codex"
+  | "cursor"
+  | "opencode"
+  | "grok"
+  | "antigravity"
+  | "devin"
+  | "pi"
+  | "doubao";
 export const ACCOUNT_KINDS: readonly AccountKind[] = [
   "claude_code",
   "codex",
@@ -1683,6 +1700,7 @@ export const ACCOUNT_KINDS: readonly AccountKind[] = [
   "antigravity",
   "devin",
   "pi",
+  "doubao",
 ];
 export const isAccountKind = (v: unknown): v is AccountKind => ACCOUNT_KINDS.some((k) => k === v);
 /**
@@ -1945,6 +1963,7 @@ export const OWN_USAGE_ID: Record<AccountKind, string> = {
   antigravity: "own:antigravity",
   devin: "own:devin",
   pi: "own:pi",
+  doubao: "own:doubao",
 };
 
 export const PLAN_USAGE_LIMITS = { windows: 8, label: 40 } as const;
@@ -2931,7 +2950,7 @@ export interface TaskStart {
 }
 
 /** The coding CLIs `hello.executors` reports. */
-export const CLI_NAMES = ["claude", "codex", "cursor", "opencode", "grok", "antigravity", "devin", "pi"] as const;
+export const CLI_NAMES = ["claude", "codex", "cursor", "opencode", "grok", "antigravity", "devin", "pi", "doubao"] as const;
 export type CliName = (typeof CLI_NAMES)[number];
 
 /**
@@ -3297,10 +3316,19 @@ export interface BrainTurnRequest {
   runId: string;
   /**
    * `cursor`: protocol 36 (`CURSOR_PROTOCOL`); `opencode`: protocol 39 (`OPENCODE_PROTOCOL`); `grok`: 43
-   * (`GROK_PROTOCOL`); `antigravity`: 44 (`ANTIGRAVITY_PROTOCOL`); `devin`: 89 (`DEVIN_PROTOCOL`); `pi`: 99
-   * (`PI_PROTOCOL`).
+   * (`GROK_PROTOCOL`); `antigravity`: 44 (`ANTIGRAVITY_PROTOCOL`); `devin`: 89 (`DEVIN_PROTOCOL`); `pi`: 101
+   * (`PI_PROTOCOL`); `doubao`: 114 (`DOUBAO_PROTOCOL`).
    */
-  kind: "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi";
+  kind:
+    | "claude_code"
+    | "codex"
+    | "cursor"
+    | "opencode"
+    | "grok"
+    | "antigravity"
+    | "devin"
+    | "pi"
+    | "doubao";
   /** The executor's session (a UUID, stable per thread); `resume`: the server knows it ran before (a hint). */
   session: { id: string; resume: boolean };
   /** Relative to the agent's folder ("" = the folder). */
@@ -3774,6 +3802,8 @@ export interface RunnerTools {
   devin?: boolean;
   /** Protocol 101: the Pi coding agent CLI. Absent = off (older runners). */
   pi?: boolean;
+  /** Protocol 114: the Doubao CLI. Absent = off (older runners). */
+  doubao?: boolean;
   /** Shell commands (`exec`, `shell` tasks). The same as `exec` in `hello` once protocol 10 is in use. */
   commands: boolean;
   /** Protocol 12: the agent browser (ADR 0040). Absent = off (older runners). */
@@ -3844,6 +3874,7 @@ export interface RunnerInfo {
     antigravity?: RunnerExecutorInfo;
     devin?: RunnerExecutorInfo;
     pi?: RunnerExecutorInfo;
+    doubao?: RunnerExecutorInfo;
     /**
      * `CLI_INSTALL_PROTOCOL`: a CLI that is there and whose `--version` keeps failing, with its own last line of
      * error. It is not listed above: it can't run turns, and it isn't missing either.
@@ -5039,9 +5070,9 @@ export function parseCursorModels(v: unknown): CursorModelInfo[] {
 }
 
 /**
- * `hello.executors`: only `claude`, `codex`, `cursor`, `opencode`, `grok`, `antigravity` and `devin`, each with a short
- * version line (and Claude Code's login, Codex's sandbox on Windows), and `broken`: the error line of each of them that
- * is there and can't start.
+ * `hello.executors`: only `claude`, `codex`, `cursor`, `opencode`, `grok`, `antigravity`, `devin`, `pi` and `doubao`,
+ * each with a short version line (and Claude Code's login, Codex's sandbox on Windows), and `broken`: the error line of
+ * each of them that is there and can't start.
  */
 export function parseExecutors(v: Record<string, unknown>): NonNullable<RunnerInfo["executors"]> {
   const out: NonNullable<RunnerInfo["executors"]> = {};
@@ -6174,6 +6205,8 @@ export function parseAccess(v: unknown): RunnerAccess | undefined {
       ...(typeof t.devin === "boolean" ? { devin: t.devin } : {}),
       // Absent: a runner before the Pi CLI's switch (protocol 101), where it is off.
       ...(typeof t.pi === "boolean" ? { pi: t.pi } : {}),
+      // Absent: a runner before the Doubao CLI's switch (protocol 114), where it is off.
+      ...(typeof t.doubao === "boolean" ? { doubao: t.doubao } : {}),
       commands: t.commands === true,
       ...(t.browser === true ? { browser: true } : {}),
       ...(t.desktop === true ? { desktop: true } : {}),

@@ -333,7 +333,7 @@ const AgentProposal = z
         ai: z.discriminatedUnion("kind", [
           z.object({
             kind: z.literal("account"),
-            brain: z.enum(["claude_code", "codex", "cursor", "opencode", "grok", "antigravity", "devin", "pi"]),
+            brain: z.enum(["claude_code", "codex", "cursor", "opencode", "grok", "antigravity", "devin", "pi", "doubao"]),
             machineId: z.uuid(),
             accountId: z.uuid(),
             label: z.string(),
@@ -843,7 +843,7 @@ export function agentRoutes(deps: AppDeps) {
                   ])
                   .optional(),
                 own: z
-                  .enum(["claude_code", "codex", "cursor", "opencode", "grok", "antigravity", "devin", "pi"])
+                  .enum(["claude_code", "codex", "cursor", "opencode", "grok", "antigravity", "devin", "pi", "doubao"])
                   .optional(),
                 owner: z.string().optional().openapi({
                   description:

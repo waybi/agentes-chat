@@ -90,6 +90,7 @@ import {
   claudeTier,
   cliSpawn,
   DEVIN_BIN,
+  DOUBAO_BIN,
   GROK_BIN,
   isExecutable,
   OPENCODE_BIN,
@@ -97,6 +98,7 @@ import {
   parseAgyModels,
   parseCursorModels,
   parseDevinModels,
+  parseDoubaoAuth,
   parseGrokModels,
   parsePiModels,
   resolveCommand,
@@ -209,6 +211,7 @@ const LABEL: Record<AccountKind, string> = {
   antigravity: "The Antigravity CLI",
   devin: "The Devin CLI",
   pi: "The Pi CLI",
+  doubao: "The Doubao CLI",
 };
 /** Cursor's CLI keeps its config in `CURSOR_CONFIG_DIR` (cursor.com/docs/cli/reference/configuration). */
 const ENV_VAR: Record<AccountKind, string> = {
@@ -226,6 +229,9 @@ const ENV_VAR: Record<AccountKind, string> = {
   devin: "HOME",
   // The account's folder is the Pi CLI's whole home (ADR 0269): `PI_CODING_AGENT_DIR` at `<home>/.pi/agent`.
   pi: "HOME",
+  // The Doubao CLI's runtime and sign-in live in the computer user's own home (own:doubao): its account folder is not
+  // a separate home and does not change HOME; it keeps only the runner's per-account bookkeeping.
+  doubao: "DOUBAO_HOME",
 };
 const LOGIN_ARGS: Record<AccountKind, string[]> = {
   claude_code: ["auth", "login"],
@@ -242,6 +248,8 @@ const LOGIN_ARGS: Record<AccountKind, string[]> = {
   // The Pi CLI's sign-in is by provider (`pi auth login <provider>`): OAuth in the browser, or a pasted API
   // key with --api-key. The provider rides along (LOGIN_ARGS.pi + it, at its spawn).
   pi: ["auth", "login", "--no-browser"],
+  // Its QR-code sign-in in a terminal of its own; the computer's own sign-in (`own:doubao`) works without it.
+  doubao: ["auth", "login"],
 };
 const STATUS_ARGS: Record<AccountKind, string[]> = {
   claude_code: ["auth", "status", "--json"],
@@ -257,6 +265,7 @@ const STATUS_ARGS: Record<AccountKind, string[]> = {
   // No status command of its own: `pi --list-models` lists its providers' models when signed in, and exits 1
   // ("Error: not authenticated") when not (the CLI 1.8.0's own words).
   pi: ["--list-models"],
+  doubao: ["auth", "status", "--verify"],
 };
 const LOGOUT_ARGS: Record<AccountKind, string[]> = {
   claude_code: ["auth", "logout"],
@@ -268,6 +277,7 @@ const LOGOUT_ARGS: Record<AccountKind, string[]> = {
   antigravity: ["-p", "/logout"],
   devin: ["auth", "logout", "--process-model", "in-process"],
   pi: ["auth", "logout"],
+  doubao: ["auth", "logout"],
 };
 /** Each CLI's executable (Cursor's was `cursor-agent` before it was renamed). */
 const COMMAND: Record<AccountKind, string> = {
@@ -279,6 +289,7 @@ const COMMAND: Record<AccountKind, string> = {
   antigravity: AGY_BIN,
   devin: DEVIN_BIN,
   pi: PI_BIN,
+  doubao: DOUBAO_BIN,
 };
 
 /** What a brain turn says when its account folder is gone (people read it). */
@@ -297,6 +308,8 @@ export const ACCOUNT_MISSING_MESSAGE: Record<AccountKind, string> = {
   devin:
     "The Devin account chosen for this agent isn't on this computer anymore. Choose another account in the agent's settings, or add it again.",
   pi: "The Pi account chosen for this agent isn't on this computer anymore. Choose another account in the agent's settings, or add it again.",
+  doubao:
+    "The Doubao account chosen for this agent isn't on this computer anymore. Choose another account in the agent's settings, or add it again.",
 };
 
 /**
@@ -307,7 +320,7 @@ export const ACCOUNT_MISSING_MESSAGE: Record<AccountKind, string> = {
  * token, another API server, a model or a sandbox the runner didn't choose (ADR 0253).
  */
 const STRAY_SIGN_IN =
-  /^(ANTHROPIC_(API_KEY|AUTH_TOKEN|BASE_URL)|CLAUDE_CODE_(OAUTH_TOKEN|USE_\w+|\w+_FILE_DESCRIPTOR)|OPENAI_API_KEY|CODEX_API_KEY|CURSOR_API_KEY|OPENCODE_API_KEY|OPENCODE_AUTH_CONTENT|XAI_API_KEY|GROK_\w+|GEMINI_API_KEY|GOOGLE_API_KEY|GOOGLE_GEMINI_BASE_URL|GOOGLE_GENAI_\w+|AGY_\w+|DEVIN_\w+|WINDSURF_\w+|PI_\w+)$/;
+  /^(ANTHROPIC_(API_KEY|AUTH_TOKEN|BASE_URL)|CLAUDE_CODE_(OAUTH_TOKEN|USE_\w+|\w+_FILE_DESCRIPTOR)|OPENAI_API_KEY|CODEX_API_KEY|CURSOR_API_KEY|OPENCODE_API_KEY|OPENCODE_AUTH_CONTENT|XAI_API_KEY|GROK_\w+|GEMINI_API_KEY|GOOGLE_API_KEY|GOOGLE_GEMINI_BASE_URL|GOOGLE_GENAI_\w+|AGY_\w+|DEVIN_\w+|WINDSURF_\w+|PI_\w+|DOUBAO_(?:API_KEY|AUTH_TOKEN|BASE_URL|TOKEN))$/;
 /**
  * Google Cloud's own sign-ins (Application Default Credentials, gcloud's config, Vertex's project): kept out of the
  * Antigravity CLI only, since an agent on another CLI may deploy to Google Cloud with them.
@@ -391,6 +404,11 @@ export function accountEnv(
     // account's folder (ADR 0269); its sessions beside it.
     env.PI_CODING_AGENT_DIR = path.join(dir, ".pi", "agent");
     env.PI_CODING_AGENT_SESSION_DIR = path.join(dir, ".pi", "sessions");
+  }
+  if (kind === "doubao") {
+    // Its runtime and own sign-in stay in the computer user's home (own:doubao); the account folder is only the
+    // runner's marker, not a separate home.
+    env.DOUBAO_HOME = dir;
   }
   return env;
 }
@@ -1514,6 +1532,16 @@ export function parsePiLoginUrl(output: string, final = false): string | null {
   return urlsIn(stripAnsi(output), () => true, final)[0]?.url ?? null;
 }
 
+/** `doubao auth status --verify`: signed in when it exits 0 and says it is logged in. */
+export function parseDoubaoStatus(status: number | null, output: string): Omit<RunnerAccountInfo, "id" | "kind"> {
+  return parseDoubaoAuth(status, stripAnsi(output));
+}
+
+/** The Doubao CLI's sign-in (`doubao auth login`): its first complete https URL, when it prints one. */
+export function parseDoubaoLoginUrl(output: string, final = false): string | null {
+  return urlsIn(stripAnsi(output), () => true, final)[0]?.url ?? null;
+}
+
 /** Cursor's sign-in link (`agent login` with `NO_OPEN_BROWSER`): the first complete https URL on cursor.com. */
 export function parseCursorLoginUrl(output: string, final = false): string | null {
   return urlsIn(stripAnsi(output), (h) => hostIs(h, "cursor.com") || hostIs(h, "cursor.sh"), final)[0]?.url ?? null;
@@ -2224,6 +2252,7 @@ export class AccountManager {
           ...(provider !== undefined ? [provider] : []),
           ...(method === "api_key" ? ["--api-key"] : []),
         ]);
+      else if (kind === "doubao") this.spawnInTerminal(login, LOGIN_ARGS.doubao);
       else this.spawnLogin(login, email);
     } catch (err) {
       if (!again) await this.discard(kind, loginId);
@@ -2251,7 +2280,9 @@ export class AccountManager {
                 ? toUrl(parseDevinLoginUrl(login.output, final))
                 : kind === "pi"
                   ? toUrl(parsePiLoginUrl(login.output, final))
-                  : kind === "cursor"
+                  : kind === "doubao"
+                    ? toUrl(parseDoubaoLoginUrl(login.output, final))
+                    : kind === "cursor"
                     ? toUrl(parseCursorLoginUrl(login.output, final))
                     : toUrl(parseClaudeLoginUrl(this.shown(login), final));
       let done = false;
@@ -2980,7 +3011,9 @@ export class AccountManager {
                 ? parseDevinStatus(r.status, r.stdout)
                 : kind === "pi"
                   ? parsePiStatus(r.status, r.stdout)
-                  : parseCodexStatus(r.status, `${r.stdout}\n${r.stderr}`);
+                  : kind === "doubao"
+                    ? parseDoubaoStatus(r.status, `${r.stdout}\n${r.stderr}`)
+                    : parseCodexStatus(r.status, `${r.stdout}\n${r.stderr}`);
     if (listsInStatus(kind) && status.loggedIn) {
       const listed = LISTED_BY[kind](r.stdout);
       this.keepListed(kind, id, kind === "pi" ? withPiModelEfforts(listed, path.join(dir, ".pi", "agent")) : listed);

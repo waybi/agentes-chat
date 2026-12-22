@@ -297,7 +297,8 @@ export function brainPickOptions(
         choice === "grok" ||
         choice === "gemini" ||
         choice === "devin" ||
-        choice === "pi"
+        choice === "pi" ||
+        choice === "doubao"
       )
         return [];
       return [

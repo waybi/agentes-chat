@@ -181,6 +181,7 @@ const CLI_CODES: Readonly<Record<string, ComputerBrainKind>> = {
   antigravity_failed: "antigravity",
   devin_failed: "devin",
   pi_failed: "pi",
+  doubao_failed: "doubao",
 };
 /**
  * The runner's causes that are the provider's answer (runner protocol 50), never the CLI's or the computer's. A model

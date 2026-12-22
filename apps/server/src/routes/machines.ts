@@ -123,6 +123,10 @@ export const MachineAccess = z
         .boolean()
         .optional()
         .openapi({ description: "earendil-works' Pi CLI (protocol 101, ADR 0269); absent = follows `codex`." }),
+      doubao: z
+        .boolean()
+        .optional()
+        .openapi({ description: "The Doubao CLI (protocol 114); absent = follows `codex`." }),
       commands: z.boolean(),
       browser: z
         .boolean()
@@ -484,7 +488,7 @@ const DeviceCode = z
 
 const AgentParams = OrgParams.extend({ agentId: z.uuid() });
 
-const ComputerBrain = z.enum(["claude_code", "codex", "cursor", "opencode", "grok", "antigravity", "devin", "pi"]);
+const ComputerBrain = z.enum(["claude_code", "codex", "cursor", "opencode", "grok", "antigravity", "devin", "pi", "doubao"]);
 const Platform = z.string().openapi({
   description: "`mac`, `windows`, `linux`, `other` (the workspace's own computer), or the runner's `os` as reported.",
 });

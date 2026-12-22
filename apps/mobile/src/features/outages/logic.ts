@@ -80,6 +80,7 @@ export const BRAIN_NAME: Record<ComputerBrain, string> = {
   antigravity: "Antigravity CLI",
   devin: "Devin CLI",
   pi: "Pi CLI",
+  doubao: "Doubao CLI",
 };
 
 // ── Words ───────────────────────────────────────────────────────────────────

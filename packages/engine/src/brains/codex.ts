@@ -11,6 +11,7 @@ import {
   CODEX_WINDOWS_PROTOCOL,
   CURSOR_PROTOCOL,
   DEVIN_PROTOCOL,
+  DOUBAO_PROTOCOL,
   GROK_PROTOCOL,
   GROK_WINDOWS_PROTOCOL,
   LOCKED_BRAIN_PROTOCOL,
@@ -100,6 +101,7 @@ export interface ComputerBrainLink {
       antigravity?: { version: string };
       devin?: { version: string };
       pi?: { version: string };
+      doubao?: { version: string };
       /** Every agent as its own user (`runnerUpdateWay`). */
       mode?: "system";
     };
@@ -121,6 +123,7 @@ export interface ComputerBrainLink {
         antigravity?: boolean;
         devin?: boolean;
         pi?: boolean;
+        doubao?: boolean;
         commands: boolean;
       };
     } | null;
@@ -189,7 +192,7 @@ function channel<T>() {
  * protocol 36, no version gate, no live steering). Everything else, from the request to the events, is shared.
  */
 interface CliBrainSpec {
-  kind: "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi";
+  kind: "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "doubao";
   name: string;
   /** The runner protocol it needs. */
   protocol: number;
@@ -204,6 +207,7 @@ interface CliBrainSpec {
     antigravity?: { version: string };
     devin?: { version: string };
     pi?: { version: string };
+    doubao?: { version: string };
   }): BrainEvent | null;
 }
 
@@ -319,8 +323,23 @@ const PI_CLI: CliBrainSpec = {
           retryable: true,
         },
 };
+
+const DOUBAO_CLI: CliBrainSpec = {
+  kind: "doubao",
+  name: "Doubao CLI",
+  protocol: DOUBAO_PROTOCOL,
+  check: ({ doubao }) =>
+    doubao
+      ? null
+      : {
+          type: "error",
+          code: "doubao_missing",
+          message: "The Doubao CLI is not installed on the computer.",
+          retryable: true,
+        },
+};
 export class CodexBrain implements Brain {
-  readonly kind: "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi";
+  readonly kind: "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "doubao";
 
   constructor(
     private readonly deps: CodexBrainDeps,
@@ -688,5 +707,16 @@ export class DevinBrain extends CodexBrain {
 export class PiBrain extends CodexBrain {
   constructor(deps: CodexBrainDeps) {
     super(deps, PI_CLI);
+  }
+}
+
+/**
+ * The Doubao brain (protocol 114): the Doubao CLI (`doubao -C <cwd> -p - --output-format stream-json`) on the
+ * agent's computer with the computer user's own Doubao sign-in, through the same `brain.turn` as Codex
+ * (`kind: "doubao"`, `brain-doubao.ts` on the runner). A person's messages wait for the turn's end.
+ */
+export class DoubaoBrain extends CodexBrain {
+  constructor(deps: CodexBrainDeps) {
+    super(deps, DOUBAO_CLI);
   }
 }

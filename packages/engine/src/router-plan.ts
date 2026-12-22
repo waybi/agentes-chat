@@ -136,6 +136,7 @@ export async function planSignInsOf(
       r.kind === "antigravity" ||
       r.kind === "devin" ||
       r.kind === "pi" ||
+      r.kind === "doubao" ||
       found.some((s) => s.accountId === r.accountId)
     )
       continue;

@@ -23,7 +23,8 @@ export function engineOfBrain(brain: BrainKind | string | null | undefined): Eng
         brain === "grok" ||
         brain === "antigravity" ||
         brain === "devin" ||
-        brain === "pi"
+        brain === "pi" ||
+        brain === "doubao"
       ? "codex"
       : "agent";
 }
@@ -83,7 +84,8 @@ export function thinksWith(t: TFunction, plan: PlanChoice, model: string | null,
     plan === "grok" ||
     plan === "gemini" ||
     plan === "devin" ||
-    plan === "pi"
+    plan === "pi" ||
+    plan === "doubao"
       ? plan
       : "coding";
   const line = model ? kind : (`${kind}Auto` as const);

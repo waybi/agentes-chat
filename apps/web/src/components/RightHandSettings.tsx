@@ -161,7 +161,7 @@ const usePlanModel = (view: AgentBrain | undefined) => {
   return view && view.brain !== "model" ? modelRows(t, view, brainPlan(view)).find((r) => r.checked) : undefined;
 };
 
-type PlanKind = "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi";
+type PlanKind = "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "doubao";
 const planKind = (kind: string | undefined): PlanKind | null => (kind && kind !== "model" ? (kind as PlanKind) : null);
 
 /**

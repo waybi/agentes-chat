@@ -853,6 +853,105 @@ function detectAntigravity(run: Run): Promise<Probe> {
   return detectWithModels(run, AGY_BIN, AGY_VERSION, parseAgyModels);
 }
 
+/** The Doubao CLI (protocol 114). */
+export const DOUBAO_BIN = "doubao";
+/** Where the Doubao CLI is installed on this computer when not on the PATH: the computer user's `~/.local/bin`. */
+export const DOUBAO_LOCAL_BIN = "/Users/waybi/.local/bin/doubao";
+const DOUBAO_VERSION = /^doubao \d+\.\d+\.\d+\b/;
+
+/** The binaries a Doubao probe tries, in order: `~/.local/bin/doubao`, `DOUBAO_BIN`, then `doubao` on the PATH. */
+export function doubaoBinCandidates(env: NodeJS.ProcessEnv = process.env): string[] {
+  const out: string[] = [];
+  if (isExecutable(DOUBAO_LOCAL_BIN)) out.push(DOUBAO_LOCAL_BIN);
+  const fromEnv = env.DOUBAO_BIN?.trim();
+  if (fromEnv) out.push(fromEnv);
+  out.push(DOUBAO_BIN);
+  return [...new Set(out)];
+}
+
+/** The Doubao CLI's binary the runner starts: the first candidate that is there, else `doubao` on the PATH. */
+export function doubaoBinary(env: NodeJS.ProcessEnv = process.env): string {
+  const found = doubaoBinCandidates(env).find((c) => c.includes("/") || c.includes("\\") ? isExecutable(c) : true);
+  return resolveCommand(found ?? DOUBAO_BIN, env.PATH ?? "", env[SHARED_BIN_ENV]);
+}
+
+/** The models in `doubao model list --json`: a `result` line whose `models` (or top-level `models`) arrays carry each
+ *  model's `id`, `name`, `efforts` and `is_default`. Noise lines before and after it (`[cli-chat] …`) are skipped. */
+export function parseDoubaoModels(output: string): CursorModelInfo[] {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: the CLI's colors
+  const clean = output.replace(/\u001b\[[0-9;]*m/g, "");
+  for (const raw of clean.split(/\r?\n/)) {
+    const at = raw.indexOf("{");
+    if (at < 0) continue;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw.slice(at));
+    } catch {
+      continue;
+    }
+    if (!isRecord(parsed)) continue;
+    const inner = isRecord(parsed.result) ? parsed.result : parsed;
+    const list = Array.isArray(inner.models) ? inner.models : Array.isArray(parsed.models) ? parsed.models : null;
+    if (!list) continue;
+    const out: CursorModelInfo[] = [];
+    for (const m of list) {
+      if (!isRecord(m) || typeof m.id !== "string" || !/^[\w.:/-]{1,80}$/.test(m.id)) continue;
+      if (out.some((x) => x.id === m.id)) continue;
+      const label = typeof m.name === "string" ? m.name.replace(/\s+/g, " ").trim().slice(0, 80) : "";
+      const efforts = Array.isArray(m.efforts)
+        ? [...new Set(m.efforts.filter((e): e is string => typeof e === "string" && /^[a-z]{1,12}$/.test(e)))].slice(0, 10)
+        : [];
+      // `is_default` is read off the CLI's own listing; the picker's order stays the CLI's (its Auto model is first).
+      void m.is_default;
+      out.push({ id: m.id, ...(label ? { label } : {}), ...(efforts.length ? { efforts } : {}) });
+      if (out.length >= CURSOR_MODEL_LIMITS.models) break;
+    }
+    return out;
+  }
+  return [];
+}
+
+/** `doubao auth status --verify`: signed in when it exits 0 and says it is logged in (not merely "请先登录"). */
+export function parseDoubaoAuth(status: number | null, output: string): { loggedIn: boolean } {
+  const text = output.replace(/\u001b\[[0-9;]*m/g, "");
+  if (status !== 0) return { loggedIn: false };
+  if (/未登录|未登录成功|not (?:logged in|authenticated|signed in)/i.test(text)) return { loggedIn: false };
+  return { loggedIn: /登录成功|已通过验证|已登录|logged in|authenticated/i.test(text) };
+}
+
+/**
+ * Protocol 114: the Doubao CLI, its version (`doubao --version`), its own sign-in (`doubao auth status --verify`) and
+ * the models `doubao model list --json` lists (`id`, `name`, `efforts`, `is_default`). The binary is probed in order:
+ * `~/.local/bin/doubao`, `DOUBAO_BIN`, then `doubao` on the PATH.
+ */
+export async function detectDoubao(run: Run): Promise<Probe> {
+  let chosen: string | null = null;
+  let version = "";
+  let last: RunResult | null = null;
+  for (const bin of doubaoBinCandidates()) {
+    const r = await run(bin, ["--version"]);
+    if (!r.error && r.status === 0) {
+      const line = firstLine(r);
+      if (DOUBAO_VERSION.test(line)) {
+        chosen = bin;
+        version = line;
+        break;
+      }
+    }
+    last = r;
+  }
+  if (!chosen) return last ? versionFailed(last) : {};
+  const auth = await run(chosen, ["auth", "status", "--verify"]);
+  const authText = `${auth.stdout}\n${auth.stderr ?? ""}`;
+  const loggedIn = !auth.error && parseDoubaoAuth(auth.status, authText).loggedIn;
+  const listed = await run(chosen, ["model", "list", "--json"]);
+  const models = !listed.error && listed.status === 0 ? parseDoubaoModels(`${listed.stdout}\n${listed.stderr ?? ""}`) : [];
+  return {
+    entry: { version, loggedIn, ...(models.length ? { models } : {}) },
+    ...(!auth.error && auth.status !== 0 && !missing(auth) ? { unsure: true } : {}),
+  };
+}
+
 /** Cognition's Devin CLI (ADR 0253). */
 export const DEVIN_BIN = "devin";
 
@@ -1306,6 +1405,7 @@ const HOME_INSTALLED = {
   antigravity: AGY_BIN,
   devin: DEVIN_BIN,
   pi: PI_BIN,
+  doubao: DOUBAO_BIN,
 } as const;
 
 /** `bin` in the install folders under `home` (`~/.local/bin`…), which other users can't reach; null: none there. */
@@ -1337,7 +1437,7 @@ export async function detectExecutors(
   codexSignIn?: CodexSignInProbe,
 ): Promise<{ found: Executors; unsure: boolean }> {
   const safe = (p: () => Promise<Probe>) => p().catch((): Probe => ({ unsure: true }));
-  const names = ["claude", "codex", "cursor", "opencode", "grok", "antigravity", "devin", "pi"] as const;
+  const names = ["claude", "codex", "cursor", "opencode", "grok", "antigravity", "devin", "pi", "doubao"] as const;
   const codex = async () => {
     const probe = await detectCodex(run, codexBins());
     return codexSignIn ? withCodexSignIn(run, probe, codexSignIn) : probe;
@@ -1351,6 +1451,7 @@ export async function detectExecutors(
     safe(() => detectAntigravity(run)),
     safe(() => detectDevin(run)),
     safe(() => detectPi(run)),
+    safe(() => detectDoubao(run)),
   ]);
   const found: Executors = {};
   const broken: NonNullable<Executors["broken"]> = {};

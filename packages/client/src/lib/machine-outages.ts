@@ -16,7 +16,7 @@ import { planLabel, planOfAccount } from "./no-ai";
  */
 
 /** The brains a computer runs. */
-export type ComputerBrain = "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi";
+export type ComputerBrain = "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "doubao";
 
 export interface OutageAgentLike {
   agentId: string;
@@ -275,7 +275,8 @@ export function brainUnavailableOf(meta: Record<string, unknown> | null | undefi
       x.brain === "grok" ||
       x.brain === "antigravity" ||
       x.brain === "devin" ||
-      x.brain === "pi"
+      x.brain === "pi" ||
+      x.brain === "doubao"
         ? x.brain
         : "claude_code",
     code: str(x.code) ?? "",
@@ -307,6 +308,7 @@ const SWITCHES: readonly string[] = [
   "antigravity",
   "devin",
   "pi",
+  "doubao",
   "commands",
   "browser",
   "desktop",

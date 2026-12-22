@@ -38,6 +38,7 @@ import { type CodexBrainEvent, type CodexBrainTurnRequest, handleCodexBrainTurn 
 import type { CodexAppServers } from "./brain-codex-app";
 import { type CursorBrainTurnRequest, handleCursorBrainTurn } from "./brain-cursor";
 import { type DevinBrainTurnRequest, handleDevinBrainTurn } from "./brain-devin";
+import { type DoubaoBrainTurnRequest, handleDoubaoBrainTurn } from "./brain-doubao";
 import { type GrokBrainTurnRequest, handleGrokBrainTurn } from "./brain-grok";
 import { handleOpencodeBrainTurn, type OpencodeBrainTurnRequest, steerOpencodeTurn } from "./brain-opencode";
 import { handlePiBrainTurn, type PiBrainTurnRequest } from "./brain-pi";
@@ -526,6 +527,7 @@ const TOOL_LABEL: Record<keyof RunnerTools, string> = {
   antigravity: "Antigravity CLI",
   devin: "Devin CLI",
   pi: "Pi CLI",
+  doubao: "Doubao CLI",
   commands: "Commands",
   browser: "Browser",
   desktop: "The desktop",
@@ -1634,7 +1636,8 @@ async function doBrainTurn(
     req.kind === "grok" ||
     req.kind === "antigravity" ||
     req.kind === "devin" ||
-    req.kind === "pi"
+    req.kind === "pi" ||
+    req.kind === "doubao"
       ? req.kind
       : null;
   requireTool(ctx, cli ?? "claude");
@@ -1684,7 +1687,10 @@ async function doHostedTurn(
  * Cursor, Grok, Antigravity, Devin and Pi turns in progress, by run: `brain.steer` answers `unsupported` for them
  * (`agent -p`, `grok -p`, `agy -p` and `pi --print` take nothing mid-turn, and the Devin CLI's turns are read whole).
  */
-const turnOnlyRuns = new Map<string, "Cursor" | "Grok Build" | "Antigravity CLI" | "Devin CLI" | "Pi CLI">();
+const turnOnlyRuns = new Map<
+  string,
+  "Cursor" | "Grok Build" | "Antigravity CLI" | "Devin CLI" | "Pi CLI" | "Doubao CLI"
+>();
 
 /** OpenCode turns in progress, by run: `no_turn` until the turn can take messages (`steerOpencodeTurn`). */
 const opencodeRuns = new Set<string>();
@@ -1788,6 +1794,7 @@ async function doCodexTurn(
   const agy = req.kind === "antigravity";
   const devin = req.kind === "devin";
   const pi = req.kind === "pi";
+  const doubao = req.kind === "doubao";
   const name = cursor
     ? "Cursor"
     : opencode
@@ -1800,11 +1807,13 @@ async function doCodexTurn(
             ? "Devin CLI"
             : pi
               ? "Pi CLI"
-              : "Codex";
+              : doubao
+                ? "Doubao CLI"
+                : "Codex";
   if (!codex) throw new RunnerError("bad_request", `This runner runs no ${name} brain turns`);
   let final: CodexBrainEvent = {
     type: "error",
-    code: `${cursor ? "cursor" : opencode ? "opencode" : grok ? "grok" : agy ? "antigravity" : devin ? "devin" : pi ? "pi" : "codex"}_failed`,
+    code: `${cursor ? "cursor" : opencode ? "opencode" : grok ? "grok" : agy ? "antigravity" : devin ? "devin" : pi ? "pi" : doubao ? "doubao" : "codex"}_failed`,
     message: `${name} ended without an answer.`,
   };
   let ended = false;
@@ -1824,7 +1833,7 @@ async function doCodexTurn(
   }
   // A Codex turn's timings on its final event, as Claude Code turns give them: its first event, and whether a process
   // already open took it (`warm`, an app-server's). Only Codex says `warm`: another CLI's would read as a cold start.
-  const timedHere = !cursor && !opencode && !grok && !agy && !devin && !pi;
+  const timedHere = !cursor && !opencode && !grok && !agy && !devin && !pi && !doubao;
   const startedAt = Date.now();
   let firstEventMs: number | undefined;
   let warm = false;
@@ -1839,13 +1848,36 @@ async function doCodexTurn(
     scope.emit?.({ type: "brain.event", runId, event });
   };
   if (opencode) opencodeRuns.add(runId);
-  else if (cursor || grok || agy || devin || pi)
+  else if (cursor || grok || agy || devin || pi || doubao)
     turnOnlyRuns.set(
       runId,
-      cursor ? "Cursor" : grok ? "Grok Build" : agy ? "Antigravity CLI" : devin ? "Devin CLI" : "Pi CLI",
+      cursor
+        ? "Cursor"
+        : grok
+          ? "Grok Build"
+          : agy
+            ? "Antigravity CLI"
+            : devin
+              ? "Devin CLI"
+              : pi
+                ? "Pi CLI"
+                : "Doubao CLI",
     );
   try {
-    if (pi) {
+    if (doubao) {
+      await handleDoubaoBrainTurn(
+        {
+          folder,
+          exec: toolOn(ctx, "doubao"),
+          runnerHome: codex.runnerHome,
+          ...(ctx.secretsDir && !chat ? { secretsDir: ctx.secretsDir } : {}),
+          ...(codex.spawn ? { spawn: codex.spawn } : {}),
+          ...(ctx.grants && !chat ? { grants: ctx.grants } : {}),
+        },
+        req as unknown as DoubaoBrainTurnRequest,
+        { signal: scope.signal, emit },
+      );
+    } else if (pi) {
       await handlePiBrainTurn(
         {
           folder,
