@@ -66,6 +66,9 @@ are capped. Memory lives in `src/context/*`; learning and reflection are jobs, n
 - Approvals are bound to the action and its hash; re-running with different parameters asks again.
 - The Tool Gateway's policy table is the one place that decides who may call what. Do not branch on the brain kind for
   permissions.
+- Do not hardcode mutable workspace conventions, team/user behavior rules, or prompt policies in `context.ts` or engine
+  source—place them in existing configuration (`org.context`, agent instructions, skills, routines, or
+  `@agenteschat/config`). Keep security, permission, isolation, and state-machine invariants in code.
 - A new architecture decision gets an ADR; a change to an accepted one gets a new ADR.
 
 ## Tests
