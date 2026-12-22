@@ -117,6 +117,7 @@ import {
   createWorkspaceToolSource,
   createWorkToolSource,
   DevinBrain,
+  DoubaoBrain,
   deliverToApp,
   deviceWaitHooks,
   type EmailArt,
@@ -937,6 +938,15 @@ export function buildEngine(o: EngineOptions) {
     // ADR 0269: earendil-works' Pi CLI, one process per turn like Cursor's.
     pi: (_agent, _run, setup) =>
       new PiBrain({
+        link: brainLink,
+        mcp: async () => ({ token: setup.mcpToken() }),
+        agent: agentScope,
+        permissions: turnPermissions,
+        prepare: prepareCode,
+      }),
+    // Protocol 114: the Doubao CLI, one process per turn with the computer user's own sign-in.
+    doubao: (_agent, _run, setup) =>
+      new DoubaoBrain({
         link: brainLink,
         mcp: async () => ({ token: setup.mcpToken() }),
         agent: agentScope,

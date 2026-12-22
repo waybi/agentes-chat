@@ -343,6 +343,7 @@ export function machineAccountRoutes(deps: AppDeps) {
                       antigravity: z.boolean(),
                       devin: z.boolean(),
                       pi: z.boolean(),
+                      doubao: z.boolean(),
                       key: z.boolean(),
                     })
                     .openapi({
@@ -362,6 +363,7 @@ export function machineAccountRoutes(deps: AppDeps) {
                       antigravity: z.boolean(),
                       devin: z.boolean(),
                       pi: z.boolean(),
+                      doubao: z.boolean(),
                     })
                     .openapi({
                       description:
@@ -373,6 +375,7 @@ export function machineAccountRoutes(deps: AppDeps) {
                       codex: z.object({ plan: z.string().optional(), usage: PlanUsage.optional() }).optional(),
                       opencode: z.object({}).optional(),
                       pi: z.object({}).optional(),
+                      doubao: z.object({}).optional(),
                     })
                     .openapi({
                       description:

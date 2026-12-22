@@ -35,6 +35,7 @@ export const CLI_OF_KIND: Readonly<Record<string, CliName>> = {
   antigravity: "antigravity",
   devin: "devin",
   pi: "pi",
+  doubao: "doubao",
 } satisfies Record<ComputerBrainKind, CliName>;
 
 /** The tool name a run's live line carries while its CLI is being fetched (the apps word it `preparingCli`). */

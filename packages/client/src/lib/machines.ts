@@ -151,6 +151,7 @@ const CLI_INSTALLERS: Record<string, { script: string; bin: string; opt: string;
   cursor: { script: "curl https://cursor.com/install -fsS | bash", bin: "agent", opt: "/opt/cursor", flags: "" },
   devin: { script: "curl -fsSL https://cli.devin.ai/install.sh | bash", bin: "devin", opt: "/opt/devin", flags: "" },
   pi: { script: "npm install -g @earendil-works/pi-coding-agent", bin: "pi", opt: "/opt/pi", flags: "" },
+  doubao: { script: "npm install -g @bytedance/doubao-cli", bin: "doubao", opt: "/opt/doubao", flags: "" },
 };
 
 /**
@@ -337,6 +338,7 @@ export const MACHINE_TOOLS: MachineToolName[] = [
   "antigravity",
   "devin",
   "pi",
+  "doubao",
   "commands",
 ];
 

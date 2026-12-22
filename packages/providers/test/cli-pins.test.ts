@@ -1,11 +1,16 @@
 import { expect, test } from "bun:test";
-import { CLI_PINS, ownCopyServes, PIN_CLIS, parseCliPins, pinPlatformOf } from "../src/cli-pins";
+import { CLI_PINS, OWN_COPY_CLIS, ownCopyServes, PIN_CLIS, parseCliPins, pinPlatformOf } from "../src/cli-pins";
 
 /* The coding CLIs' pins (ADR 0228 §6): one version and each system's build per CLI, checked as the runner takes it. */
 
 test("every CLI is pinned, each build at https with a hash of its algorithm's size and a program inside", () => {
   expect(Object.keys(CLI_PINS).sort()).toEqual([...PIN_CLIS].sort());
-  for (const pin of Object.values(CLI_PINS)) {
+  for (const [cli, pin] of Object.entries(CLI_PINS) as [keyof typeof CLI_PINS, (typeof CLI_PINS)[keyof typeof CLI_PINS]][]) {
+    if (OWN_COPY_CLIS.includes(cli)) {
+      // The person's own copy only: the version is pinned, no build is fetched.
+      expect(Object.keys(pin.builds)).toHaveLength(0);
+      continue;
+    }
     expect(Object.keys(pin.builds).length).toBeGreaterThan(0);
     for (const b of Object.values(pin.builds)) {
       expect(b?.url.startsWith("https://")).toBe(true);

@@ -5,6 +5,7 @@ import {
   CODEX_WINDOWS_PROTOCOL,
   CURSOR_PROTOCOL,
   DEVIN_PROTOCOL,
+  DOUBAO_PROTOCOL,
   GROK_OWN_PROTOCOL,
   GROK_PROTOCOL,
   GROK_WINDOWS_PROTOCOL,
@@ -73,6 +74,7 @@ const KIND_MAP: Record<BrainKind, true> = {
   antigravity: true,
   devin: true,
   pi: true,
+  doubao: true,
 };
 const kindOf = (v: unknown): BrainKind =>
   typeof v === "string" && Object.hasOwn(KIND_MAP, v) ? (v as BrainKind) : "model";
@@ -541,7 +543,8 @@ export function computerBrainUnavailable(
     kind === "grok" ||
     kind === "antigravity" ||
     kind === "devin" ||
-    kind === "pi"
+    kind === "pi" ||
+    kind === "doubao"
   ) {
     const off = toolOff(status, kind);
     if (off) return off;
@@ -554,6 +557,7 @@ export function computerBrainUnavailable(
         antigravity: ANTIGRAVITY_PROTOCOL,
         devin: DEVIN_PROTOCOL,
         pi: PI_PROTOCOL,
+        doubao: DOUBAO_PROTOCOL,
       }[kind]
     ) {
       return {

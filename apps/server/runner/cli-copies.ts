@@ -59,6 +59,7 @@ export const CLI_COMMAND: Readonly<Record<PinCli, string>> = {
   antigravity: "agy",
   devin: "devin",
   pi: "pi",
+  doubao: "doubao",
   git: GIT_BASH_PICK,
 };
 
@@ -75,6 +76,7 @@ export const CLI_OF_BRAIN: Readonly<Record<string, PinCli>> = {
   antigravity: "antigravity",
   devin: "devin",
   pi: "pi",
+  doubao: "doubao",
 };
 
 /** A download, its unpacking and their checks take at most this long (a slow line, a few hundred MB). */
@@ -482,6 +484,7 @@ const NAMES: Record<PinCli, string> = {
   antigravity: "the Antigravity CLI",
   devin: "the Devin CLI",
   pi: "the Pi CLI",
+  doubao: "the Doubao CLI",
   git: "Git for Windows",
 };
 const cliName = (cli: PinCli) => NAMES[cli];

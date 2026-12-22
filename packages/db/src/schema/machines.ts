@@ -146,9 +146,17 @@ export interface MachineExecutors {
    * `--list-models` listed any (its `~/.pi/agent` providers or sign-ins), the computer's own Pi.
    */
   pi?: { version: string; loggedIn?: boolean; models?: { id: string; label?: string; efforts?: string[] }[] };
+  /**
+   * The Doubao CLI (protocol 114), and the models it lists (`doubao model list --json`). `loggedIn`: its own
+   * `doubao auth status --verify` passed (the computer user's own sign-in, own:doubao).
+   */
+  doubao?: { version: string; loggedIn?: boolean; models?: { id: string; label?: string; efforts?: string[] }[] };
   /** A CLI that is there and can't start (`--version` keeps failing), with its own error line; `git_missing`: see `CLI_GIT_MISSING`. */
   broken?: Partial<
-    Record<"claude" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi", string>
+    Record<
+      "claude" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "doubao",
+      string
+    >
   >;
   /** `hello.browser` (ADR 0040): whether the agent browser can run there; absent = not reported. */
   browser?: {
@@ -178,10 +186,30 @@ export interface MachineExecutors {
    * (`fetching` with bytes done and total, `ready`, or `failed` with why), updated by its `cli.fetch` frames.
    */
   copies?: {
-    fetchable?: ("claude" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "git")[];
+    fetchable?: (
+      | "claude"
+      | "codex"
+      | "cursor"
+      | "opencode"
+      | "grok"
+      | "antigravity"
+      | "devin"
+      | "pi"
+      | "doubao"
+      | "git"
+    )[];
     fetch?: Partial<
       Record<
-        "claude" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "git",
+        | "claude"
+        | "codex"
+        | "cursor"
+        | "opencode"
+        | "grok"
+        | "antigravity"
+        | "devin"
+        | "pi"
+        | "doubao"
+        | "git",
         | { state: "fetching"; version: string; done: number; total: number | null }
         | { state: "ready"; version: string }
         | {
@@ -217,6 +245,7 @@ export interface MachineExecutors {
     antigravity?: MachinePlanUsage;
     devin?: MachinePlanUsage;
     pi?: MachinePlanUsage;
+    doubao?: MachinePlanUsage;
   };
   detectedAt?: string;
 }

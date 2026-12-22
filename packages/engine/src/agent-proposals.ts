@@ -89,7 +89,7 @@ export const AGENT_PROPOSAL_CARD = "agent_proposal";
 export type SuggestedAi =
   | {
       kind: "account";
-      brain: "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi";
+      brain: "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "doubao";
       machineId: string;
       accountId: string;
       label: string;
@@ -638,6 +638,7 @@ export async function suggestAgentAi(
             "antigravity",
             "devin",
             "pi",
+            "doubao",
           ]),
           // Room for one more agent, as "Criar agente" counts it: a sign-in made for all its owner's agents, or idle.
           or(eq(machineAccounts.shared, true), notInArray(machineAccounts.id, used)),

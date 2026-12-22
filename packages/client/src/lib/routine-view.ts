@@ -504,7 +504,7 @@ export function busyOnComputer(
   if (
     !where.selfHost ||
     !brain ||
-    !["claude_code", "codex", "cursor", "opencode", "grok", "antigravity", "devin", "pi"].includes(brain.kind)
+    !["claude_code", "codex", "cursor", "opencode", "grok", "antigravity", "devin", "pi", "doubao"].includes(brain.kind)
   )
     return null;
   if (perDay < BUSY_RUNS_PER_DAY) return null;

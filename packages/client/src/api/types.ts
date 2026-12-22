@@ -1463,7 +1463,7 @@ export type CostlyDecision = "go" | "not_now" | "never" | "always";
 export type SuggestedAi =
   | {
       kind: "account";
-      brain: "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi";
+      brain: "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "doubao";
       machineId: string;
       accountId: string;
       label: string;
@@ -6466,6 +6466,7 @@ export type MachineToolName =
   | "antigravity"
   | "devin"
   | "pi"
+  | "doubao"
   | "commands";
 
 /** A folder allowed on the machine and the agents (ids) that may use it; empty: allowed, no agent yet. */
@@ -6481,7 +6482,7 @@ export interface MachineAccess {
    * `browser` (ADR 0040): the agent browser; absent on runners before protocol 12 (off). `desktop` and
    * `terminal` (ADR 0058): the agents' desktops and terminals; absent before protocol 18 (off).
    */
-  tools: Record<Exclude<MachineToolName, "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi">, boolean> & {
+  tools: Record<Exclude<MachineToolName, "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "doubao">, boolean> & {
     /** Protocol 36 (ADR 0114): Cursor's CLI; absent on older runners, where it follows Codex's. */
     cursor?: boolean;
     /** Protocol 39 (ADR 0132): OpenCode's CLI; absent on older runners, where it follows Codex's. */
@@ -6494,6 +6495,8 @@ export interface MachineAccess {
     devin?: boolean;
     /** Protocol 101 (ADR 0269): the Pi coding agent CLI; absent on older runners, where it is off. */
     pi?: boolean;
+    /** Protocol 114: the Doubao CLI; absent on older runners, where it is off. */
+    doubao?: boolean;
     browser?: boolean;
     desktop?: boolean;
     terminal?: boolean;
@@ -6599,7 +6602,7 @@ export interface DesktopRelease {
 }
 
 /** A computer brain that runs on a connected machine. */
-export type ComputerBrain = "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi";
+export type ComputerBrain = "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "doubao";
 
 /** An agent waiting for an offline computer, and what it has waiting. */
 export interface OutageAgent {
@@ -7619,7 +7622,8 @@ export type BrainKind =
   | "grok"
   | "antigravity"
   | "devin"
-  | "pi";
+  | "pi"
+  | "doubao";
 
 /** Why a computer brain can't be chosen now. */
 export type BrainUnavailable =
@@ -7783,7 +7787,8 @@ export type MachineAccountKind =
   | "grok"
   | "antigravity"
   | "devin"
-  | "pi";
+  | "pi"
+  | "doubao";
 
 /** ADR 0041 §3, ADR 0059: a Claude Code or Codex account signed in on a connected computer (metadata only). */
 export interface MachineAccount {
@@ -7983,6 +7988,7 @@ export interface AiComputer {
     antigravity?: boolean;
     devin?: boolean;
     pi?: boolean;
+    doubao?: boolean;
     key: boolean;
   };
   /** Why a CLI of `brains` can't think there (absent: an older server). */
@@ -7997,6 +8003,7 @@ export interface AiComputer {
     antigravity?: boolean;
     devin?: boolean;
     pi?: boolean;
+    doubao?: boolean;
   };
   /**
    * "Conta deste computador": each CLI's own sign-in there, on a computer the viewer connected (absent: a server

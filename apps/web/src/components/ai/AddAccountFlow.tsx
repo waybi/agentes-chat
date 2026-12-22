@@ -996,6 +996,17 @@ function AddAccountFlow({
         )}
       </>
     );
+  } else if (kind === "doubao") {
+    // Doubao signs in on its own page; the computer finishes the sign-in by itself once the person is done there.
+    steps = (
+      <>
+        {firstStep(
+          signInLabel ?? t("agentPage.work.brain.add.open.doubao"),
+          <StepTitle title={t("agentPage.work.brain.add.stepOne.doubao")} hint={signInHint} />,
+        )}
+        {login && opened && <Step side={waiting}>{t("agentPage.work.brain.add.doubaoFinish", { computer })}</Step>}
+      </>
+    );
   } else if (kind === "devin") {
     // ADR 0253: Devin's page shows a code, pasted back here, as Gemini's.
     steps = (

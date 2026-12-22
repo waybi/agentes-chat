@@ -281,13 +281,7 @@ export function ConsultationDialog({
     <span className="consult-title">
       {several ? (head?.name ?? from.name) : from.name}
       <Icon name="swap" size={16} label={t("newAgent.and")} inline />
-      {several
-        ? namesText(
-            t,
-            choices.map((ch) => nameOf(ch.agentId)),
-            1,
-          )
-        : to.name}
+      {several ? namesText(t, agents.map(nameOf), 1) : to.name}
     </span>
   );
 
@@ -301,40 +295,38 @@ export function ConsultationDialog({
     <AvatarStack>
       <AgentAvatar agentId={several ? (askerOf ?? c.agentId) : c.agentId} size="sm" name={from.name} state="idle" />
       {several ? (
-        choices
-          .slice(0, 3)
-          .map((ch) => (
+        agents.slice(0, 3).map((agentId) => {
+          const ch = choices.find((x) => x.agentId === agentId);
+          return (
             <AgentAvatar
-              key={ch.agentId}
-              agentId={ch.agentId}
+              key={agentId}
+              agentId={agentId}
               size="sm"
-              name={nameOf(ch.agentId)}
-              state={faceState(ch.state)}
+              name={nameOf(agentId)}
+              state={faceState(ch?.state ?? null)}
             />
-          ))
+          );
+        })
       ) : (
         <AgentAvatar agentId={c.consultedAgentId} size="sm" name={to.name} state={faceState(state)} />
       )}
     </AvatarStack>
   );
 
-  const choiceNode = several && picked && (
+  const choiceNode = choices.length > 1 && picked && (
     <Segmented
       size="sm"
       className="consult-dialog__choice"
       label={t("chat.consultPair.labelMany", {
         from: from.name,
-        to: joinNames(
-          choices.map((ch) => nameOf(ch.agentId)),
-          t,
-        ),
+        to: joinNames(agents.map(nameOf), t),
       })}
-      value={picked.agentId}
-      onValueChange={(agentId) => setPick(choices.find((ch) => ch.agentId === agentId)?.opens ?? pick)}
+      value={picked.opens}
+      onValueChange={setPick}
       options={choices.map((ch) => ({
-        value: ch.agentId,
+        value: ch.opens,
         mark: <AgentAvatar agentId={ch.agentId} size="xs" name={nameOf(ch.agentId)} state="idle" />,
-        label: nameOf(ch.agentId),
+        label: consultChoiceLabel(t, i18n.language, ch, choices, nameOf),
         hint: t(consultChoiceKey(ch.state, ch.item)),
       }))}
     />
@@ -388,11 +380,7 @@ export function ConsultationDialog({
   );
 
   const railLabel = several
-    ? `${head?.name ?? from.name} ⇄ ${namesText(
-        t,
-        choices.map((ch) => nameOf(ch.agentId)),
-        1,
-      )}`
+    ? `${head?.name ?? from.name} ⇄ ${namesText(t, agents.map(nameOf), 1)}`
     : `${from.name} ⇄ ${to.name}`;
 
   if (wide) {
