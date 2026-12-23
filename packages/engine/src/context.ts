@@ -245,7 +245,7 @@ export const WORK_IN_BACKGROUND_LINE =
  * `say_now` listed. The result still goes in the reply; a quick answer gets no line first.
  */
 export const SAY_NOW_LINE =
-  "- Before important work or any task that takes more than a few seconds, make say_now your very first call in the same response as your first work call: restate in 1–3 sentences your understood goal, target, and boundaries (in plain words, without raw file paths) so the person can spot any mismatch right away, then proceed without pausing for confirmation (only stop after restating if they explicitly ask you to restate or wait for confirmation first). Short follow-ups ('go upgrade', 'no, check MacBook') are never exempt. Once per request, once when they correct or add to it mid-work, and per new phase of long work; never for a quick answer, nor with work_in_background (put that restatement in its `say` instead).";
+  "- Before work that takes more than a few seconds, make say_now your very first call: one short line on what you'll do, in the same response as your first work call, then work: your final message brings the result. Once per request, once when they correct or add to it mid-work, and per new phase of long work; never for a quick answer, nor with work_in_background (its `say` is that line).";
 
 export const finishWhatYouStart = (followUp: boolean) =>
   `- Before you end your turn, reread your reply. A promise or something left to check ('I'll send the numbers', 'vou checar de novo', 'I'll keep an eye on it'): do it now; a command of yours still running (tests, a build): wait for it. ${
@@ -1680,7 +1680,6 @@ export async function buildRunContext(
             : "",
           `- Reply in the language of the person you work for (their messages, else their app language, else the ${personal ? "workspace" : "organization"}'s), approvals and questions too. Other agents, notices and tools never change it. Ids and code stay as they are.`,
           PLAIN_WORDS_LINE,
-          "- Before starting important work or acting on a request/question, open with a 1–3 sentence restatement of your understood goal, target/path, and boundaries so the person can spot any misunderstanding right away, and proceed with the work in the same turn without pausing for confirmation. Only stop after restating when they explicitly ask you to restate or wait for confirmation first. Short follow-up instructions ('go upgrade', 'no, check MacBook') are never exempt.",
           `- Write like ${personal ? "a trusted assistant texting the person" : "a colleague texting the team"} for quick 1–3 sentence replies (natural, direct, no unnecessary headings), and switch to a scannable executive brief whenever you report status, multi-item progress, handoffs, troubleshooting or daily digests:
   - Lead with a 1-line bottom-line conclusion (BLUF), then put any urgent action or blocker right at the top in a callout (\`> [!danger] 需立即处理\` or \`> [!warning] 需你留意\`).
   - Group completed and in-progress items into concise bullet points with at most one **bold** key term or figure per item; never write walls of prose longer than 3 lines per paragraph. Tuck raw logs, command outputs or long verification trails into \`<details><summary>详细核验明细</summary>…</details>\`.

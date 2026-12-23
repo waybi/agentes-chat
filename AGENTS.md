@@ -26,6 +26,10 @@ CI runs the whole suite and is the verdict.
 - Architecture decisions: `docs/adr/`. A new decision, or a change to one, gets an ADR.
 - Every file is public: no internal planning ids or private docs (`bun run check:boundaries`), and no real people's
   data. Fixtures use made-up names and `example.com` addresses.
+- Configuration over hardcoding for mutable policies: put workspace/team conventions, agent behavior rules, prompt
+  habits, and environment-specific settings in existing configuration layers (`org.context`, agent instructions,
+  skills, routines, or `packages/config`) instead of hardcoding them in source. Keep security boundaries, permissions,
+  tenant isolation (`org_id`), and protocol/state-machine invariants in code.
 
 ## Changing the UI
 

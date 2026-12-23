@@ -581,8 +581,12 @@ html:not([data-pointer]) .topic-row__name:focus-visible {
 .topic-workbench .thread-head__bar > .thread-head__place {
   order: 1;
   flex: none;
+  max-width: none;
   font-size: var(--text-fine);
   color: var(--muted);
+}
+.topic-workbench .thread-head__bar > .thread-head__place::after {
+  content: none;
 }
 .topic-workbench .thread-head--rows > .thread-title .thread-title__text,
 .topic-workbench .thread-head--rows > .thread-title .thread-title__button {
