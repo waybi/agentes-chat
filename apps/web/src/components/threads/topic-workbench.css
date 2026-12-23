@@ -561,10 +561,10 @@ html:not([data-pointer]) .topic-row__name:focus-visible {
 .topic-workbench__all {
   font-size: var(--text-xs);
 }
-/* The open topic beside the list: where it lives, its title in a pill, who is in it, the tools in a capsule. */
+/* The open topic beside the list: compact single-row header aligned with ThreadHeader (faces, place, title, tools). */
 .topic-workbench .channel__header.thread-head--rows {
   flex-direction: row;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--space-2);
   min-height: var(--control-h-lg);
@@ -578,51 +578,49 @@ html:not([data-pointer]) .topic-row__name:focus-visible {
 .topic-workbench .thread-head__bar {
   display: contents;
 }
-.topic-workbench .thread-head__bar > .thread-head__place {
+.topic-workbench .thread-head__bar > .thread-head__who {
   order: 1;
   flex: none;
-  max-width: none;
-  font-size: var(--text-fine);
+  align-self: center;
+  height: var(--space-6);
+  margin: 0;
+}
+.topic-workbench .thread-head__bar > .thread-head__place {
+  order: 2;
+  flex: 0 1 auto;
+  max-width: 28%;
+  font-size: var(--text-xs);
   color: var(--muted);
 }
-.topic-workbench .thread-head__bar > .thread-head__place::after {
-  content: none;
+.topic-workbench .thread-head--rows > .thread-title {
+  order: 3;
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: var(--text-base);
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  line-height: 20px;
 }
 .topic-workbench .thread-head--rows > .thread-title .thread-title__text,
 .topic-workbench .thread-head--rows > .thread-title .thread-title__button {
   display: block;
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* A title too long for its pill fades at the pill's end instead of being cut. */
-.topic-workbench .thread-head--rows > .thread-title:has(.thread-title__text, .thread-title__button) {
-  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
-  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
-}
-.thread-head--rows > .thread-title {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-.topic-workbench .thread-head--rows > .thread-title {
-  order: 2;
-  display: inline-flex;
-  flex: 0 1 auto;
-  align-items: center;
-  gap: var(--space-1);
-  min-width: 0;
-  height: var(--control-h-xs);
-  padding: 0 var(--space-2) 0 var(--space-1);
-  border-radius: var(--radius-full);
-  background: var(--glass-ctl);
-  box-shadow: var(--e1);
-  font-size: var(--text-md);
-  font-weight: 600;
-  letter-spacing: 0;
-  line-height: 18px;
-}
 .topic-workbench .thread-head__tools {
-  order: 3;
+  order: 4;
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -667,10 +665,4 @@ html:not([data-pointer]) .topic-row__name:focus-visible {
   transform: scale(0.95);
   background: color-mix(in srgb, var(--ink) 8%, var(--raised));
   color: var(--ink);
-}
-.topic-workbench .thread-head__bar > .thread-head__who {
-  order: 5;
-  flex: 1 0 100%;
-  height: var(--space-6);
-  margin: 0;
 }
