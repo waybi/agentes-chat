@@ -44,6 +44,8 @@ const STRETCH_ENV_KEYS = [
   "STRETCH_UNATTENDED_RUNS",
   "STRETCH_SELF_WAKES",
   "STRETCH_MAX_INPUT_TOKENS",
+  "STRETCH_CACHE_READ_WEIGHT",
+  "STRETCH_MAX_RAW_INPUT_TOKENS",
   "STRETCH_BUDGET_SHARE",
   "MAX_DELEGATION_HOPS",
 ] as const;
@@ -62,7 +64,9 @@ afterAll(() => {
 let f: Fixture;
 afterEach(async () => {
   for (const key of STRETCH_ENV_KEYS) delete process.env[key];
-  await f?.close();
+  const current = f;
+  f = undefined as unknown as Fixture;
+  await current?.close();
 });
 
 /** Whose model call it is: its prompt names the agent, never its words. */
@@ -929,4 +933,131 @@ test("a held wake-up's card keeps trying for hours: a database outage doesn't le
   let window = 0;
   for (let attempt = 1; attempt < job.maxAttempts; attempt++) window += retryDelayMs(attempt);
   expect(window).toBeGreaterThanOrEqual(3 * 3600_000);
+});
+
+/** A stretch of Ana's asking with a run agents started in it, carrying one subscription-plan usage row (cost 0). */
+async function usageStretch(
+  fx: Fixture,
+  usage: { inputTokens: number; cacheReadTokens?: number; cacheWriteTokens?: number },
+) {
+  const asked = await postPersonMessage({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, fx.general.id, {
+    body: "Investiga os logs do deploy",
+  });
+  await drainOutbox(fx.db, fx.handlers);
+  const [run] = await fx.db
+    .insert(schema.agentRuns)
+    .values({
+      orgId: fx.org.id,
+      agentId: fx.agent.id,
+      channelId: fx.general.id,
+      threadRootId: asked.id,
+      triggerMessageId: Bun.randomUUIDv7(),
+      trigger: "dm",
+      hop: 2,
+      stretchId: asked.id,
+      status: "done",
+    })
+    .returning();
+  await fx.db.insert(schema.usageRecords).values({
+    orgId: fx.org.id,
+    agentId: fx.agent.id,
+    runId: run?.id,
+    provider: "antigravity",
+    model: "gemini-4-neon-high",
+    requestedModel: "gemini-4-neon-high",
+    inputTokens: usage.inputTokens,
+    cacheReadTokens: usage.cacheReadTokens ?? 0,
+    cacheWriteTokens: usage.cacheWriteTokens ?? 0,
+    outputTokens: 500,
+    costNanoUsd: 0,
+    billedTo: "plan",
+  });
+  return asked.id;
+}
+
+describe("token brake: cache reads weigh 0.1 by default and raw input keeps a 35M hard cap", () => {
+  test("high cache hits (493k uncached + 12.599M cached) do not stop a 10M stretch at the default weight", async () => {
+    process.env.STRETCH_MAX_INPUT_TOKENS = "10000000";
+    f = await setup({ reply: () => ({ chunks: ["Done."] }) });
+    const stretchId = await usageStretch(f, { inputTokens: 493_000, cacheReadTokens: 12_599_000 });
+    // raw 13_092_000; weighted 493_000 + 12_599_000 * 0.1 = 1_752_900 < 10M, raw < 35M.
+    expect(STRETCH.cacheReadWeight).toBe(0.1);
+    expect(await stretchStop(f.db, f.org.id, stretchId, f.agent.id)).toBeNull();
+
+    // Weight 1 restores the old 1:1 reading: 13_092_000 >= 10M.
+    process.env.STRETCH_CACHE_READ_WEIGHT = "1";
+    expect(await stretchStop(f.db, f.org.id, stretchId, f.agent.id)).toEqual({
+      reason: "tokens",
+      limit: 10_000_000,
+    });
+  });
+
+  test("weight 0 counts only input + cache_write", async () => {
+    process.env.STRETCH_MAX_INPUT_TOKENS = "600000";
+    process.env.STRETCH_CACHE_READ_WEIGHT = "0";
+    f = await setup({ reply: () => ({ chunks: ["Done."] }) });
+    const stretchId = await usageStretch(f, {
+      inputTokens: 300_000,
+      cacheWriteTokens: 200_000,
+      cacheReadTokens: 12_599_000,
+    });
+    // Cache reads are ignored: 300k + 200k = 500k < 600k (raw 13_099_000 < 35M).
+    expect(await stretchStop(f.db, f.org.id, stretchId, f.agent.id)).toBeNull();
+    // At 500k the uncached input + cache write reach the limit, so cache_write is counted.
+    process.env.STRETCH_MAX_INPUT_TOKENS = "500000";
+    expect(await stretchStop(f.db, f.org.id, stretchId, f.agent.id)).toEqual({
+      reason: "tokens",
+      limit: 500_000,
+    });
+  });
+
+  test("invalid weights (-0.5, 1.5, abc) fall back to 0.1", () => {
+    for (const bad of ["-0.5", "1.5", "abc"]) {
+      process.env.STRETCH_CACHE_READ_WEIGHT = bad;
+      expect(STRETCH.cacheReadWeight).toBe(0.1);
+    }
+  });
+
+  test("raw input hard cap: weighted 4M < 10M still stops at raw 35.5M >= 35M", async () => {
+    process.env.STRETCH_MAX_INPUT_TOKENS = "10000000";
+    f = await setup({ reply: () => ({ chunks: ["Done."] }) });
+    expect(STRETCH.maxRawInputTokens).toBe(35_000_000);
+    const stretchId = await usageStretch(f, { inputTokens: 500_000, cacheReadTokens: 35_000_000 });
+    expect(await stretchStop(f.db, f.org.id, stretchId, f.agent.id)).toEqual({
+      reason: "tokens",
+      limit: 35_000_000,
+    });
+  });
+
+  test("STRETCH_MAX_RAW_INPUT_TOKENS=0 turns the raw cap off; an explicit value caps on its own", async () => {
+    process.env.STRETCH_MAX_INPUT_TOKENS = "10000000";
+    f = await setup({ reply: () => ({ chunks: ["Done."] }) });
+    const stretchId = await usageStretch(f, { inputTokens: 500_000, cacheReadTokens: 35_000_000 });
+
+    process.env.STRETCH_MAX_RAW_INPUT_TOKENS = "0";
+    expect(STRETCH.maxRawInputTokens).toBe(0);
+    expect(await stretchStop(f.db, f.org.id, stretchId, f.agent.id)).toBeNull();
+
+    process.env.STRETCH_MAX_RAW_INPUT_TOKENS = "20000000";
+    expect(STRETCH.maxRawInputTokens).toBe(20_000_000);
+    expect(await stretchStop(f.db, f.org.id, stretchId, f.agent.id)).toEqual({
+      reason: "tokens",
+      limit: 20_000_000,
+    });
+  });
+
+  test("raw cap defaults to max(35M, STRETCH_MAX_INPUT_TOKENS), and only when the weighted limit is on", () => {
+    process.env.STRETCH_MAX_INPUT_TOKENS = "50000000";
+    expect(STRETCH.maxRawInputTokens).toBe(50_000_000);
+    process.env.STRETCH_MAX_INPUT_TOKENS = "0";
+    expect(STRETCH.maxRawInputTokens).toBe(0);
+    // Invalid explicit values fall back the same way as unset ones.
+    process.env.STRETCH_MAX_INPUT_TOKENS = "10000000";
+    process.env.STRETCH_MAX_RAW_INPUT_TOKENS = "not-a-number";
+    expect(STRETCH.maxRawInputTokens).toBe(35_000_000);
+    process.env.STRETCH_MAX_RAW_INPUT_TOKENS = "-5";
+    expect(STRETCH.maxRawInputTokens).toBe(35_000_000);
+    process.env.STRETCH_MAX_INPUT_TOKENS = "0";
+    expect(STRETCH.maxRawInputTokens).toBe(0);
+  });
 });

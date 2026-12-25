@@ -35,6 +35,8 @@ const ENV_KEYS = [
   "STRETCH_UNATTENDED_RUNS",
   "STRETCH_SELF_WAKES",
   "STRETCH_MAX_INPUT_TOKENS",
+  "STRETCH_CACHE_READ_WEIGHT",
+  "STRETCH_MAX_RAW_INPUT_TOKENS",
   "STRETCH_BUDGET_SHARE",
 ] as const;
 
@@ -259,11 +261,14 @@ describe("P0-3a: tool-group pruning breaks 12-group ratchet lock and bounds load
 });
 
 describe("P0-4a: stretch defaults and subscription token brake", () => {
-  test("defaults allow uninterrupted runs (100/50/0) and respond to env overrides including 0 and pauseDisabled", () => {
+  test("defaults allow uninterrupted runs (100/50/0), weight cache reads at 0.1, and respond to env overrides including 0 and pauseDisabled", () => {
     expect(STRETCH.pauseDisabled).toBe(false);
     expect(STRETCH.runs).toBe(100);
     expect(STRETCH.unattendedRuns).toBe(50);
     expect(STRETCH.maxTotalInputTokens).toBe(0);
+    expect(STRETCH.cacheReadWeight).toBe(0.1);
+    // No weighted token limit: no raw hard cap either.
+    expect(STRETCH.maxRawInputTokens).toBe(0);
 
     process.env.STRETCH_PAUSE_DISABLED = "true";
     process.env.STRETCH_RUNS = "0";
@@ -275,9 +280,17 @@ describe("P0-4a: stretch defaults and subscription token brake", () => {
     expect(STRETCH.unattendedRuns).toBe(0);
     expect(STRETCH.selfWakes).toBe(0);
     expect(STRETCH.maxTotalInputTokens).toBe(8_000_000);
+    expect(STRETCH.cacheReadWeight).toBe(0.1);
+    // With the weighted limit on, unset raw cap defaults to max(35M, maxTotalInputTokens).
+    expect(STRETCH.maxRawInputTokens).toBe(35_000_000);
+
+    process.env.STRETCH_CACHE_READ_WEIGHT = "0";
+    expect(STRETCH.cacheReadWeight).toBe(0);
+    process.env.STRETCH_CACHE_READ_WEIGHT = "0.25";
+    expect(STRETCH.cacheReadWeight).toBe(0.25);
   });
 
-  test("subscription plan (billedTo='plan', cost=0) stops when STRETCH_MAX_INPUT_TOKENS is set and bypasses when STRETCH_PAUSE_DISABLED=true", async () => {
+  test("subscription plan (billedTo='plan', cost=0) stops on weighted input; cache reads count 0.1 by default and 1 at 1:1", async () => {
     process.env.STRETCH_MAX_INPUT_TOKENS = "3000000";
     f = await setup({
       reply: () => ({ chunks: ["Done."] }),
@@ -317,6 +330,12 @@ describe("P0-4a: stretch defaults and subscription token brake", () => {
       billedTo: "plan",
     });
 
+    // Default weight 0.1: 300k + 2.8M * 0.1 = 580k < 3M, so a cache-heavy session is not stopped by mistake.
+    expect(STRETCH.cacheReadWeight).toBe(0.1);
+    expect(await stretchStop(f.db, f.org.id, asked.id, f.agent.id)).toBeNull();
+
+    // Weight 1 restores the 1:1 reading: 3.1M >= 3M stops.
+    process.env.STRETCH_CACHE_READ_WEIGHT = "1";
     const stop = await stretchStop(f.db, f.org.id, asked.id, f.agent.id);
     expect(stop).toEqual({ reason: "tokens", limit: 3_000_000 });
 

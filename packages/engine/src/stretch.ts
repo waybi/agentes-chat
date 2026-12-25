@@ -29,8 +29,10 @@ const { agentConsultations, agentRuns, agents, channels, messages, usageRecords 
  * their stretch next to their hop, so every way agents wake each other is counted.
  *
  * No limit reads words. Agents start at most `runs` runs on their own in one stretch (`unattendedRuns` when nobody
- * asked for the work), consume at most `maxTotalInputTokens` cumulative input tokens across the stretch (regardless of
- * `billed_to`, covering subscription plans such as Antigravity), an agent's own follow-ups wake it at most `selfWakes`
+ * asked for the work), consume at most `maxTotalInputTokens` weighted cumulative input tokens across the stretch
+ * (`input + cache_write + cache_read * cacheReadWeight`, regardless of `billed_to`, covering subscription plans such
+ * as Antigravity) with `maxRawInputTokens` as a hard ceiling on raw input, an agent's own follow-ups wake it at most
+ * `selfWakes`
  * times there (a plan's agent has no budget share to stop it), and each agent spends at most `budgetShare` of its
  * monthly budget there. Past any of these, the wake-up is held and one card in the conversation says why, with
  * Continuar. Waiting costs nothing: only runs and API spend count. A crowded computer never lowers these: its line
@@ -55,6 +57,16 @@ const stretchEnvBool = (name: string, fallback = false) => {
   if (raw === "0" || raw === "false" || raw === "no" || raw === "off") return false;
   return fallback;
 };
+/** A weight in `[0, 1]`: `0` is valid (count only uncached input), anything out of range falls back. */
+const stretchEnvWeight = (name: string, fallback: number) => {
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === "") return fallback;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 && n <= 1 ? n : fallback;
+};
+
+export const DEFAULT_STRETCH_CACHE_READ_WEIGHT = 0.1;
+export const DEFAULT_STRETCH_MAX_RAW_INPUT_TOKENS = 35_000_000;
 
 export const DEFAULT_MAX_DELEGATION_HOPS = 4;
 
@@ -78,6 +90,21 @@ export const STRETCH = {
   },
   get maxTotalInputTokens() {
     return stretchEnvInt("STRETCH_MAX_INPUT_TOKENS", 0, 0);
+  },
+  /** How much of each cache read counts against `maxTotalInputTokens`: `1` is the old 1:1 reading, `0` ignores it. */
+  get cacheReadWeight() {
+    return stretchEnvWeight("STRETCH_CACHE_READ_WEIGHT", DEFAULT_STRETCH_CACHE_READ_WEIGHT);
+  },
+  /**
+   * Hard ceiling on raw cumulative input (`input + cache_write + cache_read`), so a cache-heavy loop can't go on
+   * forever on the discounted meter. Unset: `max(35M, maxTotalInputTokens)` while the weighted limit is on, else 0.
+   */
+  get maxRawInputTokens() {
+    const maxWeighted = this.maxTotalInputTokens;
+    const fallback = maxWeighted > 0 ? Math.max(DEFAULT_STRETCH_MAX_RAW_INPUT_TOKENS, maxWeighted) : 0;
+    const raw = process.env.STRETCH_MAX_RAW_INPUT_TOKENS;
+    if (raw === undefined || raw.trim() === "") return fallback;
+    return stretchEnvInt("STRETCH_MAX_RAW_INPUT_TOKENS", fallback, 0);
   },
   get budgetShare() {
     return stretchEnvRatio("STRETCH_BUDGET_SHARE", 0.2);
@@ -139,8 +166,10 @@ export type StretchStop = { reason: "runs" | "spend" | "tokens"; limit: number }
  * timer started (`SELF_WAKE_NOTICES`: no other agent in that loop, only its spend counts), against `STRETCH.runs`, or
  * `STRETCH.unattendedRuns` when nobody asked for the work (an agent wrote the stretch's first message, or it is a
  * routine's brief: what a routine's run starts counts like its report's); for a `selfWake` (the wake-up is its own
- * timer), this agent's timer runs in the stretch against `STRETCH.selfWakes`; cumulative input tokens (`input +
- * cache_read + cache_write`, regardless of `billed_to`) across the stretch against `STRETCH.maxTotalInputTokens`; and
+ * timer), this agent's timer runs in the stretch against `STRETCH.selfWakes`; weighted cumulative input tokens
+ * (`input + cache_write + cache_read * STRETCH.cacheReadWeight`, regardless of `billed_to`) across the stretch against
+ * `STRETCH.maxTotalInputTokens`, and raw cumulative input (`input + cache_write + cache_read`) against
+ * `STRETCH.maxRawInputTokens`; and
  * this agent's spend on its own such runs, billed to the workspace (a plan costs it nothing), against
  * `STRETCH.budgetShare` of its monthly budget.
  * A wake-up on `triggerId` that already has its run (a redelivered event) is never held.
@@ -159,7 +188,8 @@ export async function stretchStop(
     runs: number;
     self_wakes: number;
     unattended: boolean;
-    tokens: string | number | null;
+    uncached_tokens: string | number | null;
+    cache_read_tokens: string | number | null;
     spent: string | number | null;
   }>(
     await db.execute(sql`with all_runs as (
@@ -175,11 +205,16 @@ export async function stretchStop(
         (select count(*) from runs where not own)::int as runs,
         (select count(*) from runs where own and agent_id = ${agentId}::uuid)::int as self_wakes,
         ${unattendedSql(orgId, stretchId)} as unattended,
-        (select coalesce(sum(u.input_tokens::bigint + coalesce(u.cache_read_tokens, 0)::bigint + coalesce(u.cache_write_tokens, 0)::bigint), 0)
+        (select coalesce(sum(u.input_tokens::bigint + coalesce(u.cache_write_tokens, 0)::bigint), 0)
           from ${usageRecords} u
           where u.org_id = ${orgId}::uuid
             and u.created_at >= (select min(created_at) from all_runs)
-            and u.run_id in (select id from all_runs)) as tokens,
+            and u.run_id in (select id from all_runs)) as uncached_tokens,
+        (select coalesce(sum(coalesce(u.cache_read_tokens, 0)::bigint), 0)
+          from ${usageRecords} u
+          where u.org_id = ${orgId}::uuid
+            and u.created_at >= (select min(created_at) from all_runs)
+            and u.run_id in (select id from all_runs)) as cache_read_tokens,
         (select sum(u.cost_nano_usd) from ${usageRecords} u
           where u.org_id = ${orgId}::uuid and u.agent_id = ${agentId}::uuid and u.billed_to = 'org'
             and u.created_at >= (select min(created_at) from mine) and u.run_id in (select id from mine)) as spent`),
@@ -192,8 +227,14 @@ export async function stretchStop(
   if (selfWake && selfWakeLimit > 0 && Number(row.self_wakes) >= selfWakeLimit) {
     return { reason: "runs", limit: selfWakeLimit };
   }
+  const uncachedTokens = Number(row.uncached_tokens ?? 0);
+  const cacheReadTokens = Number(row.cache_read_tokens ?? 0);
+  const rawTokens = uncachedTokens + cacheReadTokens;
+  const effectiveTokens = Math.round(uncachedTokens + cacheReadTokens * STRETCH.cacheReadWeight);
   const maxTokens = STRETCH.maxTotalInputTokens;
-  if (maxTokens > 0 && Number(row.tokens ?? 0) >= maxTokens) return { reason: "tokens", limit: maxTokens };
+  if (maxTokens > 0 && effectiveTokens >= maxTokens) return { reason: "tokens", limit: maxTokens };
+  const maxRawTokens = STRETCH.maxRawInputTokens;
+  if (maxRawTokens > 0 && rawTokens >= maxRawTokens) return { reason: "tokens", limit: maxRawTokens };
   const spent = Number(row.spent ?? 0);
   if (spent <= 0) return null;
   const agent = await getAgentCached(db, orgId, agentId);
