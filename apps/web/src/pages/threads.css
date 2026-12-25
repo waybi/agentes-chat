@@ -358,10 +358,10 @@ html:not([data-pointer]) .thread-row__resolved:focus-visible {
   .thread-row__state:empty {
     display: none;
   }
+  /* Keep hover actions out of flow (overlaid on the right of .thread-row__end) so hovering never wraps or changes
+     row height and causes hover-jitter loops. */
   .thread-row__actions {
-    position: static;
-    transform: none;
-    margin-left: auto;
+    right: -4px;
   }
   /* Touch: the ⋯ ends the title's first line (its 20px line box sits at the row's top plus the rise), so it never takes
      a line of its own under the row, and the time keeps its place on the state's line. */
