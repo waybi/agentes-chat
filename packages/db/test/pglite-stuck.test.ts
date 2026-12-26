@@ -3,8 +3,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sql } from "drizzle-orm";
-import { createDatabase } from "../src/client";
-import { dbLane, openPglite, type PgliteQueueDiagnostics } from "../src/pglite";
+import { createDatabase, untimedTransaction } from "../src/client";
+import { dbLane, isPgliteMaintenanceSql, openPglite, type PgliteQueueDiagnostics } from "../src/pglite";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -124,6 +124,7 @@ test("the diagnostics name the running turn, its lane and stack, and who waits b
       expect(diagnostics.running?.kind).toBe("transaction");
       expect(diagnostics.running?.lane).toBe("low");
       expect(diagnostics.running?.label).toBe("transaction");
+      expect(diagnostics.running?.longTurn).toBe(false);
       expect(diagnostics.running?.startedAt).toBeTypeOf("number");
       expect(diagnostics.running?.runningMs).toBeGreaterThanOrEqual(0);
       expect(diagnostics.running?.stack).toContain("pglite-stuck.test");
@@ -167,6 +168,7 @@ test("a turn running past the stuck limit is reported once, with its queue", asy
       // One report per stuck turn, however many checks pass while it runs.
       expect(seen).toHaveLength(1);
       expect(seen[0]?.running?.kind).toBe("transaction");
+      expect(seen[0]?.running?.longTurn).toBe(false);
       expect(seen[0]?.running?.runningMs).toBeGreaterThanOrEqual(60);
       expect(seen[0]?.running?.stack).toContain("pglite-stuck.test");
       expect(seen[0]?.low).toHaveLength(1);
@@ -184,6 +186,71 @@ test("the database handle exposes the same diagnostics, empty while idle", async
       expect(handle.queueDiagnostics?.()).toEqual({ running: null, high: [], low: [] });
     } finally {
       await handle.close();
+    }
+  });
+}, 20_000);
+
+test("an untimed transaction marks its turn as a long turn", async () => {
+  await withFolder(async (folder) => {
+    const handle = createDatabase({ url: `pglite://${folder}`, poolMax: 1 });
+    try {
+      await handle.db.execute(sql`create table kept (id int)`);
+      let release = () => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const work = untimedTransaction(handle.db, async (tx) => {
+        await held;
+        await tx.execute(sql`select 1`);
+      });
+      let running: PgliteQueueDiagnostics["running"] = null;
+      for (let i = 0; i < 100 && !running; i++) {
+        await sleep(10);
+        running = handle.queueDiagnostics?.()?.running ?? null;
+      }
+      expect(running?.kind).toBe("transaction");
+      expect(running?.longTurn).toBe(true);
+      release();
+      await work;
+      expect(handle.queueDiagnostics?.()?.running).toBeNull();
+    } finally {
+      await handle.close();
+    }
+  });
+}, 20_000);
+
+test("VACUUM and ANALYZE statements are recognized and flagged as long turns", async () => {
+  expect(isPgliteMaintenanceSql("VACUUM (ANALYZE) agent_runs")).toBe(true);
+  expect(isPgliteMaintenanceSql("vacuum")).toBe(true);
+  expect(isPgliteMaintenanceSql("  ANALYZE agent_runs")).toBe(true);
+  expect(isPgliteMaintenanceSql("-- daily maintenance\nVACUUM (ANALYZE) agent_runs")).toBe(true);
+  expect(isPgliteMaintenanceSql("/* maintenance */ ANALYZE agent_runs")).toBe(true);
+  expect(isPgliteMaintenanceSql("EXPLAIN ANALYZE select 1")).toBe(false);
+  expect(isPgliteMaintenanceSql("select 'vacuum'")).toBe(false);
+  await withFolder(async (folder) => {
+    const { pg, ready } = openPglite(folder);
+    await ready;
+    try {
+      await pg.query("create table kept (id int)");
+      await sleep(0);
+      const normal = pg.query("select 1");
+      expect(pg.queueDiagnostics().running).toMatchObject({ longTurn: false, label: "select 1" });
+      await normal;
+      await sleep(0);
+      const vacuum = pg.query("VACUUM (ANALYZE) kept");
+      expect(pg.queueDiagnostics().running).toMatchObject({
+        longTurn: true,
+        label: expect.stringContaining("VACUUM"),
+      });
+      await vacuum;
+      await sleep(0);
+      const analyze = pg.query("ANALYZE kept");
+      expect(pg.queueDiagnostics().running).toMatchObject({ longTurn: true });
+      await analyze;
+      await sleep(0);
+      expect(pg.queueDiagnostics().running).toBeNull();
+    } finally {
+      await pg.close();
     }
   });
 }, 20_000);

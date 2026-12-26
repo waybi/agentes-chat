@@ -6,7 +6,7 @@ import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { assertMigrationsMatch } from "./migration-guard";
-import { openPglite, type PgliteQueueDiagnostics, pgliteFolder } from "./pglite";
+import { longTurn, openPglite, type PgliteQueueDiagnostics, pgliteFolder } from "./pglite";
 import * as schema from "./schema";
 import { tracingLogger, trackTransactions } from "./trace";
 
@@ -207,10 +207,12 @@ export function createDatabase(options: DatabaseOptions): DatabaseHandle {
  * for minutes: a whole workspace's or channel's rows deleted, a one-off upgrade's scan. The lock timeout stays.
  */
 export function untimedTransaction<T>(db: Database, work: (tx: Transaction) => Promise<T>): Promise<T> {
-  return db.transaction(async (tx) => {
-    await tx.execute(sql`set local statement_timeout = 0`);
-    return work(tx);
-  });
+  return longTurn.run(true, () =>
+    db.transaction(async (tx) => {
+      await tx.execute(sql`set local statement_timeout = 0`);
+      return work(tx);
+    }),
+  );
 }
 
 /**

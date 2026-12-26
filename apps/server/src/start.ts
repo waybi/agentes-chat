@@ -877,6 +877,7 @@ async function boot(
     !database.client && database.queueDiagnostics
       ? watchPglite({
           diagnostics: database.queueDiagnostics,
+          probe: database.probe,
           log,
           exit: () => void log.flush(EXIT_FLUSH_MS).finally(() => process.exit(1)),
         })

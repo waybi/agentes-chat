@@ -215,6 +215,13 @@ const LOW_PROMOTES_AFTER_MS = 200;
 export type DbLane = "high" | "low";
 export const dbLane = new AsyncLocalStorage<DbLane>();
 
+/**
+ * Marks work that may rightly run long (`untimedTransaction`, workspace deletes, backfills): the queue's
+ * diagnostics flag its turn as long, so the server's watchdog gives it a higher limit instead of ending the
+ * process at the normal stuck-turn limit.
+ */
+export const longTurn = new AsyncLocalStorage<boolean>();
+
 /** What kind of work a turn is, as the stuck-turn diagnostics name it. */
 export type PgliteTurnKind = "query" | "exec" | "transaction";
 
@@ -232,6 +239,8 @@ export interface PgliteTurnDiagnostics {
   waitedMs: number;
   /** How long it has been running, at the snapshot (ms); null while it still waits. */
   runningMs: number | null;
+  /** Whether this is a known long turn (`untimedTransaction`, `VACUUM`/`ANALYZE`), given a higher watchdog limit. */
+  longTurn: boolean;
   /** Where the turn was asked for, captured as it queued: the caller to fix when a turn never ends. */
   stack: string;
 }
@@ -252,11 +261,17 @@ type Turn<T> = {
   reject: (reason: unknown) => void;
   /** When it started waiting: a low turn this old goes before a high one, so a busy page never starves the rest. */
   at: number;
+  /** Monotonic milliseconds when it started waiting, immune to wall-clock changes. */
+  atMono: number;
   lane: DbLane;
   kind: PgliteTurnKind;
   label: string;
-  stack: string;
+  longTurn: boolean;
+  /** Captured at enqueue and formatted lazily, only when diagnostics or a refusal need the stack. */
+  stackError: Error;
   startedAt: number | null;
+  /** Monotonic milliseconds when it started running; null while it waits. */
+  startedMono: number | null;
   warned: boolean;
   /** The one-shot stuck report for this turn, while it runs; cleared when it ends. */
   timer: ReturnType<typeof setTimeout> | null;
@@ -266,7 +281,14 @@ type Turn<T> = {
 const turnLabel = (sql: string) => sql.replace(/\s+/g, " ").trim().slice(0, 200);
 
 /** The call stack as a few lines: where a turn was asked for, without a whole report's worth of frames. */
-const turnStack = () => new Error("pglite turn").stack?.split("\n").slice(0, 12).join("\n") ?? "";
+const formatTurnStack = (error: Error) => error.stack?.split("\n").slice(0, 12).join("\n") ?? "";
+
+/** Captures a stack without formatting it: the split/join runs only when diagnostics or a refusal need it. */
+const captureTurnStack = () => new Error("pglite turn");
+
+/** `VACUUM` and `ANALYZE` maintenance statements, with optional leading SQL comments, as known long turns. */
+const MAINTENANCE_SQL = /^(?:\s|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*(?:vacuum|analyze)\b/i;
+export const isPgliteMaintenanceSql = (sql: string) => MAINTENANCE_SQL.test(sql);
 
 /**
  * The database of one folder. PGlite answers within the same turn of the event loop, and hands its next
@@ -326,17 +348,24 @@ class FolderPGlite extends PGlite {
 
   /** The queue now: the turn holding it and who waits behind it, each named by its SQL and where it was asked. */
   queueDiagnostics(): PgliteQueueDiagnostics {
-    const now = Date.now();
-    const snapshot = (turn: Turn<unknown>): PgliteTurnDiagnostics => ({
-      kind: turn.kind,
-      lane: turn.lane,
-      label: turn.label,
-      enqueuedAt: turn.at,
-      startedAt: turn.startedAt,
-      waitedMs: Math.max(0, now - turn.at),
-      runningMs: turn.startedAt === null ? null : Math.max(0, now - turn.startedAt),
-      stack: turn.stack,
-    });
+    const now = performance.now();
+    const snapshot = (turn: Turn<unknown>): PgliteTurnDiagnostics => {
+      let formattedStack: string | undefined;
+      return {
+        kind: turn.kind,
+        lane: turn.lane,
+        label: turn.label,
+        enqueuedAt: turn.at,
+        startedAt: turn.startedAt,
+        waitedMs: Math.max(0, now - turn.atMono),
+        runningMs: turn.startedMono === null ? null : Math.max(0, now - turn.startedMono),
+        longTurn: turn.longTurn,
+        get stack() {
+          if (formattedStack === undefined) formattedStack = formatTurnStack(turn.stackError);
+          return formattedStack;
+        },
+      };
+    };
     return {
       running: this.#runningTurn ? snapshot(this.#runningTurn) : null,
       high: this.#high.map(snapshot),
@@ -344,7 +373,7 @@ class FolderPGlite extends PGlite {
     };
   }
 
-  #inTurn<T>(kind: PgliteTurnKind, label: string, work: () => Promise<T>): Promise<T> {
+  #inTurn<T>(kind: PgliteTurnKind, label: string, work: () => Promise<T>, sql?: string): Promise<T> {
     // Inside a running turn, a query on this handle (not the transaction's) can only wait for the turn that is
     // waiting for it: refuse it here, where the stack names the caller, instead of wedging the queue for good.
     // The transaction's own queries never come this way (they run on its handle), and neither do its nested
@@ -352,7 +381,7 @@ class FolderPGlite extends PGlite {
     // a scope since marked inactive (work it started without awaiting), and queues as usual.
     const scope = this.#turnScope.getStore();
     if (scope?.active) {
-      const stack = turnStack();
+      const stack = formatTurnStack(captureTurnStack());
       console.warn(
         JSON.stringify({
           event: "pglite-reentrant-turn",
@@ -371,6 +400,7 @@ class FolderPGlite extends PGlite {
     // an early one would wait for a start that waits for the queries behind it. PGlite holds them all
     // until it has started.
     if (!this.#started) return work();
+    const isLongTurn = longTurn.getStore() === true || (sql !== undefined && isPgliteMaintenanceSql(sql));
     return new Promise<T>((resolve, reject) => {
       const lane: DbLane = dbLane.getStore() === "high" ? "high" : "low";
       const turn: Turn<unknown> = {
@@ -378,11 +408,14 @@ class FolderPGlite extends PGlite {
         resolve: resolve as (value: unknown) => void,
         reject,
         at: Date.now(),
+        atMono: performance.now(),
         lane,
         kind,
         label,
-        stack: turnStack(),
+        longTurn: isLongTurn,
+        stackError: captureTurnStack(),
         startedAt: null,
+        startedMono: null,
         warned: false,
         timer: null,
       };
@@ -393,14 +426,15 @@ class FolderPGlite extends PGlite {
 
   #pump() {
     if (this.#running || !this.#started) return;
-    const now = Date.now();
+    const now = performance.now();
     const waitingLow = this.#low[0];
-    const lowFirst = Boolean(waitingLow && !this.#lowGoesFirst && now - waitingLow.at >= LOW_PROMOTES_AFTER_MS);
+    const lowFirst = Boolean(waitingLow && !this.#lowGoesFirst && now - waitingLow.atMono >= LOW_PROMOTES_AFTER_MS);
     const turn = lowFirst ? this.#low.shift() : (this.#high.shift() ?? this.#low.shift());
     this.#lowGoesFirst = lowFirst;
     if (!turn) return;
     this.#running = true;
     turn.startedAt = Date.now();
+    turn.startedMono = performance.now();
     this.#runningTurn = turn;
     turn.timer = setTimeout(() => this.#diagnose(turn), this.stuckWarnMs);
     turn.timer.unref();
@@ -419,11 +453,11 @@ class FolderPGlite extends PGlite {
   }
 
   override query<T>(query: string, params?: unknown[], options?: QueryOptions): Promise<Results<T>> {
-    return this.#inTurn("query", turnLabel(query), () => super.query<T>(query, params, options));
+    return this.#inTurn("query", turnLabel(query), () => super.query<T>(query, params, options), query);
   }
 
   override exec(query: string, options?: QueryOptions): Promise<Results[]> {
-    return this.#inTurn("exec", turnLabel(query), () => super.exec(query, options));
+    return this.#inTurn("exec", turnLabel(query), () => super.exec(query, options), query);
   }
 
   override transaction<T>(callback: (tx: Transaction) => Promise<T>): Promise<T> {
