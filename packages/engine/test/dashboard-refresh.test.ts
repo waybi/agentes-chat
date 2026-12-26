@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { type PubSub, userTopic } from "@agenteschat/adapters";
+import { MACHINE_PROTOCOL_VERSION, type PubSub, userTopic } from "@agenteschat/adapters";
 import { and, type Database, eq, schema } from "@agenteschat/db";
 import { type ModelRequest, ProviderError, systemText } from "@agenteschat/providers";
 import type { FakeReply } from "@agenteschat/providers/testing";
@@ -8,7 +8,10 @@ import {
   applyWidgetUpdate,
   askWidgetChange,
   bridgeToolsFor,
+  buildRunContext,
+  CONTINUE_THE_CONVERSATION,
   closeRoutineRun,
+  createAgent,
   createDashboard,
   createDashboardToolSource,
   createWidget,
@@ -30,13 +33,17 @@ import {
   toolPolicy,
   updateRoutine,
   updateWidget,
+  WIDGET_HOW_YOU_WORK,
   WIDGET_UP_FRONT_MAX,
   widgetUpFront,
+  withoutRunLines,
+  writeNotebook,
 } from "../src";
 import { holdWidgetForAi, widgetFailureCode } from "../src/dashboards/refresh-ledger";
 import { widgetViews } from "../src/dashboards/service";
 import { monthStartUtc } from "../src/usage";
 import { addMember, type Fixture, setup } from "./fixtures";
+import { pairMachine } from "./machine-fixtures";
 import {
   agentRunRow,
   channelRoutine,
@@ -518,6 +525,162 @@ describe("the refresh run", () => {
         update: { spec: { kind: "bars", labels: ["a"], values: [1] }, summary: "x" },
       }),
     ).rejects.toMatchObject({ code: "widget.invalid_data" });
+  });
+});
+
+describe("the widget refresh's prompt", () => {
+  const promptOptions = () => ({
+    maxMessages: 30,
+    routine: true,
+    toolsAvailable: true,
+    askUser: true,
+    react: true,
+    followUp: true,
+    work: true,
+    blocks: true,
+    choices: true,
+    team: true,
+    capabilities: Promise.resolve("# What you can do\n- `update_widget`: update this widget"),
+    skills: [{ name: "data-skill", description: "Read the widget's data." }],
+    ai: { gateway: f.gateway },
+  });
+
+  /** A computer with a granted folder and a shared folder, another device, a teammate and a notebook. */
+  const withHelpers = async () => {
+    const paired = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
+      name: "MacBook",
+      hostname: "mac",
+      os: "darwin",
+      arch: "arm64",
+      version: "0.8.0",
+      protocol: MACHINE_PROTOCOL_VERSION,
+      workspace: "/Users/w/agentes",
+      exec: true,
+    });
+    await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
+      name: "Studio",
+      hostname: "studio",
+      os: "linux",
+      version: "0.8.0",
+      protocol: MACHINE_PROTOCOL_VERSION,
+      exec: true,
+    });
+    await f.db
+      .update(schema.machines)
+      .set({
+        access: {
+          folders: [
+            { path: "/srv/agentes/shared", agents: ["*"] },
+            { path: "/Users/w/Projects/site", agents: [f.agent.id] },
+          ],
+          tools: { claude: true, codex: true, commands: true },
+        },
+      })
+      .where(eq(schema.machines.id, paired.machineId));
+    await f.db.update(schema.agents).set({ machineId: paired.machineId }).where(eq(schema.agents.id, f.agent.id));
+    await createAgent(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      {
+        name: "Ops",
+        handle: "ops",
+        role: "Operations",
+        instructions: "Keep it running.",
+        credentialId: f.credential.id,
+      },
+      { model: "claude-sonnet-5-5" },
+    );
+    await writeNotebook(f.db, {
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      userId: null,
+      content: "- A note the widget does not need.",
+    });
+    return { ...f.agent, machineId: paired.machineId };
+  };
+
+  test("is compact, read-only and keeps the org, agent, computer, tools and widget blocks", async () => {
+    await setupWidgets(() => ({ chunks: ["Ok."] }));
+    const agent = await withHelpers();
+    const b = await board();
+    const w = await shownWidget(b.id);
+    const routineId = (await syncWidgetRoutine(dash(), f.org.id, w.id, { ensure: true })) ?? "";
+    const rr = await fireWidget(routineId);
+    const run = await agentRunRow(f, rr.agentRunId);
+    const ctx = await buildRunContext(f.db, run, agent, promptOptions());
+    const text = systemText(ctx.system);
+    // The full chat rules and reply guide are swapped for the compact widget rules.
+    expect(ctx.system.find((b) => b.promptSlot === "rules")?.text).toBe(WIDGET_HOW_YOU_WORK);
+    expect(text).toContain("# How you work");
+    expect(text).toContain("background, read-only work that nobody watches");
+    expect(text).toContain("never make data up");
+    expect(text).toContain("external_data blocks");
+    expect(text).toContain("language of the instructions");
+    expect(text).toContain("only action is `update_widget`");
+    expect(text).toContain("never post in a conversation, hand off, react, ask anyone");
+    expect(text).not.toContain("Reading never needs anyone's ok.");
+    expect(text).not.toContain("# How to reply");
+    expect(text).not.toContain(CONTINUE_THE_CONVERSATION);
+    // Kept: organization context, the agent, its computer folders, its tools and the widget's own blocks.
+    expect(text).toContain("Acme builds rockets.");
+    expect(text).toContain("You are Dev (@dev), Developer, an AI agent of this organization.");
+    expect(text).toContain("Answer briefly.");
+    expect(text).toContain('# Your folders on the computer "MacBook"');
+    expect(text).toContain("- /Users/w/Projects/site");
+    expect(text).toContain("# What you can do");
+    expect(text).toContain("# Available skills");
+    expect(text).toContain("# This is a widget update");
+    expect(text).toContain("# Where your update goes");
+    expect(text).toContain("# When this run is");
+    expect(text).toContain("# Where you are");
+    expect(text).toContain("Only update_widget reaches people, as the widget's new data.");
+    // Skipped: team, teammates now, other devices, shared folder, notebook and chat/reply helpers.
+    expect(text).not.toContain("# Your team");
+    expect(text).not.toContain("# Your teammates now");
+    expect(text).not.toContain("# Other devices");
+    expect(text).not.toContain("# Shared folder");
+    expect(text).not.toContain("# Your notebook");
+    expect(text).not.toContain("# Options to pick from");
+    expect(text).not.toContain("# Recent actions");
+    expect(text).not.toContain("# Your recent work");
+    expect(text).not.toContain("# What other agents asked of you");
+    // Explicit slots: sessionPrompt is still the rules, org and agent blocks plus roster and skills.
+    expect(ctx.sessionPrompt).toHaveLength(5);
+    expect(ctx.sessionPrompt[0]).toBe(WIDGET_HOW_YOU_WORK);
+    expect(ctx.sessionPrompt[1]).toContain("# About the organization");
+    expect(ctx.sessionPrompt[2]).toContain("# Your instructions");
+    // The cache breakpoint is the last settings block, not an array position.
+    expect(ctx.system.find((b) => b.promptSlot === "org")?.cache).toBe(true);
+    expect(ctx.system.find((b) => b.promptSlot === "skills")?.cache).toBe(true);
+    expect(ctx.system.filter((b) => b.cache)).toHaveLength(2);
+    // The trimmed context is far smaller than the full rules + chat helpers.
+    expect(ctx.stats.systemChars).toBeLessThan(12_000);
+  });
+
+  test("leaves an ordinary routine's full rules and chat helpers alone", async () => {
+    await setupWidgets(() => ({ chunks: ["Ok."] }));
+    const agent = await withHelpers();
+    const routine = await channelRoutine(f, { prompt: "Veja as avaliações novas." });
+    const rr = await fireWidget(routine.id);
+    const run = await agentRunRow(f, rr.agentRunId);
+    const ctx = await buildRunContext(f.db, run, agent, promptOptions());
+    const text = systemText(ctx.system);
+    const rules = ctx.system.find((b) => b.promptSlot === "rules")?.text ?? "";
+    expect(rules).not.toBe(WIDGET_HOW_YOU_WORK);
+    expect(rules).toContain("# How you work");
+    expect(rules).toContain("Reading never needs anyone's ok.");
+    expect(rules).toContain("# How to reply");
+    expect(text).toContain(CONTINUE_THE_CONVERSATION);
+    // Chat/reply and team helpers still reach an ordinary routine.
+    expect(text).toContain("# Your team");
+    expect(text).toContain("# Your teammates now");
+    expect(text).toContain("# Other devices");
+    expect(text).toContain("# Shared folder");
+    expect(text).toContain("# Your notebook");
+    expect(text).toContain("# Options to pick from");
+    expect(text).not.toContain("This is a widget update");
+    expect(ctx.sessionPrompt[0]).toBe(withoutRunLines(rules));
   });
 });
 

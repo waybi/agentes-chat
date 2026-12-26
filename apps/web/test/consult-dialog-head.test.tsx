@@ -82,7 +82,7 @@ test("the right hand asked: one quiet line says whom it worked for and whose AI 
   expect(dialog.textContent).toContain("por Walter · Grok");
   expect(dialog.textContent).not.toContain("Grok de Walter");
   expect(dialog.textContent).toContain(
-    "A IA do plano tentou usar uma ferramenta fora do agentes.chat. Para tentar de novo, fale com Ada.",
+    "Uma chamada de ferramenta não foi permitida ou não pôde ser verificada no agentes.chat. Para tentar de novo, fale com Ada.",
   );
   expect(dialog.textContent).not.toContain("sem uma IA disponível");
 });

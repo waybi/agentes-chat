@@ -1953,6 +1953,27 @@ describe("In the chat and the inbox", () => {
     expect(document.body.textContent).toContain("Opened on Sam's MacBook Pro. Allow it there.");
   });
 
+  test("a join request gone or expired elsewhere can be marked done from the inbox", async () => {
+    const state = acmeState();
+    state.notifications = [
+      notification({
+        id: "n-join",
+        kind: "device.join_request" as never,
+        waiting: true,
+        source: { requestId: "r-gone", label: "build-box" } as never,
+        latest: { title: "Acme", text: "Linux · 203.0.113.7 · Lisbon, PT", os: "linux" },
+      }),
+    ];
+    await open(`/org/${ORG_ID}/notifications`, undefined, state);
+    await click(document.querySelector('[data-n="n-join"]') as HTMLElement);
+    const read = document.querySelector(".ib-read") as HTMLElement;
+    expect(read.textContent).toContain("build-box wants to join Acme");
+    expect(within(read).queryByRole("button", { name: "Let it join" })).toBeNull();
+    await click(within(read).getByRole("button", { name: "Done" }));
+    await settle(4);
+    expect(calls(state, "notifications.done").map((c) => c.args)).toEqual([[ORG_ID, "n-join", true]]);
+  });
+
   test("my computer paired before lends its internet now: the inbox says so plainly, with Turn off", async () => {
     const state = acmeState();
     state.notifications = [

@@ -28,6 +28,8 @@ import {
   sessionPartsKey,
   toTurns,
   WORK_IN_BACKGROUND_LINE,
+  withoutRunLines,
+  writeNotebook,
   zonesElsewhere,
 } from "../src";
 import { type Fixture, setup } from "./fixtures";
@@ -606,6 +608,16 @@ test("a computer brain's system text is the agent's: what a run gets by its tool
   expect(asked.sessionPrompt).toEqual(handed.sessionPrompt);
 });
 
+test("the work_in_background line asks for a brief restatement, without boilerplate about background work or updates", () => {
+  expect(WORK_IN_BACKGROUND_LINE).toContain("goal, scope, and first step");
+  expect(WORK_IN_BACKGROUND_LINE).not.toContain("em segundo plano");
+  expect(WORK_IN_BACKGROUND_LINE).not.toContain("Te aviso aqui");
+  expect(WORK_IN_BACKGROUND_LINE).not.toContain("that you're on it");
+  expect(WORK_IN_BACKGROUND_LINE).toContain("Quick answers never go to the background");
+  expect(WORK_IN_BACKGROUND_LINE).toContain("Set `card`");
+  expect(WORK_IN_BACKGROUND_LINE).toContain("Never poll");
+});
+
 test("a resumed session reads what it can do and how it works here again only when they changed", () => {
   const how = (lines: string) => ({ text: `# How you work\n- Be brief.${lines}` });
   const can = (tools: string) => ({ conversation: true, refresh: true, text: `# What you can do\n- ${tools}` });
@@ -703,4 +715,70 @@ test("the agent reads its own folder's real path on its computer, beside the fol
   );
   // A runner that never said where its workspace is: no path to give.
   expect(ownFolderPath({ workspace: "", os: "darwin", executors: {} }, agentRef)).toBeNull();
+});
+
+test("sessionPrompt and the settled cache breakpoint use explicit prompt slots, not array positions", async () => {
+  const trigger = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+    body: "@dev oi",
+  });
+  const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, trigger.id));
+  if (!run) throw new Error("no run");
+  const full = await buildRunContext(f.db, run, f.agent, {
+    maxMessages: 10,
+    toolsAvailable: true,
+    capabilities: Promise.resolve("# What you can do\n- `list_events`"),
+    skills: [{ name: "team-skill", description: "Does a thing." }],
+  });
+  const rules = full.system.find((b) => b.promptSlot === "rules");
+  const org = full.system.find((b) => b.promptSlot === "org");
+  const agent = full.system.find((b) => b.promptSlot === "agent");
+  const capabilities = full.system.find((b) => b.promptSlot === "capabilities");
+  const skills = full.system.find((b) => b.promptSlot === "skills");
+  expect(rules && org && agent && capabilities && skills).toBeTruthy();
+  if (!rules || !org || !agent || !capabilities || !skills) throw new Error("missing slot");
+  // sessionPrompt keeps the same five parts as before: rules, org, agent, team roster, skills.
+  expect(full.sessionPrompt).toHaveLength(5);
+  expect(full.sessionPrompt.slice(0, 3)).toEqual([
+    withoutRunLines(rules.text),
+    withoutRunLines(org.text),
+    withoutRunLines(agent.text),
+  ]);
+  expect(rules.text).toContain("# How you work");
+  expect(rules.text).toContain("# How to reply");
+  // Breakpoints: the organization's block and the last settings block (skills), exactly two.
+  expect(org.cache).toBe(true);
+  expect(skills.cache).toBe(true);
+  expect(capabilities.cache).toBeUndefined();
+  expect(full.system.filter((b) => b.cache)).toHaveLength(2);
+
+  // Without optional blocks the settled breakpoint falls back to the agent block, as before.
+  const bare = await buildRunContext(f.db, run, f.agent, { maxMessages: 10, toolsAvailable: true });
+  const bareRules = bare.system.find((b) => b.promptSlot === "rules");
+  const bareOrg = bare.system.find((b) => b.promptSlot === "org");
+  const bareAgent = bare.system.find((b) => b.promptSlot === "agent");
+  expect(bareRules && bareOrg && bareAgent).toBeTruthy();
+  expect(bareAgent?.cache).toBe(true);
+  expect(bare.system.filter((b) => b.cache)).toHaveLength(2);
+  expect(bare.sessionPrompt).toHaveLength(5);
+  expect(bare.sessionPrompt.slice(0, 3)).toEqual([
+    withoutRunLines(bareRules?.text ?? ""),
+    withoutRunLines(bareOrg?.text ?? ""),
+    withoutRunLines(bareAgent?.text ?? ""),
+  ]);
+  expect(bare.sessionPrompt.slice(0, 3)).toEqual(full.sessionPrompt.slice(0, 3));
+
+  // A notebook block inserted before the settings blocks does not shift the breakpoint.
+  await writeNotebook(f.db, { orgId: f.org.id, agentId: f.agent.id, userId: null, content: "- Shared note." });
+  const withNotebook = await buildRunContext(f.db, run, f.agent, {
+    maxMessages: 10,
+    toolsAvailable: true,
+    capabilities: Promise.resolve("# What you can do\n- `list_events`"),
+    skills: [{ name: "team-skill", description: "Does a thing." }],
+  });
+  const notebook = withNotebook.system.find((b) => b.text.startsWith("# Your notebook\n"));
+  expect(notebook?.found).toBe(true);
+  expect(notebook?.cache).toBeUndefined();
+  expect(withNotebook.system.find((b) => b.promptSlot === "capabilities")?.cache).toBeUndefined();
+  expect(withNotebook.system.find((b) => b.promptSlot === "skills")?.cache).toBe(true);
+  expect(withNotebook.sessionPrompt.slice(0, 3)).toEqual(full.sessionPrompt.slice(0, 3));
 });

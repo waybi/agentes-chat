@@ -1,5 +1,6 @@
 import { randomInt } from "node:crypto";
-import { and, type Database, eq, gt, isNull, schema } from "@agenteschat/db";
+import type { PubSub } from "@agenteschat/adapters";
+import { and, type Database, eq, gt, isNull, lte, ne, or, schema, sql } from "@agenteschat/db";
 import { recordAudit } from "./audit";
 import {
   cleanDeviceAudience,
@@ -21,11 +22,12 @@ import {
 } from "./machine-device";
 import { sha256Hex } from "./machines";
 import { notifyDeviceJoinRequest, resolveDeviceJoinRequest } from "./notification-producers";
+import { resolveNotifications } from "./notifications";
 import { can, requireActiveMembership } from "./organizations";
 import { placeName } from "./places";
 import { withoutTrailingSlashes } from "./url-text";
 
-const { machineConnectLinks, machineDeviceCodes, organizations, users } = schema;
+const { machineConnectLinks, machineDeviceCodes, notifications, organizations, users } = schema;
 
 /**
  * One-line installs (bring your own devices): `curl -fsSL <server>/i/<code> | sh`. A link is made by a member for
@@ -284,6 +286,60 @@ export async function approveDeviceJoin(
   await resolveDeviceJoinRequest(deps, orgId, request.id).catch(() => undefined);
   await publishDevicesChanged(deps.pubsub, orgId);
   return { machineId: machine.id };
+}
+
+/**
+ * Closes waiting `device.join_request` notifications whose request can no longer be let in: expired pending requests
+ * that came from a connect link (`machineDeviceCodes.linkId`, `expiresAt <= now`) or requests that are gone or no
+ * longer pending (a crash between the decision and the inbox). The request rows stay as they are: `connectLinkState`
+ * and `pollDeviceToken` still report them expired (worker, every minute).
+ */
+export async function expireDeviceJoinRequests(
+  deps: { db: Database; pubsub?: PubSub },
+  now = new Date(),
+): Promise<number> {
+  const stale = await deps.db
+    .selectDistinct({ id: notifications.id, orgId: notifications.orgId, requestId: machineDeviceCodes.id })
+    .from(notifications)
+    .leftJoin(
+      machineDeviceCodes,
+      and(
+        eq(machineDeviceCodes.orgId, notifications.orgId),
+        sql`${notifications.groupKey} = 'device.join_request:' || ${machineDeviceCodes.id}`,
+      ),
+    )
+    .where(
+      and(
+        eq(notifications.kind, "device.join_request"),
+        isNull(notifications.doneAt),
+        or(
+          isNull(machineDeviceCodes.id),
+          ne(machineDeviceCodes.status, "pending"),
+          isNull(machineDeviceCodes.linkId),
+          lte(machineDeviceCodes.expiresAt, now),
+        ),
+      ),
+    );
+
+  let resolved = 0;
+  const groups = new Map<string, { orgId: string; requestId: string }>();
+  const loose = new Map<string, string[]>();
+  for (const row of stale) {
+    if (row.requestId) {
+      groups.set(`${row.orgId}:${row.requestId}`, { orgId: row.orgId, requestId: row.requestId });
+      continue;
+    }
+    const ids = loose.get(row.orgId) ?? [];
+    ids.push(row.id);
+    loose.set(row.orgId, ids);
+  }
+  for (const { orgId, requestId } of groups.values()) {
+    resolved += await resolveDeviceJoinRequest(deps, orgId, requestId);
+  }
+  for (const [orgId, ids] of loose) {
+    resolved += await resolveNotifications(deps, orgId, { ids });
+  }
+  return resolved;
 }
 
 /** `POST …/devices/requests/{id}/deny`: the link's maker, or an admin; the computer's next poll is refused. */

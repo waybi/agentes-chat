@@ -774,3 +774,12 @@ It holds for the whole conversation, not only one message, since the chip sits o
 was made and the line under the run's last message here (`linedTasksOf` and `chippedTasksOf`,
 `packages/client/src/lib/issues.ts`; `HandedTaskChips` on the web, `useChatRows` and `MessageRow` on the phone). A task
 with no line here keeps its chip. Its `issue.created` receipt stays left out either way.
+
+## Amendment (2026-12-26): `plan_tools` wording covers any blocked or unverifiable tool call (§7)
+
+`rightHandNoAiReason` maps every `tools_not_locked` stop to `plan_tools` — including hidden tools in `init`, a missing
+`init` tool list, disallowed built-ins/subagents, or an unrecognized/malformed tool call, not only an attempt to call an
+external tool. Saying "tried to use a tool outside agentes.chat" misled both users and models reading the card back from
+conversation history. Update `REASON_TEXT.plan_tools` (`packages/engine/src/no-ai.ts`) and all locales for
+`noAi.rightHand.plan_tools`, `agentPage.activity.errors.no_ai_plan_tools`, and `chat.body.no_ai_plan_tools` to state
+plainly that a tool call wasn't allowed or couldn't be verified in `agentes.chat` (#559).

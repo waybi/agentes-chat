@@ -43,8 +43,8 @@
 }
 
 /* ── Rows ────────────────────────────────────────────────────────────────
- * Grouped by channel; one line each: who carries it, title + last line, then
- * fixed columns (tag right-aligned, people, time) so they line up row to row.
+ * Grouped by channel; frameless airy list (Apple Mail / Raycast style),
+ * scoped strictly to ThreadsPage so other pages using .list-card stay untouched.
  */
 .threads-group__chev {
   transition: transform 0.15s;
@@ -57,6 +57,20 @@
 .threads-group__head [aria-expanded="false"] .threads-group__chev {
   transform: rotate(-90deg);
 }
+.threads-group .list-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+  --stack-ring: var(--pane);
+}
+.threads-group .list-card > :first-child,
+.threads-group .list-card > :last-child {
+  border-radius: 10px;
+}
 .thread-row {
   position: relative;
   display: grid;
@@ -64,41 +78,58 @@
   align-items: center;
   gap: 12px;
   min-height: 48px;
-  padding: var(--row-py) 16px;
-  border-top: 1px solid var(--line);
-  cursor: pointer;
-  transition: background 0.12s;
-}
-.thread-row:first-child {
+  padding: var(--row-py) 12px;
   border-top: 0;
+  border-radius: 10px;
+  cursor: pointer;
+  transition:
+    background-color 0.14s ease,
+    box-shadow 0.14s ease;
+}
+/* Indented hairline divider aligned with the text column; fades out around hovered, open, or picked rows. */
+.thread-row + .thread-row::after {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 52px;
+  right: 12px;
+  height: 1px;
+  background: color-mix(in srgb, var(--line) 75%, transparent);
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+.thread-row:is(:hover, :focus-within, .is-open, .is-picked)::after,
+.thread-row:is(:hover, :focus-within, .is-open, .is-picked) + .thread-row::after {
+  opacity: 0;
 }
 /* The faces in a row are ringed in the row's own ground (`--stack-ring`), which follows its plate: the page's ring
    drew a lighter circle around them on the darker open row in dark. */
 .thread-row {
-  --stack-ring: var(--raised);
+  --stack-ring: var(--pane);
 }
 .thread-row:hover {
-  --stack-ring: color-mix(in srgb, var(--sunken) 45%, var(--raised));
+  --stack-ring: color-mix(in srgb, var(--ink) 4.2%, var(--pane));
   background: var(--stack-ring);
 }
 .thread-row.is-open {
-  --stack-ring: color-mix(in srgb, var(--sunken) 80%, var(--raised));
+  --stack-ring: color-mix(in srgb, var(--accent) 9%, var(--pane));
   background: var(--stack-ring);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent);
 }
-/* Dark's sunken is darker than the card, where a hovered or open row read as a hole: a step of ink there, as the
-   kit's plates take (opaque, since it rings the faces too). */
+/* Dark's sunken is darker than the pane, where a hovered or open row read as a hole: step up in ink/accent there. */
 [data-theme="dark"] .thread-row:hover {
-  --stack-ring: color-mix(in srgb, var(--ink) 4.5%, var(--raised));
+  --stack-ring: color-mix(in srgb, var(--ink) 5%, var(--pane));
 }
 [data-theme="dark"] .thread-row.is-open {
-  --stack-ring: color-mix(in srgb, var(--ink) 8%, var(--raised));
+  --stack-ring: color-mix(in srgb, var(--accent) 14%, var(--pane));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent);
 }
 /* A picked row keeps its own ground over those, as in light. */
 [data-theme="dark"] .thread-row.is-picked {
-  --stack-ring: color-mix(in srgb, var(--ink) 4%, var(--raised));
+  --stack-ring: color-mix(in srgb, var(--ink) 6%, var(--pane));
 }
 .thread-row.is-picked {
-  --stack-ring: color-mix(in srgb, var(--ink) 4%, var(--raised));
+  --stack-ring: color-mix(in srgb, var(--ink) 5.5%, var(--pane));
   background: var(--stack-ring);
 }
 .thread-row__lead {
@@ -171,7 +202,7 @@
 .thread-row[data-unread]::before {
   content: "";
   position: absolute;
-  left: 4px;
+  left: 3px;
   top: 50%;
   width: 4px;
   height: 8px;
@@ -253,7 +284,7 @@ html:not([data-pointer]) .thread-row__resolved:focus-visible {
 }
 .thread-row__ago {
   justify-self: end;
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--faint);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -265,15 +296,11 @@ html:not([data-pointer]) .thread-row__resolved:focus-visible {
   top: 50%;
   transform: translateY(-50%);
   display: none;
-  gap: var(--space-2);
-  padding-left: 6px;
-  background: color-mix(in srgb, var(--sunken) 45%, var(--raised));
-}
-.thread-row.is-open .thread-row__actions {
-  background: color-mix(in srgb, var(--sunken) 80%, var(--raised));
-}
-[data-theme="dark"] .thread-row .thread-row__actions {
+  gap: var(--space-1);
+  padding: 2px;
+  border-radius: 8px;
   background: var(--stack-ring);
+  z-index: 2;
 }
 .thread-row:hover .thread-row__actions,
 .thread-row:focus-within .thread-row__actions,
@@ -299,7 +326,7 @@ html:not([data-pointer]) .thread-row__resolved:focus-visible {
     display: none;
   }
   .thread-row .thread-row__ago {
-    visibility: hidden;
+    visibility: visible;
   }
 }
 
@@ -335,51 +362,78 @@ html:not([data-pointer]) .thread-row__resolved:focus-visible {
 }
 @container threads (max-width: 640px) {
   .thread-row {
-    grid-template-columns: 28px minmax(0, 1fr);
+    grid-template-columns: 28px minmax(0, 1fr) auto;
     align-items: start;
-    padding: 10px 12px;
+    column-gap: 11px;
+    row-gap: 5px;
+    min-height: 48px;
+    padding: 10px 11px;
   }
-  /* Under the words now, on a line of its own. A state too long to share it with the time stays whole: the time goes
-     under it, on the times' right edge. */
-  .thread-row__end {
+  .thread-row + .thread-row::after {
+    left: 50px;
+    right: 11px;
+  }
+  .thread-row__lead {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+  .thread-row__title {
     grid-column: 2;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 4px 8px;
-    translate: none;
+    grid-row: 1;
+    padding-top: 3px;
   }
-  .thread-row__state {
-    justify-content: flex-start;
+  .thread-row__head {
+    margin-top: 0;
+  }
+  /* Flatten .thread-row__end into the row grid so timestamp aligns top-right with title line 1 and status pills sit
+     compactly below — eliminating the empty gap on rows without status pills. */
+  .thread-row__end {
+    display: contents;
   }
   .thread-row__ago {
-    margin-left: auto;
+    grid-column: 3;
+    grid-row: 1;
+    align-self: start;
+    padding-top: 3px;
+    line-height: 20px;
+  }
+  .thread-row__state {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    justify-content: flex-start;
   }
   .thread-row__state:empty {
     display: none;
   }
+  /* Keep hover actions out of flow (floating frosted pill on the right of .thread-row) so hovering never wraps or
+     changes row height and causes hover-jitter loops. */
   .thread-row__actions {
-    position: static;
-    transform: none;
-    margin-left: auto;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: color-mix(in srgb, var(--raised) 92%, transparent);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    box-shadow:
+      0 2px 8px -2px rgba(15, 23, 42, 0.12),
+      inset 0 0 0 1px var(--line);
   }
-  /* Touch: the ⋯ ends the title's first line (its 20px line box sits at the row's top plus the rise), so it never takes
-     a line of its own under the row, and the time keeps its place on the state's line. */
+  /* Touch: the ⋯ ends the title's first line, keeping the timestamp visible beside the title. */
   @media (hover: none) {
     .thread-row__title {
       padding-right: calc(var(--control-h-sm) + var(--space-2));
     }
-    .thread-row__end {
-      position: static;
-    }
     .thread-row__actions {
-      position: absolute;
-      top: var(--cap-top);
-      right: var(--space-3);
-      height: 20px;
+      top: 10px;
+      right: 8px;
+      transform: none;
+      height: 24px;
       align-items: center;
       padding: 0;
       background: none;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+      box-shadow: none;
     }
     .thread-row .thread-row__ago {
       visibility: visible;
@@ -387,25 +441,10 @@ html:not([data-pointer]) .thread-row__resolved:focus-visible {
   }
 }
 
-/* Master-detail compact rail: when a topic is open in the docked split reading pane, highlight the active row and keep
-   the narrow list clean for rapid scanning and switching. */
-.threads[data-panel-open] .thread-row.is-open {
-  --stack-ring: color-mix(in srgb, var(--accent) 8%, var(--raised));
-  background: var(--stack-ring);
-}
-.threads[data-panel-open] .thread-row.is-open::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 8px;
-  bottom: 8px;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: var(--accent);
-  pointer-events: none;
-}
-.threads[data-panel-open] .thread-row.is-open .thread-row__actions {
-  background: var(--stack-ring);
+/* Master-detail compact rail: when a topic is open in the docked split reading pane, highlight the active row with
+   the frameless soft-accent pill and keep the narrow list clean for rapid scanning and switching. */
+.threads[data-panel-open] .thread-row.is-open .thread-row__name {
+  color: var(--accent);
 }
 @container threads (max-width: 560px) {
   .threads[data-panel-open] .ac-pagehead__meta {
