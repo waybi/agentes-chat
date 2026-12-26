@@ -832,6 +832,7 @@ export function rightHandNoAiReason(code: string, scope?: ModelScope): NoAiCardR
   if (code === "plan_unattended") return "plan_unattended";
   if (code === "runner_outdated" || code === "codex_too_old" || code === "cli_outdated") return "runner_outdated";
   if (code === "exec_disabled" || code === "tool_off") return "commands_off";
+  // Any tool-lock guard stop (disallowed, unrecognized, or unverifiable tool call/catalog), not only external tools.
   if (code === "tools_not_locked") return "plan_tools";
   if (code === "no_computer" || code === "no_session") return "no_computer";
   if (code === "not_logged_in") return "not_signed_in";

@@ -64,7 +64,9 @@ test("a guard stopped its plan's AI: the line says so in a sentence, and Tentar 
   await renderApp(`/org/${ORG_ID}/dm/agent/${LODI_ID}`, { api: createFakeApi(state) });
   await settle(8);
   const card = document.querySelector(".rq-open") as HTMLElement;
-  expect(card.textContent).toContain("Lodi parou: a IA do plano tentou usar uma ferramenta fora do agentes.chat.");
+  expect(card.textContent).toContain(
+    "Lodi parou: uma chamada de ferramenta não foi permitida ou não pôde ser verificada no agentes.chat.",
+  );
   // One turn stopped, not the plan: never "move to a key".
   expect(within(card).queryByRole("button", { name: "Usar uma chave de API" })).toBeNull();
   const retry = within(card).getByRole("button", { name: "Tentar de novo" });

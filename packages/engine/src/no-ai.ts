@@ -60,7 +60,7 @@ const REASON_TEXT: Partial<Record<NoAiCardReason, string>> = {
   plan_unattended:
     "I didn't answer: the request didn't come from a person, and the workspace's plan serves only its owner.",
   runner_outdated: "I can't answer now: the program on my plan's computer needs an update.",
-  plan_tools: "I stopped: my plan's AI tried to use a tool outside agentes.chat.",
+  plan_tools: "I stopped: a tool call wasn't allowed or couldn't be verified in agentes.chat.",
   account_on_hold: "I can't answer yet: Claude put the account I think with on hold.",
   plan_hold: "I kept your message. I'll answer here once the workspace has an agentes.chat plan and an AI connected.",
 };
