@@ -6,7 +6,7 @@ import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { assertMigrationsMatch } from "./migration-guard";
-import { openPglite, pgliteFolder } from "./pglite";
+import { openPglite, type PgliteQueueDiagnostics, pgliteFolder } from "./pglite";
 import * as schema from "./schema";
 import { tracingLogger, trackTransactions } from "./trace";
 
@@ -73,6 +73,11 @@ export interface DatabaseHandle {
   ping: () => Promise<void>;
   /** `select 1` on a new connection of its own, outside the pool: whether the database answers whatever the pool's state. */
   probe: () => Promise<void>;
+  /**
+   * The built-in database's serial queue now (its running turn and who waits behind it), for the watchdog that
+   * ends a process whose queue wedged. Absent on a Postgres server, whose pool needs no such snapshot.
+   */
+  queueDiagnostics?: () => PgliteQueueDiagnostics | null;
   close: () => Promise<void>;
 }
 
@@ -238,6 +243,7 @@ function createPgliteDatabase(folder: string): DatabaseHandle {
       await ready;
       await pg.query("select 1");
     },
+    queueDiagnostics: () => pg.queueDiagnostics(),
     close: async () => {
       await ready.catch(() => {});
       await pg.close();

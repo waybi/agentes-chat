@@ -136,6 +136,7 @@ import { nativeHostGuard } from "./http/native-hosts";
 import { watchLoad } from "./load-shed";
 import { createLogger, type Logger } from "./logger";
 import { OPERATOR_API_PREFIX, serveOperatorApi } from "./operator/app";
+import { watchPglite } from "./pglite-watch";
 import { watchPool } from "./pool-watch";
 import { watchProcessHealth } from "./process-health";
 import { apnsKeyGaps, directPushSenders, phonePushMode, relayServeSender } from "./push-senders";
@@ -861,7 +862,9 @@ async function boot(
     url: `http://${config.HOST}:${config.PORT}`,
   });
   const eventLoopLag = watchEventLoopLag(log);
-  // The built-in database has no pool to get stuck.
+  // The built-in database has no pool to get stuck; its one serial queue can wedge behind a turn that never
+  // ends instead, with no second connection to probe, so its watchdog watches the queue itself and exits for
+  // a fresh process (the supervisor's KeepAlive) once a turn has run far past any statement's due.
   const poolWatch = database.client
     ? watchPool({
         ping: database.ping,
@@ -870,6 +873,14 @@ async function boot(
         exit: () => void log.flush(EXIT_FLUSH_MS).finally(() => process.exit(1)),
       })
     : null;
+  const pgliteWatch =
+    !database.client && database.queueDiagnostics
+      ? watchPglite({
+          diagnostics: database.queueDiagnostics,
+          log,
+          exit: () => void log.flush(EXIT_FLUSH_MS).finally(() => process.exit(1)),
+        })
+      : null;
   const processHealth = watchProcessHealth({
     db: database.db,
     log,
@@ -932,6 +943,7 @@ async function boot(
     telemetry?.stop();
     load?.stop();
     poolWatch?.stop();
+    pgliteWatch?.stop();
     processHealth.stop();
     void server?.stop();
     void operator?.stop();

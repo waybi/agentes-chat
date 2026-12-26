@@ -146,7 +146,8 @@ test.skipIf(!posix)("a turn reads the stream-json assistant text and session id,
   });
   expect(chats.get(SESSION)).toBe("db-0001");
   expect(starts(log)[0]?.argv).toContain("-C");
-  expect(starts(log)[0]?.argv?.[starts(log)[0]?.argv?.indexOf("-C") + 1]).toBe(ws);
+  const firstArgv = starts(log)[0]?.argv ?? [];
+  expect(firstArgv[firstArgv.indexOf("-C") + 1]).toBe(ws);
   expect(starts(log)[0]?.prompt).toBe("hello");
 
   const second = await run(true, "again");

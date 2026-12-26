@@ -215,13 +215,58 @@ const LOW_PROMOTES_AFTER_MS = 200;
 export type DbLane = "high" | "low";
 export const dbLane = new AsyncLocalStorage<DbLane>();
 
+/** What kind of work a turn is, as the stuck-turn diagnostics name it. */
+export type PgliteTurnKind = "query" | "exec" | "transaction";
+
+/** One turn of the serial queue, as the diagnostics snapshot it: enough to name the work that is stuck. */
+export interface PgliteTurnDiagnostics {
+  kind: PgliteTurnKind;
+  lane: DbLane;
+  /** The SQL, shortened to one line, or `transaction` for a transaction (whose statements run inside it). */
+  label: string;
+  /** When the turn joined its queue (epoch ms). */
+  enqueuedAt: number;
+  /** When the turn started running (epoch ms); null while it still waits. */
+  startedAt: number | null;
+  /** How long it has been waiting or running, at the snapshot (ms). */
+  waitedMs: number;
+  /** How long it has been running, at the snapshot (ms); null while it still waits. */
+  runningMs: number | null;
+  /** Where the turn was asked for, captured as it queued: the caller to fix when a turn never ends. */
+  stack: string;
+}
+
+/** The serial queue at one moment: the turn holding it, and who waits behind it in each lane. */
+export interface PgliteQueueDiagnostics {
+  running: PgliteTurnDiagnostics | null;
+  high: PgliteTurnDiagnostics[];
+  low: PgliteTurnDiagnostics[];
+}
+
+/** A turn still running this long is reported once (see `openPglite`'s `onStuckTurn`): it may be stuck for good. */
+export const PGLITE_STUCK_TURN_MS = 15_000;
+
 type Turn<T> = {
   work: () => Promise<T>;
   resolve: (value: T) => void;
   reject: (reason: unknown) => void;
   /** When it started waiting: a low turn this old goes before a high one, so a busy page never starves the rest. */
   at: number;
+  lane: DbLane;
+  kind: PgliteTurnKind;
+  label: string;
+  stack: string;
+  startedAt: number | null;
+  warned: boolean;
+  /** The one-shot stuck report for this turn, while it runs; cleared when it ends. */
+  timer: ReturnType<typeof setTimeout> | null;
 };
+
+/** The SQL as one short line, for a turn's label: a statement can be a page long. */
+const turnLabel = (sql: string) => sql.replace(/\s+/g, " ").trim().slice(0, 200);
+
+/** The call stack as a few lines: where a turn was asked for, without a whole report's worth of frames. */
+const turnStack = () => new Error("pglite turn").stack?.split("\n").slice(0, 12).join("\n") ?? "";
 
 /**
  * The database of one folder. PGlite answers within the same turn of the event loop, and hands its next
@@ -232,18 +277,32 @@ type Turn<T> = {
  * Two queues: a person's request goes before a worker's, so the rows they are opening do not wait behind a
  * page's ten other reads (or an agent's). A low turn waiting `LOW_PROMOTES_AFTER_MS` goes first once, so no
  * worker starves. A transaction holds the lane it started in for its whole length (`#inTurn`).
+ *
+ * The one queue is also the one way this database wedges for good: a turn that never ends (a transaction whose
+ * callback waits for work outside it — on this database, a query on the outer handle, which queues behind the
+ * very turn waiting for it) blocks every later turn, `select 1` included, so nothing answers again. Two guards:
+ * a call made from inside a running turn is refused at once instead of queueing behind itself (`#turnScope`),
+ * and a turn running past `PGLITE_STUCK_TURN_MS` is reported with where it was asked (`#diagnose`), so the next
+ * sighting names the statement or transaction instead of only the silence behind it. `queueDiagnostics` exposes
+ * the same snapshot to the server's watchdog, which ends the process for a fresh one when a turn will not end.
  */
 class FolderPGlite extends PGlite {
   #high: Turn<unknown>[] = [];
   #low: Turn<unknown>[] = [];
   #running = false;
+  #runningTurn: Turn<unknown> | null = null;
   #started = false;
   /** A low turn just went first: the next turn is high, so a queue of old low work can't keep the page behind it. */
   #lowGoesFirst = false;
+  /** The turn running in this async context, while it runs: a query asked from inside it would queue behind it. */
+  #turnScope = new AsyncLocalStorage<{ kind: PgliteTurnKind; label: string; active: boolean }>();
 
   constructor(
     folder: string,
     private readonly unlock: () => void,
+    private readonly stuckWarnMs: number = PGLITE_STUCK_TURN_MS,
+    private readonly onStuckTurn: (diagnostics: PgliteQueueDiagnostics) => void = (diagnostics) =>
+      console.warn(JSON.stringify({ event: "pglite-turn-stuck", folder, ...diagnostics })),
   ) {
     super({ fs: new DurableNodeFS(folder), extensions: PGLITE_EXTENSIONS, startParams: DURABLE_START });
     this.waitReady.then(
@@ -253,16 +312,81 @@ class FolderPGlite extends PGlite {
       },
       () => undefined,
     );
+    // No standing timer for the stuck report: one held for every turn's lifetime would keep a dropped
+    // database reachable for good (its folder lock is released by the garbage collector, see `lockFolder`).
+    // Each running turn arms its own instead (`#pump`), cleared when the turn ends.
   }
 
-  #inTurn<T>(work: () => Promise<T>): Promise<T> {
+  /** Reports a turn still running when its stuck timer fires: the queue behind it is not moving either. */
+  #diagnose(turn: Turn<unknown>) {
+    if (turn.warned || this.#runningTurn !== turn) return;
+    turn.warned = true;
+    this.onStuckTurn(this.queueDiagnostics());
+  }
+
+  /** The queue now: the turn holding it and who waits behind it, each named by its SQL and where it was asked. */
+  queueDiagnostics(): PgliteQueueDiagnostics {
+    const now = Date.now();
+    const snapshot = (turn: Turn<unknown>): PgliteTurnDiagnostics => ({
+      kind: turn.kind,
+      lane: turn.lane,
+      label: turn.label,
+      enqueuedAt: turn.at,
+      startedAt: turn.startedAt,
+      waitedMs: Math.max(0, now - turn.at),
+      runningMs: turn.startedAt === null ? null : Math.max(0, now - turn.startedAt),
+      stack: turn.stack,
+    });
+    return {
+      running: this.#runningTurn ? snapshot(this.#runningTurn) : null,
+      high: this.#high.map(snapshot),
+      low: this.#low.map(snapshot),
+    };
+  }
+
+  #inTurn<T>(kind: PgliteTurnKind, label: string, work: () => Promise<T>): Promise<T> {
+    // Inside a running turn, a query on this handle (not the transaction's) can only wait for the turn that is
+    // waiting for it: refuse it here, where the stack names the caller, instead of wedging the queue for good.
+    // The transaction's own queries never come this way (they run on its handle), and neither do its nested
+    // savepoints, so the refusal names exactly the calls that would deadlock. A turn already ended asks under
+    // a scope since marked inactive (work it started without awaiting), and queues as usual.
+    const scope = this.#turnScope.getStore();
+    if (scope?.active) {
+      const stack = turnStack();
+      console.warn(
+        JSON.stringify({
+          event: "pglite-reentrant-turn",
+          refused: `${kind} (${label})`,
+          inside: `${scope.kind} (${scope.label})`,
+          stack,
+        }),
+      );
+      return Promise.reject(
+        new Error(
+          `A ${kind} on the built-in database was asked from inside a running ${scope.kind} (${scope.label}), where it would wait behind that turn for ever: use the transaction it was given (tx) instead. Asked at:\n${stack}`,
+        ),
+      );
+    }
     // While PGlite starts, its own queries (its types) and any made meanwhile run as they come: queued,
     // an early one would wait for a start that waits for the queries behind it. PGlite holds them all
     // until it has started.
     if (!this.#started) return work();
     return new Promise<T>((resolve, reject) => {
-      const turn = { work, resolve: resolve as (value: unknown) => void, reject, at: Date.now() };
-      (dbLane.getStore() === "high" ? this.#high : this.#low).push(turn);
+      const lane: DbLane = dbLane.getStore() === "high" ? "high" : "low";
+      const turn: Turn<unknown> = {
+        work: work as () => Promise<unknown>,
+        resolve: resolve as (value: unknown) => void,
+        reject,
+        at: Date.now(),
+        lane,
+        kind,
+        label,
+        stack: turnStack(),
+        startedAt: null,
+        warned: false,
+        timer: null,
+      };
+      (lane === "high" ? this.#high : this.#low).push(turn);
       this.#pump();
     });
   }
@@ -276,26 +400,35 @@ class FolderPGlite extends PGlite {
     this.#lowGoesFirst = lowFirst;
     if (!turn) return;
     this.#running = true;
+    turn.startedAt = Date.now();
+    this.#runningTurn = turn;
+    turn.timer = setTimeout(() => this.#diagnose(turn), this.stuckWarnMs);
+    turn.timer.unref();
+    const scope = { kind: turn.kind, label: turn.label, active: true };
     nextTurn()
-      .then(turn.work)
+      .then(() => this.#turnScope.run(scope, turn.work))
       .then(turn.resolve, turn.reject)
       .finally(() => {
+        scope.active = false;
+        if (turn.timer) clearTimeout(turn.timer);
+        turn.timer = null;
+        if (this.#runningTurn === turn) this.#runningTurn = null;
         this.#running = false;
         this.#pump();
       });
   }
 
   override query<T>(query: string, params?: unknown[], options?: QueryOptions): Promise<Results<T>> {
-    return this.#inTurn(() => super.query<T>(query, params, options));
+    return this.#inTurn("query", turnLabel(query), () => super.query<T>(query, params, options));
   }
 
   override exec(query: string, options?: QueryOptions): Promise<Results[]> {
-    return this.#inTurn(() => super.exec(query, options));
+    return this.#inTurn("exec", turnLabel(query), () => super.exec(query, options));
   }
 
   override transaction<T>(callback: (tx: Transaction) => Promise<T>): Promise<T> {
     // The transaction's other members (rollback, closed) stay its own, through the prototype.
-    return this.#inTurn(() =>
+    return this.#inTurn("transaction", "transaction", () =>
       super.transaction((tx) =>
         callback(
           Object.create(tx, {
@@ -310,6 +443,7 @@ class FolderPGlite extends PGlite {
   }
 
   override async close() {
+    if (this.#runningTurn?.timer) clearTimeout(this.#runningTurn.timer);
     try {
       await super.close();
     } finally {
@@ -318,19 +452,32 @@ class FolderPGlite extends PGlite {
   }
 }
 
+/** The built-in database opened from a folder, with its queue's diagnostics (see `PgliteQueueDiagnostics`). */
+export type FolderDatabase = PGlite & { queueDiagnostics: () => PgliteQueueDiagnostics };
+
+export interface OpenPgliteOptions {
+  /** A turn running this long is reported as stuck, once per turn. Default `PGLITE_STUCK_TURN_MS`. */
+  stuckWarnMs?: number;
+  /** Where a stuck turn is reported. Default: one structured JSON line on `console.warn`. */
+  onStuckTurn?: (diagnostics: PgliteQueueDiagnostics) => void;
+}
+
 /**
  * Opens the database in `folder`, creating it when the folder is new. Throws `PgMajorMismatchError`
  * before touching anything when the folder holds another Postgres major's files, and `DatabaseInUseError`
  * when another process has it open. `ready` resolves once PGlite has started and the folder records what
  * wrote it.
  */
-export function openPglite(folder: string): { pg: PGlite; ready: Promise<void> } {
+export function openPglite(
+  folder: string,
+  options: OpenPgliteOptions = {},
+): { pg: FolderDatabase; ready: Promise<void> } {
   const found = folderVersion(folder);
   if (found && found.pgMajor !== PG_MAJOR) throw new PgMajorMismatchError(folder, found.pgMajor);
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   const unlock = lockFolder(folder);
   try {
-    const pg = new FolderPGlite(folder, unlock);
+    const pg = new FolderPGlite(folder, unlock, options.stuckWarnMs, options.onStuckTurn);
     return { pg, ready: pg.waitReady.then(() => recordFolder(folder)) };
   } catch (error) {
     unlock();
