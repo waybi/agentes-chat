@@ -496,6 +496,12 @@ export const ApprovalsLevel = z.enum(["always", "risky", "never"]).openapi("Appr
     "`always`: every write to a connected app asks a person. `risky` (the default): what is marked sensitive asks. `never`: only merge, deploy, rollback and the like ask. A routine's run, and one a routine's reading feeds, ask for every write to a connected app at any level. Scopes, connector access and the budget bind at every level.",
 });
 
+/** How an agent reads an agents' DM: the full context (default) or a minimal worker dispatch. */
+export const AgentContextMode = z.enum(["full", "worker"]).openapi("AgentContextMode", {
+  description:
+    "`full` (the default): the usual context in an agents' DM. `worker`: a minimal dispatch prompt for an agent answering another agent's request, with short rules, a one-line workspace, identity and instructions, and the answer back.",
+});
+
 /** An agent's autonomy brakes (ADR 0131): what it may start that nobody asked for directly, and whom it may call. */
 export const AgentBrakes = z
   .object({
@@ -715,6 +721,7 @@ export const Agent = z
       description:
         "Whether `approvalsLevel` is the agent's own choice. False: it follows the workspace's (`approvalsLevel` in the workspace's settings) and changes with it.",
     }),
+    contextMode: AgentContextMode,
     builtin: z.enum(["right_hand"]).nullable().openapi({
       description:
         "A built-in agent the product ships (ADR 0137): `right_hand`, the team's right hand, one per workspace, never archived, deleted or exported. Null for the agents people make.",
@@ -743,7 +750,18 @@ export const Agent = z
     }),
     brain: z
       .object({
-        kind: z.enum(["model", "claude_code", "codex", "cursor", "opencode", "grok", "antigravity", "devin", "pi", "doubao"]),
+        kind: z.enum([
+          "model",
+          "claude_code",
+          "codex",
+          "cursor",
+          "opencode",
+          "grok",
+          "antigravity",
+          "devin",
+          "pi",
+          "doubao",
+        ]),
         model: z
           .string()
           .nullable()

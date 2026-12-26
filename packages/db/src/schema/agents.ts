@@ -267,6 +267,11 @@ export const agents = pgTable(
      */
     approvalsLevelOwn: boolean().notNull().default(false),
     /**
+     * How it reads an agents' DM: `full` (the usual context) or `worker` (minimal dispatch: short rules, workspace
+     * line, identity and instructions, and the answer back to the asking agent). Default `full`.
+     */
+    contextMode: text("context_mode").$type<"full" | "worker">().notNull().default("full"),
+    /**
      * "Learns on its own": it turns what it does the same way again and again into a skill of its own and fixes the
      * skills it uses (`promoteHowTos`, `changeSkillAsAgent`). Off: skills change only when a person asks it.
      */
@@ -519,17 +524,7 @@ export const organizationSettings = pgTable("organization_settings", {
  * agents, is what new agents start with. Validated in code (`agent-setup.ts`).
  */
 export interface AgentSetup {
-  brain:
-    | "model"
-    | "claude_code"
-    | "codex"
-    | "cursor"
-    | "opencode"
-    | "grok"
-    | "antigravity"
-    | "devin"
-    | "pi"
-    | "doubao";
+  brain: "model" | "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "doubao";
   /** The API brain: the agent's model (`auto` included). A computer brain: its model as stored (null: the default). */
   model: string | null;
   /** The API brain's key (null: the workspace's default). */
