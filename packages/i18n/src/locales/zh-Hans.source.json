@@ -9522,7 +9522,7 @@
     "value": "{{name}} can't answer now: the program on the plan's computer needs an update."
   },
   "noAi.rightHand.plan_tools": {
-    "value": "{{name}} stopped: the plan's AI tried to use a tool outside agentes.chat."
+    "value": "{{name}} stopped: a tool call wasn't allowed or couldn't be verified in agentes.chat."
   },
   "noAi.rightHand.model_limit": {
     "value": "{{name}} can't answer now: {{model}} reached its own limit on the plan. The plan's other models still work."
@@ -18117,7 +18117,7 @@
     "value": "The agent had no AI available."
   },
   "agentPage.activity.errors.no_ai_plan_tools": {
-    "value": "The plan's AI tried to use a tool outside agentes.chat."
+    "value": "A tool call wasn't allowed or couldn't be verified in agentes.chat."
   },
   "agentPage.activity.errors.person_limit": {
     "value": "The person who asked reached their usage limit for this month."
@@ -53059,7 +53059,7 @@
     "value": "I can't answer now: the program on my plan's computer needs an update."
   },
   "chat.body.no_ai_plan_tools": {
-    "value": "I stopped: my plan's AI tried to use a tool outside agentes.chat."
+    "value": "I stopped: a tool call wasn't allowed or couldn't be verified in agentes.chat."
   },
   "chat.body.no_ai_model_limit": {
     "value": "I can't answer now: {{model}} reached its own limit on my plan."

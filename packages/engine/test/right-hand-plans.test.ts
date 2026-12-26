@@ -350,7 +350,7 @@ test("its CLI killed at a tool of its own after a bridge call: nothing of the tu
   );
   expect(said.map((m) => m.meta.bodyCode)).toEqual(["no_ai"]);
   expect(said[0]?.meta.noAi).toMatchObject({ reason: "plan_tools" });
-  expect(said[0]?.body).toBe("I stopped: my plan's AI tried to use a tool outside agentes.chat.");
+  expect(said[0]?.body).toBe("I stopped: a tool call wasn't allowed or couldn't be verified in agentes.chat.");
   expect(said.some((m) => m.body.includes("Looking it up"))).toBe(false);
   const steps = await fx.db
     .select()
