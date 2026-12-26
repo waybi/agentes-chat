@@ -10632,7 +10632,8 @@
       "later": "Tindak lanjut {{when}}",
       "open": "Terbuka",
       "closed": "Ditutup",
-      "archived": "Diarsipkan"
+      "archived": "Diarsipkan",
+      "stale": "Belum ada pembaruan"
     },
     "actions": {
       "close": "Tutup",
@@ -10796,6 +10797,11 @@
       "blockedText_other": "{{names}} tidak ada di #{{channel}}. Konteks hanya bisa dipindah ke tempat yang semua pembaca utasnya sudah bisa membacanya.",
       "someone": "Seseorang",
       "someAgent": "Sebuah agen"
+    },
+    "untitledBackground": "Topik latar belakang tanpa judul",
+    "staleTray": {
+      "label_other": "{{count}} topik latar belakang kosong dilipat",
+      "archiveAll": "Arsipkan semua"
     }
   },
   "filters": {

@@ -1,6 +1,6 @@
 import { ApiError, useThreadInfo, useThreadMission } from "@agenteschat/client";
 import { isOpenMission } from "@agenteschat/client/lib/missions";
-import { threadTitle } from "@agenteschat/client/lib/threads";
+import { threadDisplayTitle } from "@agenteschat/client/lib/threads";
 import { Button, EmptyState, OPEN_LAYER } from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
 import { useEffect } from "react";
@@ -62,7 +62,9 @@ export function ThreadPage({
   const thread = info.data;
   const dir = useDirectory(org.id);
   // A thread's own page names the tab after it; in a panel, the page beside it keeps the tab.
-  usePageTitle(onClose ? null : [thread && threadTitle(thread, dir.mentionName)]);
+  usePageTitle(
+    onClose ? null : [thread && threadDisplayTitle(thread, t("threads.untitledBackground"), dir.mentionName)],
+  );
   // A live file's conversation (ADR 0199): named after the file's kind, with where the file was made on top.
   const file = useFileThread(thread);
   // A thread with a mission (ADR 0029): the mission header; who only reads gets a note. Most threads have none: asking

@@ -12,7 +12,12 @@ import { errorText } from "@agenteschat/client/lib/errors";
 import { relativeTime } from "@agenteschat/client/lib/format";
 import { previewBody } from "@agenteschat/client/lib/message-body";
 import { can } from "@agenteschat/client/lib/permissions";
-import { isStalePlaceholderThread, threadStatus, threadTitle } from "@agenteschat/client/lib/threads";
+import {
+  isAutoMovedBoilerplate,
+  isStalePlaceholderThread,
+  threadStatus,
+  threadTitle,
+} from "@agenteschat/client/lib/threads";
 import {
   AvatarStack,
   BulkBar,
@@ -36,7 +41,7 @@ import {
   Toolbar,
 } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { useActors } from "@/components/actors";
@@ -135,6 +140,26 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
     return { activeThreads: active, staleThreads: stale };
   }, [foldStale, threads]);
   const manageableStale = useMemo(() => staleThreads.filter((x) => x.canManage), [staleThreads]);
+  const groupedActive = useMemo(() => byPlace(activeThreads), [activeThreads]);
+  const selectableThreads = useMemo(
+    () => (staleOpen ? [...activeThreads, ...staleThreads] : activeThreads),
+    [staleOpen, activeThreads, staleThreads],
+  );
+  const selectedInScope = useMemo(
+    () => selectableThreads.filter((x) => picked.has(x.id)).length,
+    [selectableThreads, picked],
+  );
+  const navThreads = useMemo(() => {
+    const visible: ThreadInfo[] = [];
+    for (const group of groupedActive) {
+      if (!collapsed.has(group.key)) visible.push(...group.threads);
+    }
+    if (staleOpen) visible.push(...staleThreads);
+    return visible;
+  }, [groupedActive, collapsed, staleOpen, staleThreads]);
+  useEffect(() => {
+    if (openId && staleThreads.some((x) => x.id === openId)) setStaleOpen(true);
+  }, [openId, staleThreads]);
   // No thread anywhere yet: the empty state alone, with no search or filters over a list of nothing.
   const nothingYet = tab === "all" && !filtered && list.isSuccess && threads.length === 0;
   const clearFilters = () => {
@@ -147,7 +172,7 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
   // A new tab or filter starts a new selection.
   // biome-ignore lint/correctness/useExhaustiveDependencies: resets when the list's filters change
   useEffect(() => setPicked(new Set()), [tab, channel, agent, needsYou, mine, query]);
-  // Esc clears selection; Up/Down steps through topics when the split reading pane is open.
+  // Esc clears selection; Up/Down steps through visible topics in rendered order when the split pane is open.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target instanceof Element ? e.target : null;
@@ -156,20 +181,20 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
         if (!openId) setPicked(new Set());
         return;
       }
-      if ((e.key === "ArrowDown" || e.key === "ArrowUp") && openId && !missions && threads.length > 0) {
+      if ((e.key === "ArrowDown" || e.key === "ArrowUp") && openId && !missions && navThreads.length > 0) {
         if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
-        const idx = threads.findIndex((item) => item.id === openId);
+        const idx = navThreads.findIndex((item) => item.id === openId);
         if (idx === -1) return;
         e.preventDefault();
         const nextIdx =
-          e.key === "ArrowDown" ? (idx + 1) % threads.length : (idx - 1 + threads.length) % threads.length;
-        const nextThread = threads[nextIdx];
+          e.key === "ArrowDown" ? (idx + 1) % navThreads.length : (idx - 1 + navThreads.length) % navThreads.length;
+        const nextThread = navThreads[nextIdx];
         if (nextThread) setOpenId(nextThread.id);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [openId, missions, threads, setOpenId]);
+  }, [openId, missions, navThreads, setOpenId]);
   const go = (thread: ThreadInfo) =>
     void navigate({ to: "/org/$orgId/threads/$threadId", params: { orgId: org.id, threadId: thread.id } });
   const toggle = (id: string) =>
@@ -353,7 +378,7 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
             )}
             {threads.length > 0 && (
               <div className="ac-groups threads-groups" data-selecting={picked.size > 0 || undefined}>
-                {byPlace(activeThreads).map((group) => {
+                {groupedActive.map((group) => {
                   const shut = collapsed.has(group.key);
                   const label = group.dm ? t("threads.dms") : `#${group.name}`;
                   const ids = group.threads.map((x) => x.id);
@@ -416,15 +441,16 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
                     aria-label={t("threads.staleTray.label", { count: staleThreads.length })}
                   >
                     <div className="threads-stale-tray__bar">
-                      <button
-                        type="button"
+                      <Button
+                        size="xs"
+                        variant="ghost"
                         className="threads-stale-tray__toggle"
                         aria-expanded={staleOpen}
                         onClick={() => setStaleOpen((prev) => !prev)}
                       >
                         <Icon name="chevronDown" size={14} className="threads-group__chev" />
                         <span>{t("threads.staleTray.label", { count: staleThreads.length })}</span>
-                      </button>
+                      </Button>
                       {manageableStale.length > 0 && (
                         <Button
                           size="xs"
@@ -442,6 +468,7 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
                           <ThreadRow
                             key={thread.id}
                             thread={thread}
+                            showPlace
                             open={thread.id === openId}
                             picked={picked.has(thread.id)}
                             onOpen={() => setOpenId(openId === thread.id ? null : thread.id)}
@@ -468,9 +495,17 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
             label={t("threads.selection")}
             count={t("threads.selected", { count: selected.length })}
             selectAll={{
-              label: t("threads.selectAll", { count: threads.length }),
-              checked: selected.length < threads.length ? "indeterminate" : true,
-              onToggle: () => setPicked(new Set(selected.length < threads.length ? threads.map((x) => x.id) : [])),
+              label: t("threads.selectAll", { count: selectableThreads.length }),
+              checked:
+                selectableThreads.length > 0 && selectedInScope === selectableThreads.length
+                  ? true
+                  : selectedInScope > 0
+                    ? "indeterminate"
+                    : false,
+              onToggle: () =>
+                setPicked(
+                  new Set(selectedInScope < selectableThreads.length ? selectableThreads.map((x) => x.id) : []),
+                ),
             }}
             clear={{ label: t("threads.clearSelection"), onClear: () => setPicked(new Set()) }}
             container={workArea()}
@@ -545,6 +580,7 @@ const ACTION_ICON = { close: "check", reopen: "refresh", archive: "archiveBox", 
 
 function ThreadRow({
   thread,
+  showPlace = false,
   open,
   picked,
   onOpen,
@@ -553,6 +589,7 @@ function ThreadRow({
   onAction,
 }: {
   thread: ThreadInfo;
+  showPlace?: boolean;
   open: boolean;
   picked: boolean;
   onOpen: () => void;
@@ -567,10 +604,12 @@ function ThreadRow({
   const mutation = useThreadMutation(org.id);
   const [editing, setEditing] = useState(false);
   const [savingTitle, setSavingTitle] = useState<string | null>(null);
+  const nameBtnRef = useRef<HTMLButtonElement>(null);
   const stale = isStalePlaceholderThread(thread);
   const rawTitle = threadTitle(thread);
   const titled = threadTitle(thread, actors.dir.mentionName);
-  const title = savingTitle ?? (titled || (stale ? t("threads.untitledBackground") : thread.rootText));
+  const safeRoot = !stale && thread.rootText && !isAutoMovedBoilerplate(thread.rootText) ? thread.rootText : "";
+  const title = savingTitle ?? (titled || safeRoot || t("threads.untitledBackground"));
   const canRename = thread.canManage && thread.state !== "archived";
   const people = actorsOf(thread);
   const last = thread.lastMessage;
@@ -584,17 +623,18 @@ function ThreadRow({
       ? (thread.worker ?? thread.mission?.agentId ?? null)
       : null;
   const leadWorks = lead.type === "agent" && lead.id === worker;
-  const commitRename = (typed: string) => {
+  const commitRename = async (typed: string) => {
     const next = typed.replace(/\s+/g, " ").trim();
     if (!next || next === rawTitle) return;
     setSavingTitle(next);
-    mutation.mutate(
-      { type: "update", thread, patch: { title: next } },
-      {
-        onError: (error) => toast.show(errorText(t, error), "error"),
-        onSettled: () => setSavingTitle(null),
-      },
-    );
+    try {
+      await mutation.mutateAsync({ type: "update", thread, patch: { title: next } });
+    } catch (error) {
+      toast.show(errorText(t, error), "error");
+      throw error;
+    } finally {
+      setSavingTitle(null);
+    }
   };
   // The tag shows only what asks for something, or "No updates yet" for stale background stubs.
   const tag =
@@ -647,10 +687,13 @@ function ThreadRow({
               maxLength={200}
               aria-label={t("threads.view.titleLabel")}
               onSave={commitRename}
-              onDone={() => setEditing(false)}
+              onDone={() => {
+                setEditing(false);
+                requestAnimationFrame(() => nameBtnRef.current?.focus());
+              }}
             />
           ) : (
-            <button type="button" className="thread-row__name" onClick={onOpen}>
+            <button ref={nameBtnRef} type="button" className="thread-row__name" onClick={onOpen}>
               {title}
             </button>
           )}
@@ -661,6 +704,10 @@ function ThreadRow({
             <b>{t("missions.pinned.lab")}</b> ·{" "}
             {t("missions.items", { done: thread.mission.planDone, count: thread.mission.planTotal })}
             {missionAgent ? ` · ${missionAgent}` : ""}
+          </span>
+        ) : showPlace && stale ? (
+          <span className="thread-row__last">
+            {thread.channelKind === "dm" ? t("threads.dms") : `#${thread.channelName}`}
           </span>
         ) : (
           last &&

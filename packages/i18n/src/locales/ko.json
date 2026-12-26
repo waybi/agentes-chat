@@ -10573,7 +10573,8 @@
       "later": "후속 확인 {{when}}",
       "open": "열림",
       "closed": "닫힘",
-      "archived": "보관됨"
+      "archived": "보관됨",
+      "stale": "아직 진행 없음"
     },
     "actions": {
       "close": "닫기",
@@ -10737,6 +10738,11 @@
       "blockedText_other": "{{names}}이(가) #{{channel}}에 없어요. 컨텍스트는 스레드를 읽는 모든 사람이 이미 읽을 수 있는 곳에만 들어가요.",
       "someone": "누군가",
       "someAgent": "에이전트"
+    },
+    "untitledBackground": "제목 없는 백그라운드 주제",
+    "staleTray": {
+      "label_other": "비어 있는 백그라운드 주제 {{count}}개 접힘",
+      "archiveAll": "모두 보관"
     }
   },
   "filters": {

@@ -306,6 +306,29 @@ describe("the row and the foot (G7 + G8)", () => {
     await settle(8);
     expect(acted).toEqual([{ id: "t-stale-1", action: "archive" }]);
   });
+
+  test("stale tray auto-expands when openId points to a folded stale thread", async () => {
+    const boilerplate = "这需要一些时间，所以我会在后台继续。我会在这里发布进展。";
+    const { api } = workbench([
+      topic("t-real"),
+      topic("t-stale-open", {
+        title: null,
+        rootText: boilerplate,
+        replyCount: 0,
+        lastMessage: {
+          author: { type: "agent", id: "a-ada" },
+          excerpt: boilerplate,
+          meta: { bodyCode: "work_auto_moved" },
+          createdAt: AT,
+        },
+      }),
+    ]);
+    await renderWorkbench(api, { openId: "t-stale-open" });
+    const tray = region().querySelector(".topic-stale-tray") as HTMLElement;
+    expect(tray).toBeTruthy();
+    await waitFor(() => expect(tray.querySelectorAll(".topic-row")).toHaveLength(1));
+    expect(tray.querySelector(".topic-row.is-open")).toBeTruthy();
+  });
 });
 
 describe("the topics view opens on no topic by itself", () => {

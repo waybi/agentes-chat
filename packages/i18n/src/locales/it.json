@@ -11430,7 +11430,8 @@
       "later": "Follow-up {{when}}",
       "open": "Aperto",
       "closed": "Chiuso",
-      "archived": "Archiviato"
+      "archived": "Archiviato",
+      "stale": "Nessun aggiornamento"
     },
     "actions": {
       "close": "Chiudi",
@@ -11636,6 +11637,12 @@
       "blockedText_other": "{{names}} non sono in #{{channel}}. Il contesto va solo dove tutti quelli che leggono il thread potevano già leggere.",
       "someone": "Qualcuno",
       "someAgent": "Un agente"
+    },
+    "untitledBackground": "Argomento in background senza titolo",
+    "staleTray": {
+      "label_one": "{{count}} argomento in background vuoto compresso",
+      "label_other": "{{count}} argomenti in background vuoti compressi",
+      "archiveAll": "Archivia tutto"
     }
   },
   "filters": {

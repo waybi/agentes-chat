@@ -9,7 +9,12 @@ import {
   workTime,
 } from "@agenteschat/client/lib/agent-work";
 import { formatTime, joinNames, relativeTime } from "@agenteschat/client/lib/format";
-import { isStalePlaceholderThread, threadMessageCount, threadTitle } from "@agenteschat/client/lib/threads";
+import {
+  isStalePlaceholderThread,
+  threadDisplayTitle,
+  threadMessageCount,
+  threadTitle,
+} from "@agenteschat/client/lib/threads";
 import { AvatarStack, Button, CountBadge, Icon } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { createContext, type ReactNode, useContext, useState } from "react";
@@ -445,8 +450,7 @@ export function ChannelThreadsButton({
       <div className="thread-pop__list">
         {threads.map((thread) => {
           const stale = isStalePlaceholderThread(thread);
-          const label =
-            threadTitle(thread, dir.mentionName) || (stale ? t("threads.untitledBackground") : thread.rootText);
+          const label = threadDisplayTitle(thread, t("threads.untitledBackground"), dir.mentionName);
           return (
             <button
               key={thread.id}

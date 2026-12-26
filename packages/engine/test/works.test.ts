@@ -2228,3 +2228,40 @@ test("a refused steer_work makes no promise and settles nothing", async () => {
   expect(await followUpJobs()).toHaveLength(1);
   expect(await returnState(line)).toBe("pending");
 });
+
+test("fallbackThreadTitleFromAsk masks credentials, strips markdown/urls, and preserves emoji surrogate pairs", async () => {
+  const { fallbackThreadTitleFromAsk } = await import("../src/works");
+  const masked = fallbackThreadTitleFromAsk("@dev rotate ghp_FAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKE now");
+  expect(masked).not.toContain("ghp_FAKE");
+  const emoji = fallbackThreadTitleFromAsk(`@dev ${"🚀".repeat(60)}`);
+  expect(emoji.endsWith("…")).toBe(true);
+  expect(/\uD83D$/.test(emoji.slice(0, -1))).toBe(false);
+  expect(fallbackThreadTitleFromAsk("@dev **check** https://example.com/a/b")).toBe("check");
+});
+
+test("auto moveToBackground never derives fallback thread title from confidential or deleted trigger messages", async () => {
+  f = await setup();
+  const run = await working("@dev secret payroll numbers 999999");
+  await f.db
+    .update(schema.messages)
+    .set({ meta: { confidential: true } })
+    .where(eq(schema.messages.id, run.triggerMessageId));
+  const out = await moveToBackground(deps(), run.id, { how: "auto", title: "" });
+  const [thread] = await f.db
+    .select()
+    .from(schema.threads)
+    .where(eq(schema.threads.rootMessageId, out?.anchor.id ?? ""));
+  expect(thread?.title ?? null).toBeNull();
+
+  const deletedRun = await working("@dev deleted trigger body");
+  await f.db
+    .update(schema.messages)
+    .set({ deletedAt: new Date() })
+    .where(eq(schema.messages.id, deletedRun.triggerMessageId));
+  const out2 = await moveToBackground(deps(), deletedRun.id, { how: "auto", title: "" });
+  const [thread2] = await f.db
+    .select()
+    .from(schema.threads)
+    .where(eq(schema.threads.rootMessageId, out2?.anchor.id ?? ""));
+  expect(thread2?.title ?? null).toBeNull();
+});

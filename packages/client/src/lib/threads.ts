@@ -118,24 +118,35 @@ export function isAutoMovedBoilerplate(text: string | null | undefined): boolean
 
 /**
  * A stale background placeholder stub: an open, untitled thread whose root message is only the generic
- * `work_auto_moved` boilerplate, with no active work, no wait/needsYou, no mission, and no meaningful follow-up reply.
+ * `work_auto_moved` boilerplate, with no active work, no wait/needsYou/laterAt, no mission, no media/card,
+ * and no meaningful follow-up reply. Checks authoritative `lastMessage.meta?.bodyCode === "work_auto_moved"` first.
  */
 export function isStalePlaceholderThread(
   t: Partial<
     Pick<
       ThreadInfo,
-      "title" | "rootText" | "state" | "working" | "needsYou" | "wait" | "replyCount" | "lastMessage" | "mission"
+      | "title"
+      | "rootText"
+      | "state"
+      | "working"
+      | "needsYou"
+      | "wait"
+      | "laterAt"
+      | "replyCount"
+      | "lastMessage"
+      | "mission"
     >
   >,
 ): boolean {
   if (t.state !== "open") return false;
-  if (t.working || t.needsYou || t.wait || t.mission) return false;
+  if (t.working || t.needsYou || t.wait || t.laterAt || t.mission) return false;
   if (t.title?.trim()) return false;
-  if (!isAutoMovedBoilerplate(t.rootText)) return false;
   if ((t.replyCount ?? 0) > 0) return false;
   const last = t.lastMessage;
+  if (last?.mediaKind) return false;
+  if (last?.meta?.bodyCode === "work_auto_moved") return true;
+  if (!isAutoMovedBoilerplate(t.rootText)) return false;
   if (!last) return true;
-  if (last.meta?.bodyCode === "work_auto_moved") return true;
   const excerpt = plainLine(last.excerpt).trim();
   return !excerpt || isAutoMovedBoilerplate(excerpt);
 }
@@ -144,25 +155,34 @@ function conciseExcerptTitle(text: string, max = 56): string {
   const line = plainLine(text).trim();
   if (!line) return "";
   const firstClause = line.split(/[。\n!?！？]/)[0]?.trim() || line;
-  const chosen = firstClause.length >= 6 ? firstClause : line;
-  return chosen.length <= max ? chosen : `${chosen.slice(0, max - 1).trimEnd()}…`;
+  const chosen = Array.from(firstClause).length >= 6 ? firstClause : line;
+  const chars = Array.from(chosen);
+  return chars.length <= max
+    ? chosen
+    : `${chars
+        .slice(0, max - 1)
+        .join("")
+        .trimEnd()}…`;
 }
 
 /**
  * A thread's name: its title, else its first message in plain words. When an untitled background-moved thread only has
  * generic `work_auto_moved` boilerplate as its root text, falls back to a concise excerpt from its latest non-empty
- * message (or empty string for stale 1-message placeholder stubs so lists can render a clean fallback label).
+ * message (or empty string so callers can render a clean fallback label instead of boilerplate).
  * With `nameOf`, its mentions by the names they stand for, as the message shows them ("@Ada", not "@ada").
  */
 export const threadTitle = (
-  t: Pick<ThreadInfo, "title" | "rootText"> & Partial<Pick<ThreadInfo, "lastMessage">>,
+  t: Pick<ThreadInfo, "title" | "rootText"> & Partial<Pick<ThreadInfo, "lastMessage" | "replyCount">>,
   nameOf?: (handle: string) => string | null | undefined,
 ) => {
   const explicit = t.title?.trim();
   let title = explicit || "";
   if (!title) {
     const root = plainLine(t.rootText);
-    if (root && !isAutoMovedBoilerplate(root)) {
+    const rootIsAutoMoved =
+      ((t.replyCount ?? 0) === 0 && t.lastMessage?.meta?.bodyCode === "work_auto_moved") ||
+      isAutoMovedBoilerplate(root);
+    if (root && !rootIsAutoMoved) {
       title = root;
     } else if (
       t.lastMessage?.excerpt &&
@@ -174,6 +194,16 @@ export const threadTitle = (
   }
   return nameOf ? namedMentions(title, nameOf) : title;
 };
+
+/**
+ * Display title for any thread surface (lists, headers, page titles, toasts): uses `threadTitle`, else `fallback`
+ * (typically `t("threads.untitledBackground")`) so boilerplate or empty background stubs never render blank.
+ */
+export const threadDisplayTitle = (
+  t: Pick<ThreadInfo, "title" | "rootText"> & Partial<Pick<ThreadInfo, "lastMessage" | "replyCount">>,
+  fallback: string,
+  nameOf?: (handle: string) => string | null | undefined,
+) => threadTitle(t, nameOf) || fallback;
 
 // ── "Ajustar trecho": the selection on the channel ───────────────────────────
 

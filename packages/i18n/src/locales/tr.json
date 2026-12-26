@@ -10951,7 +10951,8 @@
       "later": "Takip {{when}}",
       "open": "Açık",
       "closed": "Kapalı",
-      "archived": "Arşivlendi"
+      "archived": "Arşivlendi",
+      "stale": "Henüz güncelleme yok"
     },
     "actions": {
       "close": "Kapat",
@@ -11136,6 +11137,12 @@
       "blockedText_other": "{{names}} #{{channel}} kanalında değil. Bağlam yalnızca ileti dizisini okuyan herkesin zaten okuyabildiği yere gider.",
       "someone": "Biri",
       "someAgent": "Bir ajan"
+    },
+    "untitledBackground": "Başlıksız arka plan konusu",
+    "staleTray": {
+      "label_one": "{{count}} boş arka plan konusu daraltıldı",
+      "label_other": "{{count}} boş arka plan konusu daraltıldı",
+      "archiveAll": "Tümünü arşivle"
     }
   },
   "filters": {

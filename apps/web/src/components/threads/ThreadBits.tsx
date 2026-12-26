@@ -7,8 +7,8 @@ import {
   isStalePlaceholderThread,
   stopThreadWork,
   type ThreadStatus,
+  threadDisplayTitle,
   threadStatus,
-  threadTitle,
 } from "@agenteschat/client/lib/threads";
 import { Button, Chip, cx, Dialog, DialogFooter, type IconName } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
@@ -300,7 +300,10 @@ export function useThreadControls() {
     const back = UNDO[action];
     toast.show(
       one
-        ? t(`threads.toast.${action}`, { title: threadTitle(one, dir.mentionName), channel: one.channelName })
+        ? t(`threads.toast.${action}`, {
+            title: threadDisplayTitle(one, t("threads.untitledBackground"), dir.mentionName),
+            channel: one.channelName,
+          })
         : t(`threads.toast.${action}Many`, { count: done.length }),
       "info",
       back ? { label: t("threads.undo"), run: () => void run(done, back, { undo: false }) } : undefined,
@@ -324,7 +327,9 @@ export function useThreadControls() {
       onOpenChange={(o) => !o && setAsking(null)}
       title={
         working.length === 1 && working[0]
-          ? t("threads.work.titleOne", { title: threadTitle(working[0], dir.mentionName) })
+          ? t("threads.work.titleOne", {
+              title: threadDisplayTitle(working[0], t("threads.untitledBackground"), dir.mentionName),
+            })
           : t("threads.work.titleMany", { count: working.length })
       }
       closeLabel={t("common.close")}

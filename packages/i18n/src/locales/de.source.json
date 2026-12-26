@@ -65363,5 +65363,10 @@
   },
   "sourcing.workbench.thumbAlt": {
     "value": "Thumbnail of {{title}}"
-  }
+  },
+  "threads.status.stale": "No updates yet",
+  "threads.untitledBackground": "Untitled background topic",
+  "threads.staleTray.label_one": "{{count}} empty background topic folded",
+  "threads.staleTray.label_other": "{{count}} empty background topics folded",
+  "threads.staleTray.archiveAll": "Archive all"
 }

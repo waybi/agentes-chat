@@ -17,7 +17,7 @@ import { serverText } from "@agenteschat/i18n";
 import type { AppLocale } from "@agenteschat/i18n/locale";
 import { plainLines } from "@agenteschat/ui/markdown";
 import { type AuthorityRun, runAuthority, samePrincipal } from "./authority";
-import { confidentialThreadSql, threadIsConfidential } from "./confidential";
+import { CONFIDENTIAL_STUB, confidentialThreadSql, isConfidential, threadIsConfidential } from "./confidential";
 import { answersHandOffs, consultationOrigin, settleHandedWorkTrace } from "./consultations";
 import { getChannelCached } from "./context";
 import type { ContextDeps } from "./context/summaries";
@@ -656,16 +656,27 @@ export async function moveToBackground(
       maxAttempts: 4,
     });
     // The work's thread is named after the work, not after "Vou cuidar disso…". When no model title was produced,
-    // derive a concise auto-title from the triggering ask so the thread never falls back to boilerplate root text.
+    // derive a concise auto-title from the triggering ask in the same channel (never deleted or confidential) so the
+    // thread never falls back to boilerplate root text or leaks cross-channel/sealed content.
     if (ownThread) {
       let threadTitleValue: string | null = title || null;
       let threadTitleAuto = false;
       if (!threadTitleValue && run.triggerMessageId) {
         const [ask] = await tx
-          .select({ body: messages.body })
+          .select({ body: messages.body, meta: messages.meta })
           .from(messages)
-          .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId)));
-        const derived = fallbackThreadTitleFromAsk(ask?.body);
+          .where(
+            and(
+              eq(messages.orgId, run.orgId),
+              eq(messages.channelId, run.channelId),
+              eq(messages.id, run.triggerMessageId),
+              isNull(messages.deletedAt),
+            ),
+          );
+        const derived =
+          ask && !isConfidential(ask.meta) && ask.body !== CONFIDENTIAL_STUB
+            ? fallbackThreadTitleFromAsk(ask.body)
+            : null;
         if (derived) {
           threadTitleValue = derived;
           threadTitleAuto = true;
@@ -904,12 +915,12 @@ async function workWords(
 
 /**
  * Last-resort concise thread title extracted from the user's triggering ask when `nameWork()` returns empty or is
- * unavailable. Strips markdown links, raw URLs, leading `@handles`, and newlines so auto-moved threads never display
- * the `work_auto_moved` boilerplate as their title in topic lists.
+ * unavailable. Masks credentials first, strips markdown links, raw URLs, leading `@handles`, and newlines, and
+ * truncates by Unicode code points so emoji surrogate pairs are never split.
  */
-function fallbackThreadTitleFromAsk(body: string | null | undefined, max = 48): string | null {
+export function fallbackThreadTitleFromAsk(body: string | null | undefined, max = 48): string | null {
   if (!body) return null;
-  const cleaned = body
+  const cleaned = maskCredentials(body)
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
     .replace(/https?:\/\/\S+/g, " ")
@@ -920,9 +931,13 @@ function fallbackThreadTitleFromAsk(body: string | null | undefined, max = 48): 
     .trim();
   if (!cleaned) return null;
   const firstLine = cleaned.split(/[。\n!?！？]/)[0]?.trim() || cleaned;
-  const candidate = firstLine.length >= 4 ? firstLine : cleaned;
-  if (candidate.length <= max) return candidate;
-  return `${candidate.slice(0, max - 1).trimEnd()}…`;
+  const candidate = Array.from(firstLine).length >= 4 ? firstLine : cleaned;
+  const chars = Array.from(candidate);
+  if (chars.length <= max) return candidate;
+  return `${chars
+    .slice(0, max - 1)
+    .join("")
+    .trimEnd()}…`;
 }
 
 /**

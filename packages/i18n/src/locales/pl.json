@@ -11793,7 +11793,8 @@
       "later": "Follow-up {{when}}",
       "open": "Otwarty",
       "closed": "Zamknięty",
-      "archived": "Zarchiwizowany"
+      "archived": "Zarchiwizowany",
+      "stale": "Brak aktualizacji"
     },
     "actions": {
       "close": "Zamknij",
@@ -12020,6 +12021,14 @@
       "blockedText_other": "{{names}} nie ma na #{{channel}}. Kontekst trafia tylko tam, gdzie wszyscy czytający wątek mogli go już przeczytać.",
       "someone": "Ktoś",
       "someAgent": "Agent"
+    },
+    "untitledBackground": "Wątek w tle bez tytułu",
+    "staleTray": {
+      "label_one": "Zwinięto {{count}} pusty wątek w tle",
+      "label_few": "Zwinięto {{count}} puste wątki w tle",
+      "label_many": "Zwinięto {{count}} pustych wątków w tle",
+      "label_other": "Zwinięto {{count}} pustego wątku w tle",
+      "archiveAll": "Archiwizuj wszystko"
     }
   },
   "filters": {

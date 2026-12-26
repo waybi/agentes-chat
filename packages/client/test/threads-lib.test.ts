@@ -16,6 +16,7 @@ import {
   stopThreadWork,
   suggestRange,
   threadAnchor,
+  threadDisplayTitle,
   threadMessageCount,
   threadStartOf,
   threadStatus,
@@ -315,7 +316,49 @@ describe("threadTitle & stale auto-moved boilerplate", () => {
     });
     expect(isStalePlaceholderThread(staleStub)).toBe(true);
     expect(threadTitle(staleStub)).toBe("");
+    expect(threadDisplayTitle(staleStub, "后台任务（待命名）")).toBe("后台任务（待命名）");
     expect(isStalePlaceholderThread({ ...staleStub, working: true })).toBe(false);
     expect(isStalePlaceholderThread({ ...staleStub, title: "已命名" })).toBe(false);
+    expect(isStalePlaceholderThread({ ...staleStub, laterAt: at(55) })).toBe(false);
+    expect(
+      isStalePlaceholderThread({
+        ...staleStub,
+        lastMessage: {
+          author: { type: "agent", id: "a1" },
+          excerpt: zhBoilerplate,
+          meta: { bodyCode: "work_auto_moved" },
+          mediaKind: "image",
+          createdAt: at(40),
+        },
+      }),
+    ).toBe(false);
+    // Authoritative bodyCode marks stale even for an unseen locale string.
+    const unseenLocaleStub = thread({
+      title: null,
+      rootText: "Detta tar en stund, så jag fortsätter i bakgrunden.",
+      replyCount: 0,
+      lastMessage: {
+        author: { type: "agent", id: "a1" },
+        excerpt: "Detta tar en stund, så jag fortsätter i bakgrunden.",
+        meta: { bodyCode: "work_auto_moved" },
+        createdAt: at(40),
+      },
+    });
+    expect(isStalePlaceholderThread(unseenLocaleStub)).toBe(true);
+    expect(threadTitle(unseenLocaleStub)).toBe("");
+    // Code-point safe truncation never splits surrogate pairs.
+    const emojiReply = thread({
+      title: null,
+      rootText: zhBoilerplate,
+      replyCount: 1,
+      lastMessage: {
+        author: { type: "agent", id: "a1" },
+        excerpt: "修复完成 ".repeat(6) + "🚀".repeat(40),
+        createdAt: at(42),
+      },
+    });
+    const emojiTitle = threadTitle(emojiReply);
+    expect(emojiTitle.endsWith("…")).toBe(true);
+    expect(/\uD83D$/.test(emojiTitle.slice(0, -1))).toBe(false);
   });
 });

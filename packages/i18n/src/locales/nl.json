@@ -11058,7 +11058,8 @@
       "later": "Opvolging {{when}}",
       "open": "Open",
       "closed": "Gesloten",
-      "archived": "Gearchiveerd"
+      "archived": "Gearchiveerd",
+      "stale": "Nog geen updates"
     },
     "actions": {
       "close": "Sluiten",
@@ -11243,6 +11244,12 @@
       "blockedText_other": "{{names}} zitten niet in #{{channel}}. Context gaat alleen naar plekken waar iedereen die de thread leest, het al kon lezen.",
       "someone": "Iemand",
       "someAgent": "Een agent"
+    },
+    "untitledBackground": "Naamloos achtergrondonderwerp",
+    "staleTray": {
+      "label_one": "{{count}} leeg achtergrondonderwerp ingeklapt",
+      "label_other": "{{count}} lege achtergrondonderwerpen ingeklapt",
+      "archiveAll": "Alles archiveren"
     }
   },
   "filters": {

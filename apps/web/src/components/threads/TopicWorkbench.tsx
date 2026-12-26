@@ -3,7 +3,12 @@ import { useMarkChannelThreadsRead, useThreadList, useThreadMutation } from "@ag
 import { errorText } from "@agenteschat/client/lib/errors";
 import { relativeTime } from "@agenteschat/client/lib/format";
 import { previewBody } from "@agenteschat/client/lib/message-body";
-import { isStalePlaceholderThread, threadMessageCount, threadTitle } from "@agenteschat/client/lib/threads";
+import {
+  isAutoMovedBoilerplate,
+  isStalePlaceholderThread,
+  threadMessageCount,
+  threadTitle,
+} from "@agenteschat/client/lib/threads";
 import {
   AvatarStack,
   Button,
@@ -21,7 +26,17 @@ import {
 } from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type ReactNode, Suspense, useCallback, useDeferredValue, useLayoutEffect, useMemo, useState } from "react";
+import {
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { useActors } from "@/components/actors";
@@ -145,6 +160,10 @@ export function TopicWorkbench({
     return { activeThreads: active, staleThreads: stale };
   }, [foldStale, threads]);
   const manageableStale = useMemo(() => staleThreads.filter((x) => x.canManage), [staleThreads]);
+  useEffect(() => {
+    if (openId && staleThreads.some((x) => x.id === openId)) setStaleOpen(true);
+  }, [openId, staleThreads]);
+  const compactHead = phone || Boolean(children);
   const controls = useThreadControls();
   const clearFilters = () => {
     setNeedsYou(false);
@@ -173,8 +192,17 @@ export function TopicWorkbench({
           </span>
           <span className="topic-workbench__sp" />
           <div className="topic-workbench__head-actions">
-            <Button size="xs" variant="glass" icon="plus" className="topic-workbench__new" onClick={onNewMission}>
-              {t("missions.new.open")}
+            <Button
+              size="xs"
+              variant="glass"
+              icon="plus"
+              iconOnly={compactHead}
+              aria-label={t("missions.new.open")}
+              title={t("missions.new.open")}
+              className="topic-workbench__new"
+              onClick={onNewMission}
+            >
+              {compactHead ? null : t("missions.new.open")}
             </Button>
             {/* Always here, as the prototype's own bar has it: with nothing unread it stays, disabled. */}
             <Button
@@ -256,15 +284,16 @@ export function TopicWorkbench({
                   aria-label={t("threads.staleTray.label", { count: staleThreads.length })}
                 >
                   <div className="topic-stale-tray__bar">
-                    <button
-                      type="button"
+                    <Button
+                      size="xs"
+                      variant="ghost"
                       className="topic-stale-tray__toggle"
                       aria-expanded={staleOpen}
                       onClick={() => setStaleOpen((prev) => !prev)}
                     >
                       <Icon name="chevronDown" size={14} className="topic-stale-tray__chev" />
                       <span>{t("threads.staleTray.label", { count: staleThreads.length })}</span>
-                    </button>
+                    </Button>
                     {manageableStale.length > 0 && (
                       <Button
                         size="xs"
@@ -452,12 +481,17 @@ function TopicRow({
   const mutation = useThreadMutation(org.id);
   const [editing, setEditing] = useState(false);
   const [savingTitle, setSavingTitle] = useState<string | null>(null);
+  const nameBtnRef = useRef<HTMLButtonElement>(null);
   const last = thread.lastMessage;
   const lastText = last ? previewBody(t, last.excerpt, last.meta ?? null, last.mediaKind) : "";
   const stale = isStalePlaceholderThread(thread);
   const rawTitle = threadTitle(thread);
   const titled = threadTitle(thread, actors.dir.mentionName);
-  const title = savingTitle ?? (titled || (stale ? t("threads.untitledBackground") : lastText));
+  const safeLastText =
+    !stale && lastText && last?.meta?.bodyCode !== "work_auto_moved" && !isAutoMovedBoilerplate(lastText)
+      ? lastText
+      : "";
+  const title = savingTitle ?? (titled || safeLastText || t("threads.untitledBackground"));
   const unread = thread.unread ?? 0;
   const people = actorsOf(thread);
   const mission = thread.mission;
@@ -468,17 +502,18 @@ function TopicRow({
   const canRename = thread.canManage && thread.state !== "archived";
   const quick = resolved ? rowQuickActions(thread).filter((a) => a !== "close") : rowQuickActions(thread);
 
-  const commitRename = (typed: string) => {
+  const commitRename = async (typed: string) => {
     const next = typed.replace(/\s+/g, " ").trim();
     if (!next || next === rawTitle) return;
     setSavingTitle(next);
-    mutation.mutate(
-      { type: "update", thread, patch: { title: next } },
-      {
-        onError: (error) => toast.show(errorText(t, error), "error"),
-        onSettled: () => setSavingTitle(null),
-      },
-    );
+    try {
+      await mutation.mutateAsync({ type: "update", thread, patch: { title: next } });
+    } catch (error) {
+      toast.show(errorText(t, error), "error");
+      throw error;
+    } finally {
+      setSavingTitle(null);
+    }
   };
 
   return (
@@ -502,10 +537,13 @@ function TopicRow({
               maxLength={200}
               aria-label={t("threads.view.titleLabel")}
               onSave={commitRename}
-              onDone={() => setEditing(false)}
+              onDone={() => {
+                setEditing(false);
+                requestAnimationFrame(() => nameBtnRef.current?.focus());
+              }}
             />
           ) : (
-            <Button variant="link" className="topic-row__name" onClick={onOpen}>
+            <Button ref={nameBtnRef} variant="link" className="topic-row__name" onClick={onOpen}>
               {title}
             </Button>
           )}
