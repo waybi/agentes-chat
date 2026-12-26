@@ -1,4 +1,10 @@
-import { type AppNotification, useAskMachineFolder, useMachines, useRefuseFolderRequest } from "@agenteschat/client";
+import {
+  type AppNotification,
+  useAskMachineFolder,
+  useMachines,
+  useNotificationAction,
+  useRefuseFolderRequest,
+} from "@agenteschat/client";
 import { type DeviceNotice, deviceNoticeOf, joinFacts } from "@agenteschat/client/lib/devices";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { firstName } from "@agenteschat/client/lib/format";
@@ -129,6 +135,7 @@ export function DeviceNoticeActions({ n, inline = false }: { n: AppNotification;
   const update = useUpdateComputer(org.id);
   const refuse = useRefuseFolderRequest(org.id);
   const show = useAskMachineFolder(org.id);
+  const markDone = useNotificationAction(org.id);
   const [joining, setJoining] = useState(false);
   const d = deviceNoticeOf(n);
   const folderAsk = d?.kind === "device.folder_request" && !n.doneAt;
@@ -136,7 +143,13 @@ export function DeviceNoticeActions({ n, inline = false }: { n: AppNotification;
   if (!d || n.doneAt) return null;
   const fail = (err: unknown) => toast.show(errorText(t, err), "error");
   const busy =
-    deny.isPending || stop.isPending || decide.isPending || update.isPending || refuse.isPending || show.isPending;
+    deny.isPending ||
+    stop.isPending ||
+    decide.isPending ||
+    update.isPending ||
+    refuse.isPending ||
+    show.isPending ||
+    markDone.isPending;
   const request = d.requestId ? devices.data?.requests.find((r) => r.id === d.requestId) : undefined;
   // Asked in a code session (ADR 0215 §18): its "once" lets the agent use the phone while that session is open.
   const inSession = d.kind === "device.access_request" && Boolean(d.codeSessionId);
@@ -171,6 +184,26 @@ export function DeviceNoticeActions({ n, inline = false }: { n: AppNotification;
           {t("devices.request.deny")}
         </Button>
         <JoinRequestDialog request={joining ? request : null} onClose={() => setJoining(false)} />
+      </Wrap>
+    );
+  // Its request was answered elsewhere or expired: no dead end, close the waiting notice here.
+  if (d.kind === "device.join_request" && devices.data)
+    return (
+      <Wrap inline={inline} onClick={keep}>
+        <Button
+          size="sm"
+          icon="check"
+          loading={markDone.isPending}
+          disabled={busy}
+          onClick={() =>
+            markDone.mutate(
+              { type: "done", item: n, done: true },
+              { onSuccess: () => toast.show(t("notifications.toast.done")), onError: fail },
+            )
+          }
+        >
+          {t("notifications.done")}
+        </Button>
       </Wrap>
     );
   if (d.kind === "device.in_use" && d.phoneId)

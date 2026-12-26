@@ -29,6 +29,7 @@ import {
   expireApprovals,
   expireBrowserHandoffs,
   expireConsultations,
+  expireDeviceJoinRequests,
   expireFolderRequests,
   expireOldBrainSessions,
   expireQuestions,
@@ -46,13 +47,13 @@ import {
   listenForRunCancels,
   type MachineCaller,
   type MailDeps,
+  mcpCallPruneDays,
   type OutboxJob,
   onceOnDatabase,
   type PluginDeps,
   pollGitHub,
   pollMailWatches,
   pollTelegramBots,
-  mcpCallPruneDays,
   postAutonomyDigests,
   pruneAgentPictures,
   pruneConfidential,
@@ -583,6 +584,11 @@ export function startWorkers(deps: WorkerDeps) {
     if (expired > 0) log.info("agent consultations expired", { expired });
     const asks = await expireAgentProposalAsks({ db, pubsub: deps.pubsub });
     if (asks > 0) log.info("expired agent proposals left the inbox", { asks });
+  });
+
+  every("deviceJoinRequests", WORKER_INTERVALS_MS.approvals, async () => {
+    const expired = await expireDeviceJoinRequests({ db, pubsub: deps.pubsub });
+    if (expired > 0) log.info("device join requests expired", { expired });
   });
 
   every("folderRequests", WORKER_INTERVALS_MS.approvals, async () => {

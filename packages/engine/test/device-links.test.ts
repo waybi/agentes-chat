@@ -8,6 +8,7 @@ import {
   createConnectLink,
   denyDeviceCode,
   denyDeviceJoin,
+  expireDeviceJoinRequests,
   ForbiddenError,
   listDevices,
   NotFoundError,
@@ -130,6 +131,33 @@ test("a computer link starts Only the maker; deny refuses the computer; an expir
   expect(await openConnectLink(f.db, old.code)).toBeNull();
   await expect(startLinkedDeviceCode(deps(), old.code, BUILD_BOX, fromAddress)).rejects.toThrow(ValidationError);
   expect(await connectLinkState({ db: f.db }, rui.id, f.org.id, old.id)).toEqual({ status: "expired" });
+});
+
+test("a join request past its time stops waiting in the inbox; a live one stays", async () => {
+  f = await setup();
+  const rui = await addMember(f.db, f.org.id, "member", "rui");
+  const at = new Date("2026-12-26T12:00:00.000Z");
+  const link = await createConnectLink({ db: f.db, now: () => at }, PUBLIC_URL, rui.id, f.org.id, "server");
+  const started = await startLinkedDeviceCode({ ...deps(), now: () => at }, link.code, BUILD_BOX, fromAddress);
+  expect((await connectLinkState({ db: f.db, now: () => at }, rui.id, f.org.id, link.id)).status).toBe("asking");
+  expect(await joinNotices()).toMatchObject([{ doneAt: null }]);
+
+  // Still within its 10 minutes: the sweep leaves the waiting notice alone.
+  expect(await expireDeviceJoinRequests({ db: f.db, pubsub: f.pubsub }, new Date(at.getTime() + 9 * 60_000))).toBe(0);
+  expect((await joinNotices())[0]?.doneAt).toBeNull();
+
+  // Past its time: the waiting notice is done, once; the request itself still reads as expired to the link and poller.
+  const after = new Date(at.getTime() + 11 * 60_000);
+  expect(await expireDeviceJoinRequests({ db: f.db, pubsub: f.pubsub }, after)).toBe(1);
+  expect((await joinNotices())[0]?.doneAt).not.toBeNull();
+  expect(await expireDeviceJoinRequests({ db: f.db, pubsub: f.pubsub }, after)).toBe(0);
+  expect(await connectLinkState({ db: f.db, now: () => after }, rui.id, f.org.id, link.id)).toEqual({
+    status: "expired",
+  });
+  expect(await pollDeviceToken({ db: f.db, now: () => after }, started.deviceCode)).toEqual({
+    ok: false,
+    error: "expired_token",
+  });
 });
 
 test("a link's info for the desktop app: the workspace and its maker while it waits; nothing once used or expired", async () => {
