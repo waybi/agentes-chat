@@ -10,6 +10,7 @@ import {
   agentProposalOf,
   agentStatuses,
   answerQuestion,
+  autoMovedText,
   type CardDelegate,
   cancelRun,
   checkInWork,
@@ -983,6 +984,58 @@ test("an automatic move the cheap model can't word keeps the server's line, with
   const titled = await moveToBackground({ ...deps(), context: f.context }, inThread.id, { how: "auto", title: "" });
   expect(titled?.work.title).toBe("Versão 8");
   expect(f.provider.calls.filter((c) => assessing(c.request))).toHaveLength(2);
+});
+
+/** A line the run said with `say_now` (`meta.sayNow`), as `say_now` writes it. */
+const saidNowLine = (run: AgentRun, body: string, at: Date, progress = false) =>
+  insertMessage(f.db, {
+    orgId: f.org.id,
+    channelId: run.channelId,
+    author: { type: "agent", agentId: run.agentId, runId: null, hop: run.hop, stretchId: null, forRunId: run.id },
+    body,
+    meta: { sayNow: { runId: run.id, ...(progress ? { progress: true } : {}) } },
+    createdAt: at,
+  });
+
+test("an automatic move reuses the run's own say_now line as its anchor, without the boilerplate", async () => {
+  f = await setup();
+  const run = await working("@dev 检查账单日志并修复重试路径");
+  const line =
+    "复述：" +
+    "你要我核对账单与重试日志、定位失败原因、修复重试路径并补上测试，范围只限 server 层且不改动计费和前端，".repeat(5) +
+    "第一步先读最近一次失败的日志。";
+  expect(line.length).toBeGreaterThan(260);
+  expect(line.length).toBeLessThanOrEqual(WORK_LIMITS.sayMax);
+  await saidNowLine(run, line, new Date());
+  const out = await moveToBackground(deps(), run.id, { how: "auto", title: "", nextUpdateMin: 10 });
+  expect(out?.anchor.body).toBe(line);
+  expect(out?.anchor.meta).toMatchObject({ longWork: { id: out?.work.id, auto: true } });
+  expect(out?.anchor.meta.bodyCode).toBeUndefined();
+});
+
+test("an automatic move prefers the opening say_now over a later progress line", async () => {
+  f = await setup();
+  const run = await working("@dev repara o teste de retry");
+  const at = Date.now();
+  const opening = "复述：先看 retry 失败的测试，再修实现并跑通整个包；范围只限 retry 相关文件。";
+  await saidNowLine(run, opening, new Date(at));
+  await saidNowLine(run, "进度：已经复现失败，正在改重试逻辑。", new Date(at + 1000), true);
+  const out = await moveToBackground(deps(), run.id, { how: "auto", title: "", nextUpdateMin: 10 });
+  expect(out?.anchor.body).toBe(opening);
+  expect(out?.anchor.meta).toMatchObject({ longWork: { id: out?.work.id, auto: true } });
+  expect(out?.anchor.meta.bodyCode).toBeUndefined();
+});
+
+test("an automatic move with no say_now and no cheap model keeps the server's line", async () => {
+  f = await setup();
+  const run = await working("@dev builda o app");
+  const out = await moveToBackground(deps(), run.id, { how: "auto", title: "", nextUpdateMin: 10 });
+  expect(out?.anchor.body).toBe(autoMovedText("pt-BR"));
+  expect(out?.anchor.meta).toMatchObject({
+    longWork: { id: out?.work.id, auto: true },
+    bodyCode: "work_auto_moved",
+    bodyParams: { minutes: "10" },
+  });
 });
 
 test("post_update names a work nothing could name, and its own thread; a named work keeps its title", async () => {

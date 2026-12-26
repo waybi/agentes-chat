@@ -606,6 +606,16 @@ test("a computer brain's system text is the agent's: what a run gets by its tool
   expect(asked.sessionPrompt).toEqual(handed.sessionPrompt);
 });
 
+test("the work_in_background line asks for a brief restatement, without boilerplate about background work or updates", () => {
+  expect(WORK_IN_BACKGROUND_LINE).toContain("goal, scope, and first step");
+  expect(WORK_IN_BACKGROUND_LINE).not.toContain("em segundo plano");
+  expect(WORK_IN_BACKGROUND_LINE).not.toContain("Te aviso aqui");
+  expect(WORK_IN_BACKGROUND_LINE).not.toContain("that you're on it");
+  expect(WORK_IN_BACKGROUND_LINE).toContain("Quick answers never go to the background");
+  expect(WORK_IN_BACKGROUND_LINE).toContain("Set `card`");
+  expect(WORK_IN_BACKGROUND_LINE).toContain("Never poll");
+});
+
 test("a resumed session reads what it can do and how it works here again only when they changed", () => {
   const how = (lines: string) => ({ text: `# How you work\n- Be brief.${lines}` });
   const can = (tools: string) => ({ conversation: true, refresh: true, text: `# What you can do\n- ${tools}` });

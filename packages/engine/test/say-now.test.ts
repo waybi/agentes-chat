@@ -43,6 +43,7 @@ import {
   type ToolSideEffects,
   type ToolSource,
   WORK_IN_BACKGROUND_LINE,
+  WORK_SAY_LENGTH,
   withoutSaidNow,
 } from "../src";
 import { AGENT_MEDIA_JOB, replySkip } from "../src/agent-media";
@@ -285,6 +286,17 @@ describe("the line", () => {
     expect(long.startsWith(cut.slice(0, -1))).toBe(true);
     expect(sayNowText(undefined)).toBe("");
     expect(sayNowText(42)).toBe("");
+    // The limit fits a 1–3 sentence restatement naming path and scope: 400, with 300+ Chinese characters kept whole.
+    expect(SAY_NOW_MAX).toBe(400);
+    const restate = `复述：${"先核对账单日志并修复重试路径，".repeat(22)}`;
+    expect(restate.length).toBeGreaterThan(300);
+    expect(restate.length).toBeLessThanOrEqual(SAY_NOW_MAX);
+    expect(sayNowText(restate)).toBe(restate);
+    const over = `${restate}${"再".repeat(100)}`;
+    expect(over.length).toBeGreaterThan(SAY_NOW_MAX);
+    const cutOver = sayNowText(over);
+    expect(cutOver.length).toBeLessThanOrEqual(SAY_NOW_MAX);
+    expect(cutOver).toEndWith("…");
   });
 
   test("a reply drops the leading sentences that only repeat it, whatever the case, accents, punctuation or emoji", () => {
@@ -946,6 +958,38 @@ describe("the prompt", () => {
     expect(without).not.toContain(SAY_NOW_LINE);
     // No tools, no "# How you work".
     expect(await howYouWork({ sayNow: true, toolsAvailable: false })).not.toContain(SAY_NOW_LINE);
+  });
+
+  test("the background prompts ask for a brief restatement, with no filler about background work or posting updates", async () => {
+    expect(WORK_SAY_LENGTH).toBe(400);
+    expect(WORK_IN_BACKGROUND_LINE).toContain("goal, scope, and first step");
+    expect(WORK_IN_BACKGROUND_LINE).not.toContain("Vou cuidar disso em segundo plano");
+    expect(WORK_IN_BACKGROUND_LINE).not.toContain("Te aviso aqui");
+    expect(WORK_IN_BACKGROUND_LINE).not.toContain("that you're on it");
+    expect(WORK_IN_BACKGROUND_LINE).toContain("~2 minutes");
+    expect(WORK_IN_BACKGROUND_LINE).toContain("Quick answers never go to the background");
+    expect(WORK_IN_BACKGROUND_LINE).toContain("Set `card`");
+    expect(WORK_IN_BACKGROUND_LINE).toContain("Never poll");
+    const assessing = (req: ModelRequest) => systemText(req.system).startsWith("You read a conversation from");
+    f = await setup({
+      reply: (req) => ({
+        chunks: [
+          assessing(req)
+            ? JSON.stringify({ title: "Migração dos pedidos", say: "Checking the billing logs now." })
+            : "ok",
+        ],
+      }),
+    });
+    const run = await runOver(f.general.id);
+    await moveToBackground({ ...deps(), context: f.context }, run.id, { how: "auto", title: "" });
+    const system = systemText(f.provider.calls.find((c) => assessing(c.request))?.request.system ?? "");
+    expect(system).toContain(`at most ${WORK_SAY_LENGTH} characters`);
+    expect(system).toContain("briefly restate the specific goal, scope and current step");
+    expect(system).toContain("Don't write empty filler about working in the background or posting updates here");
+    expect(system).not.toContain("that it goes on in the background, and that it will post updates here");
+    expect(system).toContain("No time or duration");
+    expect(system).toContain("no promise of a result");
+    expect(system).toContain("no markdown, no @mentions, no emoji");
   });
 
   test("a person's DM: the line in # How you work and the tool in hand from the first call; a routine's run: neither", async () => {
