@@ -1,8 +1,9 @@
 import type { ThreadActor, ThreadInfo } from "@agenteschat/client";
-import { useMarkChannelThreadsRead, useThreadList } from "@agenteschat/client";
+import { useMarkChannelThreadsRead, useThreadList, useThreadMutation } from "@agenteschat/client";
+import { errorText } from "@agenteschat/client/lib/errors";
 import { relativeTime } from "@agenteschat/client/lib/format";
 import { previewBody } from "@agenteschat/client/lib/message-body";
-import { threadMessageCount, threadTitle } from "@agenteschat/client/lib/threads";
+import { isStalePlaceholderThread, threadMessageCount, threadTitle } from "@agenteschat/client/lib/threads";
 import {
   AvatarStack,
   Button,
@@ -12,6 +13,8 @@ import {
   EmptyState,
   FilterToggle,
   GroupHeading,
+  Icon,
+  InlineName,
   Refreshing,
   SearchField,
   Segmented,
@@ -31,6 +34,7 @@ import { useMediaQuery } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { UnreadCount } from "@/components/Sidebar";
 import { lazyDialog } from "@/lib/lazy-dialog";
+import { useToast } from "@/lib/toast";
 import { THREAD_TABS, type ThreadsTab } from "@/pages/thread-tabs";
 import { ThreadStatusChip, TopicLeadMark, useThreadControls } from "./ThreadBits";
 import "./topic-workbench.css";
@@ -38,13 +42,28 @@ import { NARROW_COLUMNS, type WorkbenchTier, workbenchColumns } from "./workbenc
 
 const LazyTopicDrawer = lazyDialog(() => import("./TopicDrawer").then((m) => m.TopicDrawer));
 
+type QuickAction = "close" | "reopen" | "archive" | "unarchive";
+
+const QUICK_ICON = {
+  close: "check",
+  reopen: "refresh",
+  archive: "archiveBox",
+  unarchive: "unarchive",
+} as const;
+
+function rowQuickActions(thread: ThreadInfo): QuickAction[] {
+  if (!thread.canManage) return [];
+  if (thread.state === "archived") return ["unarchive"];
+  if (thread.state === "closed") return ["reopen", "archive"];
+  return ["close", "archive"];
+}
+
 /**
  * A conversation's own topics as a pane of their own: the "Topics" view of a channel, beside its messages (which stay
  * mounted, out of sight). One row per topic, most recent activity first, under the day of that activity; the open one
- * beside the list on a wide window (`children`: the docked thread) or floating over it on a narrow one. The Threads
- * page's filters, search and "load more" narrow it; no selection bar and no row actions here: those stay on the
- * Threads page, which is where topics are managed in bulk. What the docked topic's cards open (a file, a link) opens
- * in a drawer beside it, not in the viewer over everything.
+ * beside the list on a wide window (`children`: the docked thread) or floating over it on a narrow one. Stale
+ * 1-message auto-moved boilerplate stubs fold into a collapsible tray at the bottom of "All" with one-click archive,
+ * and every manageable row offers hover quick actions (rename inline, close/reopen, archive/unarchive).
  */
 export function TopicWorkbench({
   channelId,
@@ -82,17 +101,11 @@ export function TopicWorkbench({
   const [q, setQ] = useState("");
   const query = useDeferredValue(q.trim());
   const [needsYou, setNeedsYou] = useState(false);
+  const [staleOpen, setStaleOpen] = useState(false);
   const missions = tab === "missions";
-  // The drawer, by the main area's width (workbench-layout.ts): beside the topic, narrowed, from 1200 (360 list +
-  // at least 360 topic + the narrowed drawer), wide from 1360 as before, and over the topic under 1200. Only the
-  // tier is state, so dragging the sidebar past a width does not re-render on every pixel.
   const [rootEl, setRootEl] = useState<HTMLDivElement | null>(null);
   const [layout, setLayout] = useState<WorkbenchTier>("over");
   const [drawer, setDrawer] = useState<{ topic: string; target: DrawerTarget } | null>(null);
-  // The prototype's viewport tiers (L745): the five columns from 1280, the list-or-detail tablet (761–1279), and the
-  // phone's one column under 761. The drawer's own docked/covering is the main area's width (`workbenchColumns`); these
-  // two say only which of the topic's steps stand side by side. JS, not CSS: `responsive.css` keeps its own
-  // breakpoints (the UI counter's list), and its tablet ends at 1199 where the prototype's runs to 1279.
   const desktop = useMediaQuery("(min-width: 1280px)");
   const phone = useMediaQuery("(max-width: 760px)");
   const detailOnly = detailOpen && !desktop;
@@ -105,11 +118,8 @@ export function TopicWorkbench({
     observer.observe(rootEl);
     return () => observer.disconnect();
   }, [rootEl]);
-  // Under 1200 the three columns cannot stand, so the sidebar folds to its rail for the room (usePageRoom: never
-  // stored, the person's hand wins, given back on close or leaving this view).
   const drawerShown = Boolean(drawer && drawer.topic === openId);
   usePageRoom(rootEl, drawerShown && Boolean(children), NARROW_COLUMNS);
-  // It shows what belongs to the open topic: another topic (or none) opens without it.
   const openDrawer = useCallback((target: DrawerTarget) => setDrawer({ topic: openId ?? "", target }), [openId]);
   const closeDrawer = useCallback(() => setDrawer(null), []);
   const filters = {
@@ -123,8 +133,18 @@ export function TopicWorkbench({
   const markAllRead = useMarkChannelThreadsRead(org.id);
   const unreadIds = threads.filter((x) => (x.unread ?? 0) > 0).map((x) => x.id);
   const filtered = needsYou || Boolean(query);
-  // Closing a suggested topic is the thread screens' own close: the same question while an agent still works there,
-  // the same toast with "Desfazer".
+  const foldStale = tab === "all" && !filtered;
+  const { activeThreads, staleThreads } = useMemo(() => {
+    if (!foldStale) return { activeThreads: threads, staleThreads: [] as ThreadInfo[] };
+    const active: ThreadInfo[] = [];
+    const stale: ThreadInfo[] = [];
+    for (const thread of threads) {
+      if (isStalePlaceholderThread(thread)) stale.push(thread);
+      else active.push(thread);
+    }
+    return { activeThreads: active, staleThreads: stale };
+  }, [foldStale, threads]);
+  const manageableStale = useMemo(() => staleThreads.filter((x) => x.canManage), [staleThreads]);
   const controls = useThreadControls();
   const clearFilters = () => {
     setNeedsYou(false);
@@ -152,18 +172,23 @@ export function TopicWorkbench({
             {channelName ? <span className="topic-workbench__ttl-s">· {channelName}</span> : null}
           </span>
           <span className="topic-workbench__sp" />
-          {/* Always here, as the prototype's own bar has it: with nothing unread it stays, disabled. */}
-          <Button
-            size="xs"
-            variant="glass"
-            disabled={unreadIds.length === 0}
-            loading={markAllRead.isPending}
-            aria-label={t("unreads.markAll")}
-            title={t("unreads.markAll")}
-            onClick={() => markAllRead.mutate(unreadIds)}
-          >
-            {t("unreads.markAll")}
-          </Button>
+          <div className="topic-workbench__head-actions">
+            <Button size="xs" variant="glass" icon="plus" className="topic-workbench__new" onClick={onNewMission}>
+              {t("missions.new.open")}
+            </Button>
+            {/* Always here, as the prototype's own bar has it: with nothing unread it stays, disabled. */}
+            <Button
+              size="xs"
+              variant="glass"
+              disabled={unreadIds.length === 0}
+              loading={markAllRead.isPending}
+              aria-label={t("unreads.markAll")}
+              title={t("unreads.markAll")}
+              onClick={() => markAllRead.mutate(unreadIds)}
+            >
+              {t("unreads.markAll")}
+            </Button>
+          </div>
         </div>
         <div className="topic-workbench__tools">
           <div className="topic-workbench__tabs">
@@ -204,15 +229,15 @@ export function TopicWorkbench({
               {list.isSuccess && threads.length === 0 && (
                 <TopicsEmpty tab={tab} filtered={filtered} onClear={clearFilters} onAll={() => setTab("all")} />
               )}
-              {threads.length > 0 &&
-                byDay(threads, i18n.language, t).map((group) => (
+              {activeThreads.length > 0 &&
+                byDay(activeThreads, i18n.language, t).map((group) => (
                   <section key={group.key} aria-label={group.label}>
                     <GroupHeading
                       className="topic-workbench__day"
                       title={group.label}
                       count={group.threads.length}
                       level={3}
-                      align="center"
+                      align="start"
                     />
                     {group.threads.map((thread) => (
                       <TopicRow
@@ -220,11 +245,53 @@ export function TopicWorkbench({
                         thread={thread}
                         open={thread.id === openId}
                         onOpen={() => onOpen(thread.id)}
-                        onClose={() => controls.request([thread], "close")}
+                        onAction={(action) => controls.request([thread], action)}
                       />
                     ))}
                   </section>
                 ))}
+              {staleThreads.length > 0 && (
+                <section
+                  className="topic-stale-tray"
+                  aria-label={t("threads.staleTray.label", { count: staleThreads.length })}
+                >
+                  <div className="topic-stale-tray__bar">
+                    <button
+                      type="button"
+                      className="topic-stale-tray__toggle"
+                      aria-expanded={staleOpen}
+                      onClick={() => setStaleOpen((prev) => !prev)}
+                    >
+                      <Icon name="chevronDown" size={14} className="topic-stale-tray__chev" />
+                      <span>{t("threads.staleTray.label", { count: staleThreads.length })}</span>
+                    </button>
+                    {manageableStale.length > 0 && (
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        icon="archiveBox"
+                        className="topic-stale-tray__archive"
+                        onClick={() => controls.request(manageableStale, "archive")}
+                      >
+                        {t("threads.staleTray.archiveAll")}
+                      </Button>
+                    )}
+                  </div>
+                  {staleOpen && (
+                    <div className="topic-stale-tray__rows">
+                      {staleThreads.map((thread) => (
+                        <TopicRow
+                          key={thread.id}
+                          thread={thread}
+                          open={thread.id === openId}
+                          onOpen={() => onOpen(thread.id)}
+                          onAction={(action) => controls.request([thread], action)}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </section>
+              )}
               {list.hasNextPage && (
                 <Button
                   className="topic-workbench__more"
@@ -238,11 +305,7 @@ export function TopicWorkbench({
           )}
         </div>
         <div className="topic-workbench__foot">
-          <Button className="topic-workbench__new" block icon="plus" onClick={onNewMission}>
-            {t("missions.new.open")}
-          </Button>
           <p className="topic-workbench__hint">{t("threads.workbench.hint")}</p>
-          {/* The page's own way to every topic, kept (quietly) beside the new-mission button. */}
           <Link
             className="topic-workbench__all"
             to="/org/$orgId/threads"
@@ -255,8 +318,6 @@ export function TopicWorkbench({
       </section>
       {controls.dialog}
       <TopicDrawerContext.Provider value={openDrawer}>
-        {/* `false` is a child React paints nothing for, so it must not hold the detail's column (the tablet's and
-            the phone's list fills the width alone: the prototype has no empty column beside it). */}
         {Boolean(children) && (
           <div className="topic-workbench__detail">
             {detailOnly && onBackFromDetail && (
@@ -370,57 +431,120 @@ const actorOf = (a: ThreadActor) => ({
 });
 
 /**
- * A topic as the prototype's row (`.trow`): a dot for its unread, its title (two lines) with the time at its end, the
- * last line said in it with its author, then what it waits on, a mission's progress, how many messages it holds and
- * who is in it. The title is the keyboard's way in; the whole row is the pointer's. A "Resolved?" topic closes right
- * here, its chip's own button keeping the row from opening under it.
+ * A topic row: semantic leading icon + unread dot, title (with inline rename), timestamp & hover quick actions,
+ * last message preview, and compact status/meta bar.
  */
 function TopicRow({
   thread,
   open,
   onOpen,
-  onClose,
+  onAction,
 }: {
   thread: ThreadInfo;
   open: boolean;
   onOpen: () => void;
-  onClose: () => void;
+  onAction: (action: QuickAction) => void;
 }) {
   const { t, i18n } = useTranslation();
+  const { org } = useOrg();
   const actors = useActors();
+  const toast = useToast();
+  const mutation = useThreadMutation(org.id);
+  const [editing, setEditing] = useState(false);
+  const [savingTitle, setSavingTitle] = useState<string | null>(null);
   const last = thread.lastMessage;
-  // One whose first message has no words at all (a join notice, a card) is named by its last line.
   const lastText = last ? previewBody(t, last.excerpt, last.meta ?? null, last.mediaKind) : "";
-  const titled = threadTitle(thread);
-  const title = titled || lastText;
+  const stale = isStalePlaceholderThread(thread);
+  const rawTitle = threadTitle(thread);
+  const titled = threadTitle(thread, actors.dir.mentionName);
+  const title = savingTitle ?? (titled || (stale ? t("threads.untitledBackground") : lastText));
   const unread = thread.unread ?? 0;
   const people = actorsOf(thread);
   const mission = thread.mission;
   const worker = thread.working ? (thread.worker ?? mission?.agentId ?? null) : null;
-  // The agent offers the close on an open topic it judged settled; closing asks first when someone still works there.
   const resolved = thread.state === "open" && thread.suggestedResolved && thread.canManage;
   const done = mission ? Math.round((mission.planDone / Math.max(1, mission.planTotal)) * 100) : 0;
   const missionNames = mission ? actors.name({ type: "agent", id: mission.agentId }) : "";
+  const canRename = thread.canManage && thread.state !== "archived";
+  const quick = resolved ? rowQuickActions(thread).filter((a) => a !== "close") : rowQuickActions(thread);
+
+  const commitRename = (typed: string) => {
+    const next = typed.replace(/\s+/g, " ").trim();
+    if (!next || next === rawTitle) return;
+    setSavingTitle(next);
+    mutation.mutate(
+      { type: "update", thread, patch: { title: next } },
+      {
+        onError: (error) => toast.show(errorText(t, error), "error"),
+        onSettled: () => setSavingTitle(null),
+      },
+    );
+  };
+
   return (
     // biome-ignore lint/a11y: a mouse shortcut to the topic; the title button is the keyboard way
     <article
-      className={cx("topic-row", open && "is-open", !titled && "topic-row--untitled")}
+      className={cx("topic-row", open && "is-open", !titled && "topic-row--untitled", stale && "topic-row--stale")}
       aria-label={title}
       data-unread={unread > 0 || undefined}
       onClick={(e) => {
-        if ((e.target as HTMLElement).closest("button, a")) return;
+        if (editing || (e.target as HTMLElement).closest("button, a, input")) return;
         onOpen();
       }}
     >
       <TopicLeadMark thread={thread} unread={unread} resolved={Boolean(resolved)} />
       <div className="topic-row__body">
         <div className="topic-row__head">
-          <Button variant="link" className="topic-row__name" onClick={onOpen}>
-            {title}
-          </Button>
+          {editing ? (
+            <InlineName
+              className="topic-row__input"
+              value={rawTitle}
+              maxLength={200}
+              aria-label={t("threads.view.titleLabel")}
+              onSave={commitRename}
+              onDone={() => setEditing(false)}
+            />
+          ) : (
+            <Button variant="link" className="topic-row__name" onClick={onOpen}>
+              {title}
+            </Button>
+          )}
           <span className="topic-row__time">{relativeTime(t, i18n.language, thread.lastActivityAt)}</span>
+          {!editing && (canRename || quick.length > 0) && (
+            <span className="topic-row__quickbar">
+              {canRename && (
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  iconOnly
+                  icon="edit"
+                  aria-label={t("threads.view.rename")}
+                  title={t("threads.view.rename")}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setEditing(true);
+                  }}
+                />
+              )}
+              {quick.map((a) => (
+                <Button
+                  key={a}
+                  size="xs"
+                  variant="ghost"
+                  iconOnly
+                  icon={QUICK_ICON[a]}
+                  aria-label={t(`threads.actions.${a}`)}
+                  title={t(`threads.actions.${a}`)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onAction(a);
+                  }}
+                />
+              ))}
+            </span>
+          )}
         </div>
-        {last && lastText ? (
+        {last && lastText && !stale ? (
           <p className="topic-row__prev">
             <b>{actors.name(actorOf(last.author))}:</b> {lastText}
           </p>
@@ -436,7 +560,7 @@ function TopicRow({
                 onClick={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
-                  onClose();
+                  onAction("close");
                 }}
               >
                 {t("threads.actions.close")}

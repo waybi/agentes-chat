@@ -2,7 +2,7 @@ import type { MessagePin, ThreadInfo } from "@agenteschat/client";
 import { useChannelThreads, usePins } from "@agenteschat/client";
 import { relativeTime } from "@agenteschat/client/lib/format";
 import { pinPreview } from "@agenteschat/client/lib/pins";
-import { threadMessageCount, threadTitle } from "@agenteschat/client/lib/threads";
+import { isStalePlaceholderThread, threadMessageCount, threadTitle } from "@agenteschat/client/lib/threads";
 import { Avatar, Button } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -57,8 +57,13 @@ export function ChannelThreadsSection({ channelId, read }: { channelId: string; 
   const now = useNow(60_000);
   const { threads } = read;
   const starter = (thread: ThreadInfo) => dir.authorName(thread.rootAuthor as Parameters<typeof dir.authorName>[0]);
-  // No title and a first message with no words (a file, a GIF, a card): named by who started it.
-  const titleOf = (thread: ThreadInfo) => threadTitle(thread) || t("sideColumn.threadBy", { name: starter(thread) });
+  // No title and a first message with no words (a file, a GIF, a card): named by who started it, or clean untitled
+  // label when it is an empty auto-moved background stub.
+  const titleOf = (thread: ThreadInfo) =>
+    threadTitle(thread, dir.mentionName) ||
+    (isStalePlaceholderThread(thread)
+      ? t("threads.untitledBackground")
+      : t("sideColumn.threadBy", { name: starter(thread) }));
   if (threads.length === 0) return null;
   const go = (threadId: string) => {
     if (actions?.openThread) actions.openThread(threadId);
@@ -81,19 +86,23 @@ export function ChannelThreadsSection({ channelId, read }: { channelId: string; 
       }
     >
       <ul className="side-rows">
-        {threads.slice(0, THREADS).map((thread) => (
-          <SideLine
-            key={thread.id}
-            thread={thread}
-            author={thread.rootAuthor}
-            authorName={starter(thread)}
-            title={titleOf(thread)}
-            at={thread.lastActivityAt}
-            when={relativeTime(t, i18n.language, thread.lastActivityAt, new Date(now))}
-            sub={t("threads.messages", { count: threadMessageCount(thread) })}
-            onOpen={() => go(thread.id)}
-          />
-        ))}
+        {threads.slice(0, THREADS).map((thread) => {
+          const stale = isStalePlaceholderThread(thread);
+          const countText = t("threads.messages", { count: threadMessageCount(thread) });
+          return (
+            <SideLine
+              key={thread.id}
+              thread={thread}
+              author={thread.rootAuthor}
+              authorName={starter(thread)}
+              title={titleOf(thread)}
+              at={thread.lastActivityAt}
+              when={relativeTime(t, i18n.language, thread.lastActivityAt, new Date(now))}
+              sub={stale ? `${countText} · ${t("threads.status.stale")}` : countText}
+              onOpen={() => go(thread.id)}
+            />
+          );
+        })}
       </ul>
     </SideSection>
   );

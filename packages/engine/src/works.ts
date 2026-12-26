@@ -655,11 +655,31 @@ export async function moveToBackground(
       runAt: new Date(work.startedAt.getTime() + WORK_LIMITS.cardAfterMs),
       maxAttempts: 4,
     });
-    // The work's thread is named after the work, not after "Vou cuidar disso…".
+    // The work's thread is named after the work, not after "Vou cuidar disso…". When no model title was produced,
+    // derive a concise auto-title from the triggering ask so the thread never falls back to boilerplate root text.
     if (ownThread) {
+      let threadTitleValue: string | null = title || null;
+      let threadTitleAuto = false;
+      if (!threadTitleValue && run.triggerMessageId) {
+        const [ask] = await tx
+          .select({ body: messages.body })
+          .from(messages)
+          .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId)));
+        const derived = fallbackThreadTitleFromAsk(ask?.body);
+        if (derived) {
+          threadTitleValue = derived;
+          threadTitleAuto = true;
+        }
+      }
       await tx
         .insert(schema.threads)
-        .values({ orgId: run.orgId, channelId: run.channelId, rootMessageId: anchor.id, title: title || null })
+        .values({
+          orgId: run.orgId,
+          channelId: run.channelId,
+          rootMessageId: anchor.id,
+          title: threadTitleValue,
+          ...(threadTitleAuto ? { titleAuto: true } : {}),
+        })
         .onConflictDoNothing({ target: [schema.threads.orgId, schema.threads.rootMessageId] });
     }
     // The asker follows the work's thread: its updates count as unread for them, never as a push.
@@ -880,6 +900,29 @@ async function workWords(
     title: title || plainText(named?.title, WORK_LIMITS.titleMax),
     say: say ? plainText(named?.say, WORK_LIMITS.sayMax) : "",
   };
+}
+
+/**
+ * Last-resort concise thread title extracted from the user's triggering ask when `nameWork()` returns empty or is
+ * unavailable. Strips markdown links, raw URLs, leading `@handles`, and newlines so auto-moved threads never display
+ * the `work_auto_moved` boilerplate as their title in topic lists.
+ */
+function fallbackThreadTitleFromAsk(body: string | null | undefined, max = 48): string | null {
+  if (!body) return null;
+  const cleaned = body
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/https?:\/\/\S+/g, " ")
+    .replace(/^[>\s#*-]+/, "")
+    .replace(/^(?:@[\w.-]+\s+)+/, "")
+    .replace(/[*_`~]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned) return null;
+  const firstLine = cleaned.split(/[。\n!?！？]/)[0]?.trim() || cleaned;
+  const candidate = firstLine.length >= 4 ? firstLine : cleaned;
+  if (candidate.length <= max) return candidate;
+  return `${candidate.slice(0, max - 1).trimEnd()}…`;
 }
 
 /**

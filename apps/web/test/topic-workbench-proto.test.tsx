@@ -261,17 +261,50 @@ describe("the row and the foot (G7 + G8)", () => {
     expect(row.querySelector(".thread-row__src")).toBeNull();
   });
 
-  test("the foot: one wide new mission, its hint, and the way to every topic kept", async () => {
+  test("the header holds new mission and the foot stays compact with hint and see-all link", async () => {
     const { api } = workbench([topic("t-one")]);
     await renderWorkbench(api);
+    const head = region().querySelector(".topic-workbench__head") as HTMLElement;
+    expect(within(head).getByRole("button", { name: "Nova missão" })).toBeTruthy();
     const foot = region().querySelector(".topic-workbench__foot") as HTMLElement;
-    const made = within(foot).getByRole("button", { name: "Nova missão" });
-    expect(made.classList.contains("ac-btn--block")).toBe(true);
     expect(within(foot).getByText("Responda a qualquer mensagem para abrir uma thread.")).toBeTruthy();
     const all = within(foot).getByRole("link", { name: "Ver todas em Threads" });
     const href = all.getAttribute("href") ?? "";
     expect(href).toContain("/threads");
     expect(href).toContain(`channel=${ENG_ID}`);
+  });
+
+  test("stale auto-moved stubs fold into a collapsible tray with one-click archive", async () => {
+    const boilerplate = "这需要一些时间，所以我会在后台继续。我会在这里发布进展。";
+    const { api, acted } = workbench([
+      topic("t-real"),
+      topic("t-stale-1", {
+        title: null,
+        rootText: boilerplate,
+        replyCount: 0,
+        lastMessage: {
+          author: { type: "agent", id: "a-ada" },
+          excerpt: boilerplate,
+          meta: { bodyCode: "work_auto_moved" },
+          createdAt: AT,
+        },
+      }),
+    ]);
+    await renderWorkbench(api);
+    expect(rowOf("Topico t-real")).toBeTruthy();
+    const tray = region().querySelector(".topic-stale-tray") as HTMLElement;
+    expect(tray).toBeTruthy();
+    expect(tray.querySelectorAll(".topic-row")).toHaveLength(0);
+    await act(async () => {
+      fireEvent.click(within(tray).getByRole("button", { name: /recolhido/ }));
+    });
+    expect(tray.querySelectorAll(".topic-row")).toHaveLength(1);
+    expect(tray.textContent).toContain("Sem novidades");
+    await act(async () => {
+      fireEvent.click(within(tray).getByRole("button", { name: "Arquivar tudo" }));
+    });
+    await settle(8);
+    expect(acted).toEqual([{ id: "t-stale-1", action: "archive" }]);
   });
 });
 

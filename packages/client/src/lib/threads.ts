@@ -88,14 +88,90 @@ export function timeSpan(locale: string, fromIso: string, toIso: string): string
 }
 
 /**
- * A thread's name: its title, else its first message in plain words. With `nameOf`, its mentions by the names they
- * stand for, as the message shows them ("@Ada", not "@ada").
+ * Known localized `chat.body.work_auto_moved` boilerplate prefixes written by the server when an agent run auto-moves
+ * to the background without a custom `say` line. Never surface these as topic titles.
+ */
+const AUTO_MOVED_BOILERPLATE_PREFIXES = [
+  "这需要一些时间，所以我会在后台继续",
+  "this will take a while, so i'll keep going in the background",
+  "isso vai levar um tempo, então sigo em segundo plano",
+  "das dauert eine weile, also mache ich im hintergrund weiter",
+  "esto va a tardar, así que sigo en segundo plano",
+  "cela va prendre un moment, je continue donc en arrière-plan",
+  "ini akan makan waktu, jadi aku lanjutkan di latar belakang",
+  "ci vorrà un po', quindi continuo in background",
+  "時間がかかりそうなので、バックグラウンドで続けます",
+  "시간이 좀 걸릴 것 같아 백그라운드에서 계속할게요",
+  "dit duurt even, dus ik ga op de achtergrond verder",
+  "to trochę potrwa, więc będę kontynuować w tle",
+  "это займёт время, поэтому я продолжу в фоне",
+  "bu biraz sürecek, o yüzden arka planda devam ediyorum",
+] as const;
+
+/** Whether `text` is the generic server-generated auto-moved background boilerplate in any supported locale. */
+export function isAutoMovedBoilerplate(text: string | null | undefined): boolean {
+  if (!text) return false;
+  const line = plainLine(text).trim().toLowerCase();
+  if (!line) return false;
+  return AUTO_MOVED_BOILERPLATE_PREFIXES.some((prefix) => line.startsWith(prefix));
+}
+
+/**
+ * A stale background placeholder stub: an open, untitled thread whose root message is only the generic
+ * `work_auto_moved` boilerplate, with no active work, no wait/needsYou, no mission, and no meaningful follow-up reply.
+ */
+export function isStalePlaceholderThread(
+  t: Partial<
+    Pick<
+      ThreadInfo,
+      "title" | "rootText" | "state" | "working" | "needsYou" | "wait" | "replyCount" | "lastMessage" | "mission"
+    >
+  >,
+): boolean {
+  if (t.state !== "open") return false;
+  if (t.working || t.needsYou || t.wait || t.mission) return false;
+  if (t.title?.trim()) return false;
+  if (!isAutoMovedBoilerplate(t.rootText)) return false;
+  if ((t.replyCount ?? 0) > 0) return false;
+  const last = t.lastMessage;
+  if (!last) return true;
+  if (last.meta?.bodyCode === "work_auto_moved") return true;
+  const excerpt = plainLine(last.excerpt).trim();
+  return !excerpt || isAutoMovedBoilerplate(excerpt);
+}
+
+function conciseExcerptTitle(text: string, max = 56): string {
+  const line = plainLine(text).trim();
+  if (!line) return "";
+  const firstClause = line.split(/[。\n!?！？]/)[0]?.trim() || line;
+  const chosen = firstClause.length >= 6 ? firstClause : line;
+  return chosen.length <= max ? chosen : `${chosen.slice(0, max - 1).trimEnd()}…`;
+}
+
+/**
+ * A thread's name: its title, else its first message in plain words. When an untitled background-moved thread only has
+ * generic `work_auto_moved` boilerplate as its root text, falls back to a concise excerpt from its latest non-empty
+ * message (or empty string for stale 1-message placeholder stubs so lists can render a clean fallback label).
+ * With `nameOf`, its mentions by the names they stand for, as the message shows them ("@Ada", not "@ada").
  */
 export const threadTitle = (
-  t: Pick<ThreadInfo, "title" | "rootText">,
+  t: Pick<ThreadInfo, "title" | "rootText"> & Partial<Pick<ThreadInfo, "lastMessage">>,
   nameOf?: (handle: string) => string | null | undefined,
 ) => {
-  const title = t.title?.trim() || plainLine(t.rootText);
+  const explicit = t.title?.trim();
+  let title = explicit || "";
+  if (!title) {
+    const root = plainLine(t.rootText);
+    if (root && !isAutoMovedBoilerplate(root)) {
+      title = root;
+    } else if (
+      t.lastMessage?.excerpt &&
+      t.lastMessage.meta?.bodyCode !== "work_auto_moved" &&
+      !isAutoMovedBoilerplate(t.lastMessage.excerpt)
+    ) {
+      title = conciseExcerptTitle(t.lastMessage.excerpt);
+    }
+  }
   return nameOf ? namedMentions(title, nameOf) : title;
 };
 

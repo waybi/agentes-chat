@@ -446,6 +446,43 @@ html:not([data-pointer]) .thread-row__resolved:focus-visible {
 .threads[data-panel-open] .thread-row.is-open .thread-row__name {
   color: var(--accent);
 }
+.thread-row__input {
+  flex: 1 1 auto;
+  min-width: 140px;
+}
+.threads-stale-tray {
+  border: 1px dashed var(--line2);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ink) 2%, transparent);
+  padding: 4px 6px;
+}
+.threads-stale-tray__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 6px;
+}
+.threads-stale-tray__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+  cursor: pointer;
+}
+.threads-stale-tray__toggle:hover {
+  color: var(--ink);
+}
+.threads-stale-tray__toggle[aria-expanded="false"] .threads-group__chev {
+  transform: rotate(-90deg);
+}
 @container threads (max-width: 560px) {
   .threads[data-panel-open] .ac-pagehead__meta {
     display: none;

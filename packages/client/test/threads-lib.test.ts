@@ -4,6 +4,8 @@ import {
   excludedRuns,
   hasThreadWork,
   hiddenByThreads,
+  isAutoMovedBoilerplate,
+  isStalePlaceholderThread,
   moveEdge,
   opensInConversation,
   pickRow,
@@ -269,14 +271,51 @@ describe("a thread's work, as the task manager lists it", () => {
   });
 });
 
-describe("threadTitle", () => {
+describe("threadTitle & stale auto-moved boilerplate", () => {
   const names: Record<string, string> = { ada: "Ada", joao: "João" };
   const nameOf = (handle: string) => names[handle.toLowerCase()];
   test("its mentions by the names they stand for, as the message shows them; unknown handles and emails as typed", () => {
-    const thread = { title: null, rootText: "@ada login answers 401. **@Joao** and @someone, mail walter@example.com" };
-    expect(threadTitle(thread, nameOf)).toBe("@Ada login answers 401. @João and @someone, mail walter@example.com");
+    const t = { title: null, rootText: "@ada login answers 401. **@Joao** and @someone, mail walter@example.com" };
+    expect(threadTitle(t, nameOf)).toBe("@Ada login answers 401. @João and @someone, mail walter@example.com");
     // Without names: as written, the text the title is edited from.
-    expect(threadTitle(thread)).toBe("@ada login answers 401. @Joao and @someone, mail walter@example.com");
+    expect(threadTitle(t)).toBe("@ada login answers 401. @Joao and @someone, mail walter@example.com");
     expect(threadTitle({ title: "Ask @ada", rootText: "x" }, nameOf)).toBe("Ask @Ada");
+  });
+
+  test("detects localized auto-moved boilerplate and falls back to lastMessage excerpt or empty stub", () => {
+    const zhBoilerplate = "这需要一些时间，所以我会在后台继续。我会在这里发布进展。";
+    const enBoilerplate = "This will take a while, so I'll keep going in the background. I'll post updates here.";
+    expect(isAutoMovedBoilerplate(zhBoilerplate)).toBe(true);
+    expect(isAutoMovedBoilerplate(enBoilerplate)).toBe(true);
+    expect(isAutoMovedBoilerplate("正常任务标题")).toBe(false);
+
+    const withReply = thread({
+      title: null,
+      rootText: zhBoilerplate,
+      replyCount: 2,
+      lastMessage: {
+        author: { type: "agent", id: "a1" },
+        excerpt: "评审请求已通过私信频道发出，等待老K回复。后续再同步结果。",
+        createdAt: at(42),
+      },
+    });
+    expect(isStalePlaceholderThread(withReply)).toBe(false);
+    expect(threadTitle(withReply)).toBe("评审请求已通过私信频道发出，等待老K回复");
+
+    const staleStub = thread({
+      title: null,
+      rootText: zhBoilerplate,
+      replyCount: 0,
+      lastMessage: {
+        author: { type: "agent", id: "a1" },
+        excerpt: zhBoilerplate,
+        meta: { bodyCode: "work_auto_moved" },
+        createdAt: at(40),
+      },
+    });
+    expect(isStalePlaceholderThread(staleStub)).toBe(true);
+    expect(threadTitle(staleStub)).toBe("");
+    expect(isStalePlaceholderThread({ ...staleStub, working: true })).toBe(false);
+    expect(isStalePlaceholderThread({ ...staleStub, title: "已命名" })).toBe(false);
   });
 });

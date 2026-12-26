@@ -9,7 +9,7 @@ import {
   workTime,
 } from "@agenteschat/client/lib/agent-work";
 import { formatTime, joinNames, relativeTime } from "@agenteschat/client/lib/format";
-import { threadMessageCount, threadTitle } from "@agenteschat/client/lib/threads";
+import { isStalePlaceholderThread, threadMessageCount, threadTitle } from "@agenteschat/client/lib/threads";
 import { AvatarStack, Button, CountBadge, Icon } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { createContext, type ReactNode, useContext, useState } from "react";
@@ -443,30 +443,36 @@ export function ChannelThreadsButton({
     >
       {threads.length === 0 && <p className="thread-pop__empty">{t("threads.popover.empty")}</p>}
       <div className="thread-pop__list">
-        {threads.map((thread) => (
-          <button
-            key={thread.id}
-            type="button"
-            className="thread-pop__row ac-mediarow ac-mediarow--beside"
-            onClick={() => go(thread.id)}
-          >
-            <span className="ac-mediarow__face">
-              <span className="thread-kind" aria-hidden="true">
-                <Icon name="thread" size={14} />
+        {threads.map((thread) => {
+          const stale = isStalePlaceholderThread(thread);
+          const label =
+            threadTitle(thread, dir.mentionName) || (stale ? t("threads.untitledBackground") : thread.rootText);
+          return (
+            <button
+              key={thread.id}
+              type="button"
+              className="thread-pop__row ac-mediarow ac-mediarow--beside"
+              data-stale={stale || undefined}
+              onClick={() => go(thread.id)}
+            >
+              <span className="ac-mediarow__face">
+                <span className="thread-kind" aria-hidden="true">
+                  <Icon name={stale ? "clock" : "thread"} size={14} />
+                </span>
               </span>
-            </span>
-            <span className="ac-mediarow__head thread-pop__name ac-captop">
-              <b>{threadTitle(thread, dir.mentionName)}</b>
-            </span>
-            <span className="ac-mediarow__end ac-captop">
-              <ThreadStatusChip thread={thread} face />
-            </span>
-            <small className="ac-mediarow__body thread-pop__sub">
-              {t("threads.messages", { count: threadMessageCount(thread) })} ·{" "}
-              {relativeTime(t, i18n.language, thread.lastActivityAt)}
-            </small>
-          </button>
-        ))}
+              <span className="ac-mediarow__head thread-pop__name ac-captop">
+                <b>{label}</b>
+              </span>
+              <span className="ac-mediarow__end ac-captop">
+                <ThreadStatusChip thread={thread} face />
+              </span>
+              <small className="ac-mediarow__body thread-pop__sub">
+                {t("threads.messages", { count: threadMessageCount(thread) })} ·{" "}
+                {relativeTime(t, i18n.language, thread.lastActivityAt)}
+              </small>
+            </button>
+          );
+        })}
       </div>
       {/* TODO(missions): "Nova missão aqui" goes in this footer when missions land (ADR 0029 §3). */}
       <div className="thread-pop__foot">

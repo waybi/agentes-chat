@@ -4,13 +4,15 @@ import {
   useMarkAllThreadsRead,
   useMissionList,
   useThreadList,
+  useThreadMutation,
   useUnreadThreads,
 } from "@agenteschat/client";
 import { threadWorkState } from "@agenteschat/client/lib/agent-work";
+import { errorText } from "@agenteschat/client/lib/errors";
 import { relativeTime } from "@agenteschat/client/lib/format";
 import { previewBody } from "@agenteschat/client/lib/message-body";
 import { can } from "@agenteschat/client/lib/permissions";
-import { threadStatus, threadTitle } from "@agenteschat/client/lib/threads";
+import { isStalePlaceholderThread, threadStatus, threadTitle } from "@agenteschat/client/lib/threads";
 import {
   AvatarStack,
   BulkBar,
@@ -23,6 +25,7 @@ import {
   FilterToggle,
   GroupHeading,
   Icon,
+  InlineName,
   MenuItem,
   MenuSeparator,
   MoreMenu,
@@ -85,6 +88,7 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
   const [openId, setOpenId] = useOpenParam();
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const [newMission, setNewMission] = useState(false);
+  const [staleOpen, setStaleOpen] = useState(false);
   // Channel groups folded by the person (this visit only).
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const toggleGroup = (key: string) =>
@@ -119,6 +123,18 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
   const markAllRead = useMarkAllThreadsRead(org.id);
   const selected = threads.filter((x) => picked.has(x.id));
   const filtered = Boolean(channel.length || agent.length || needsYou || mine || query);
+  const foldStale = tab === "all" && !filtered;
+  const { activeThreads, staleThreads } = useMemo(() => {
+    if (!foldStale) return { activeThreads: threads, staleThreads: [] as ThreadInfo[] };
+    const active: ThreadInfo[] = [];
+    const stale: ThreadInfo[] = [];
+    for (const thread of threads) {
+      if (isStalePlaceholderThread(thread)) stale.push(thread);
+      else active.push(thread);
+    }
+    return { activeThreads: active, staleThreads: stale };
+  }, [foldStale, threads]);
+  const manageableStale = useMemo(() => staleThreads.filter((x) => x.canManage), [staleThreads]);
   // No thread anywhere yet: the empty state alone, with no search or filters over a list of nothing.
   const nothingYet = tab === "all" && !filtered && list.isSuccess && threads.length === 0;
   const clearFilters = () => {
@@ -337,7 +353,7 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
             )}
             {threads.length > 0 && (
               <div className="ac-groups threads-groups" data-selecting={picked.size > 0 || undefined}>
-                {byPlace(threads).map((group) => {
+                {byPlace(activeThreads).map((group) => {
                   const shut = collapsed.has(group.key);
                   const label = group.dm ? t("threads.dms") : `#${group.name}`;
                   const ids = group.threads.map((x) => x.id);
@@ -394,6 +410,50 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
                     </section>
                   );
                 })}
+                {staleThreads.length > 0 && (
+                  <section
+                    className="threads-group threads-stale-tray"
+                    aria-label={t("threads.staleTray.label", { count: staleThreads.length })}
+                  >
+                    <div className="threads-stale-tray__bar">
+                      <button
+                        type="button"
+                        className="threads-stale-tray__toggle"
+                        aria-expanded={staleOpen}
+                        onClick={() => setStaleOpen((prev) => !prev)}
+                      >
+                        <Icon name="chevronDown" size={14} className="threads-group__chev" />
+                        <span>{t("threads.staleTray.label", { count: staleThreads.length })}</span>
+                      </button>
+                      {manageableStale.length > 0 && (
+                        <Button
+                          size="xs"
+                          variant="ghost"
+                          icon="archiveBox"
+                          onClick={() => controls.request(manageableStale, "archive")}
+                        >
+                          {t("threads.staleTray.archiveAll")}
+                        </Button>
+                      )}
+                    </div>
+                    {staleOpen && (
+                      <div className="list-card">
+                        {staleThreads.map((thread) => (
+                          <ThreadRow
+                            key={thread.id}
+                            thread={thread}
+                            open={thread.id === openId}
+                            picked={picked.has(thread.id)}
+                            onOpen={() => setOpenId(openId === thread.id ? null : thread.id)}
+                            onGo={() => go(thread)}
+                            onPick={() => toggle(thread.id)}
+                            onAction={(action) => controls.request([thread], action)}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                )}
               </div>
             )}
           </Refreshing>
@@ -501,8 +561,17 @@ function ThreadRow({
   onAction: (action: RowAction) => void;
 }) {
   const { t, i18n } = useTranslation();
+  const { org } = useOrg();
   const actors = useActors();
-  const title = threadTitle(thread, actors.dir.mentionName);
+  const toast = useToast();
+  const mutation = useThreadMutation(org.id);
+  const [editing, setEditing] = useState(false);
+  const [savingTitle, setSavingTitle] = useState<string | null>(null);
+  const stale = isStalePlaceholderThread(thread);
+  const rawTitle = threadTitle(thread);
+  const titled = threadTitle(thread, actors.dir.mentionName);
+  const title = savingTitle ?? (titled || (stale ? t("threads.untitledBackground") : thread.rootText));
+  const canRename = thread.canManage && thread.state !== "archived";
   const people = actorsOf(thread);
   const last = thread.lastMessage;
   const more = t("threads.more", { title });
@@ -510,18 +579,28 @@ function ThreadRow({
   const lead = leadOf(thread);
   const status = threadStatus(thread);
   const unread = thread.unread ?? 0;
-  // The agent at it wears its aura on its face here, the row's lead's or else its own in the stack, and the tag says
-  // it in words (ADR 0084 §26).
   const worker =
     thread.state === "open" && threadWorkState(thread) === "working"
       ? (thread.worker ?? thread.mission?.agentId ?? null)
       : null;
   const leadWorks = lead.type === "agent" && lead.id === worker;
-  // The tag shows only what asks for something: open and quiet shows nothing.
+  const commitRename = (typed: string) => {
+    const next = typed.replace(/\s+/g, " ").trim();
+    if (!next || next === rawTitle) return;
+    setSavingTitle(next);
+    mutation.mutate(
+      { type: "update", thread, patch: { title: next } },
+      {
+        onError: (error) => toast.show(errorText(t, error), "error"),
+        onSettled: () => setSavingTitle(null),
+      },
+    );
+  };
+  // The tag shows only what asks for something, or "No updates yet" for stale background stubs.
   const tag =
     thread.mission && thread.state === "open" ? (
       <MissionStatusChip status={missionSummaryStatusKey(thread.mission, thread.working)} />
-    ) : status !== "open" || thread.wait ? (
+    ) : status !== "open" || thread.wait || stale ? (
       <ThreadStatusChip thread={thread} />
     ) : thread.suggestedResolved && thread.canManage ? (
       <button
@@ -539,10 +618,11 @@ function ThreadRow({
     <article
       className={cx("thread-row", open && "is-open", picked && "is-picked")}
       aria-label={title}
-      data-dim={thread.state !== "open" || undefined}
+      data-dim={thread.state !== "open" || stale || undefined}
+      data-stale={stale || undefined}
       data-unread={unread > 0 || undefined}
       onClick={(e) => {
-        if ((e.target as HTMLElement).closest("button, a, [role=checkbox], [role=menu]")) return;
+        if (editing || (e.target as HTMLElement).closest("button, a, input, [role=checkbox], [role=menu]")) return;
         onOpen();
       }}
     >
@@ -560,9 +640,20 @@ function ThreadRow({
       </span>
       <div className="thread-row__title">
         <span className="thread-row__head">
-          <button type="button" className="thread-row__name" onClick={onOpen}>
-            {title}
-          </button>
+          {editing ? (
+            <InlineName
+              className="thread-row__input"
+              value={rawTitle}
+              maxLength={200}
+              aria-label={t("threads.view.titleLabel")}
+              onSave={commitRename}
+              onDone={() => setEditing(false)}
+            />
+          ) : (
+            <button type="button" className="thread-row__name" onClick={onOpen}>
+              {title}
+            </button>
+          )}
           {unread > 0 && <UnreadCount count={unread} quiet />}
         </span>
         {thread.mission ? (
@@ -572,7 +663,8 @@ function ThreadRow({
             {missionAgent ? ` · ${missionAgent}` : ""}
           </span>
         ) : (
-          last && (
+          last &&
+          !stale && (
             <span className="thread-row__last">
               {t("threads.lastLine", {
                 name: actors.name(lastActor(last.author)),
@@ -599,36 +691,55 @@ function ThreadRow({
           {people.length > 3 && <span className="thread-row__more">+{people.length - 3}</span>}
         </span>
         <span className="thread-row__ago">{relativeTime(t, i18n.language, thread.lastActivityAt)}</span>
-        <span className="thread-row__actions">
-          {quickActions(thread).map((a) => (
-            <Button
-              key={a}
-              size="sm"
-              variant="ghost"
-              iconOnly
-              icon={ACTION_ICON[a]}
-              className="thread-row__quick"
-              aria-label={t(`threads.actions.${a}`)}
-              title={t(`threads.actions.${a}`)}
-              onClick={() => onAction(a)}
-            />
-          ))}
-          <MoreMenu label={more}>
-            <MenuItem icon="external" onSelect={onGo}>
-              {thread.state === "archived" ? t("threads.read") : t("threads.open")}
-            </MenuItem>
-            {quickActions(thread).length > 0 && <MenuSeparator />}
+        {!editing && (
+          <span className="thread-row__actions">
+            {canRename && (
+              <Button
+                size="sm"
+                variant="ghost"
+                iconOnly
+                icon="edit"
+                className="thread-row__quick"
+                aria-label={t("threads.view.rename")}
+                title={t("threads.view.rename")}
+                onClick={() => setEditing(true)}
+              />
+            )}
             {quickActions(thread).map((a) => (
-              <MenuItem key={a} icon={ACTION_ICON[a]} onSelect={() => onAction(a)}>
-                {t(`threads.actions.${a}`)}
-              </MenuItem>
+              <Button
+                key={a}
+                size="sm"
+                variant="ghost"
+                iconOnly
+                icon={ACTION_ICON[a]}
+                className="thread-row__quick"
+                aria-label={t(`threads.actions.${a}`)}
+                title={t(`threads.actions.${a}`)}
+                onClick={() => onAction(a)}
+              />
             ))}
-            <MenuSeparator />
-            <MenuItem icon="check" onSelect={onPick}>
-              {picked ? t("threads.unpick") : t("threads.pickShort")}
-            </MenuItem>
-          </MoreMenu>
-        </span>
+            <MoreMenu label={more}>
+              <MenuItem icon="external" onSelect={onGo}>
+                {thread.state === "archived" ? t("threads.read") : t("threads.open")}
+              </MenuItem>
+              {canRename && (
+                <MenuItem icon="edit" onSelect={() => setEditing(true)}>
+                  {t("threads.view.rename")}
+                </MenuItem>
+              )}
+              {quickActions(thread).length > 0 && <MenuSeparator />}
+              {quickActions(thread).map((a) => (
+                <MenuItem key={a} icon={ACTION_ICON[a]} onSelect={() => onAction(a)}>
+                  {t(`threads.actions.${a}`)}
+                </MenuItem>
+              ))}
+              <MenuSeparator />
+              <MenuItem icon="check" onSelect={onPick}>
+                {picked ? t("threads.unpick") : t("threads.pickShort")}
+              </MenuItem>
+            </MoreMenu>
+          </span>
+        )}
       </div>
     </article>
   );

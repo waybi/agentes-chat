@@ -12029,8 +12029,15 @@ export const en = {
       /** A follow-up an agent set here (`followUps.when`). */
       later: "Follow-up {{when}}",
       open: "Open",
+      stale: "No updates yet",
       closed: "Closed",
       archived: "Archived",
+    },
+    untitledBackground: "Untitled background topic",
+    staleTray: {
+      label_one: "{{count}} empty background topic folded",
+      label_other: "{{count}} empty background topics folded",
+      archiveAll: "Archive all",
     },
     actions: {
       close: "Close",
