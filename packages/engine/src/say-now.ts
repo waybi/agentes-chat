@@ -29,7 +29,7 @@ const { agentRuns, agentRunSteps, messages } = schema;
 export const SAY_NOW_TOOL = "say_now";
 
 /** The line is short: one sentence or two, never a report. */
-export const SAY_NOW_MAX = 200;
+export const SAY_NOW_MAX = 400;
 
 /** A call of `say_now`, by its name as a computer brain's bridge or the gateway records it. */
 export const isSayNow = (name: string) => name === SAY_NOW_TOOL || name.endsWith(`__${SAY_NOW_TOOL}`);

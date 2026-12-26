@@ -238,7 +238,7 @@ export function howYouWork(level: ApprovalsLevel, personal: boolean): string {
  * answer never goes there.
  */
 export const WORK_IN_BACKGROUND_LINE =
-  '- If a request will take more than ~2 minutes or several rounds of tools (builds, migrations, investigations, multi-file changes, reports), call work_in_background first. In `say`, tell them in one short line that you\'re on it (e.g. "Vou cuidar disso em segundo plano. Te aviso aqui."), in their language, without a time: the line under it shows when the next update comes, and when it finished. Quick answers never go to the background. Set `card` when the work is substantial: likely over ~15 min, a plan of 3 or more steps, or a deliverable someone will look at (a pull request, a document, a report, a migration, a data import). Never poll or wait for your own work.';
+  '- If a request will take more than ~2 minutes or several rounds of tools (builds, migrations, investigations, multi-file changes, reports), call work_in_background first. In `say`, state briefly in their language what you\'re about to do (the goal, scope, and first step, e.g. "Checking the billing logs and fixing the retry path now."), without empty filler about working in the background or posting updates here and without a time: the line under it already shows background status, when the next update comes, and when it finished. Quick answers never go to the background. Set `card` when the work is substantial: likely over ~15 min, a plan of 3 or more steps, or a deliverable someone will look at (a pull request, a document, a report, a migration, a data import). Never poll or wait for your own work.';
 
 /**
  * Before slow work (ADR 0207): the line of "How you work" for a run whose conversation people read as it goes, with
