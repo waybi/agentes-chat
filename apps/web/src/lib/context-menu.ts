@@ -11,7 +11,8 @@ import { STORAGE_KEYS, storage } from "./storage";
  */
 export type MenuEntry =
   | { kind: "item"; id: string; label: string; icon?: IconName; danger?: boolean; disabled?: boolean; run: () => void }
-  | { kind: "header"; label: string }
+  /** `plain`: a line about what the menu is of, under its name, as it is written. */
+  | { kind: "header"; label: string; plain?: boolean }
   | { kind: "separator" }
   | {
       kind: "reactions";
@@ -81,11 +82,13 @@ export function toSystem(entries: MenuEntry[]): { items: SystemItem[]; runs: Map
 
 /**
  * Where the system's menu keeps its place: typing (spelling, paste) and, in the browser, links, images, video and
- * code (open in a new tab, copy the address, save the image).
+ * code (open in a new tab, copy the address, save the image). Not inside something whose own menu is its whole point
+ * (`data-own-menu`: a call's tile, whose face is a picture and whose camera is a video).
  */
 export function keepsSystemMenu(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   if (inTextField(target)) return true;
+  if (target.closest("[data-own-menu]")) return false;
   return !inDesktopApp() && Boolean(target.closest("a[href], img, video, pre, code"));
 }
 
@@ -185,11 +188,13 @@ export const contextMenusOn = () => show !== null;
 
 /**
  * `onContextMenu` for something with its own menu (a message, a channel): the innermost one wins, and
- * typing or selected text keep the system's menu.
+ * typing or selected text keep the system's menu. Only on the thing itself: React hands it the right clicks in what it
+ * opened over the page too (a dialog), whose words are not its own.
  */
 export function contextMenuHandler(build: (e: MouseEvent) => MenuEntry[]) {
   return (e: MouseEvent) => {
     if (e.defaultPrevented || !contextMenusOn() || keepsSystemMenu(e.target)) return;
+    if (e.target instanceof Node && !e.currentTarget.contains(e.target)) return;
     // A long press on touch fires `contextmenu` too: the row's own long press answers it (`Message` `menu`).
     if ((e.nativeEvent as PointerEvent).pointerType === "touch" || matchesNow(TOUCH)) return;
     const entries = build(e);
@@ -232,11 +237,17 @@ export async function copyText(text: string, done: () => void, failed?: () => vo
 export async function asPng(blob: Blob): Promise<Blob> {
   if (blob.type === "image/png") return blob;
   const bitmap = await createImageBitmap(blob);
-  const canvas = document.createElement("canvas");
-  canvas.width = bitmap.width;
-  canvas.height = bitmap.height;
-  canvas.getContext("2d")?.drawImage(bitmap, 0, 0);
+  const png = drawnPng(bitmap, bitmap.width, bitmap.height);
   bitmap.close();
+  return png;
+}
+
+/** A picture already decoded, on screen or not, as PNG in its own size. */
+export function drawnPng(picture: CanvasImageSource, w: number, h: number): Promise<Blob> {
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  canvas.getContext("2d")?.drawImage(picture, 0, 0, w, h);
   return new Promise((resolve, reject) =>
     canvas.toBlob((png) => (png ? resolve(png) : reject(new Error("png"))), "image/png"),
   );

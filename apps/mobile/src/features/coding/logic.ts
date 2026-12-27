@@ -1,5 +1,94 @@
-import { type CodeChangeStatus, type CodeSession, isLocalPlace } from "@agenteschat/client";
+import {
+  type AgentCoding,
+  type CodeChangeStatus,
+  type CodeSession,
+  type CodingProvider,
+  type CodingTarget,
+  codingAppLabel,
+  codingApps,
+  codingIndicator,
+  codingTargets,
+  defaultCodingConnection,
+  isCodingApp,
+  isLocalPlace,
+  type OpenConversationThread,
+  readyCodingApps,
+} from "@agenteschat/client";
+import { threadMessageCount, threadTitle } from "@agenteschat/client/lib/threads";
+import type { TFunction } from "i18next";
 import { chatHref } from "../links/logic";
+
+export { type CodingRoot, codingRequest, codingRoot, codingStatus } from "@agenteschat/client";
+
+/** An app name from a link must never put a trusted logo on an address from that link. */
+export function codingAddress(app: unknown, initialUrl: string, team: boolean) {
+  if (!team || initialUrl || !isCodingApp(app)) return null;
+  const info = codingApps[app];
+  return info.target === "mcp" ? { ...info, id: app } : null;
+}
+
+/** In automatic mode suggest an app only if a single app is advertised. A computer alone doesn't imply an installed CLI. */
+export function codingExampleApp(settings: AgentCoding, provider: CodingProvider | null) {
+  if (provider) return codingTargets(settings, provider).length ? provider : null;
+  const apps = readyCodingApps(settings);
+  return apps.length === 1 ? apps[0] : null;
+}
+
+/** Return from the connection screen with the draft intact. Never carry a project to a different connection. */
+export function codingResume(settings: AgentCoding, draft: CodingTarget): CodingTarget {
+  const targets = codingTargets(settings, draft.provider);
+  if (targets.some((target) => target.id === draft.connectionId)) return draft;
+  const connectionId = draft.connectionId ? null : defaultCodingConnection(settings, draft.provider);
+  return { provider: draft.provider, connectionId, projectId: null };
+}
+
+/** A conversation list is informational. Only the full task establishes who can answer. */
+export function openThreadLine(t: TFunction, { thread, task }: OpenConversationThread) {
+  const label =
+    thread?.title?.trim() || task?.title?.trim() || (thread && threadTitle(thread)) || t("mobile.chat.thread");
+  if (task?.provider && task.state) {
+    const signal = codingIndicator({ ...task, state: task.state }, true);
+    return {
+      label,
+      sub: [codingAppLabel(task.provider), t(signal.key)].join(" · "),
+      attention: signal.tone === "attention",
+      provider: task.provider,
+    };
+  }
+  const sub = thread?.needsYou
+    ? t("threads.status.needsYou")
+    : thread?.working
+      ? t("threads.status.working")
+      : thread?.wait
+        ? t(`threads.status.${thread.wait}`)
+        : thread
+          ? t("threads.messages", { count: threadMessageCount(thread) })
+          : t("threads.status.open");
+  return { label, sub, attention: !!thread?.needsYou, provider: null };
+}
+
+/** A coding app's session on a screen of its own (ADR 0320): its work, its talk and what changed. */
+export interface SessionOpen {
+  /** Straight to what changed. */
+  review?: boolean;
+  /** Straight to this step (its position). */
+  at?: number | undefined;
+  /** To look at only: the conversation it is in takes no more messages. */
+  readOnly?: boolean;
+  /** The thread it was started from. */
+  thread?: { channelId: string; rootId: string } | null;
+}
+export function codingSessionHref(id: string, { review, at, readOnly, thread }: SessionOpen = {}) {
+  const query = [
+    review ? "review=1" : "",
+    at === undefined ? "" : `at=${at}`,
+    readOnly ? "still=1" : "",
+    thread ? `channel=${thread.channelId}&thread=${thread.rootId}` : "",
+  ].filter(Boolean);
+  return `/session/${id}${query.length ? `?${query.join("&")}` : ""}` as const;
+}
+export const codingChangeHref = (id: string, path: string, readOnly: boolean) =>
+  `/session/${id}/file?path=${encodeURIComponent(path)}${readOnly ? "&still=1" : ""}` as const;
 
 /*
  * Code sessions on the phone (ADR 0215): the web's Code page as pushed screens. The list, a new session, its

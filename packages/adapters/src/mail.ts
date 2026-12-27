@@ -34,6 +34,8 @@ export interface MailSummary {
   id: string;
   threadId?: string;
   folder?: string;
+  /** Every folder the message is in, where one message can be in several (Gmail labels); absent = just `folder`. */
+  folders?: string[];
   from: MailAddress | null;
   to: MailAddress[];
   cc: MailAddress[];
@@ -69,6 +71,8 @@ export interface MailMessage extends MailSummary {
   messageIdHeader?: string;
   references?: string[];
   attachments: MailAttachment[];
+  /** What else a forward carries that `attachment` can't fetch: an email attached to this one, a file set in its text. */
+  attachedToo?: Pick<MailAttachment, "filename" | "size">[];
 }
 
 export interface MailQuery {
@@ -88,6 +92,13 @@ export interface MailQuery {
   limit?: number;
 }
 
+/** A file with its bytes, as an email carries it. */
+export interface MailFile {
+  filename: string;
+  contentType: string;
+  data: Uint8Array;
+}
+
 export interface OutgoingMail {
   /** An address of this mailbox (alias); absent = the mailbox address. */
   from?: string;
@@ -100,16 +111,15 @@ export interface OutgoingMail {
   inReplyTo?: string;
   /** Forward this message (provider id): its text quoted below, its attachments attached. */
   forwardOf?: string;
+  /** Files of ours, beside those of a forwarded message. All of them go, or the email doesn't. */
+  attachments?: MailFile[];
 }
 
 export interface MailProvider {
   listFolders(): Promise<MailFolder[]>;
   search(query: MailQuery): Promise<MailSummary[]>;
   read(id: string): Promise<MailMessage>;
-  attachment(
-    messageId: string,
-    attachmentId: string,
-  ): Promise<{ filename: string; contentType: string; data: Uint8Array }>;
+  attachment(messageId: string, attachmentId: string): Promise<MailFile>;
   /** Saves a draft (never sends). */
   createDraft(mail: OutgoingMail): Promise<{ id: string }>;
   /** Sends, and keeps a copy in the sent folder when the protocol doesn't (IMAP). */
@@ -293,6 +303,8 @@ export interface ComposioClient {
     connectedAccountId: string;
     userId: string;
     query: string | null;
+    /** The watched folder's id (`INBOX`, a Gmail label id, `ALL`); Outlook's trigger ignores it. */
+    folder: string;
   }): Promise<{ triggerId: string }>;
   deleteTrigger(triggerId: string): Promise<void>;
   /** Checks a webhook's signature (Standard Webhooks HMAC) and parses it. */

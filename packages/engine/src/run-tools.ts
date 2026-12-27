@@ -3,28 +3,34 @@ import { PERMISSION_TOOL, type PubSub } from "@agenteschat/adapters";
 import { and, type Database, type Executor, eq, inArray, isNull, type SQL, schema, sql } from "@agenteschat/db";
 import { linkRunActions, publishMessageActions } from "./agent-actions";
 import { announceAgentStatus, followWork } from "./agent-status";
-import { openApprovalCard, publishApproval, supersedeApprovals } from "./approvals";
-import { runAuthorityById } from "./authority";
+import { PLAN_ANSWER_TOOL } from "./ai-accounts/reply";
+import {
+  approvalOriginOf,
+  openApprovalCard,
+  publishApproval,
+  replacedApprovals,
+  supersedeApprovals,
+} from "./approvals";
+import { authorityOfRun, mailFed } from "./authority";
 import type { BrainTool, ToolResult } from "./brains/types";
+import { CALL_PERSON_TOOL } from "./calls/tool-names";
+import { withCallSignal } from "./cancel";
 import { readableChannelIds } from "./channels";
 import { codeSessionContext } from "./code-sessions";
 import { type CodeSuggestion, codeSuggestionOf } from "./code-suggestions";
 import { isConfidential, threadIsConfidential } from "./confidential";
-import {
-  announceConsultationChange,
-  asksThroughAsker,
-  consultationCardThread,
-  consultationOrigin,
-} from "./consultations";
+import { announceConsultationChange, asksThroughAsker, cardOrigin } from "./consultations";
 import { APPROVAL_PAUSE_NEXT, getChannelCached } from "./context";
+import { stripInvisible } from "./email/inert";
 import { NotFoundError } from "./errors";
 import { type MemoryUpdate, publishChannelEvent, publishMessageCreated, takeStepWords } from "./events";
 import { type PendingFeedbackOffer, pendingFeedbackOfferOf } from "./feedback-offers";
-import { pgSafeStringify } from "./format";
+import type { ContactOffer } from "./feedback-tools";
+import { inertLinks, pgSafeStringify } from "./format";
 import type { Judge } from "./judge";
 import { queueLiveActivityRun } from "./live-activity-queue";
 import { appPageLink, messageLink } from "./message-links";
-import { insertMessage, type Message, messageView } from "./messages";
+import { insertMessage, type Message, messageView, workRequest } from "./messages";
 import { notifyMissionApproval } from "./mission-tools";
 import { notifyQuestion } from "./notification-producers";
 import {
@@ -41,18 +47,27 @@ import { PASS_TOOL } from "./reply-policy";
 import { routineBriefOf } from "./routine-brief";
 import { BOUNDARY_IN_FLIGHT, heldHereIds } from "./run-inbox";
 import { type RunRow, runColumns } from "./run-state";
-import type { BridgeIdentity } from "./run-tool-tokens";
+import { type BridgeIdentity, runTokenRevoked } from "./run-tool-tokens";
 import { type AgentRun, replyThreadOf } from "./runs";
 import { isSayNow, type SaidNow } from "./say-now";
 import { publishSecret, type SecretRequestRow, secretLabelOf, secretRequestView, syncSecretMessage } from "./secrets";
 import type { SurfaceViewRef } from "./surfaces/views";
 import { artifactToolDetail, promptAnswer, promptPoll, toolCode, toolCommand, toolDetail } from "./tool-detail";
 import { directoryRole, HARNESS_PREFIX, ON_DEMAND_USE, resolveDirectoryTool } from "./tools/directory";
-import { type Approval, type InvokeResult, isSensitive, type ToolGateway } from "./tools/gateway";
+import {
+  type Approval,
+  emailLine,
+  type InvokeResult,
+  isSensitive,
+  TASK_CANT_ASK,
+  type ToolGateway,
+} from "./tools/gateway";
 import { TurnLoopGuard } from "./tools/loop-guard";
 import { WIDGET_UP_FRONT_MAX, widgetUpFront, withWhy } from "./tools/run-policy";
-import type { ToolContext, ToolDefinition, ToolOutput } from "./tools/types";
+import type { LeftCommand, ToolContext, ToolDefinition, ToolOutput } from "./tools/types";
+import { WEB_READ_TOOLS } from "./web-tools";
 import { withWikiLinks } from "./wiki-links";
+import { lockWorkPlace } from "./work-thread";
 
 const { agentRuns, agents, agentWorks, approvals, agentQuestions, secretRequests, machineTasks, messages } = schema;
 
@@ -134,6 +149,8 @@ export interface ToolSideEffects {
   reacted?: boolean;
   /** It sent a GIF or its sticker (`send_gif`, `send_sticker`, ADR 0091): an empty final reply posts nothing. */
   mediaSent?: boolean;
+  /** What `post_message` posted at its own conversation's top level: its reply, so saying it again posts nothing. */
+  repliedHere?: string;
   /** A mission `report` card was posted: it is the answer, an empty final reply posts nothing. */
   reported?: boolean;
   /** Nobody called it by name and it called `pass` (reply-policy.ts): the run ends without a message. */
@@ -152,8 +169,12 @@ export interface ToolSideEffects {
   tasks?: HandedTask[];
   /** Routine runs it started (`run_routine_now`): each one's card on its reply (`meta.routineRuns`). */
   routineRuns?: StartedRoutineRun[];
+  /** Widgets it made (`create_widget`, ADR 0324 §6): each one drawn on its reply for whoever sees its board. */
+  widgets?: MadeWidget[];
   /** A report it offered about the app (`offer_feedback`, ADR 0160 §12), for its next reply (`meta.feedbackOffer`). */
   feedbackOffer?: PendingFeedbackOffer;
+  /** A Contact us button for its next reply (`offer_contact_us`, `meta.contactOffer`). */
+  contactOffer?: ContactOffer;
   /** A call refused for a switch off on its computer (`ToolOffError`): its reply's one-click card (`meta.toolOff`). */
   toolOff?: { machineId: string; tool: string };
   /** The line it told them on the way (`say_now`, ADR 0207): never its reply, which it still owes. */
@@ -170,6 +191,20 @@ export interface StartedRoutineRun {
   routineId: string;
   runId: string;
 }
+
+/**
+ * A widget an agent made in a conversation, as its reply carries it (`meta.widgets`): its ids, read again by the apps,
+ * and the size it was made at, so the reply holds its room while the widget loads.
+ */
+export interface MadeWidget {
+  id: string;
+  dashboardId: string;
+  w?: number;
+  h?: number;
+}
+
+/** The most widgets one reply draws. */
+export const REPLY_WIDGETS_MAX = 4;
 
 /** A task handed on, as a reply's chip reads it: the task, its agent and its conversation's root (the thread). */
 export interface HandedTask {
@@ -264,6 +299,10 @@ export type ArtifactLink = {
   id: string;
   version: number;
   title: string;
+  /** Only on the pending reply: an attached choice card already asks the person (ADR 0124). */
+  waitsForChoice?: true;
+  /** Only on the pending reply: an attached vote waits for people's picks. */
+  waitsForVotes?: true;
   /** A picture's size (`pictureSize`): its card's box before it loads. */
   width?: number;
   height?: number;
@@ -329,6 +368,7 @@ export function absorbToolData(t: ToolSideEffects, data: Record<string, unknown>
   if (suggestion) t.codeSuggestion = suggestion;
   if (data.reacted) t.reacted = true;
   if (data.mediaSent) t.mediaSent = true;
+  if (typeof data.repliedHere === "string") t.repliedHere = data.repliedHere.trim();
   if (data.reported) t.reported = true;
   // Only the `pass` tool's `{ reason }` (reply-policy.ts) ends the run without a message: a phone flow's `passed` says
   // whether its test did, and never swallows the reply.
@@ -376,8 +416,19 @@ export function absorbToolData(t: ToolSideEffects, data: Record<string, unknown>
     const ref = { routineId: started.routineId, runId: started.runId };
     t.routineRuns = [...(t.routineRuns ?? []).filter((r) => r.runId !== ref.runId), ref];
   }
+  const made = data.madeWidget as Partial<MadeWidget> | undefined;
+  if (typeof made?.id === "string" && typeof made.dashboardId === "string") {
+    const ref: MadeWidget = {
+      id: made.id,
+      dashboardId: made.dashboardId,
+      ...(typeof made.w === "number" && typeof made.h === "number" ? { w: made.w, h: made.h } : {}),
+    };
+    t.widgets = [...(t.widgets ?? []).filter((w) => w.id !== ref.id), ref].slice(-REPLY_WIDGETS_MAX);
+  }
   const offer = pendingFeedbackOfferOf(data.feedbackOffer);
   if (offer) t.feedbackOffer = offer;
+  const contact = data.contactOffer as Partial<ContactOffer> | undefined;
+  if (typeof contact?.forUserId === "string") t.contactOffer = { forUserId: contact.forUserId };
   const off = data.toolOff as { machineId?: unknown; tool?: unknown } | undefined;
   if (off && typeof off.machineId === "string" && typeof off.tool === "string")
     t.toolOff = { machineId: off.machineId, tool: off.tool };
@@ -404,6 +455,7 @@ export function mergeToolEffects(t: ToolSideEffects, e: ToolSideEffects | null |
   if (e.codeSuggestion) t.codeSuggestion = e.codeSuggestion;
   if (e.reacted) t.reacted = true;
   if (e.mediaSent) t.mediaSent = true;
+  if (e.repliedHere) t.repliedHere = e.repliedHere;
   if (e.reported) t.reported = true;
   if (e.passed) t.passed = e.passed;
   if (e.repo) t.repo = e.repo;
@@ -413,7 +465,9 @@ export function mergeToolEffects(t: ToolSideEffects, e: ToolSideEffects | null |
   if (e.phone?.length) t.phone = withTrail(t.phone, e.phone);
   if (e.tasks?.length) t.tasks = [...(t.tasks ?? []), ...e.tasks];
   if (e.routineRuns?.length) t.routineRuns = [...(t.routineRuns ?? []), ...e.routineRuns];
+  if (e.widgets?.length) t.widgets = [...(t.widgets ?? []), ...e.widgets].slice(-REPLY_WIDGETS_MAX);
   if (e.feedbackOffer) t.feedbackOffer = e.feedbackOffer;
+  if (e.contactOffer) t.contactOffer = e.contactOffer;
   if (e.toolOff) t.toolOff = e.toolOff;
   if (e.saidNow?.length) t.saidNow = [...(t.saidNow ?? []), ...e.saidNow];
   if (e.views?.length) t.views = e.views.reduce(withView, t.views ?? []);
@@ -427,6 +481,7 @@ const hasEffects = (e: ToolSideEffects) =>
       e.codeSuggestion ||
       e.reacted ||
       e.mediaSent ||
+      e.repliedHere ||
       e.reported ||
       e.passed ||
       e.repo ||
@@ -436,7 +491,9 @@ const hasEffects = (e: ToolSideEffects) =>
       e.phone?.length ||
       e.tasks?.length ||
       e.routineRuns?.length ||
+      e.widgets?.length ||
       e.feedbackOffer ||
+      e.contactOffer ||
       e.toolOff ||
       e.saidNow?.length ||
       e.views?.length,
@@ -468,7 +525,20 @@ async function recordBridgeEffects(
   const update = outcome.type === "result" ? absorbToolData(effects, outcome.output.data) : null;
   // Its line on the way (`say_now`, ADR 0207) is talk, never counted as work done.
   const executed = outcome.type === "result" && !isSayNow(call.name) ? 1 : 0;
-  if (!hasEffects(effects) && executed === 0) return;
+  if (!hasEffects(effects)) {
+    if (executed === 0) return;
+    // The usual call leaves nothing to merge: counted in place, the transcript (tens of KB) never leaving the database.
+    const calls = sql`${agentRuns.transcript} -> ${BRIDGE_CALLS}::text`;
+    await deps.db
+      .update(agentRuns)
+      .set({
+        transcript: sql`${agentRuns.transcript} || jsonb_build_object(${BRIDGE_CALLS}::text,
+          case when jsonb_typeof(${calls}) = 'number' then (${calls})::int else 0 end + ${executed}::int)`,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(agentRuns.id, run.id), sql`jsonb_typeof(${agentRuns.transcript}) = 'object'`));
+    return;
+  }
   await deps.db.transaction(async (tx) => {
     const [row] = await tx
       .select({ transcript: agentRuns.transcript })
@@ -701,12 +771,13 @@ export async function invokeWithChip(
   const words = takeStepWords(where.runId);
   // The agent's browser, desktop and phones are ours on every brain (a computer brain's open names its site too, its
   // phone call the phone), and so is the computer's permission check, which only exists on the bridge: its line says
-  // the command it checked.
+  // the command it checked. The public web's tools are ours too: a connected app's names carry its own prefix.
   const screen = screenTool(use.name)?.tool;
+  const own = use.name === PERMISSION_TOOL || WEB_READ_TOOLS.has(use.name);
   const prompt = use.name === PERMISSION_TOOL;
   const detail = screen
     ? toolDetail(screen, input)
-    : prompt
+    : own
       ? toolDetail(use.name, input)
       : builtIn
         ? (toolDetail(use.name, input) ??
@@ -744,8 +815,11 @@ export async function invokeWithChip(
     });
   return scope.tools.invoke(ctx, call).then(
     async (outcome) => {
+      // A managed launch has already gone through the normal action audit, even when it needs a model.
+      const ask = outcome.type === "result" && outcome.output.waitForAnswer;
+      const modelQuestion = ask && ask.kind === "coding" ? ask : null;
       await ended(
-        outcome.type !== "result"
+        outcome.type !== "result" || modelQuestion
           ? { held: true }
           : prompt
             ? promptEnd(outcome.output)
@@ -761,6 +835,7 @@ export async function invokeWithChip(
       if (outcome.type === "result" && outcome.ran && deps.pubsub) {
         await publishApproval({ db: deps.db, pubsub: deps.pubsub }, outcome.ran, "approval.decided").catch(() => {});
       }
+      if (modelQuestion) return { type: "question" as const, why: "", ...modelQuestion };
       return outcome;
     },
     async (error: unknown) => {
@@ -791,9 +866,10 @@ const codeSessionOf = async (
 /**
  * The tool context of an identity. A run: its row (org and agent must match).
  * A mission task (`taskId`): the task's channel and thread, no run (the
- * gateway records no steps), marked as the task's bridge call.
+ * gateway records no steps), marked as the task's bridge call. `read`: the run's
+ * row, when the token's check just read it.
  */
-async function locate(db: Database, id: BridgeIdentity): Promise<Located> {
+async function locate(db: Database, id: BridgeIdentity, read?: RunRow): Promise<Located> {
   if (id.taskId) {
     const [task] = await db
       .select()
@@ -818,10 +894,12 @@ async function locate(db: Database, id: BridgeIdentity): Promise<Located> {
       },
     };
   }
-  const [run] = await db
-    .select(runColumns)
-    .from(agentRuns)
-    .where(and(eq(agentRuns.id, id.runId), eq(agentRuns.orgId, id.orgId), eq(agentRuns.agentId, id.agentId)));
+  const [run] = read
+    ? [read]
+    : await db
+        .select(runColumns)
+        .from(agentRuns)
+        .where(and(eq(agentRuns.id, id.runId), eq(agentRuns.orgId, id.orgId), eq(agentRuns.agentId, id.agentId)));
   if (!run) throw new NotFoundError("Run not found");
   const codeSession = await codeSessionOf(db, run.orgId, run.channelId, run.agentId, { runId: run.id });
   return {
@@ -834,9 +912,10 @@ async function locate(db: Database, id: BridgeIdentity): Promise<Located> {
       channelId: run.channelId,
       threadRootId: run.threadRootId,
       triggerMessageId: run.triggerMessageId,
+      readRun: run,
       ...(codeSession ? { codeSession } : {}),
       replyInThread: run.replyInThread,
-      ...(id.machineId ? { bridge: { machineId: id.machineId } } : {}),
+      ...(id.machineId ? { bridge: { machineId: id.machineId, ...(id.tokenId ? { tokenId: id.tokenId } : {}) } } : {}),
       ...(id.askOnly ? { askOnly: true } : {}),
       ...(run.brain ? { thinksWith: run.brain } : {}),
       // Tools on demand (ADR 0043): the same list the run's turns see.
@@ -853,23 +932,63 @@ const loadedGroupsOf = (state: unknown): string[] | null => {
 };
 
 /**
+ * What a background task outside a mission (`agentTools`) leaves out of the agent's tools, neither listed nor called:
+ * tools that ask a person, or that work from the run, the message or the thread a call comes from (a task has none of
+ * them, and such a call would fail on an empty id).
+ */
+const TASK_HIDDEN_TOOLS: ReadonlySet<string> = new Set([
+  "ask_user",
+  "ask_choices",
+  "ask_location",
+  "request_secret",
+  "request_permission",
+  "request_folder_access",
+  "schedule_action",
+  "schedule_reminder",
+  "cancel_reminder",
+  "list_reminders",
+  "create_routine",
+  "update_routine",
+  "delete_routine",
+  "run_routine_now",
+  "follow_up",
+  "cancel_follow_up",
+  "start_task",
+  "task_status",
+  "cancel_task",
+  "list_tasks",
+  "post_message",
+  "send_dm",
+  "get_summary",
+  "remember",
+  "save_how_to",
+  "upload_file",
+]);
+
+/**
  * The tools of a bridge identity, as `BrainTool[]`: a run's (the Tool Gateway
  * list with its scopes, mission tools when in a mission thread) or a mission
  * task's (its own gateway). `machineId` marks the context as a bridge call.
  * The run's policy applies as for the model loop (`run-policy.ts`): a tool the
  * run may not use isn't listed, and every call is checked again.
+ * `read`: see `locate`.
  */
-export async function bridgeToolsFor(deps: RunToolsDeps, id: BridgeIdentity): Promise<BrainTool[]> {
+export async function bridgeToolsFor(deps: RunToolsDeps, id: BridgeIdentity, read?: RunRow): Promise<BrainTool[]> {
   if (!deps.tools) return [];
-  const { ctx, run } = await locate(deps.db, id);
+  const { ctx, run } = await locate(deps.db, id, read);
+  const behind = run ? authorityOfRun(deps.db, run) : null;
   // A code session's hidden tools are left out by the gateway itself, for every brain (`ctx.codeSession`).
-  const tools = await deps.tools.list(ctx);
+  const all = await deps.tools.list(ctx, run && behind ? { run, authority: behind } : undefined);
+  const tools = id.agentTools ? all.filter((t) => !TASK_HIDDEN_TOOLS.has(t.name)) : all;
   // Our own tools before the connectors': a cap on the list (`MCP_TOOLS_MAX`) only ever drops connector tools.
   const ordered = [...tools.filter((t) => !t.connectionId), ...tools.filter((t) => t.connectionId)];
-  const authority = run ? await runAuthorityById(deps.db, run.orgId, run.id) : null;
-  // The line before slow work (ADR 0207) is in hand from the first round, never behind a computer brain's tool search.
+  const authority = await behind;
+  // In hand from the first round, never behind a computer brain's tool search: the line before slow work (ADR 0207), and
+  // the call a person asked for (ADR 0298), which a quick turn that never searches answers in writing.
   if (!(authority?.kind === "routine" && authority.brief?.widget))
-    return ordered.map((t) => (isSayNow(t.name) ? { ...brainToolOf(t), upFront: true } : brainToolOf(t)));
+    return ordered.map((t) =>
+      isSayNow(t.name) || t.name === CALL_PERSON_TOOL ? { ...brainToolOf(t), upFront: true } : brainToolOf(t),
+    );
   // A widget's refresh (ADR 0135 §5): what it reads with and answers through, in hand from the first round.
   let room = WIDGET_UP_FRONT_MAX;
   return ordered.map((t) => (widgetUpFront(t) && room-- > 0 ? { ...brainToolOf(t), upFront: true } : brainToolOf(t)));
@@ -892,16 +1011,20 @@ function codeOf(content: string, data?: Record<string, unknown>) {
  * (`recordBridgeEffects`), and a gated call (approval, `ask_user`,
  * `request_secret`, a mission tool's own wait) suspends the run
  * (`suspendRunForTool`). A mission task's tools are never gated (their waits
- * are the mission's own).
+ * are the mission's own). `read`: see `locate`.
  */
 export async function invokeToolForRun(
   deps: RunToolsDeps,
   id: BridgeIdentity,
   call: { id: string; name: string; input: unknown },
+  read?: RunRow,
 ): Promise<BridgeCallResult> {
   const tools = deps.tools;
   if (!tools) return { result: { content: "No tools are available in this run.", isError: true }, code: "tool.none" };
-  const { ctx, run } = await locate(deps.db, id);
+  if (id.agentTools && TASK_HIDDEN_TOOLS.has(call.name)) {
+    return { result: { content: `Unknown tool ${call.name}`, isError: true }, code: "tool.unknown" };
+  }
+  const { ctx, run } = await locate(deps.db, id, read);
   const guardedCtx: ToolContext = { ...ctx, loopGuard: bridgeLoopGuardFor(id) };
   const input = (
     call.input && typeof call.input === "object" && !Array.isArray(call.input) ? call.input : {}
@@ -909,12 +1032,15 @@ export async function invokeToolForRun(
   const where = run ? runWhere(run) : null;
   const use = { id: call.id, name: call.name, input };
   const outcome = where
-    ? await invokeWithChip({ deps, tools, ctx: guardedCtx, where, turnTools: null }, use)
+    ? await withCallSignal(where.runId, (signal) =>
+        invokeWithChip({ deps, tools, ctx: { ...guardedCtx, signal }, where, turnTools: null }, use),
+      )
     : await tools.invoke(guardedCtx, { toolUseId: call.id, name: call.name, input });
   if (run && where) await recordBridgeEffects(deps, run, where, use, outcome);
   const wait = outcome.type === "result" && !outcome.output.isError ? waitOf(outcome.output.data) : null;
   const suspend = async (pause: RunPause, r: RunRow): Promise<BridgeCallResult> => {
-    const result = await suspendRunForTool(deps, r, { id: call.id, name: call.name }, pause);
+    const from = { id: call.id, name: call.name, ...(id.tokenId ? { tokenId: id.tokenId } : {}) };
+    const result = await suspendRunForTool(deps, r, from, pause);
     return result.isError ? { result, code: "bridge.run_not_running" } : { result };
   };
   if (wait && run) {
@@ -935,9 +1061,39 @@ export async function invokeToolForRun(
     };
   }
   if (!run) {
+    if (id.taskId) return { result: { content: TASK_CANT_ASK, isError: true }, code: "task.needs_person" };
     return { result: { content: "This call can't wait for a person here.", isError: true }, code: "tool.not_allowed" };
   }
   return suspend(outcome, run);
+}
+
+/**
+ * The end of a call (`invokeToolForRun`) whose process is gone, from the command it left running, now over: its result
+ * and effects on the run, and its line in the chat ended. Null: the run has no such call open.
+ */
+export async function finishToolForRun(
+  deps: RunToolsDeps,
+  id: BridgeIdentity,
+  call: { id: string; name: string; input: unknown },
+  left: LeftCommand,
+  read?: RunRow,
+): Promise<BridgeCallResult | null> {
+  const { ctx, run } = await locate(deps.db, id, read);
+  const outcome = run ? await deps.tools?.finishLeft(ctx, call.id, left) : null;
+  if (!run || outcome?.type !== "result") return null;
+  const { output } = outcome;
+  await publishChannelEvent(deps.pubsub, {
+    type: "agent.tool",
+    ...runWhere(run),
+    tool: null,
+    toolUseId: call.id,
+    ...endFields({ failed: output.isError === true }),
+  });
+  await recordBridgeEffects(deps, run, runWhere(run), call, outcome);
+  return {
+    result: { content: output.content, ...(output.isError ? { isError: true } : {}) },
+    ...(output.isError ? { code: codeOf(output.content, output.data) } : {}),
+  };
 }
 
 /**
@@ -968,8 +1124,8 @@ export interface PauseRequests {
     /** The person the agent said it is for; else `impliedAddressee` reads it from the run. */
     requestedForUserId?: string | null;
     why?: string;
-    /** `location`: `ask_location`, the person shares their location once (ADR 0277). */
-    kind?: "location";
+    /** Only the requester may give a location, choose a skill audience or select a coding model. */
+    kind?: "location" | "skill" | "coding";
   }[];
   secretRequestIds: string[];
 }
@@ -1074,17 +1230,35 @@ export async function postPauseCards(tx: Executor, run: RunRow, requests: PauseR
   // A question is answered by a reply where it was asked: in a confidential thread (ADR 0190) that is under its
   // root. The message that asked carries the thread's mark, and only then is the thread's row read.
   const confidential = isConfidential(trigger?.meta) && (await threadIsConfidential(tx, run.orgId, run.threadRootId));
-  const home = brief?.deliverTo ?? { channelId: run.channelId, threadId: replyThreadOf({ ...run, confidential }) };
+  // Whoever acquires the run first either moves these exact cards or posts them at the new destination.
+  const place = !brief && !confidential ? await lockWorkPlace(tx, run) : null;
+  const home = brief?.deliverTo ?? {
+    channelId: run.channelId,
+    threadId: place ? place.threadId : replyThreadOf({ ...run, confidential }),
+  };
   // A consulted run asks from the agents' DM, or a handed task's conversation the person isn't in
   // (`asksThroughAsker`), which no person reads: its questions and secret requests go where the person behind it
   // asked, like its approvals (the gateway already placed those).
+  const authority = requests.questions.length > 0 ? await authorityOfRun(tx, run) : null;
+  const fromEmail = mailFed(authority);
   const origin =
-    !brief &&
-    requests.questions.length + requests.secretRequestIds.length > 0 &&
-    (run.trigger === "dm" || (await asksThroughAsker(tx, run)))
-      ? await consultationOrigin(tx, run.orgId, run.id)
+    fromEmail ||
+    (!brief &&
+      requests.questions.length + requests.secretRequestIds.length > 0 &&
+      (run.trigger === "dm" || (await asksThroughAsker(tx, run))))
+      ? await cardOrigin(tx, run.orgId, run.id, run.channelId, fromEmail)
       : null;
   const asked = origin ? { channelId: origin.channelId, threadId: origin.threadId } : home;
+  // The email itself stays in a room nobody opens: a question's card says whose it is, as an approval's does.
+  const email = fromEmail ? inertLinks(await emailLine(tx, run.orgId, authority)) : "";
+  // Whoever wrote it can steer the agent's words on the card: no address in them is a link, and each text is one line
+  // with nothing hidden, so none of them passes for the server's line about the email.
+  const shown = (text: string) => (fromEmail ? inertLinks(stripInvisible(text)) : text);
+  // Several works may ask in the same timeline, out of order. Each card points back to its own request.
+  const request =
+    run.workId && !confidential && !brief && !origin && !home.threadId
+      ? await workRequest(tx, run.orgId, run.channelId, run.workId)
+      : null;
   const card = async (
     to: { channelId: string; threadId: string | null },
     body: string,
@@ -1096,7 +1270,11 @@ export async function postPauseCards(tx: Executor, run: RunRow, requests: PauseR
       threadId: to.threadId,
       author: { type: "agent", agentId: run.agentId, runId: run.id, hop: run.hop },
       body,
-      meta: { ...meta, ...extra },
+      meta: {
+        ...meta,
+        ...extra,
+        ...(request && to.channelId === run.channelId && !to.threadId ? { replyTo: request } : {}),
+      },
     });
     // Act with undo (ADR 0037): what the run changed so far rides on its first message (its receipts).
     if ((await linkRunActions(tx, run.orgId, run.id, message.id)) > 0) out.withReceipts.push(message.id);
@@ -1138,19 +1316,23 @@ export async function postPauseCards(tx: Executor, run: RunRow, requests: PauseR
 
   // A work's question names no one: it is its asker's, or another person's answer would move it on their access.
   const [work] = run.workId
-    ? await tx.select({ asker: agentWorks.requestedByUserId }).from(agentWorks).where(eq(agentWorks.id, run.workId))
+    ? await tx
+        .select({ asker: agentWorks.requestedByUserId })
+        .from(agentWorks)
+        .where(and(eq(agentWorks.orgId, run.orgId), eq(agentWorks.id, run.workId)))
     : [];
   // Someone who can't read where the card goes could never answer it: it waits on the room instead.
   const reader = async (userId: string | null | undefined) =>
     userId && (await readableChannelIds(tx, run.orgId, userId, [asked.channelId])).size > 0 ? userId : null;
   for (const ask of requests.questions) {
-    // A location is the asker's alone to share (ADR 0277): never the room's, even where they can't read it.
+    // These choices are the requester’s alone, even in a room they left.
     const requestedForUserId =
-      ask.kind === "location"
+      origin?.readerId ??
+      (ask.kind === "location" || ask.kind === "skill" || ask.kind === "coding"
         ? (ask.requestedForUserId ?? null)
         : ((await reader(ask.requestedForUserId)) ??
           (await impliedAddressee(tx, run, asked, ask.text)) ??
-          (await reader(work?.asker)));
+          (await reader(work?.asker))));
     const [inserted] = await tx
       .insert(agentQuestions)
       .values({
@@ -1162,8 +1344,8 @@ export async function postPauseCards(tx: Executor, run: RunRow, requests: PauseR
         channelId: asked.channelId,
         threadId: asked.threadId,
         toolUseId: ask.toolUseId,
-        text: ask.text,
-        choices: ask.kind === "location" ? null : ask.choices,
+        text: shown(ask.text),
+        choices: ask.kind === "location" ? null : (ask.choices?.map(shown) ?? null),
         ...(ask.kind === "location" ? { kind: "location" as const } : {}),
         requestedForUserId,
         expiresAt: new Date(Date.now() + QUESTION_TTL_MS),
@@ -1171,7 +1353,12 @@ export async function postPauseCards(tx: Executor, run: RunRow, requests: PauseR
       .onConflictDoNothing()
       .returning();
     if (!inserted) continue;
-    const message = await card(asked, ask.text, questionCardMeta(inserted, ask.why ?? ""));
+    const why = [email, shown(ask.why ?? "")].filter(Boolean).join("\n\n");
+    const message = await card(asked, inserted.text, {
+      ...questionCardMeta(inserted, why),
+      ...(email ? { emailLine: email } : {}),
+      ...(fromEmail ? { readOutside: true } : {}),
+    });
     const [linked] = await tx
       .update(agentQuestions)
       .set({ messageId: message.id })
@@ -1186,29 +1373,39 @@ export async function postPauseCards(tx: Executor, run: RunRow, requests: PauseR
 
   // What its requests wait for once approved: what it was told already waited here when it started (ADR 0182).
   const afterIds = requests.approvals.length > 0 ? await heldHereIds(tx, run) : [];
+  // The card this run posted in a conversation for a re-ask: the run's later requests there join it.
+  const posted = new Map<string, string>();
   for (const approval of requests.approvals) {
     const meta = {
       ...bodyCode("approval_request", { title: approval.title }),
       approvalId: approval.id,
       ...(approval.why ? { why: approval.why } : {}),
-      ...(approval.origin ? { origin: approval.origin } : {}),
+      ...(approval.origin ? { origin: approvalOriginOf(approval.origin) } : {}),
     };
-    const crossSession = !brief && approval.channelId !== run.channelId;
-    const to = crossSession
-      ? {
-          channelId: approval.channelId,
-          threadId: await consultationCardThread(tx, run.orgId, run.id, approval.threadRootId),
-        }
+    const elsewhere = !brief && approval.channelId !== run.channelId;
+    const placed = elsewhere ? await cardOrigin(tx, run.orgId, run.id, run.channelId) : null;
+    const to = elsewhere
+      ? { channelId: approval.channelId, threadId: placed ? placed.threadId : approval.threadRootId }
       : home;
-    // Several requests of the agent in one conversation share one card: this one joins it, live.
-    const joined = await openApprovalCard(tx, {
-      orgId: run.orgId,
-      agentId: run.agentId,
-      channelId: to.channelId,
-      threadRootId: approval.threadRootId,
-      runId: run.id,
-      exceptId: approval.id,
-    });
+    // Several requests of the agent in one conversation share one card: this one joins it, live. One that asks again
+    // for what is still waiting there gets a card of its own instead, at the bottom: the one to decide is the newest,
+    // and the older card says it was replaced by the version below. This run's other requests join that new card.
+    const threadRootId = place && to === home ? place.threadRootId : approval.threadRootId;
+    const conversation = `${to.channelId}:${threadRootId}`;
+    const replaced = await replacedApprovals(tx, approval, { channelId: to.channelId, threadRootId });
+    const joined =
+      (approval.tool === PLAN_ANSWER_TOOL ? undefined : posted.get(conversation)) ??
+      (replaced.length > 0
+        ? null
+        : await openApprovalCard(tx, {
+            orgId: run.orgId,
+            agentId: run.agentId,
+            channelId: to.channelId,
+            threadRootId,
+            runId: run.id,
+            exceptId: approval.id,
+            tool: approval.tool,
+          }));
     if (joined && (await linkRunActions(tx, run.orgId, run.id, joined)) > 0) out.withReceipts.push(joined);
     let message: Message | null = null;
     let messageId: string;
@@ -1217,20 +1414,23 @@ export async function postPauseCards(tx: Executor, run: RunRow, requests: PauseR
       message = await card(to, `Approval request: ${approval.title}`, meta);
       messageId = message.id;
     }
+    if (replaced.length > 0) posted.set(conversation, messageId);
     const [linked] = await tx
       .update(approvals)
       .set({
         messageId,
         afterIds,
+        threadRootId,
         // A routine's approval lives where its card is: decided, announced and listed there.
         ...(brief ? { channelId: home.channelId, threadRootId: home.threadId ?? messageId } : {}),
+        ...(placed?.apart ? { threadRootId: messageId } : {}),
       })
       .where(eq(approvals.id, approval.id))
       .returning();
     const current = linked ?? approval;
     out.approvals.push(current);
-    out.superseded.push(...(await supersedeApprovals(tx, current)));
-    if (crossSession) {
+    out.superseded.push(...(await supersedeApprovals(tx, current, replaced)));
+    if (elsewhere) {
       const directLink = appPageLink(run.orgId, `/notifications?approval=${approval.id}`);
       const link = messageLink(run.orgId, { id: messageId, channelId: to.channelId, threadId: to.threadId });
       const receipt: ApprovalCardLink = {
@@ -1307,7 +1507,8 @@ export async function publishPauseCards(deps: { db: Database; pubsub?: PubSub },
  * The run row is locked first and its state decides before anything is
  * posted: `running` → it suspends; already waiting on a call bridged in this
  * turn (two gated calls at once) → this call joins the pending calls; anything
- * else (ended, canceled, waiting for its computer) → nothing is posted, the
+ * else (ended, canceled, waiting for its computer, or the call's own turn ended:
+ * another may be running in its place) → nothing is posted, the
  * gated request is canceled and the brain reads an error.
  *
  * Returns the `ToolResult` the brain reads: stop and end the turn.
@@ -1315,7 +1516,7 @@ export async function publishPauseCards(deps: { db: Database; pubsub?: PubSub },
 export async function suspendRunForTool(
   deps: RunToolsDeps,
   run: RunRow,
-  call: { id: string; name: string },
+  call: { id: string; name: string; tokenId?: string },
   gated: RunPause,
 ): Promise<ToolResult> {
   const { db } = deps;
@@ -1326,7 +1527,7 @@ export async function suspendRunForTool(
   const posted = await db.transaction(async (tx) => {
     // Lock and decide first: the card is posted only when the pending call is kept too.
     const [locked] = await tx
-      .select({ status: agentRuns.status, transcript: agentRuns.transcript })
+      .select({ status: agentRuns.status, transcript: agentRuns.transcript, cut: agentRuns.mailSetAside })
       .from(agentRuns)
       .where(eq(agentRuns.id, run.id))
       .for("update");
@@ -1342,7 +1543,9 @@ export async function suspendRunForTool(
       (locked?.status === "waiting_approval" || locked?.status === "waiting_input") &&
       !transcript?.waitingForBrain &&
       (transcript?.pending?.calls ?? []).some((c) => c.bridged === true);
-    if (!locked || (locked.status !== "running" && !joinsPause)) {
+    // Read under the run's lock: who ended that turn revokes first, then waits for this lock to see the pause.
+    const turnOver = call.tokenId !== undefined && (await runTokenRevoked(tx, call.tokenId));
+    if (!locked || locked.cut || turnOver || (locked.status !== "running" && !joinsPause)) {
       // Nothing waits on it: the request the gateway made is canceled, nothing is posted.
       if (gated.type === "approval") {
         await tx
@@ -1395,7 +1598,9 @@ export async function suspendRunForTool(
             messageLink: card.messageLink,
           }
         : {}),
-      ...(questionId ? { questionId, askedAt: Date.now() } : {}),
+      askedAt: Date.now(),
+      ...(questionId ? { questionId } : {}),
+      ...(gated.type === "question" && gated.kind === "coding" ? { codingLaunch: gated.launch } : {}),
       ...(gated.type === "secret" ? { secretRequestId: gated.requestId } : {}),
       ...(gated.type === "wait" ? { waitId: gated.id } : {}),
     };

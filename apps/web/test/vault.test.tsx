@@ -13,9 +13,9 @@ import type {
   VaultOverview,
 } from "@agenteschat/client";
 import { ApiError } from "@agenteschat/client";
+import { defaultAccess } from "@agenteschat/client/lib/vault";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { generateSecretKeyPair } from "../../../packages/adapters/src/secret-box";
-import { defaultAccess } from "../src/components/vault/lib";
 import { ADA_ID, createFakeApi, ENG_ID, type FakeState, ORG_ID, seedState } from "./fake-api";
 import { afterSealing, renderApp, screen, settle } from "./render";
 
@@ -27,7 +27,12 @@ import { afterSealing, renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
 
-const click = (el: Element) => act(async () => fireEvent.click(el));
+const click = (el: Element) =>
+  act(async () => {
+    // A tab answers the press, everything else the click.
+    if (el.getAttribute("role") === "tab") fireEvent.mouseDown(el, { button: 0 });
+    fireEvent.click(el);
+  });
 const type = (el: Element, value: string) => act(async () => fireEvent.change(el, { target: { value } }));
 
 const NOW = new Date().toISOString();
@@ -92,6 +97,28 @@ const CONTACT = vaultItem({
   title: "Billing details",
   description: "Invoices for the Recife office",
   access: access({ everyone: false, allAgents: true }),
+});
+const CERTIFICATE = vaultItem({
+  id: "vi-certificate",
+  kind: "certificate",
+  title: "Company certificate",
+  keyName: "ACME_SIGNING",
+  keyHint: "acme-signing.pfx",
+});
+const SERVER_KEY = vaultItem({
+  id: "vi-server-key",
+  kind: "server_key",
+  scope: "personal",
+  ownerUserId: "u-walter",
+  title: "Ada's server key",
+  keyName: "SERVER_KEY_ADA",
+  serverLine: {
+    paste:
+      "(umask 077; mkdir -p ~/.ssh; printf '\\n%s\\n' 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExampleExample0 ada-agentes' >> ~/.ssh/authorized_keys)",
+    ending: "ada-agentes",
+  },
+  access: access({ everyone: false, agentIds: [ADA_ID] }),
+  createdByAgentId: ADA_ID,
 });
 /** Its fields: only an item's details carry them. */
 const CONTACT_FIELDS = { fullName: "Ana Souza", city: "Recife" };
@@ -238,8 +265,8 @@ describe("Settings › Vault (ADR 0144)", () => {
     // An entry of its own in the list, no longer a tab of Connectors.
     expect(document.querySelector(".settings__body h2")?.textContent).toBe(t("settings.section.vault"));
     expect(screen().queryByRole("tab", { name: t("settings.section.vault") })).toBeNull();
-    const views = screen().getByRole("radiogroup", { name: t("vault.tab.label") });
-    const tab = (key: string) => within(views).getByRole("radio", { name: new RegExp(`^${t(key)}`) });
+    const views = screen().getByRole("tablist", { name: t("vault.tab.label") });
+    const tab = (key: string) => within(views).getByRole("tab", { name: new RegExp(`^${t(key)}`) });
     expect(tab("vault.tab.team").textContent).toContain("2");
     expect(tab("vault.tab.personal").textContent).toContain("1");
     expect(tab("vault.tab.connections").textContent).toContain("1");
@@ -264,8 +291,8 @@ describe("Settings › Vault (ADR 0144)", () => {
     // A contact's row: its title and description, never its fields (the list has none).
     expect(rows()[0]?.textContent).toContain("Invoices for the Recife office");
     expect(rows()[0]?.textContent).not.toContain("Ana Souza");
-    // Who sees the personal list: a lock beside the tabs, the words its name and hover text.
-    expect(screen().getByRole("img", { name: t("vault.list.personalNote") })).toBeTruthy();
+    // Who sees the personal list: one line over it.
+    expect(screen().getByText(t("vault.list.personalNote"))).toBeTruthy();
 
     await click(tab("vault.tab.connections"));
     expect(rows()).toHaveLength(0);
@@ -274,10 +301,34 @@ describe("Settings › Vault (ADR 0144)", () => {
     expect(within(card).getByRole("button", { name: t("vault.connections.syncNow") })).toBeTruthy();
   });
 
+  /** Its rows are what the layout check measures: a name of 45 characters, a line of 70, one of 300, both at once. */
+  test("long names and lines are listed whole", async () => {
+    const long = (n: number) =>
+      "Used by the billing agents when an invoice is late and needs a second look. ".repeat(4).slice(0, n);
+    const at = { access: access({ agentIds: [ADA_ID] }), lastUsedAt: NOW };
+    const name = "Staging payments gateway for the Lisbon branch";
+    const items = [
+      LOGIN,
+      vaultItem({ ...at, id: "vi-a", kind: "key", title: name, keyName: "PAY_KEY" }),
+      vaultItem({ ...at, id: "vi-b", kind: "key", title: "Payments", keyName: "ACME_API_KEY", description: long(60) }),
+      vaultItem({ ...at, id: "vi-c", kind: "contact", title: "Accounting", description: long(300) }),
+      vaultItem({
+        ...at,
+        id: "vi-d",
+        kind: "contact",
+        title: `${name}, `.repeat(3).slice(0, 118),
+        description: long(200),
+      }),
+    ];
+    await openVault(seedState(), overviewOf({ items }));
+    for (const i of items) expect(rows().some((r) => r.textContent?.includes(`${i.title}`))).toBe(true);
+    expect(document.querySelector(".vlt-list")?.textContent).toContain(long(300));
+  });
+
   test("a contact's fields come with its details, and its form starts from them", async () => {
     const { state, t } = await openVault();
-    const views = screen().getByRole("radiogroup", { name: t("vault.tab.label") });
-    await click(within(views).getByRole("radio", { name: new RegExp(`^${t("vault.tab.personal")}`) }));
+    const views = screen().getByRole("tablist", { name: t("vault.tab.label") });
+    await click(within(views).getByRole("tab", { name: new RegExp(`^${t("vault.tab.personal")}`) }));
     await click(rows()[0] as HTMLElement);
     await settle(4);
     expect(state.calls.some((c) => c.method === "vault.item" && c.args[1] === CONTACT.id)).toBe(true);
@@ -292,8 +343,8 @@ describe("Settings › Vault (ADR 0144)", () => {
 
   test("a contact whose saved fields can't be read says so, for its owner to type them again", async () => {
     const { t } = await openVault(seedState(), overviewOf(), { unreadable: [CONTACT.id] });
-    const views = screen().getByRole("radiogroup", { name: t("vault.tab.label") });
-    await click(within(views).getByRole("radio", { name: new RegExp(`^${t("vault.tab.personal")}`) }));
+    const views = screen().getByRole("tablist", { name: t("vault.tab.label") });
+    await click(within(views).getByRole("tab", { name: new RegExp(`^${t("vault.tab.personal")}`) }));
     await click(rows()[0] as HTMLElement);
     await settle(4);
     const dialog = screen().getByRole("dialog", { name: "Billing details" });
@@ -302,13 +353,27 @@ describe("Settings › Vault (ADR 0144)", () => {
     expect(dialog.textContent).not.toContain("Ana Souza");
   });
 
+  test("logins its last sync left out: the connection says how many, why and what to do", async () => {
+    const overview = overviewOf();
+    const connection = overview.connections[0] as VaultOverview["connections"][number];
+    Object.assign(connection, { leftOut: { count: 3, reason: "organization" } });
+    const { t } = await openVault(seedState(), overview);
+    const views = screen().getByRole("tablist", { name: t("vault.tab.label") });
+    await click(within(views).getByRole("tab", { name: new RegExp(`^${t("vault.tab.connections")}`) }));
+    const card = screen().getByRole("region", { name: "1Password" });
+    const note = t("vault.connections.leftOut.organization", { count: 3, name: "1Password" });
+    expect(note).toContain("3 logins");
+    expect(card.textContent).toContain(note);
+    expect(within(card).getByRole("button", { name: t("vault.connections.syncNow") })).toBeTruthy();
+  });
+
   test("a full Vault: the connection says so and offers Sync now, not Reconnect", async () => {
     const overview = overviewOf();
     const connection = overview.connections[0] as VaultOverview["connections"][number];
     Object.assign(connection, { status: "error", errorCode: "too_many_items" });
     const { t } = await openVault(seedState(), overview);
-    const views = screen().getByRole("radiogroup", { name: t("vault.tab.label") });
-    await click(within(views).getByRole("radio", { name: new RegExp(`^${t("vault.tab.connections")}`) }));
+    const views = screen().getByRole("tablist", { name: t("vault.tab.label") });
+    await click(within(views).getByRole("tab", { name: new RegExp(`^${t("vault.tab.connections")}`) }));
     const card = screen().getByRole("region", { name: "1Password" });
     expect(card.textContent).toContain(t("vault.connections.error.too_many_items"));
     expect(card.textContent).toContain(t("vault.connections.fix.too_many_items"));
@@ -328,8 +393,8 @@ describe("Settings › Vault (ADR 0144)", () => {
       state.calls.push({ method: "vault.connect", args: [orgId, input.kind] });
       throw refusal;
     };
-    const views = screen().getByRole("radiogroup", { name: t("vault.tab.label") });
-    await click(within(views).getByRole("radio", { name: new RegExp(`^${t("vault.tab.connections")}`) }));
+    const views = screen().getByRole("tablist", { name: t("vault.tab.label") });
+    await click(within(views).getByRole("tab", { name: new RegExp(`^${t("vault.tab.connections")}`) }));
     const card = screen().getByRole("region", { name: "1Password" });
     await click(within(card).getByRole("button", { name: t("vault.connections.connect") }));
     const token = within(card).getByLabelText(t("vault.source.onepassword.field.token"));
@@ -358,8 +423,8 @@ describe("Settings › Vault (ADR 0144)", () => {
     const { t } = r;
     const vault = r.services.api.vault as NonNullable<ApiClient["vault"]>;
     vault.connect = async () => structuredClone(made);
-    const views = screen().getByRole("radiogroup", { name: t("vault.tab.label") });
-    await click(within(views).getByRole("radio", { name: new RegExp(`^${t("vault.tab.connections")}`) }));
+    const views = screen().getByRole("tablist", { name: t("vault.tab.label") });
+    await click(within(views).getByRole("tab", { name: new RegExp(`^${t("vault.tab.connections")}`) }));
     const card = screen().getByRole("region", { name: "1Password" });
     await click(within(card).getByRole("button", { name: t("vault.connections.connect") }));
     await type(within(card).getByLabelText(t("vault.source.onepassword.field.token")), `ops_${"a".repeat(40)}`);
@@ -377,8 +442,8 @@ describe("Settings › Vault (ADR 0144)", () => {
 
   test("a connection no agent uses says so, with the way to give access", async () => {
     const { t } = await openVault();
-    const views = screen().getByRole("radiogroup", { name: t("vault.tab.label") });
-    await click(within(views).getByRole("radio", { name: new RegExp(`^${t("vault.tab.connections")}`) }));
+    const views = screen().getByRole("tablist", { name: t("vault.tab.label") });
+    await click(within(views).getByRole("tab", { name: new RegExp(`^${t("vault.tab.connections")}`) }));
     const card = screen().getByRole("region", { name: "1Password" });
     expect(card.textContent).toContain(t("vault.connections.noAgents"));
     await click(within(card).getByRole("button", { name: t("vault.connections.giveAccess") }));
@@ -395,8 +460,8 @@ describe("Settings › Vault (ADR 0144)", () => {
     vault.syncConnection = async () => {
       throw new ApiError(400, "vault.source.unreachable", "Couldn't reach the password manager.");
     };
-    const views = screen().getByRole("radiogroup", { name: t("vault.tab.label") });
-    await click(within(views).getByRole("radio", { name: new RegExp(`^${t("vault.tab.connections")}`) }));
+    const views = screen().getByRole("tablist", { name: t("vault.tab.label") });
+    await click(within(views).getByRole("tab", { name: new RegExp(`^${t("vault.tab.connections")}`) }));
     const card = screen().getByRole("region", { name: "1Password" });
     await click(within(card).getByRole("button", { name: t("vault.connections.syncNow") }));
     await settle();
@@ -443,8 +508,8 @@ describe("Settings › Vault (ADR 0144)", () => {
     const state = seedState();
     if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
     const { t } = await openVault(state, overviewOf({ connections: [], canManageTeam: false }));
-    const views = screen().getByRole("radiogroup", { name: t("vault.tab.label") });
-    await click(within(views).getByRole("radio", { name: new RegExp(`^${t("vault.tab.connections")}`) }));
+    const views = screen().getByRole("tablist", { name: t("vault.tab.label") });
+    await click(within(views).getByRole("tab", { name: new RegExp(`^${t("vault.tab.connections")}`) }));
     const card = screen().getByRole("region", { name: "1Password" });
     await click(within(card).getByRole("button", { name: t("vault.connections.connect") }));
     const who = within(card).getByRole("radiogroup", { name: t("vault.connections.for") });
@@ -512,6 +577,37 @@ describe("many items at once (ADR 0144)", () => {
     await settle(3);
     expect(state.calls.find((c) => c.method === "vault.removeMany")?.args.slice(1)).toEqual([["vi-login", "vi-key"]]);
     expect(rows()).toHaveLength(0);
+  });
+
+  test.each([KEY, CERTIFICATE])(
+    "a team's $kind with a personal key of its name says whose agents use",
+    async (item) => {
+      const mine = vaultItem({
+        ...KEY,
+        keyName: item.keyName,
+        id: "vi-mine",
+        title: "Mine",
+        scope: "personal",
+        access: access({ allAgents: true }),
+      });
+      const team = { ...item, access: access({ allAgents: true }) };
+      const { t } = await openVault(seedState(), overviewOf({ items: [team, mine] }));
+      await click(rows()[0] as HTMLElement);
+      await settle(3);
+      expect(screen().getByRole("dialog").textContent).toContain(t("vault.item.ownFirst", { name: item.keyName }));
+    },
+  );
+
+  test("a role offered access says how many people hold it", async () => {
+    const { t } = await openVault();
+    await click(rows()[0] as HTMLElement);
+    await settle(3);
+    const what = t("vault.access.people");
+    await click(screen().getByRole("button", { name: t("vault.access.editOf", { what }) }));
+    await settle(2);
+    await click(screen().getByRole("combobox", { name: t("vault.access.add") }));
+    await settle(2);
+    expect(document.body.textContent).toMatch(/\d+ (membros?|members?)/);
   });
 
   test("a member who doesn't manage the team's items gets no Select there", async () => {
@@ -678,6 +774,117 @@ describe("Import .env and moving an item (ADR 0144 §11)", () => {
     expect(member.calls.find((c) => c.method === "vault.importKeys")?.args[1]).toBe("personal");
   });
 
+  test("a new certificate: its file names the variable, a wrong or large file is refused in place", async () => {
+    const { state, t } = await openVault();
+    await click(screen().getByRole("button", { name: t("vault.new.open") }));
+    await settle(2);
+    const dialog = screen().getByRole("dialog", { name: t("vault.new.title") });
+    const what = within(dialog).getByRole("combobox", { name: t("vault.new.what") });
+    what.focus();
+    await act(async () => {
+      fireEvent.keyDown(what, { key: "Enter" });
+      fireEvent.keyUp(what, { key: "Enter" });
+    });
+    await settle(2);
+    await click(screen().getByRole("option", { name: new RegExp(`^${t("vault.kind.certificate")}`) }));
+    await settle(2);
+    const save = within(dialog).getByRole("button", { name: t("vault.new.save") });
+    await click(save);
+    expect(dialog.textContent).toContain(t("vault.error.certificate"));
+
+    const pick = async (...file: ConstructorParameters<typeof File>) => {
+      const input = dialog.querySelector<HTMLInputElement>('input[type="file"]') as HTMLInputElement;
+      expect([input.accept, input.getAttribute("aria-label")]).toEqual([
+        ".pfx,.p12,.pem",
+        t("vault.field.certificateFile"),
+      ]);
+      await act(async () => fireEvent.change(input, { target: { files: [new File(...file)] } }));
+      await settle(2);
+    };
+    const name = within(dialog).getByLabelText(t("vault.field.keyName")) as HTMLInputElement;
+    await pick(["x"], "acme.crt");
+    expect(dialog.textContent).toContain(t("errors.vault.certificateType"));
+    await pick([new Uint8Array(32 * 1024 + 1)], "acme.pfx");
+    expect(dialog.textContent).toContain(t("errors.vault.certificateTooLarge"));
+    await pick([], "empty.pfx");
+    expect(dialog.textContent).toContain(t("vault.import.unreadable"));
+    expect(dialog.textContent).not.toContain(t("vault.error.certificate"));
+    expect(name.value).toBe("");
+    await pick(["first"], "Old.p12");
+    expect(name.value).toBe("OLD");
+    await pick(["not a real certificate"], "Acme signing (1).pfx");
+    expect(name.value).toBe("ACME_SIGNING_1");
+    expect(dialog.textContent).not.toContain(t("vault.import.unreadable"));
+    // A name the person typed stays when they change the file.
+    await type(name, "ACME_SIGNING");
+    await pick(["not a real certificate"], "renewed.pfx");
+    expect(name.value).toBe("ACME_SIGNING");
+    await type(within(dialog).getByLabelText(t("vault.field.certificatePassword")), "fake password");
+    await click(save);
+    await settle(2);
+    expect(state.calls.find((c) => c.method === "vault.create")?.args[1]).toEqual({
+      kind: "certificate",
+      scope: "team",
+      title: "ACME_SIGNING",
+      description: undefined,
+      keyName: "ACME_SIGNING",
+      certificate: { fileName: "renewed.pfx", file: btoa("not a real certificate"), password: "fake password" },
+      access: defaultAccess("team"),
+    });
+  });
+
+  test("a saved certificate shows its file's name, and a new file takes its place only once chosen", async () => {
+    const { state, t } = await openVault(seedState(), overviewOf({ items: [CERTIFICATE] }));
+    expect(rows()[0]?.textContent).toContain("ACME_SIGNING");
+    await click(rows()[0] as HTMLElement);
+    await settle(3);
+    const dialog = screen().getByRole("dialog", { name: "Company certificate" });
+    const value = within(dialog).getByRole("group", { name: t("vault.field.certificateFile") });
+    expect(value.textContent).toContain("acme-signing.pfx");
+    const save = () => within(dialog).getByRole("button", { name: t("common.save") }) as HTMLButtonElement;
+    await click(within(value).getByRole("button", { name: t("vault.item.change") }));
+    expect(save().disabled).toBe(true);
+    // A password with no file to open says what is missing.
+    await type(within(dialog).getByLabelText(t("vault.field.certificatePassword")), "fake password");
+    await click(save());
+    expect(dialog.textContent).toContain(t("vault.error.certificate"));
+    // Back to the saved one: nothing to save.
+    await click(within(dialog).getByRole("button", { name: t("vault.item.keepValue") }));
+    expect(save().disabled).toBe(true);
+    await click(within(dialog).getByRole("button", { name: t("vault.item.change") }));
+    const input = dialog.querySelector<HTMLInputElement>('input[type="file"]') as HTMLInputElement;
+    await act(async () => fireEvent.change(input, { target: { files: [new File(["renewed"], "renewed.pem")] } }));
+    await settle(2);
+    await click(save());
+    await settle(2);
+    expect(state.calls.find((c) => c.method === "vault.update")?.args[2]).toEqual({
+      certificate: { fileName: "renewed.pem", file: btoa("renewed") },
+    });
+  });
+
+  test("a server key shows the line to paste, whole and copied in one press, and deleting it says what stays", async () => {
+    const { t } = await openVault(seedState(), overviewOf({ items: [LOGIN, SERVER_KEY] }));
+    await click(screen().getByRole("tab", { name: new RegExp(`^${t("vault.tab.personal")}`) }));
+    expect(rows()[0]?.textContent).toContain("SERVER_KEY_ADA");
+    await click(rows()[0] as HTMLElement);
+    await settle(3);
+    const dialog = screen().getByRole("dialog", { name: SERVER_KEY.title });
+    const line = within(dialog).getByRole("textbox", { name: t("vault.serverKey.line") }) as HTMLInputElement;
+    expect(line.value).toBe(SERVER_KEY.serverLine?.paste ?? "");
+    expect(line.readOnly).toBe(true);
+    expect(dialog.textContent).toContain(t("vault.serverKey.text", { name: "Ada", context: "female" }));
+    const copied: string[] = [];
+    const clipboard = { writeText: async (text: string) => void copied.push(text) };
+    Object.defineProperty(navigator, "clipboard", { value: clipboard, configurable: true });
+    await click(within(dialog).getByRole("button", { name: t("common.copy") }));
+    expect(copied).toEqual([line.value]);
+    // Nothing of it is typed by a person.
+    expect(within(dialog).queryByRole("button", { name: t("vault.item.change") })).toBeNull();
+    await click(within(dialog).getByRole("button", { name: t("vault.item.delete") }));
+    const ask = screen().getByRole("dialog", { name: t("vault.item.deleteTitle", { title: SERVER_KEY.title }) });
+    expect(ask.textContent).toContain(t("vault.serverKey.removeLine", { ending: "ada-agentes" }));
+  });
+
   test("a new key offers Import .env in place of typing it", async () => {
     const { t } = await openVault();
     await click(screen().getByRole("button", { name: t("vault.new.open") }));
@@ -713,8 +920,8 @@ describe("Import .env and moving an item (ADR 0144 §11)", () => {
     expect(state.calls.find((c) => c.method === "vault.move")?.args.slice(1)).toEqual(["vi-key", "personal"]);
     expect(screen().queryByRole("dialog", { name: "Payments" })).toBeNull();
 
-    const views = screen().getByRole("radiogroup", { name: t("vault.tab.label") });
-    await click(within(views).getByRole("radio", { name: new RegExp(`^${t("vault.tab.personal")}`) }));
+    const views = screen().getByRole("tablist", { name: t("vault.tab.label") });
+    await click(within(views).getByRole("tab", { name: new RegExp(`^${t("vault.tab.personal")}`) }));
     await click(rows().find((r) => r.textContent?.includes("Billing details")) as HTMLElement);
     await settle(3);
     dialog = screen().getByRole("dialog", { name: "Billing details" });
@@ -900,6 +1107,12 @@ describe("the secret request card: Save to the Vault (ADR 0144)", () => {
     );
     const filled = within(code).getAllByRole("textbox") as HTMLInputElement[];
     expect(filled.map((b) => b.value)).toEqual(["4", "8", "2", "1", "0", "7"]);
+    // The agent asked before the code came: one of 8 digits gets its boxes and goes.
+    await act(async () =>
+      fireEvent.paste(filled[0] as HTMLInputElement, { clipboardData: { getData: () => "4821 0793" } }),
+    );
+    const longer = within(code).getAllByRole("textbox") as HTMLInputElement[];
+    expect(longer.map((b) => b.value).join("")).toBe("48210793");
     await click(within(card()).getByRole("button", { name: t("secret.send") }));
     await afterSealing(() => expect(state.calls.some((c) => c.method === "secrets.deliver")).toBe(true));
     expect(state.calls.some((c) => c.method === "secrets.saveToVault")).toBe(false);

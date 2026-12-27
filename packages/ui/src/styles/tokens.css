@@ -155,12 +155,16 @@
   --drawer: cubic-bezier(0.32, 0.72, 0, 1);
   /* What moves or resizes while it stays on screen (a card's height, the page gliding under a notice). */
   --move: cubic-bezier(0.65, 0, 0.35, 1);
+  /* A place opening out of what stands for it (a menu that grows out of its trigger): a spring settling, no jump at the
+     start, most of the way early, a long soft landing, so the eye follows its edge. */
+  --unfold: cubic-bezier(0.3, 0.1, 0.1, 1);
   /* Durations: fast for presses, menus and exits, base for dialogs, toasts and arrivals, panel for a panel's slide,
-     morph for a card or row changing size in place. */
+     morph for a card or row changing size in place, unfold for a place opening out of its trigger (its lift included). */
   --dur-fast: 140ms;
   --dur-base: 180ms;
   --dur-panel: 240ms;
   --dur-morph: 260ms;
+  --dur-unfold: 280ms;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -189,15 +193,10 @@
   --dialog-md: 600px;
   --dialog-lg: 960px;
   --dialog-xl: 1200px;
-  /* Every card under a message (a receipt, the tools, an approval, a file, a voice message): one width. */
+  /* What a message holds that is content, not a card: its widest bubble, a chart, pictures, a live screen. */
   --msg-card-w: 640px;
-  /*
-   * A request's width, narrower than a card of content since it holds a decision (ADR 0273, addendum of 2026-12-14,
-   * second round): a white card's in the looks without bubbles, its buttons at their words' width; the agent's bubble's
-   * in Bolhas, its buttons halves of it.
-   */
-  --msg-ask-w: 440px;
-  --msg-ask-bubble-w: 340px;
+  /* A card in a message (`.ac-msgcard`: a request, an offer, a receipt, a poll): one width in every look. */
+  --msgcard-w: 440px;
   /* A message's bubble: its corners, and the corner a run's rows share (squared off toward the next row). */
   --bubble-r: var(--radius-xl);
   --bubble-r-joined: var(--radius-sm);
@@ -261,7 +260,7 @@
   --control-px-lg: var(--space-4);
   --control-fs-xs: var(--text-sm);
   --control-fs-sm: 13px;
-  --control-fs-md: 14px;
+  --control-fs-md: var(--text-md);
   --control-fs-lg: 15px;
   --control-icon-xs: 16px;
   --control-icon-sm: 16px;
@@ -301,8 +300,9 @@
   --on-dark-plate-strong: rgba(255, 255, 255, 0.26);
   /* A muted mark on a call tile's dark label. */
   --on-dark-danger: #ff9a90;
-  /* A call tile's labels over a face, a sky or a camera: dark glass, the same in both themes. */
-  --call-label: rgba(11, 13, 17, 0.62);
+  /* A call tile's labels over a face, a sky or a camera: a dark plate, the same in both themes. No blur behind it:
+     each blurred plate over a moving canvas is redrawn on every frame, and a call has dozens. */
+  --call-label: rgba(11, 13, 17, 0.7);
   /* Leave the call: filled red with white words (5.3:1), the same in both themes. */
   --call-end: #c62f25;
   --call-end-hover: #a8261d;

@@ -12,6 +12,7 @@ import { renderApp, screen, settle } from "./render";
 afterEach(() => cleanup());
 
 const at = (minute: number) => new Date(NOW.getTime() - (10 - minute) * 60_000).toISOString();
+const DESKTOPS = "sudo apt install --no-install-recommends tigervnc-standalone-server xauth";
 const MISSING =
   "Install what desktop use needs: `sudo apt install --no-install-recommends python3-gi` (missing: python3-gi)";
 
@@ -155,6 +156,49 @@ describe("whether agents can use apps on their desktops", () => {
     await page(ready);
     expect(card().textContent).toContain("Pronto");
     expect(card().querySelector(".brw-note")).toBeNull();
+
+    // A computer where every agent works as one user and the desktops' packages are missing: the packages come first,
+    // since without them each agent's own user isn't the next step.
+    const bare = computer(api, {
+      name: "VM",
+      desktop: {
+        available: false,
+        reason: `Install the agents' desktops: \`${DESKTOPS}\` (missing: xauth)`,
+        code: "desktop_install",
+      },
+      desktopUse: {
+        available: false,
+        reason: "Desktop use runs as each agent's own user",
+        code: "desktop_use_own_user",
+      },
+    });
+    await page(bare);
+    expect(card().textContent).toContain("Falta preparar");
+    expect(card().textContent).toContain("Instale neste computador as áreas de trabalho dos agentes:");
+    expect(card().querySelector(".machine-command code")?.textContent).toBe(DESKTOPS);
+    expect(card().textContent).not.toContain("modo sistema");
+
+    // Its runner installs them by itself: Installing, what it does, and no command to copy.
+    const installing = computer(api, {
+      name: "VM",
+      desktop: {
+        available: false,
+        reason: "The runner is installing the agents' desktops on this computer",
+        code: "desktop_installing",
+      },
+      desktopUse: {
+        available: false,
+        reason: "Desktop use runs as each agent's own user",
+        code: "desktop_use_own_user",
+      },
+    });
+    await page(installing);
+    expect(card().textContent).toContain("Instalando");
+    expect(card().textContent).toContain(
+      "O agentes.chat está instalando as áreas de trabalho dos agentes neste computador.",
+    );
+    expect(card().textContent).not.toContain("Falta preparar");
+    expect(card().querySelector(".machine-command")).toBeNull();
 
     // A runner that doesn't report it shows nothing.
     await page(old);

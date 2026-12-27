@@ -17,8 +17,12 @@ import { insertMessage, messageView } from "../messages";
 import { can } from "../organizations";
 import { enqueue } from "../outbox";
 import { personLocale } from "../requester";
-import { type CallsDeps, callFor, callRoomTitle, callView, publishCall, voiceConfig } from "./calls";
+import { seesSharedSeat } from "../right-hand";
+import { screenPersonOf, viewerSeat } from "../right-hand-seats";
+import { callAskBehind } from "./asked";
+import { type CallsDeps, callHere, callRoomTitle, callView, outsideMeetingOf, publishCall, voiceConfig } from "./calls";
 import { callRecapOf, recapAuthor } from "./recap";
+import { startedRuns } from "./seats";
 import type {
   CallJoin,
   CallRecapCard,
@@ -29,7 +33,7 @@ import type {
   VoiceRecordingEvent,
 } from "./types";
 
-const { calls, callParticipants, callRecordings, channels, users, messages } = schema;
+const { agents, calls, callParticipants, callRecordings, channels, users, messages } = schema;
 
 /** The longest a recording runs: its worst-case file stays under a bucket's 5 GiB single upload. */
 export const RECORDING_MAX_MS = 3 * 3600_000;
@@ -103,7 +107,7 @@ async function tell(
   call: CallRow,
   row: RecordingRow,
   change: CallRecordingEvent["change"],
-  by: string | null,
+  by: CallRecordingEvent["by"],
   reason: CallRecordingEvent["reason"],
   only?: string[],
 ) {
@@ -112,7 +116,7 @@ async function tell(
     callId: call.id,
     channelId: call.channelId,
     change,
-    by: by ? { kind: "person", id: by } : null,
+    by,
     reason,
     recording: recordingView(row),
   };
@@ -121,14 +125,27 @@ async function tell(
   }
 }
 
-async function requireRecorder(deps: Deps, userId: string, orgId: string, callId: string) {
-  const { call, membership } = await callFor(deps, userId, orgId, callId);
+/** Who a person's start or stop is told as: the agent they asked aloud, else them. */
+const actorOf = (userId: string | null, agentId?: string | null): CallRecordingEvent["by"] =>
+  agentId ? { kind: "agent", id: agentId } : userId ? { kind: "person", id: userId } : null;
+
+/**
+ * Who may start or stop the call's recording: someone in it with the role's permission. In it is their seat in the
+ * call, on whichever of their devices: a device on its way counts as for its media steps. `heard`: an agent moves the
+ * recording for a person the voice service just heard speak in the call, which proves them there.
+ */
+async function requireRecorder(deps: Deps, userId: string, orgId: string, callId: string, heard = false) {
+  const { call, membership, guest } = await callHere(deps, userId, orgId, callId);
+  if (guest)
+    throw new ForbiddenError("Only people in the direct conversation can record this call.", "recording.guest");
   if (call.state !== "live") throw new ConflictError("This call has ended", "call.ended");
   const [me] = await deps.db
     .select({ state: callParticipants.state })
     .from(callParticipants)
     .where(and(eq(callParticipants.callId, call.id), eq(callParticipants.userId, userId)));
-  if (me?.state !== "in") throw new ForbiddenError("Join the call to record it", "call.not_in");
+  if (!heard && me?.state !== "in" && me?.state !== "joining") {
+    throw new ForbiddenError("Join the call to record it", "call.not_in");
+  }
   if (!can(membership, "record_calls")) {
     throw new ForbiddenError("Your role can't record calls. An admin can allow it in Roles.", "recording.forbidden");
   }
@@ -144,10 +161,14 @@ export async function startRecording(
   userId: string,
   orgId: string,
   callId: string,
-  input: { captions: boolean; theme: "light" | "dark" },
+  input: { captions: boolean; theme: "light" | "dark"; agentId?: string },
 ): Promise<CallRecordingView> {
   const { db } = deps;
-  const call = await requireRecorder(deps, userId, orgId, callId);
+  const call = await requireRecorder(deps, userId, orgId, callId, Boolean(input.agentId));
+  // People from outside agreed to nothing here.
+  if (await outsideMeetingOf(db, call)) {
+    throw new ConflictError("A meeting with people from outside isn't recorded.", "meeting.not_recorded");
+  }
   const config = await voiceConfig(deps);
   if (!deps.recordings || config.recording !== "on") {
     throw new ConflictError("Call recording isn't turned on here.", "recording.off");
@@ -184,6 +205,7 @@ export async function startRecording(
       callId: call.id,
       state: "starting",
       startedByUserId: userId,
+      startedByAgentId: input.agentId ?? null,
       tokenHash: sha256(token),
       captions: input.captions,
       theme: input.theme,
@@ -236,8 +258,9 @@ export async function stopRecording(
   orgId: string,
   callId: string,
   recordingId: string,
+  agentId?: string,
 ): Promise<CallRecordingView> {
-  const call = await requireRecorder(deps, userId, orgId, callId);
+  const call = await requireRecorder(deps, userId, orgId, callId, Boolean(agentId));
   const [row] = await deps.db
     .select()
     .from(callRecordings)
@@ -245,7 +268,7 @@ export async function stopRecording(
       and(eq(callRecordings.orgId, orgId), eq(callRecordings.callId, call.id), eq(callRecordings.id, recordingId)),
     );
   if (!row) throw new NotFoundError("Recording not found", "recording.not_found");
-  return recordingView((await endRecording(deps, call, row, { by: userId, reason: "person" })) ?? row);
+  return recordingView((await endRecording(deps, call, row, { by: userId, agentId, reason: "person" })) ?? row);
 }
 
 /** The call ended, or its recording reached the length limit: its live recording stops and saves what it has. */
@@ -267,7 +290,7 @@ async function endRecording(
   deps: Deps,
   call: CallRow,
   row: RecordingRow,
-  end: { by: string | null; reason: StopReason | "recorder" } | { fail: FailReason },
+  end: { by: string | null; agentId?: string | undefined; reason: StopReason | "recorder" } | { fail: FailReason },
 ): Promise<RecordingRow | null> {
   const { db } = deps;
   const now = nowOf(deps);
@@ -296,7 +319,7 @@ async function endRecording(
       call,
       ended,
       failed ? "failed" : "stopped",
-      failed ? null : end.by,
+      failed ? null : actorOf(end.by, end.agentId),
       failed ? end.fail : end.reason,
     );
   } else if (failed && ended.startedByUserId) {
@@ -343,7 +366,7 @@ export async function applyRecordingEvent(deps: Deps, event: VoiceRecordingEvent
         runAt: new Date(startedAt.getTime() + RECORDING_MAX_MS),
       });
       deps.wake?.();
-      await tell(deps, call, started, "started", started.startedByUserId, null);
+      await tell(deps, call, started, "started", actorOf(started.startedByUserId, started.startedByAgentId), null);
       await publishCall(deps, call, "call.updated");
       return;
     }
@@ -457,9 +480,12 @@ async function cardAuthor(db: Database, call: CallRow) {
 
 async function cardOf(db: Database, call: CallRow, row: RecordingRow, size?: { width: number; height: number }) {
   const [channel] = await db.select().from(channels).where(eq(channels.id, call.channelId));
-  const [who] = row.startedByUserId
-    ? await db.select({ name: users.name }).from(users).where(eq(users.id, row.startedByUserId))
-    : [];
+  const [who] = row.startedByAgentId
+    ? await db.select({ name: agents.name }).from(agents).where(eq(agents.id, row.startedByAgentId))
+    : row.startedByUserId
+      ? await db.select({ name: users.name }).from(users).where(eq(users.id, row.startedByUserId))
+      : [];
+  const by = actorOf(row.startedByUserId, row.startedByAgentId);
   const startedAt = row.startedAt ?? row.createdAt;
   const endedAt = row.stoppedAt ?? nowOf({});
   const card: CallRecordingCard = {
@@ -467,7 +493,7 @@ async function cardOf(db: Database, call: CallRow, row: RecordingRow, size?: { w
     recordingId: row.id,
     callId: call.id,
     title: channel ? await callRoomTitle(db, channel) : "",
-    by: row.startedByUserId ? { kind: "person", id: row.startedByUserId, name: who?.name ?? "" } : null,
+    by: by ? { ...by, name: who?.name ?? "" } : null,
     startedAt: startedAt.toISOString(),
     endedAt: endedAt.toISOString(),
     durationMs: row.durationMs ?? Math.max(0, endedAt.getTime() - startedAt.getTime()),
@@ -636,6 +662,43 @@ export async function recorderAuth(deps: Pick<CallsDeps, "db" | "now">, token: s
   const [call] = await deps.db.select().from(calls).where(eq(calls.id, row.callId));
   if (call?.state !== "live") throw refuse();
   return { recording: row, call };
+}
+
+/**
+ * The recording view's look at the computer of an agent in the call, watch only, as the person who started the
+ * recording: their own right to watch that computer still decides what the film shows. `busy`: nothing of it now, since
+ * the agent is on work that is neither the call's conversation's nor asked in the call, or in a confidential thread.
+ * Whoever may read that work, the video goes to everyone who reads the call's conversation. The right hand's work in
+ * another person's place is on a screen of its own.
+ */
+export async function recorderAgentViewer(deps: Pick<CallsDeps, "db" | "now">, token: string, agentId: string) {
+  const { recording, call } = await recorderAuth(deps, token);
+  const refuse = () =>
+    new ForbiddenError("This recording can't show that agent's computer", "recording.agent_not_in_call");
+  if (!/^[0-9a-f-]{36}$/i.test(agentId)) throw refuse();
+  const [inCall] = await deps.db
+    .select({ id: callParticipants.id })
+    .from(callParticipants)
+    .where(
+      and(
+        eq(callParticipants.callId, call.id),
+        eq(callParticipants.agentId, agentId),
+        eq(callParticipants.state, "in"),
+      ),
+    );
+  if (!inCall || !recording.startedByUserId) throw refuse();
+  const userId = recording.startedByUserId;
+  // The right hand's screen in a call others are in is its shared place (ADR 0175): the starter's own stays theirs.
+  const shared = await seesSharedSeat(deps.db, call.orgId, call.channelId, userId, agentId);
+  const seat = viewerSeat({ userId, shared });
+  let busy = false;
+  for (const run of await startedRuns(deps.db, call.orgId, agentId)) {
+    const place = await screenPersonOf(deps.db, { ...run, runId: run.id });
+    const asked = await callAskBehind(deps.db, run, undefined, { unheard: true });
+    const ours = run.channelId === call.channelId || asked?.callId === call.id;
+    if ((run.confidential || !ours) && (!place || place === seat)) busy = true;
+  }
+  return { userId, orgId: call.orgId, recording: call.id, shared, busy };
 }
 
 /** What the recording view loads: the call as everyone sees it, how to draw it, and a hidden, receive-only join. */

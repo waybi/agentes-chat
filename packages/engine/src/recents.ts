@@ -1,15 +1,18 @@
-import { type Database, rowsOf, schema, sql } from "@agenteschat/db";
+import { type Database, planOnce, rowsOf, type SQL, schema, sql } from "@agenteschat/db";
+import { answersAppOf, answersAppSql } from "./app-answers";
 import { readableChannelIds } from "./channels";
 import { wordsOf } from "./confidential";
 import { type PreviewMeta, previewMediaKind, previewMeta, readableBody } from "./message-preview";
-import { replyExcerpt } from "./messages";
-import { quietNoticeSql } from "./notices";
+import { hasRepliesSql, replyExcerpt } from "./messages";
+import { quietNoticeSql, threadActivitySql } from "./notices";
 import { requirePermission } from "./organizations";
+import { workThreadTitleSql } from "./threads";
 
 const {
   channels,
   channelReads,
   threadReads,
+  agentWorks,
   messages,
   channelMembers,
   users,
@@ -87,13 +90,25 @@ export async function listRecents(
   await requirePermission(db, userId, orgId, "read");
   const since = new Date(Date.now() - RECENTS_DAYS * 86_400_000).toISOString();
   // ponytail: channel_reads and thread_reads have no index by person; add (user_id, last_read_at) if this list slows.
+  // A person can read a work thread just before its only request goes back, even on another device.
+  // Count the visit in the original chat before grouping and suppressing nearby channel reads.
+  // Keep explicit threads and every thread with a discussion. Never rewrite a person's read receipts.
   const visits = rowsOf<Visit>(
     await db.execute(sql`with mine as (
         select channel_id, null::uuid as root_id, last_read_at as at, false as wrote from ${channelReads}
           where org_id = ${orgId}::uuid and user_id = ${userId} and last_read_at > ${since}::timestamptz
         union all
-        select channel_id, root_message_id, last_read_at, false from ${threadReads}
-          where org_id = ${orgId}::uuid and user_id = ${userId} and last_read_at > ${since}::timestamptz
+        select r.channel_id, case when exists (
+            select 1 from ${agentWorks} w
+            where w.org_id = r.org_id and w.channel_id = r.channel_id and w.anchor_message_id = r.root_message_id
+              and w.home_thread_id is null and not w.own_thread and w.how <> 'handed'
+              and not exists (select 1 from ${threads} t where t.org_id = r.org_id and t.channel_id = r.channel_id
+                and t.root_message_id = r.root_message_id)
+              and not exists (select 1 from ${messages} reply where reply.org_id = r.org_id
+                and reply.channel_id = r.channel_id and reply.thread_id = r.root_message_id and reply.deleted_at is null
+                and ${threadActivitySql(sql`reply.meta`)})
+          ) then null else r.root_message_id end, r.last_read_at, false from ${threadReads} r
+          where r.org_id = ${orgId}::uuid and r.user_id = ${userId} and r.last_read_at > ${since}::timestamptz
         union all
         select channel_id, thread_id, max(created_at), true from ${messages}
           where org_id = ${orgId}::uuid and author_user_id = ${userId} and created_at > ${since}::timestamptz
@@ -127,6 +142,20 @@ export async function listRecents(
   const ids = [...new Set(places.map((p) => p.channel_id))];
   const roots = places.flatMap((p) => (p.root_id ? [p.root_id] : []));
   const idList = `{${ids.join(",")}}`;
+  // A place's newest message that shows (as `listDms`): a thread's replies, a channel's own line (not its threads'), the
+  // whole chat of a task, a file or a session.
+  const newest = (only: SQL) => sql`select * from (
+        (select m.body, m.meta, m.created_at, m.author_type, m.author_user_id, m.author_agent_id from ${messages} m
+          where p.root_id is not null and m.org_id = ${orgId}::uuid and m.thread_id = p.root_id
+            and m.deleted_at is null and ${threadActivitySql(sql`m.meta`)} and ${only}
+          order by m.created_at desc limit 1)
+        union all
+        (select m.body, m.meta, m.created_at, m.author_type, m.author_user_id, m.author_agent_id from ${messages} m
+          where p.root_id is null and m.org_id = ${orgId}::uuid and m.channel_id = p.channel_id
+            and (p.whole or m.thread_id is null) and m.deleted_at is null
+            and not (m.author_type = 'person' and m.meta->'routine' is not null)
+            and not ${quietNoticeSql(sql`m.meta`)} and m.meta->>'mediaAfter' is null and ${only}
+          order by m.created_at desc limit 1)) x order by created_at desc limit 1`;
   const [named, peers, rootRows, tasks, files, sessions, lasts] = await Promise.all([
     db.execute(sql`select id, name from ${channels} where id = any(${idList}::uuid[])`),
     db.execute(sql`select cm.channel_id, cm.user_id, cm.agent_id, u.name as user_name, a.name as agent_name
@@ -135,34 +164,30 @@ export async function listRecents(
       where cm.channel_id = any(${idList}::uuid[]) and (cm.user_id is null or cm.user_id <> ${userId})`),
     roots.length === 0
       ? []
-      : db.execute(sql`select r.id, r.body, r.meta, t.title from ${messages} r
+      : db.execute(sql`select r.id, r.body, r.meta, coalesce(t.title, ${workThreadTitleSql(sql`r`)}) as title from ${messages} r
           left join ${threads} t on t.org_id = r.org_id and t.root_message_id = r.id
-          where r.org_id = ${orgId}::uuid and r.id = any(${`{${roots.join(",")}}`}::uuid[]) and r.deleted_at is null`),
+          where r.org_id = ${orgId}::uuid and r.id = any(${`{${roots.join(",")}}`}::uuid[])
+            -- A thread that goes on without its first message is still a place, by its own title.
+            and (r.deleted_at is null or (t.title is not null and ${hasRepliesSql(orgId, sql`r.id`)}))`),
     db.execute(sql`select conversation_channel_id as channel_id, number, title from ${issues}
       where org_id = ${orgId}::uuid and conversation_channel_id = any(${idList}::uuid[])`),
     db.execute(sql`select conversation_channel_id as channel_id, id, title from ${artifacts}
       where org_id = ${orgId}::uuid and conversation_channel_id = any(${idList}::uuid[]) and deleted_at is null`),
     db.execute(sql`select channel_id, id, title from ${codeSessions}
       where org_id = ${orgId}::uuid and channel_id = any(${idList}::uuid[]) and archived_at is null`),
-    // Each place's newest message that shows (as `listDms`): a thread's replies, a channel's own line (not its
-    // threads'), the whole chat of a task, a file or a session.
-    db.execute(sql`select p.channel_id, p.root_id, lm.* from unnest(
+    // An answer to my own AI app is no news for me (`answersAppOf`): the one before it, since my visit, may be.
+    db.execute(
+      planOnce(sql`select p.channel_id, p.root_id, lm.*, nm.created_at as news_at, nm.author_user_id as news_user_id
+      from unnest(
         ${`{${places.map((p) => p.channel_id).join(",")}}`}::uuid[],
         ${`{${places.map((p) => p.root_id ?? "NULL").join(",")}}`}::uuid[],
-        ${`{${places.map((p) => p.kind === "task" || p.kind === "file" || p.kind === "code").join(",")}}`}::boolean[]
-      ) as p(channel_id, root_id, whole)
-      cross join lateral (select * from (
-        (select m.body, m.meta, m.created_at, m.author_type, m.author_user_id, m.author_agent_id from ${messages} m
-          where p.root_id is not null and m.org_id = ${orgId}::uuid and m.thread_id = p.root_id
-            and m.deleted_at is null and not ${quietNoticeSql(sql`m.meta`)} and m.meta->>'mediaAfter' is null
-          order by m.created_at desc limit 1)
-        union all
-        (select m.body, m.meta, m.created_at, m.author_type, m.author_user_id, m.author_agent_id from ${messages} m
-          where p.root_id is null and m.org_id = ${orgId}::uuid and m.channel_id = p.channel_id
-            and (p.whole or m.thread_id is null) and m.deleted_at is null
-            and not (m.author_type = 'person' and m.meta->'routine' is not null)
-            and not ${quietNoticeSql(sql`m.meta`)} and m.meta->>'mediaAfter' is null
-          order by m.created_at desc limit 1)) x order by created_at desc limit 1) lm`),
+        ${`{${places.map((p) => p.kind === "task" || p.kind === "file" || p.kind === "code").join(",")}}`}::boolean[],
+        ${`{${places.map((p) => `"${new Date(p.at).toISOString()}"`).join(",")}}`}::timestamptz[]
+      ) as p(channel_id, root_id, whole, at)
+      cross join lateral (${newest(sql`true`)}) lm
+      left join lateral (${newest(sql`${answersAppSql(sql`lm.meta`, userId)} and m.created_at > p.at
+        and not ${answersAppSql(sql`m.meta`, userId)}`)}) nm on true`),
+    ),
   ]);
 
   const nameOf = new Map(rowsOf<{ id: string; name: string }>(named).map((r) => [r.id, r.name]));
@@ -205,6 +230,8 @@ export async function listRecents(
       author_type: "person" | "agent" | "app";
       author_user_id: string | null;
       author_agent_id: string | null;
+      news_at: Date | string | null;
+      news_user_id: string | null;
     }>(lasts).map((r) => [`${r.channel_id}:${r.root_id ?? ""}`, r]),
   );
 
@@ -253,7 +280,10 @@ export async function listRecents(
               mine,
             }
           : null,
-        unread: Boolean(last) && !mine && lastAt > at,
+        unread:
+          answersAppOf(last?.meta) === userId
+            ? Boolean(last?.news_at) && last?.news_user_id !== userId
+            : Boolean(last) && !mine && lastAt > at,
       },
     ];
   });

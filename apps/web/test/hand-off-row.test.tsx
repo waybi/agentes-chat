@@ -103,7 +103,6 @@ describe("another agent's request in my DM with the agent it went to", () => {
     await settle(3);
     const dialog = document.querySelector(".ac-dialog.consult-dialog");
     expect(dialog?.textContent).toContain("Atlas");
-    expect(dialog?.textContent).toContain("Só leitura.");
     (globalThis as { geometrySnapshot?: () => void }).geometrySnapshot?.();
   });
 
@@ -210,5 +209,50 @@ describe("another agent's request in my DM with the agent it went to", () => {
     // The request to Ada, then the work Ada handed Atlas under her reply: two talk lines, each drawn once.
     const lines = [...document.querySelectorAll(".talk-line")].map(talkWords);
     expect(lines).toEqual(["Atlas ⇄ Ada", "Ada ⇄ Atlas"]);
+  });
+});
+
+describe("another agent's @mention in a channel that woke the agent of my DM", () => {
+  test("the same quiet line, 'Atlas ⇄ Ada'; a click opens the mention in its thread", async () => {
+    const state = seedState();
+    const channelId = seedDm(state, { type: "agent", id: ADA_ID }, { ago: 30, body: "Bom dia." });
+    state.messages.push({
+      id: "m-mention-trace",
+      channelId,
+      threadId: null,
+      author: { type: "agent", id: ADA_ID },
+      body: "atlas: x",
+      mentionedAgentIds: [],
+      agentRunId: null,
+      meta: {
+        notice: {
+          kind: "hand_off",
+          text: '"@ada monta a planilha da feira?"',
+          from: "@atlas",
+          refs: {
+            mention: "m-mention",
+            mentionIn: ENG_ID,
+            mentionThread: "m-root",
+            askerAgentId: ATLAS_ID,
+            agentId: ADA_ID,
+            askedIn: ENG_ID,
+            status: "answered",
+            question: "@ada monta a planilha da feira?",
+            createdAt: ago(120),
+            answeredAt: ago(120),
+          },
+        },
+      },
+      createdAt: ago(120),
+    });
+    const r = await open(state);
+    expect(words()).toBe("Atlas ⇄ Ada");
+    expect(talkState(row())).toBeNull();
+    expect(row()?.textContent).not.toContain("planilha");
+    await act(async () => fireEvent.click(row()?.querySelector(".talk-line__open") as HTMLElement));
+    await settle(3);
+    expect(r.router.state.location.pathname).toBe(`/org/${ORG_ID}/threads/m-root`);
+    expect(r.router.state.location.search).toMatchObject({ m: "m-mention" });
+    expect(document.querySelector(".ac-dialog.consult-dialog")).toBeNull();
   });
 });

@@ -4,7 +4,8 @@ import { parseRunnerFrame } from "@agenteschat/adapters/machine-protocol";
 import { EgressObservation, parseEgress, probeEgress, publicAddress } from "../../runner/egress";
 
 test("egress accepts only public IPv4 and IPv6, including mapped forms", () => {
-  for (const ip of ["8.8.8.8", "2606:4700:4700::1111", "::ffff:8.8.8.8"]) expect(publicAddress(ip)).toBe(true);
+  for (const ip of ["8.8.8.8", "2606:4700:4700::1111", "::ffff:8.8.8.8", "64:ff9b::808:808", "2002:808:808::1"])
+    expect(publicAddress(ip)).toBe(true);
   for (const ip of [
     "no",
     "999.1.1.1",
@@ -25,6 +26,12 @@ test("egress accepts only public IPv4 and IPv6, including mapped forms", () => {
     "::ffff:127.0.0.1",
     "::ffff:7f00:1",
     "0:0:0:0:0:ffff:7f00:1",
+    "64:ff9b::a9fe:a9fe",
+    "64:ff9b:1::a00:1",
+    "2002:7f00:1::",
+    "2002:c0a8:101::1",
+    "2001:0:4136:e378:8000:63bf:3fff:fdd2",
+    "192.88.99.1",
   ])
     expect(publicAddress(ip)).toBe(false);
   expect(parseEgress({ ip: "8.8.8.8", country: "US", secret: "ignored" })).toEqual({ ip: "8.8.8.8", country: "US" });
@@ -40,6 +47,19 @@ test("two failures keep an observation; three clear it, a new route restores it"
   expect(seen.record({ ip: "1.1.1.1" })).toEqual({ ip: "1.1.1.1" });
   seen.reset();
   expect(seen.current).toBeNull();
+});
+test("an address is steady once two lookups in a row repeat it, until one fails, differs or the route is in doubt", () => {
+  const seen = new EgressObservation();
+  const look = (ip: string | null) => {
+    seen.record(ip && { ip });
+    return seen.steady;
+  };
+  expect([look("8.8.8.8"), look("8.8.8.8"), look("8.8.8.8")]).toEqual([false, false, true]);
+  expect([look(null), look("8.8.8.8"), look("8.8.8.8")]).toEqual([false, false, true]);
+  expect([look("1.1.1.1"), look("1.1.1.1"), look("1.1.1.1")]).toEqual([false, false, true]);
+  seen.doubt();
+  expect(seen.current).toEqual({ ip: "1.1.1.1" });
+  expect([look("1.1.1.1"), look("1.1.1.1")]).toEqual([false, true]);
 });
 test("single-user probe sends no machine token and never follows a redirect", async () => {
   let init: RequestInit | undefined;

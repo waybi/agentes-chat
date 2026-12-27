@@ -75,6 +75,16 @@ export function AgentWho({
   );
 }
 
+/** A person named in a line of text outside the workspace's directory (a toast): their photo or initials, their name. */
+export function PersonWho({ name, image }: { name: string; image?: string | null }) {
+  return (
+    <span className="ac-who" ref={markLead}>
+      <Avatar kind="person" name={name} imageUrl={image} size="xs" />
+      <b>{name}</b>
+    </span>
+  );
+}
+
 /**
  * Anyone named in a line of text: an agent's face or a person's, at the text's size, then their name (`.ac-who`).
  * `faceOnly` where the words after it say who, or say what it is (a calendar item's title after its owner's face).
@@ -246,6 +256,19 @@ export function ActorAvatar({
     return <AgentAvatar agentId={actor.id} name={name} state={state} {...rest} />;
   }
   return <PersonAvatar id={actor.id} name={name} {...rest} />;
+}
+
+/** Whoever wrote a message, by its `author`: their face, or a plain one for an app or someone unknown. */
+export function AuthorFace({
+  author,
+  running,
+  ...rest
+}: Omit<Parameters<typeof ActorAvatar>[0], "actor" | "presence"> & { author: { type: string; id: string | null } }) {
+  return (author.type === "person" || author.type === "agent") && author.id ? (
+    <ActorAvatar actor={{ type: author.type, id: author.id }} running={running} {...rest} />
+  ) : (
+    <Avatar {...rest} />
+  );
 }
 
 type PersonAvatarProps = Omit<AvatarProps, "kind" | "imageUrl" | "presence"> & {

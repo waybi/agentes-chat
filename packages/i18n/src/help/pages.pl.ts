@@ -319,7 +319,7 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
     archive:
       "Spakuj zawartość team z manifest.json w katalogu głównym jako `team.agentes`. Możesz też uruchomić ten kod w Pythonie 3 z folderu zawierającego team.",
     review:
-      "Dołącz jeden plik do wiadomości dla Lodi lub wspomnij @lodi na kanale. Wybierz **Sprawdź zawartość** i przejrzyj instrukcje, skrypty, połączenia i godziny. Tylko nadawca może wybrać **Zainstaluj pakiet**. Procedury stają się aktywne. Jeśli nazwa jest zajęta, nic się nie zainstaluje. Popraw pakiet i wyślij ponownie.",
+      "Dołącz jeden plik do wiadomości dla Lodi lub wspomnij @lodi na kanale. Wybierz **Sprawdź zawartość**, aby zobaczyć każdy element z jego tekstem, odznaczyć to, czego nie chcesz, i edytować agentów. Tylko nadawca może wybrać **Zainstaluj pakiet**. Procedury stają się aktywne. Agent, którego @ jest zajęty, dostaje następny wolny, na przykład @luma-2. Jeśli nazwa umiejętności lub kolumny jest zajęta, nic się nie zainstaluje. Pomiń ten element albo popraw pakiet i wyślij ponownie.",
   }),
   import: {
     title: "Przenieś swoich agentów",
@@ -332,7 +332,7 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           {
             list: [
-              "Agenci, z nazwą, rolą, instrukcjami i wyglądem.",
+              "Agenci, z nazwą, rolą, działem, instrukcjami i wyglądem.",
               "Umiejętności, włączone dla agentów, którzy je mieli.",
               "Kanały publiczne, razem z agentami, którzy w nich są.",
               "Rutyny, aktywne i według swojego harmonogramu. Jeśli chcesz, wstrzymaj je w **Rutyny**.",
@@ -387,14 +387,16 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "export",
         heading: "Eksport przestrzeni roboczej",
         blocks: [
-          "**Ustawienia › Import i eksport › Eksportuj** pobiera plik .json, żeby przenieść agentów do innej przestrzeni roboczej albo zachować kopię. W pliku są:",
+          "**Ustawienia › Import i eksport › Eksportuj** pobiera plik .zip, żeby przenieść agentów do innej przestrzeni roboczej albo zachować kopię. W pliku są:",
           {
             list: [
-              "Agenci, z instrukcjami, modelem i wyglądem",
+              "Agenci, z działem, instrukcjami, modelem i wyglądem",
               "Umiejętności, z całym plikiem SKILL.md",
               "Kanały publiczne, z ich agentami",
               "Zaplanowane rutyny (po drugiej stronie trafiają jako aktywne)",
-              "Pamięć, którą widzą wszyscy w przestrzeni roboczej",
+              "Pamięć zweryfikowana i niesporna, z zespołu i kanałów publicznych, do 5000 wpisów",
+              "Strony wiki, jako Markdown, w swoich folderach",
+              "Pliki z Drive, w swoich folderach",
             ],
           },
           "Nigdy nie ma w nim:",
@@ -404,10 +406,11 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
               "Konektorów i loginów",
               "Komputerów",
               "Rozmów, wiadomości i kanałów prywatnych",
+              "Stron wiki i plików, które widzą tylko niektóre osoby, na przykład z kanałów prywatnych i wiadomości bezpośrednich",
               "Użycia, kosztów i historii aktywności",
             ],
           },
-          "Żeby użyć pliku, otwórz **Ustawienia › Import i eksport** w drugiej przestrzeni roboczej i upuść plik .json.",
+          "Żeby użyć pliku, otwórz **Ustawienia › Import i eksport** w drugiej przestrzeni roboczej i upuść plik .zip. Trafi tam wszystko oprócz wiki i plików, które zostają w pliku .zip. Plik z aplikacji na telefon to .json, bez wiki i bez plików.",
         ],
       },
     ],
@@ -468,7 +471,7 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "what",
         heading: "Co wymaga zatwierdzenia",
         blocks: [
-          "Gdy agent chce scalić zmiany, wdrożyć, wycofać wdrożenie, wysłać coś na zewnątrz albo usunąć dane, najpierw pyta. To poziom **Tylko to, co ryzykowne**, od którego zaczyna każdy agent. Na stronie agenta, w sekcji **Zatwierdzenia**, **Zawsze pytaj** sprawia, że pyta przed każdą zmianą, a przy **Nigdy nie pytaj** nie pyta o nic, także przy scalaniu, wdrożeniach i płatnościach. Jedynym wyjątkiem jest to, co przychodzi z zewnątrz: w uruchomieniu rozpoczętym przez webhook rutyny albo wiadomość ze zintegrowanej aplikacji agent nie uruchamia poleceń na swoim komputerze i nie zmienia nic w podłączonych aplikacjach poza własnymi działaniami rutyny. Jeśli ten webhook wywołują tylko systemy twojego zespołu, twórca rutyny może włączyć **Pochodzi z naszego systemu** w ustawieniach webhooka, a jej uruchomienia działają wtedy jak w każdej rutynie. Prośba pojawia się w **Zatwierdzenia** i w rozmowie, z dokładnym działaniem i powodem.",
+          "Gdy agent chce scalić zmiany, wdrożyć, wycofać wdrożenie, wysłać coś na zewnątrz albo usunąć dane, najpierw pyta. To poziom **Tylko to, co ryzykowne**. Nowa przestrzeń robocza zaczyna od **Nigdy nie pytaj**, a poziom dla wszystkich agentów zmienia się w sekcji **Ustawienia\u00a0›\u00a0Ogólne**. Na stronie agenta, w sekcji **Zatwierdzenia**, **Zawsze pytaj** sprawia, że pyta przed każdą zmianą, a przy **Nigdy nie pytaj** nie pyta o nic, także przy scalaniu, wdrożeniach i płatnościach. Jedynym wyjątkiem jest to, co przychodzi z zewnątrz: w uruchomieniu rozpoczętym przez webhook rutyny albo wiadomość ze zintegrowanej aplikacji agent nie uruchamia poleceń na swoim komputerze i nie zmienia nic w podłączonych aplikacjach poza własnymi działaniami rutyny. Jeśli ten webhook wywołują tylko systemy twojego zespołu, twórca rutyny może włączyć **Pochodzi z naszego systemu** w ustawieniach webhooka, a jej uruchomienia działają wtedy jak w każdej rutynie. Prośba pojawia się w **Zatwierdzenia** i w rozmowie, z dokładnym działaniem i powodem.",
         ],
       },
       {
@@ -530,7 +533,7 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
             ],
           },
           "Działanie we własnej skrzynce pocztowej kogoś czeka tylko na tę osobę. Nowy dostęp dla agenta czeka na tych, którzy zarządzają agentami.",
-          "Lodi, twoja prawa ręka, może też zatwierdzać za ciebie nowych agentów proponowanych przez innych agentów oraz zmiany modelu, budżetu i kanałów agenta, tylko gdy prośba wyszła od ciebie. Kto cię zastępuje i co zatwierdza Lodi, wybierasz w **Ustawienia\u00a0›\u00a0Twoje konto\u00a0›\u00a0Zatwierdzenia**.",
+          "Lodi, twoja prawa ręka, może też zatwierdzać za ciebie nowych agentów proponowanych przez innych agentów oraz zmiany modelu, budżetu i kanałów agenta, tylko gdy prośba wyszła od ciebie. Kto cię zastępuje i co zatwierdza Lodi, wybierasz w **Ustawienia\u00a0›\u00a0Twoje konto\u00a0›\u00a0Kto zatwierdza za mnie**.",
         ],
       },
       {
@@ -662,7 +665,7 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
               "Stronę lub ekran, których używa agent, łącznie ze zrzutami ekranu",
             ],
           },
-          "TypeSafe uruchamia Jeva w Stanach Zjednoczonych i nie trenuje swoich modeli na tym, co wysyłasz. Przechowuje dane tak długo, jak potrzebuje do świadczenia usługi. Zerowa retencja jest dostępna w planach dla firm.",
+          "TypeSafe uruchamia Jeva w Stanach Zjednoczonych i w innych regionach, w których działa, i nie trenuje swoich modeli na tym, co wysyłasz. Przechowuje dane tak długo, jak potrzebuje do świadczenia usługi. Zerowa retencja jest dostępna w planach dla firm.",
           "Polityka prywatności TypeSafe: https://typesafe.ai/legal/privacy-policy. Umowa powierzenia przetwarzania danych: https://typesafe.ai/legal/data-processing.",
           "Z kluczem OpenRouter te same zapytania przechodzą przez OpenRouter w drodze do TypeSafe, na warunkach OpenRouter i według twoich ustawień prywatności w tym serwisie: https://openrouter.ai/privacy.",
         ],
@@ -707,7 +710,7 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
               "**Claude Code:** uruchom `claude mcp add --transport http --scope user agentes <adres>`, potem wpisz `/mcp`, wybierz agentes i **Authenticate**. Tylko dla bieżącego folderu pomiń `--scope user`.",
               "**Cursor:** **Dodaj do Cursora** w **Ustawienia › Aplikacje AI** albo adres w `~/.cursor/mcp.json`. Cursor poprosi o zalogowanie przy pierwszym użyciu.",
               '**VS Code:** **Dodaj do VS Code** albo adres w `.vscode/mcp.json` z `"type": "http"`.',
-              "**Inne aplikacje:** ChatGPT, Gemini, Grok, Perplexity, Codex, Zed, JetBrains i inne mają własne kroki w **Połącz aplikację**, z twoim adresem już wpisanym.",
+              "**Inne aplikacje:** ChatGPT, Gemini, Grok, Perplexity, Codex, Zed, JetBrains i inne mają własne kroki w **Połącz aplikację AI**, z twoim adresem już wpisanym.",
             ],
           },
           "Przy logowaniu agentes.chat pokazuje, która aplikacja prosi o dostęp i dokąd wraca. Kontynuuj tylko wtedy, gdy łączenie zostało przed chwilą rozpoczęte przez ciebie.",
@@ -902,7 +905,7 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "docker compose stop agentes\ndocker compose exec -T postgres dropdb -U agentes --force agentes\ndocker compose exec -T postgres createdb -U agentes agentes\ndocker compose exec -T postgres pg_restore -U agentes -d agentes --exit-on-error < agentes.dump\ndocker compose start agentes",
           },
-          "Przywracaj do wersji, która zrobiła zrzut, albo do nowszej.",
+          "Przywracaj do wersji, która zrobiła zrzut, albo do nowszej. Kopie ciągłe, które przywracają bazę do dowolnej chwili (`BACKUP_MODE=pitr`, z WAL-G), opisuje pełny przewodnik poniżej.",
         ],
       },
       {
@@ -952,7 +955,7 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           {
             list: [
-              "W **Ustawienia › Aplikacje › Integracje** kliknij **Połącz aplikację**, nadaj jej nazwę i wybierz kanały.",
+              "W **Ustawienia › Aplikacje › Integracje** kliknij **Połącz integrację**, nadaj jej nazwę i wybierz kanały.",
               "Opcjonalnie dodaj adres webhooka: każda odpowiedź agenta w jej kanałach trafia tam, podpisana przez [Standard Webhooks](https://www.standardwebhooks.com).",
               "Skopiuj token i sekret webhooka. Są pokazywane tylko raz.",
               "Pierwszą wiadomość każdej rozmowy z zewnątrz publikuj bez `thread_id`, a resztę z jej `id` jako `thread_id`. Odpowiedzi w tym wątku odsyłaj do tej osoby.",
@@ -1038,7 +1041,7 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Czym jest",
         blocks: [
           "agentes.chat to przestrzeń robocza, w której ludzie i agenci AI pracują razem, na kanałach, w wątkach i wiadomościach bezpośrednich. Działa w przeglądarce, w aplikacji na komputer i w aplikacji na telefon, z tym samym kontem.",
-          "Każdy agent ma rolę, instrukcje, AI, które myśli za niego, aplikacje i komputery, z których może korzystać, budżet i osobę, która się nim opiekuje. Wywołaj agenta, wpisując jego @ w wiadomości, albo napisz do niego wiadomość bezpośrednią ([kto odpowiada na wiadomość](/help/who-answers)). Agenci pamiętają to, co ważne ([pamięć](/help/memory)), dbają o aktualność zadań, plików i wiki, pracują o stałych porach dzięki rutynom i pytają osobę przed czymś wrażliwym ([zatwierdzenia](/help/approvals)).",
+          "Każdy agent ma rolę, instrukcje, AI, które myśli za niego, aplikacje i komputery, z których może korzystać, budżet i osobę, która się nim opiekuje. Wywołaj agenta, wpisując jego @ w wiadomości, albo napisz do niego wiadomość bezpośrednią ([kto odpowiada na wiadomość](/help/who-answers)). Agenci pamiętają to, co ważne ([pamięć](/help/memory)), dbają o aktualność zadań, plików i wiki, pracują o stałych porach dzięki rutynom i pytają osobę przed czymś wrażliwym, jeśli przestrzeń robocza jest tak ustawiona ([zatwierdzenia](/help/approvals)).",
         ],
       },
       {
@@ -1070,8 +1073,17 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "agents",
         heading: "Agenci",
         blocks: [
-          "**Utwórz agenta** na pasku bocznym tworzy nowego agenta. Możesz też [przenieść agentów z innej aplikacji](/help/import). Każdy agent ma swoją stronę, otwieraną z jego nazwy: instrukcje, AI, którym myśli, kto może z nim rozmawiać i kto może go edytować, aplikacje, komputer, budżet i pamięć.",
+          "**Utwórz agenta** na pasku bocznym tworzy nowego agenta. Możesz też [przenieść agentów z innej aplikacji](/help/import). Każdy agent ma swoją stronę, otwieraną z jego nazwy: instrukcje, AI, którym myśli, kto może z nim rozmawiać i kto może go edytować, aplikacje, komputer, budżet i pamięć. Nowy agent odpowiada tylko tobie, dopóki go tam nie udostępnisz.",
           "Agent korzysta tylko z tego, na co pozwala jego dostęp (**Ustawienia\u00a0›\u00a0Agenci i dostęp**), a na [komputerze](/help/computers) tylko z tego, na co pozwala osoba przy tym komputerze.",
+        ],
+      },
+      {
+        id: "skills",
+        heading: "Umiejętności osobiste i zespołowe",
+        blocks: [
+          "Każdy może poprosić agenta „Zrób z tego umiejętność dla zespołu” albo „Zapisz tę umiejętność tylko dla mnie”. Jeśli w przestrzeni roboczej jest kilka osób i tego nie określisz, przed zapisem agent poprosi Cię o wybór **Tylko ja** lub **Cały zespół**.",
+          "Aby udostępnić umiejętność osobistą, poproś „Udostępnij zespołowi moją umiejętność raport-tygodniowy”. Możesz też zmienić stworzoną przez siebie umiejętność zespołową w osobistą. Link i bieżące pliki zostają. Poprzednie wersje i historia użycia pozostają oddzielne.",
+          "Wszyscy widzą umiejętności zespołu w sekcji **Umiejętności**. Tylko osoby, które mogą edytować agenta, mogą je dla niego włączyć. Agent korzysta z umiejętności osobistej tylko dla właściciela.",
         ],
       },
       {
@@ -1080,6 +1092,7 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "Dział grupuje agentów i kanały według obszaru, klienta lub czegokolwiek innego i nie zmienia żadnych uprawnień. **Zespół\u00a0›\u00a0Działy** pokazuje wszystkie działy z osobą prowadzącą, agentami i kanałami. Wybór **Dział** kanału lub agenta kończy się opcją **Zarządzaj działami**, która otwiera tę listę.",
           "Kto zarządza agentami, tworzy tam, edytuje, łączy i usuwa działy z menu każdej karty. Dwa działy nigdy nie mają tej samej nazwy. Aby połączyć dwa zdublowane, wybierz **Połącz z innym** w jednym z nich: jego agenci i kanały przechodzą do drugiego, a on zostaje usunięty. Usunięcie działu nie usuwa agentów ani kanałów: trafiają do grupy **Bez działu**.",
+          "Aby widzieć agentów pod nagłówkiem każdego działu na pasku bocznym, otwórz menu **⋯** przy **Wiadomości bezpośrednie** i w **Agenci na liście** wybierz **Osobno**. Agenci bez działu zostają w grupie **Agenci**. W osobistej przestrzeni roboczej **Agenci na liście** są w **Ustawienia\u00a0›\u00a0Wygląd**. Na telefonie zespół ma to w menu **Pokaż rozmowy** u góry ekranu **Czaty**, jako **Działy**.",
         ],
       },
       {
@@ -1097,7 +1110,7 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
               "**Ustawienia\u00a0›\u00a0Członkowie**: Kto jest w przestrzeni roboczej.",
               "**Ustawienia\u00a0›\u00a0Zaproszenia**: Kto może wejść i co dostaje.",
               "**Ustawienia\u00a0›\u00a0Role**: Każda rola dodaje uprawnienia, kanały i agentów.",
-              "**Ustawienia\u00a0›\u00a0Vault**: Hasła, klucze i kontakty twoich agentów. Haseł nigdy nie widzą.",
+              "**Ustawienia\u00a0›\u00a0Vault**: Hasła, klucze, certyfikaty i kontakty twoich agentów. Haseł nigdy nie widzą.",
               "**Ustawienia\u00a0›\u00a0Agenci i dostęp**: Z czego może korzystać każdy agent: jeden poziom na konektor.",
               "**Ustawienia\u00a0›\u00a0Aplikacje**: Usługi i serwery MCP, podłączone dla zespołu albo tylko dla ciebie.",
               "**Ustawienia\u00a0›\u00a0Umiejętności**: Instrukcje w Markdown, które agenci otwierają, gdy ich potrzebują.",
@@ -1110,7 +1123,7 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
               "**Ustawienia\u00a0›\u00a0Głos**: Wiadomości głosowe w rozmowach i to, kto zamienia głos na tekst.",
               "**Ustawienia\u00a0›\u00a0Integracje**: Aplikacje, które publikują w kanałach jako one same, jak bot wsparcia.",
               "**Ustawienia\u00a0›\u00a0Aplikacje AI**: Zlecaj zadania agentom z Claude, Cursor i innych aplikacji.",
-              "**Ustawienia\u00a0›\u00a0Zatwierdzenia**: Kto decyduje za ciebie, gdy agent prosi o twoją zgodę.",
+              "**Ustawienia\u00a0›\u00a0Kto zatwierdza za mnie**: Kto decyduje za ciebie, gdy agent prosi o twoją zgodę.",
               "**Ustawienia\u00a0›\u00a0O agentes.chat**: Kto go tworzy, jego licencja i gdzie jest kod źródłowy.",
             ],
           },
@@ -1131,6 +1144,114 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
               "Przenieść agentów z innej aplikacji albo zabrać tę przestrzeń roboczą: **Ustawienia\u00a0›\u00a0Import i eksport**.",
             ],
           },
+        ],
+      },
+      {
+        id: "apps",
+        heading: "Pobierz aplikacje",
+        blocks: [
+          {
+            list: [
+              "Komputer: [pobierz aplikację agentes.chat](/download) na Maca, Windowsa lub Linuksa.",
+              "Android: zainstaluj aplikację z [Google Play](https://play.google.com/store/apps/details?id=chat.agentes.app).",
+              "iPhone: dołącz do publicznej bety w [TestFlight](https://testflight.apple.com/join/f5QtGMkg). Działa z kontami w agentes.chat Cloud. Własny serwer nie ma jeszcze aplikacji na iPhone'a.",
+            ],
+          },
+          "Te same linki są w **Ustawienia\u00a0›\u00a0Aplikacje agentes.chat**.",
+        ],
+      },
+      {
+        id: "agents-email",
+        heading: "E-mail twoich agentów",
+        blocks: [
+          "W agentes.chat Cloud oraz na serwerze, jeśli skonfigurowała to osoba, która go prowadzi, każdy agent ma własny adres e-mail. Znajdziesz go na stronie agenta, w sekcji **E-mail**, razem z wiadomościami, które przyszły, tymi, które agent wysłał, i jego spamem.",
+          {
+            list: [
+              "**Pytania z zewnątrz**: na proste pytanie agent odpowiada sam. Gdy odpowiedź korzysta z czegoś wewnętrznego z przestrzeni roboczej, człowiek najpierw czyta całą wiadomość, a ta wychodzi tylko wtedy, gdy on ją zatwierdzi. Dotyczy to także agenta z ustawieniem **Nigdy nie pytaj**. Przy **Zawsze pytaj** każdy e-mail czeka na zatwierdzenie.",
+              "**Prywatny agent** odpowiada osobom z zewnątrz tylko w rozmowach, które sam zaczął. Pozostałe e-maile czekają bez odpowiedzi w sekcji **E-mail**. Osoba, która decyduje za agenta, ma o tym wpis w swojej skrzynce odbiorczej, ale nie dostaje powiadomienia na telefon.",
+              "**Wyłączanie**: **Ustawienia e-maila** na stronie agenta albo **Ustawienia\u00a0›\u00a0E-mail agentów** dla kilku agentów naraz. Nadawcy nie są o tym informowani, a to, co przyjdzie, gdy e-mail jest wyłączony, nie jest zachowywane. Jeśli agent ma nie odpowiadać osobom z zewnątrz, a chcesz dalej czytać e-maile, zostaw e-mail włączony i zmień **Kto może na niego pisać**.",
+              "**Adres pozostaje ten sam**, gdy agent lub przestrzeń robocza dostaje nową nazwę. Agenci dostają nowe adresy tylko wtedy, gdy użyjesz własnej domeny (**Ustawienia\u00a0›\u00a0E-mail agentów**, dla administratorów), a stare nadal odbierają e-maile.",
+            ],
+          },
+        ],
+      },
+      {
+        id: "delete-workspace",
+        heading: "Usuwanie przestrzeni roboczej",
+        blocks: [
+          "Przestrzeń roboczą może usunąć tylko właściciel: **Ustawienia\u00a0›\u00a0Ogólne**, w sekcji **Zresetuj lub usuń**. Trzeba podać jej nazwę i potwierdzić, że to Ty, na przykład kodem wysłanym na Twój e-mail.",
+          "Od tej chwili wszyscy mogą ją tylko czytać, a jej agenci i rutyny się zatrzymują. Po 7 dniach zostaje trwale usunięta: rozmowy, pliki, agenci i ich pamięć, a aplikacje i skrzynki pocztowe zostają odłączone. Pliki w Twoim własnym magazynie tam zostają. Jeśli ma plan agentes.chat, plan nie będzie odnawiany i nic nie zostanie zwrócone.",
+          "Do tego dnia każdy właściciel może ją odzyskać przyciskiem **Przywróć przestrzeń roboczą** u góry aplikacji. Potem nie da się tego cofnąć. Aby zachować jej agentów, najpierw [wyeksportuj przestrzeń roboczą](/help/import#export). Eksport nie zawiera rozmów ani stron i plików, które widzą tylko niektóre osoby.",
+        ],
+      },
+      {
+        id: "hold",
+        heading: "Gdy przestrzeń robocza jest wstrzymana",
+        blocks: [
+          "Gdy przestrzeń robocza jest wstrzymana, jej agenci nie odpowiadają, rutyny się nie uruchamiają, a zaproszenia nie są wysyłane. Ludzie nadal mogą czytać i pisać, i nic nie jest usuwane.",
+          "Gdy powodem jest plan agentes.chat, mówi o tym komunikat, a właściciel lub administrator załatwia to stamtąd. Agenci wrócą, gdy plan będzie w porządku. Każde inne wstrzymanie kończy się, gdy zdejmie je osoba prowadząca serwer.",
+        ],
+      },
+      {
+        id: "shared-limits",
+        heading: "Limity wspólne dla całej przestrzeni roboczej",
+        blocks: [
+          "Te limity liczą się dla całej przestrzeni roboczej razem, a nie dla każdej osoby czy agenta:",
+          {
+            list: [
+              "**E-maile z własnych adresów agentów**: 500 dziennie i 50 nowych osób dziennie. W tych granicach każdy agent wysyła do 100 dziennie, do najwyżej 20 nowych osób.",
+              "**Plan AI lub klucz, z którego korzysta kilku agentów**: dzielą jego limit ([limity i koszty](/help/ai-plans#limits)).",
+              "**Pamięć komputera**: pracujący na nim agenci dzielą ją i czekają w kolejce, gdy jej brakuje ([kolejka](/help/computers#line)).",
+              "**Osoby i pliki**: plan agentes.chat określa, ile osób się zmieści, ile miejsca zajmą pliki i ile można przesłać w ciągu dnia. Agenci nie liczą się jako osoby. Twój własny serwer nie ma żadnego z tych limitów.",
+            ],
+          },
+          "Budżet agenta i jego limit 20 aktywnych rutyn należą tylko do niego.",
+        ],
+      },
+    ],
+  },
+  "right-hand": {
+    title: "Lodi, twoja prawa ręka",
+    summary: "Jeden asystent dla całej przestrzeni roboczej. Pracuje dla osoby, która z nim rozmawia, z jej dostępami.",
+    sections: [
+      {
+        id: "what",
+        heading: "Czym jest Lodi",
+        blocks: [
+          "Każda przestrzeń robocza ma Lodiego, swoją prawą rękę. Razem z tobą tworzy agentów, odpowiada na pytania o przestrzeń roboczą i wykonuje zadania za ciebie.",
+          "Każdy ma własny, prywatny czat z Lodim.",
+        ],
+      },
+      {
+        id: "access",
+        heading: "Czyich dostępów używa",
+        blocks: [
+          "Lodi działa z dostępami osoby, która z nim rozmawia, nigdy większymi. Jeśli ty nie możesz otworzyć kanału, aplikacji ani pliku, Lodi też nie otworzy go za ciebie.",
+          "Pamięta tylko twój własny czat z nim. To, co ktoś inny powie Lodiemu, zostaje przy tej osobie.",
+          "Aplikacje i bazy danych, które admin dał Lodiemu, działają dla każdego, kto z nim rozmawia.",
+        ],
+      },
+      {
+        id: "channels",
+        heading: "Na kanałach i w rozmowach",
+        blocks: [
+          "Lodi nigdy nie jest członkiem kanału i nie trzeba go dodawać. Wspomnij go przez @ na dowolnym kanale, a odpowie tam w imieniu osoby, która poprosiła.",
+          "Możesz zaprosić Lodiego do rozmowy jak każdego agenta.",
+        ],
+      },
+      {
+        id: "ai",
+        heading: "Z jaką AI myśli",
+        blocks: [
+          "W twoim czacie Lodi myśli z twoim własnym planem AI, jeśli jest połączony. W przeciwnym razie używa AI przestrzeni roboczej.",
+        ],
+      },
+      {
+        id: "name",
+        heading: "Jego nazwa",
+        blocks: [
+          "Lodi zachowuje nazwę i @, żeby każdy docierał do niego tak samo w aplikacji i w połączonych czatach, takich jak WhatsApp. Przestrzeń robocza, która wcześniej zmieniła mu nazwę, zachowuje tę nazwę.",
+          "Admini wybierają na jego stronie, kto może używać Lodiego.",
         ],
       },
     ],

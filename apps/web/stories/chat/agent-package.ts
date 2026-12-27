@@ -2,7 +2,7 @@ import { type ApiClient, ApiError, type PackageCard, type PluginInstall, type Pl
 import { type FakeState, LODI_ID, seedDm, withRightHand } from "../../test/fake-api";
 import { lineOf } from "./open-page";
 
-/** The same installation offer and review data for the web catalog and native pictures. */
+/** An installation offer and its review data. */
 export const bundle: PackageCard = {
   kind: "agent_package",
   state: "pending",
@@ -39,6 +39,33 @@ export const largerStudio: PackageCard = {
     { name: "Sol", handle: "sol", role: "Sound", appearance: { color: "rose", accessory: "headphones" }, skills: [] },
     { name: "Rui", handle: "rui", role: "Production", appearance: { color: "amber", accessory: "cap" }, skills: [] },
     { name: "Bia", handle: "bia", role: "Copywriting", appearance: { color: "indigo", eyes: "happy" }, skills: [] },
+  ],
+};
+/** Names as long as a role, one word or several: each stays on one line on its card, a phone's narrow fan too. */
+export const longNames: PackageCard = {
+  ...bundle,
+  agents: [
+    {
+      name: "Screenwriter",
+      role: "Scripts",
+      handle: "screenwriter",
+      appearance: { color: "amber", eyes: "round", accessory: "cap" },
+      skills: ["pacing"],
+    },
+    {
+      name: "Researcher",
+      role: "Market research",
+      handle: "researcher",
+      appearance: { color: "violet", eyes: "happy" },
+      skills: [],
+    },
+    {
+      name: "Customer Success Lead",
+      role: "Onboarding",
+      handle: "success",
+      appearance: { color: "teal", accessory: "headphones" },
+      skills: [],
+    },
   ],
 };
 export const studioApps: PackageCard = {
@@ -171,7 +198,9 @@ export const packageStory = (card: PackageCard, installs: PluginInstall[] = []) 
         ...(card.plugins && { plugins: card.plugins }),
         agents: card.agents.map((agent, i) => ({
           ...agent,
-          instructions: i ? "Review scene lengths and captions." : "Write the opening, scenes and closing line.",
+          instructions: i
+            ? "Review scene lengths and captions."
+            : "Write the opening, scenes and closing line, then hand the cut to @cadu.",
         })),
         skills: [
           {

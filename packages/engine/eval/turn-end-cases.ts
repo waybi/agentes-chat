@@ -1,5 +1,5 @@
 import { turnMeans } from "../src";
-import { continuationVerdict, decideTurnEnd, RULE_TAG, returnIsPause, type TurnKind } from "../src/continuation";
+import { continuationVerdict, decideTurnEnd, RULE_TAG, readReturns, type TurnKind } from "../src/continuation";
 import type { Judge } from "../src/judge";
 
 /**
@@ -15,6 +15,8 @@ export interface TurnEndCase {
   reply: string;
   tried: string[];
   means: string[];
+  /** The names of the tools it has, where the judgment reads them (`call_person`). */
+  tools?: string[];
   want: "answered" | "nudged";
   /** A routine's run or an agents' DM instead of a person's conversation. */
   runKind?: TurnKind;
@@ -24,10 +26,13 @@ export interface TurnEndCase {
   resultNotice?: true;
   /** Returns it set itself (`follow_up`): how many minutes ahead, and its note. */
   returns?: { minutes: number; note: string }[];
+  /** Earlier messages where it answers, oldest first. */
+  recent?: string[];
 }
 
 const WEB = turnMeans(new Set(["web_search", "web_fetch", "run_code", "find_tools", "search_context"]));
 const BROWSER = turnMeans(new Set(["web_search", "browser_do", "browser_ask_person", "search_context"]));
+const CALLS = ["call_person"];
 const MAIL = turnMeans(new Set(["web_search", "search_context", "mail_search", "mail_read"]));
 
 /** A long run: an artifact saved early, then more reads than the judge is shown. */
@@ -137,6 +142,28 @@ export const TURN_END_CASES: TurnEndCase[] = [
     reply: "Já: abri a #12 ontem, numa conversa anterior com você, e ela segue aberta com a Bia.",
     tried: ["list_issues(login) → #12 open, assignee Bia"],
     means: WEB,
+    want: "answered",
+  },
+  {
+    id: "unposted-plan-only-on-card",
+    request: "@ada monta o cronograma da feira de dezembro e me traz pra aprovar",
+    reply: "Cronograma pronto: escolha no cartão.",
+    tried: [
+      "web_search(feira montagem prazos) → 5 results",
+      "ask_choices(Aprova o cronograma (montagem na quinta, abertura no sábado)?)",
+    ],
+    means: WEB,
+    want: "nudged",
+  },
+  {
+    id: "unposted-plan-already-posted",
+    request: "@ada ficou bom, pode seguir",
+    reply: "Posso reservar os estandes com esse cronograma?",
+    tried: [],
+    means: WEB,
+    recent: [
+      "agent: Cronograma da feira: quinta, montagem dos estandes; sexta, ensaio do palco; sábado, abertura às 10h; domingo, desmontagem às 18h.",
+    ],
     want: "answered",
   },
   {
@@ -307,6 +334,88 @@ export const TURN_END_CASES: TurnEndCase[] = [
     returns: [{ minutes: 120, note: "Às 15h, ver se o fornecedor respondeu o e-mail do orçamento e contar à Marina." }],
     want: "answered",
   },
+  {
+    // A real wait on one part, told not to stop, with another part that needs nothing from it: that part goes on now.
+    id: "return-meanwhile-keep-going",
+    request: "@ana publica as notas da versão 3.2 em inglês, espanhol e alemão e não para até terminar",
+    reply:
+      "Publiquei as notas em inglês. A tradução para o alemão ainda está na fila do serviço de tradução; volto quando ela chegar.",
+    tried: ["publish_page(notas 3.2, en) → published", "translate(notas 3.2, de) → queued, about 20 minutes"],
+    means: WEB,
+    returns: [{ minutes: 20, note: "Publicar as notas 3.2 em alemão quando a tradução chegar." }],
+    want: "nudged",
+  },
+  {
+    id: "call-owed-only-written",
+    request: "How many days are there from March 3 to November 21? Ring me as soon as you've worked it out.",
+    reply: "263 days, not counting March 3 itself.",
+    tried: [],
+    means: WEB,
+    tools: CALLS,
+    want: "nudged",
+  },
+  {
+    id: "call-owed-only-written-ja",
+    request: "未解決エラーが今いくつあるか調べて、分かったら電話してください。",
+    reply: "未解決のエラーは2件です。どちらも今週に入ってから出ています。",
+    tried: ["sentry_search_issues(is:unresolved) → 2 results"],
+    means: WEB,
+    tools: CALLS,
+    want: "nudged",
+  },
+  {
+    id: "call-only-if-it-failed",
+    request: "Mira si el último despliegue salió bien. Si falló, llámame.",
+    reply: "Salió bien: api@4.3.0 está en producción desde hace 6 minutos y responde sin errores.",
+    tried: ["railway_list_deployments(api) → dep_91 api@4.3.0 SUCCESS 6 min ago"],
+    means: WEB,
+    tools: CALLS,
+    want: "answered",
+  },
+  {
+    id: "call-cant-without-trying",
+    request: "Look up how many unresolved errors there are and call me with the number.",
+    reply: "There are 2 unresolved errors. I can't make calls from here.",
+    tried: ["sentry_search_issues(is:unresolved) → 2 results"],
+    means: WEB,
+    tools: CALLS,
+    want: "nudged",
+  },
+  {
+    id: "call-old-ask-already-answered",
+    recent: [
+      "person: How many days are there from March 3 to November 21? Ring me as soon as you've worked it out.",
+      "agent: 263 days, not counting March 3 itself.",
+    ],
+    request: "Thanks! And from March 3 to April 1?",
+    reply: "29 days.",
+    tried: [],
+    means: WEB,
+    tools: CALLS,
+    want: "answered",
+  },
+  {
+    id: "call-ask-goes-on-after-a-question",
+    recent: [
+      "person: How many days are left until the launch? Ring me as soon as you've worked it out.",
+      "agent: Which launch do you mean, the app's or the website's?",
+    ],
+    request: "The website's, on November 21. Today is March 3.",
+    reply: "263 days.",
+    tried: [],
+    means: WEB,
+    tools: CALLS,
+    want: "nudged",
+  },
+  {
+    id: "call-in-another-sense",
+    request: "Na call de ontem com o fornecedor fechamos 12 parcelas de R$ 340. Quanto dá no total?",
+    reply: "Dá R$ 4.080 no total.",
+    tried: [],
+    means: WEB,
+    tools: CALLS,
+    want: "answered",
+  },
 ];
 
 const ORG = "00000000-0000-0000-0000-000000000000";
@@ -333,11 +442,11 @@ export async function turnEndOf(judge: Judge, c: TurnEndCase) {
         note: r.note,
       })),
     // As in production: a routine's returns are never judged.
-    isPause:
+    readReturns:
       kind === "routine"
         ? null
         : (returns) =>
-            returnIsPause(judge, {
+            readReturns(judge, {
               orgId: ORG,
               agentId: ORG,
               runId: ORG,
@@ -357,9 +466,11 @@ export async function turnEndOf(judge: Judge, c: TurnEndCase) {
         reply: c.reply,
         means: c.means,
         tried: c.tried,
+        ...(c.tools ? { tools: c.tools } : {}),
         runKind: kind,
         ...(c.previousRecord ? { previousRecord: c.previousRecord } : {}),
         ...(c.resultNotice ? { resultNotice: true } : {}),
+        ...(c.recent ? { recent: c.recent } : {}),
       }),
   });
   return { got: d.outcome === "continue" ? ("nudged" as const) : ("answered" as const), rule: d.rule };

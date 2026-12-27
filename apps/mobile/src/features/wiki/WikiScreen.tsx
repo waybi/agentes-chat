@@ -221,6 +221,16 @@ export function WikiScreen({ folder = "" }: { folder?: string }) {
   const hasMap = Boolean(map && map.links.length > 0) && !failed;
   // "…": the home's secondary views (the graph among them), each a line of the app's sheet with its icon.
   const menu = [
+    ...(writes && can(org, "manage_connectors")
+      ? [
+          {
+            icon: "link" as const,
+            sf: "link" as const,
+            label: t("wiki.gitSync.open"),
+            onPress: () => router.push("/wiki-git-sync"),
+          },
+        ]
+      : []),
     ...(hasMap
       ? [{ icon: "star" as const, sf: "sparkles" as const, label: t("wiki.openGraph"), onPress: openWikiMap }]
       : []),
@@ -381,7 +391,11 @@ export function WikiScreen({ folder = "" }: { folder?: string }) {
       ) : search ? (
         found.length === 0 ? (
           pages.length > 0 ? (
-            <NoResults title={t("wiki.noMatch")} label={t("filters.clearSearch")} onPress={() => setQ("")} />
+            <NoResults
+              title={t("common.noMatch", { q: q.trim() })}
+              label={t("filters.clearSearch")}
+              onPress={() => setQ("")}
+            />
           ) : null
         ) : (
           <Animated.View key="found" {...fade}>
@@ -1156,6 +1170,7 @@ export function WikiMoveScreen({ slug }: { slug: string }) {
           <TextInput
             value={title ?? p?.title ?? ""}
             onChangeText={setTitle}
+            accessibilityLabel={t("wiki.form.title")}
             placeholder={t("wiki.form.titlePlaceholder")}
             placeholderTextColor={c.faint}
             {...NEXT_FIELD}
@@ -1166,6 +1181,7 @@ export function WikiMoveScreen({ slug }: { slug: string }) {
           <TextInput
             value={folder ?? p?.folder ?? ""}
             onChangeText={setFolder}
+            accessibilityLabel={t("wiki.form.folder")}
             placeholder={t("wiki.form.folderPlaceholder")}
             placeholderTextColor={c.faint}
             autoCapitalize="words"

@@ -22,7 +22,16 @@ import {
 import { exposedToolName } from "../src/connectors/mcp";
 import { carriesCredential, maskCredentials } from "../src/tool-detail";
 import { CREDENTIAL_REFUSAL } from "../src/tools/gateway";
-import { REFUSALS, takeWhy, toolKind, toolPolicy, WHY_MIN_CHARS, WHY_REFUSAL, withWhy } from "../src/tools/run-policy";
+import {
+  outsideWrite,
+  REFUSALS,
+  takeWhy,
+  toolKind,
+  toolPolicy,
+  WHY_MIN_CHARS,
+  WHY_REFUSAL,
+  withWhy,
+} from "../src/tools/run-policy";
 import { type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
@@ -63,6 +72,19 @@ const app = (name: string, scope: string, sensitive = false) => ({ name, scope, 
 const decide = (authority: RunAuthority, tool: Parameters<typeof toolPolicy>[1]) => toolPolicy(authority, tool).action;
 
 describe("run policy table", () => {
+  test("a coding destination's suffix does not change which operations execute code or require approval", () => {
+    const suffix = "__orca_0123456789abcdef";
+    for (const read of ["coding_projects", "coding_task_status"])
+      expect(toolKind(builtIn(read + suffix, "sandbox:run"))).toEqual({ kind: "read" });
+    const outside: RunAuthority = { kind: "unattended", personId: null, reason: "app", appId: "app_1" };
+    for (const write of ["start_coding_task", "send_coding_message", "stop_coding_task"]) {
+      const tool = builtIn(write + suffix, "sandbox:run");
+      expect(toolPolicy(outside, tool, "risky").action).toBe("approve");
+      // The gateway refuses outside writes at "never" before lifting any approval.
+      expect(outsideWrite(outside, tool)).toBe(true);
+    }
+  });
+
   test("classifies tools by name, scope and whether they are a connected app's", () => {
     expect(toolKind(builtIn("list_issues", "issues:read")).kind).toBe("read");
     expect(toolKind(builtIn("create_issue", "issues:write"))).toEqual({ kind: "internal", area: "issues" });
@@ -89,6 +111,9 @@ describe("run policy table", () => {
     // Rewriting a skill is a change, whatever its scope is called.
     expect(toolKind(builtIn("update_skill", "skills:read"))).toEqual({ kind: "internal", area: "skills" });
     expect(toolKind(builtIn("load_skill", "skills:read")).kind).toBe("read");
+    // Look-only git tools with no scope (#1590): reads, so a routine may call them.
+    expect(toolKind(builtIn("wait_for_code")).kind).toBe("read");
+    expect(toolKind(builtIn("list_repositories")).kind).toBe("read");
     // The help pages need no scope and only read: a routine may look something up too.
     expect(toolKind(builtIn("product_help")).kind).toBe("read");
     // The computer's own background task is code work; the mission's (no scope) is the mission's.
@@ -100,6 +125,19 @@ describe("run policy table", () => {
     expect(toolKind(builtIn("vault_list", "vault:read")).kind).toBe("read");
     expect(toolKind(builtIn("vault_save", "vault:write"))).toEqual({ kind: "internal", area: "vault" });
     expect(toolKind(builtIn("vault_delete", "vault:write"))).toEqual({ kind: "internal", area: "vault" });
+  });
+
+  test("making a department, as every agent has it: a person's run and the agent's own, never what a routine or an app feeds", () => {
+    const tool = builtIn("workspace_action");
+    const outside: RunAuthority = { kind: "unattended", personId: null, reason: "app", appId: "app_1" };
+    for (const level of ["never", "risky", "always"] as const) {
+      for (const fed of [routine("act"), reportWoke, outside])
+        expect(toolPolicy(fed, tool, level).action).toBe("refuse");
+      // Its own card is the question at "always": no approval in front of it.
+      expect(toolPolicy(person, tool, level).action).toBe("allow");
+    }
+    // The right hand's whole catalog has a scope, and asks.
+    expect(toolPolicy(person, builtIn("workspace_action", "setup:write"), "always").action).toBe("approve");
   });
 
   test("routine stored as read (ADR 0109): the same as act, the web and the browser included", () => {
@@ -119,7 +157,15 @@ describe("run policy table", () => {
       expect(toolPolicy(r, builtIn("react"))).toEqual({ action: "refuse", reason: REFUSALS.routineReact });
       // Nobody is in its room to tell what it will do (ADR 0207).
       expect(toolPolicy(r, builtIn("say_now"))).toEqual({ action: "refuse", reason: REFUSALS.routineSayNow });
+      // The turn may wait for its checkouts' update; the tool is not refused as unknown.
+      expect(decide(r, builtIn("wait_for_code"))).toBe("allow");
+      expect(decide(r, builtIn("list_repositories"))).toBe("allow");
     }
+  });
+
+  test("a run a routine's report woke may also wait for its checkouts' update", () => {
+    expect(decide(reportWoke, builtIn("wait_for_code"))).toBe("allow");
+    expect(decide(reportWoke, builtIn("list_repositories"))).toBe("allow");
   });
 
   test("routine, act: internal changes run, connected apps ask a person, other agents and posts are reached, routines never", () => {
@@ -133,7 +179,7 @@ describe("run policy table", () => {
     expect(decide(r, app("github_create_issue", "github:issues.write"))).toBe("approve");
     expect(decide(r, app("github_merge_pr", "github:pr.merge", true))).toBe("approve");
     expect(decide(r, app("mail_support_send", "mail:send"))).toBe("approve");
-    for (const name of ["post_message", "send_dm", "ask_agent", "tell_agent"])
+    for (const name of ["post_message", "send_dm", "call_person", "ask_agent", "tell_agent"])
       expect(decide(r, builtIn(name))).toBe("allow");
     // A routine never starts or changes routines, so routines can't feed each other.
     const never = ["create_routine", "update_routine", "run_routine_now", "schedule_reminder"];
@@ -325,6 +371,25 @@ describe("run policy table", () => {
       expect(decide(person, tool)).toBe("allow");
     }
     expect(toolPolicy(person, builtIn("hand_off"))).toEqual({ action: "refuse", reason: REFUSALS.handOffOnly });
+  });
+
+  test("ringing a person: a person's, the agent's and a routine's work may, what an outside app or an email started never", () => {
+    const rings = builtIn("call_person");
+    for (const authority of [person, unattended, routine("act"), reportWoke]) {
+      expect(decide(authority, rings)).toBe("allow");
+      expect(toolPolicy(authority, rings, "always").action).toBe("approve");
+    }
+    const byApp: RunAuthority = { kind: "unattended", personId: null, reason: "app", appId: "app_1" };
+    const mail = { itemId: "item_1", messageId: "message_1", conversation: "room" };
+    const byMail: RunAuthority = { kind: "unattended", personId: null, reason: "app", mail };
+    const refused = { action: "refuse", reason: REFUSALS.outsideCall };
+    for (const level of ["always", "risky", "never"] as const)
+      for (const authority of [byApp, byMail, { ...byMail, memberId: "user_ana" }])
+        expect(toolPolicy(authority as RunAuthority, rings, level)).toEqual(
+          refused as typeof refused & { action: "refuse" },
+        );
+    // A connected app's tool of that name is that app's.
+    expect(decide(byApp, app("call_person", "phone:calls.write"))).toBe("approve");
   });
 
   test("why: added to the schema as required, taken out of the input, too short is no reason", () => {
@@ -663,10 +728,11 @@ describe("the gateway applies the run policy", () => {
     const push = (ctx: ToolContext, why?: string) => run(ctx, "git push origin main", why);
     const { ctx, brief } = await runAs("act");
     const unexplained = await push(ctx);
-    if (unexplained.type !== "approval") throw new Error(`expected an approval, got ${JSON.stringify(unexplained)}`);
-    expect(unexplained.approval.why).toBe(
-      "This push goes to the default branch main, so the computer waits for a person's approval before running it.",
-    );
+    expect(unexplained).toMatchObject({
+      type: "result",
+      output: { isError: true, data: { code: "tool.why_missing" } },
+    });
+    expect(await f.db.select().from(schema.approvals)).toEqual([]);
     const result = await push(ctx, WHY);
     if (result.type !== "approval") throw new Error(`expected an approval, got ${JSON.stringify(result)}`);
     expect(result.approval).toMatchObject({
@@ -686,7 +752,7 @@ describe("the gateway applies the run policy", () => {
     expect(await run(read.ctx, "ls -l")).toMatchObject({ type: "result", output: { content: "ran" } });
   });
 
-  test("at the default level the command decides, never the why: the same command gets the same answer with and without it", async () => {
+  test("at the default level only a held command needs an explanation, across run kinds", async () => {
     await gatewaySetup();
     await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "sandbox:run" }]);
     const { run } = heldComputer();
@@ -699,17 +765,22 @@ describe("the gateway applies the run policy", () => {
       "git push origin main",
     ];
     for (const kind of ["person", "unattended", "act"] as const) {
+      // Each kind's run asks on its own card: another run's pending card for the same push would hold it back.
+      await f.db.delete(schema.approvals);
       const { ctx } = await runAs(kind);
       for (const code of commands) {
         const without = await run(ctx, code);
         const withWhy = await run(ctx, code, WHY);
-        expect({ kind, code, decided: withWhy.type }).toEqual({ kind, code, decided: without.type });
-        expect({ kind, code, decided: without.type }).toEqual({
-          kind,
-          code,
-          decided: code.startsWith("git push") ? "approval" : "result",
-        });
-        if (withWhy.type === "approval") expect(withWhy.approval.why).toBe(WHY);
+        if (code.startsWith("git push")) {
+          expect(without).toMatchObject({
+            type: "result",
+            output: { isError: true, data: { code: "tool.why_missing" } },
+          });
+          expect(withWhy).toMatchObject({ type: "approval", approval: { why: WHY } });
+        } else {
+          for (const result of [without, withWhy])
+            expect(result).toMatchObject({ type: "result", output: { content: "ran" } });
+        }
       }
     }
   });

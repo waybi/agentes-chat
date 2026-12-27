@@ -18,12 +18,20 @@ export async function openStore() {
   return store;
 }
 
-/** Types into the store's search: only the services that match stay, each with its own Connect. */
+/**
+ * Searches the store: types into its search, which suggests as it is typed, and presses Enter, so the page shows every
+ * service that matches, best first (ADR 0016 addendum of 2026-12-17). An empty query takes the search away.
+ */
 export async function searchStore(store: HTMLElement, query: string) {
-  const box = within(store).getByRole("searchbox", { name: "Buscar apps" });
+  const box = storeSearch(store);
   await act(async () => fireEvent.change(box, { target: { value: query } }));
+  if (query.trim()) await act(async () => fireEvent.keyDown(box, { key: "Enter" }));
   await settle(2);
 }
+
+/** The store's search field, on top of its categories. */
+export const storeSearch = (store: HTMLElement) =>
+  within(store).getByRole("combobox", { name: "Buscar apps" }) as HTMLInputElement;
 
 /** A service's dialog in the store (its line or feature pressed), named by its title. */
 export const service = (name: string) => {
@@ -112,9 +120,9 @@ export const openDialogs = () =>
       d.classList.contains("app-store") ? "store" : (d.querySelector(".ac-dialog__title")?.textContent ?? "dialog"),
     );
 
-/** Opens the menu of a ⋯ named `label` from the keyboard, as Radix menus open in a test. */
-export async function openMenu(label: string) {
-  const button = screen().getByRole("button", { name: label });
+/** Opens the menu of a ⋯, given by its name or itself, from the keyboard, as Radix menus open in a test. */
+export async function openMenu(of: string | HTMLElement, root: HTMLElement = document.body) {
+  const button = typeof of === "string" ? within(root).getByRole("button", { name: of }) : of;
   button.focus();
   await act(async () => {
     fireEvent.keyDown(button, { key: "Enter" });

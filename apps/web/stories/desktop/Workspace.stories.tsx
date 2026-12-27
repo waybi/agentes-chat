@@ -3,9 +3,9 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 import { island } from "@/lib/island";
 import { fakeMachinesOf } from "../../test/fake-api";
 import { notification } from "../../test/fakes/notifications";
-import { ADA_ID, ENG_ID, ORG_ID, screen } from "../app";
+import { ADA_ID, ENG_ID, ORG_ID, screen, storyI18n } from "../app";
 import { dialogOpen, press, rightClick } from "../plays";
-import { edited, openNav } from "../shell/shell";
+import { edited, openAccountMenu, openNav, openWorkspaceMenu } from "../shell/shell";
 
 // The workspace in the desktop app's main window: the page draws the window's title bar (desktop.css), with room for
 // a Mac's window buttons, which the system draws over its left end and no picture shows. On Windows the page draws the
@@ -23,12 +23,11 @@ const meta = {
         "pages/ChannelPage.tsx#ChannelView",
         "components/WebPush.tsx#PushAskInline",
         "components/Sidebar.tsx#SettingsEntry",
+        "components/Sidebar.tsx#AccountMenu",
         "components/Sidebar.tsx#WorkspaceMenu",
-        "components/Sidebar.tsx#WorkspaceMenuOptions",
         "components/Sidebar.tsx#MenuWorkspaces",
         "css/:root",
         "css/html[data-desktop=mac]:not([data-fullscreen], :fullscreen), html[data-window-buttons]:not([data-system-bar], [data-fullscreen], :fullscreen)",
-        "css/html[data-window-buttons]:not([data-system-bar], [data-fullscreen], :fullscreen)",
         "css/html[data-window-buttons]:not([data-system-bar], [data-fullscreen]) .ni-wrap",
         "css/html[data-desktop]",
         "css/.titlebar",
@@ -50,7 +49,7 @@ const meta = {
         "css/html[data-fullscreen], html[data-desktop=windows], html[data-desktop=linux]",
         "css/html[data-desktop-renderer=cpu], html[data-desktop-renderer=cpu] [data-theme]",
         "css/html[data-desktop-renderer=cpu] *, html[data-desktop-renderer=cpu] *::before, html[data-desktop-renderer=cpu] *::after",
-        "css/components/computer/computer.css (min-width: 721px) html[data-desktop] .ac-dialog.cmp-dialog:not(.is-full)",
+        "css/components/computer/computer.css (min-width: 761px) html[data-desktop] .ac-dialog.cmp-dialog:not(.is-full)",
       ],
     },
   },
@@ -125,8 +124,12 @@ SidebarToggled.name = "Sidebar toggled from the title bar";
 export const PersonalSidebarToggled: StoryObj = screen(path, { state: personal, desktop: {}, play: toggleSidebar });
 PersonalSidebarToggled.name = "Personal sidebar toggled from the title bar";
 
-/** The settings tile: the workspace's settings, or This Mac's, which the app draws in its own layer. */
+/**
+ * A personal workspace's settings gear, at the sidebar's foot: the workspace's settings, or This Mac's, which the app
+ * draws in its own layer. A team's sidebar has no gear.
+ */
 export const SettingsTile: StoryObj = screen(path, {
+  state: personal,
   desktop: {},
   play: async () => {
     await openNav();
@@ -139,6 +142,7 @@ SettingsTile.name = "Settings tile with This Mac";
 
 /** The same on the server the app runs on this Mac: "This server", its settings being the server's too. */
 export const SettingsTileServerHere: StoryObj = screen(path, {
+  state: personal,
   desktop: { status: { local: true } },
   play: async () => {
     await openNav();
@@ -149,44 +153,54 @@ export const SettingsTileServerHere: StoryObj = screen(path, {
 });
 SettingsTileServerHere.name = "Settings tile on the server this Mac runs";
 
-/** The workspace menu lists the workspaces of every server the app knows, by server. */
-export const WorkspaceMenu: StoryObj = screen(path, {
-  desktop: {
-    status: { local: true },
-    workspaces: [
-      {
-        server: "https://agentes.example.com",
-        signedIn: true,
-        orgs: [
-          { id: "org-north", name: "North Studio", logo: null, unread: 3, waiting: 1 },
-          { id: "org-labs", name: "Labs", logo: null, unread: 0, waiting: 0 },
-        ],
-      },
-      { server: "https://team.example.com", signedIn: false, orgs: [] },
-    ],
-  },
-  play: async () => {
-    await openNav();
-    const [button] = await page().findAllByRole("button", { name: "Acme workspace menu" }, { timeout: 5000 });
-    await userEvent.click(button as HTMLElement);
-    await expect(await page().findByText("North Studio", {}, { timeout: 5000 })).toBeVisible();
+const otherServers = {
+  status: { local: true },
+  workspaces: [
+    {
+      server: "https://agentes.example.com",
+      signedIn: true,
+      orgs: [
+        { id: "org-north", name: "North Studio", logo: null, unread: 3, waiting: 1 },
+        { id: "org-labs", name: "Labs", logo: null, unread: 0, waiting: 0 },
+      ],
+    },
+    { server: "https://team.example.com", signedIn: false, orgs: [] },
+  ],
+};
+const openServers = async (context: { loaded: Record<string, unknown> }) => {
+  await openWorkspaceMenu(context);
+  await waitFor(() => expect(page().getByText("North Studio")).toBeVisible(), { timeout: 5000 });
+};
+
+/** A personal workspace lists both its account actions and the desktop app's other servers in the same menu. */
+export const PersonalAccountMenu: StoryObj = screen(path, {
+  desktop: otherServers,
+  state: personal,
+  play: async (context) => {
+    await openAccountMenu(context);
+    await waitFor(() => expect(page().getByText("North Studio")).toBeVisible(), { timeout: 5000 });
   },
 });
+PersonalAccountMenu.name = "Personal account menu with other servers";
+
+/**
+ * The workspace menu lists the workspaces of every server the app knows, each under its server's name; one the app
+ * isn't signed in to is one line that signs in there.
+ */
+export const WorkspaceMenu: StoryObj = screen(path, { desktop: otherServers, play: openServers });
 WorkspaceMenu.name = "Workspace menu with other servers";
 
-/** On Windows the menu over the whole window keeps its × under the window's buttons, out of their corner. */
-export const WorkspaceMenuOnWindows: StoryObj = screen(path, {
-  desktop: { platform: "windows" },
-  play: async () => {
-    await openNav();
-    const [button] = await page().findAllByRole("button", { name: "Acme workspace menu" }, { timeout: 5000 });
-    await userEvent.click(button as HTMLElement);
-    // The menu's own ×: the window's close has the same name, outside the menu.
-    const menu = await page().findByRole("dialog", {}, { timeout: 5000 });
-    await expect(await within(menu).findByRole("button", { name: "Close" })).toBeVisible();
+/** Add workspace's ways, each saying what it does: create one on this server, sign in to another, another account. */
+export const WorkspaceMenuAddWays: StoryObj = screen(path, {
+  desktop: otherServers,
+  play: async (context) => {
+    const { t } = storyI18n(context);
+    await openServers(context);
+    await userEvent.click(page().getByRole("menuitem", { name: t("shell.addWorkspace") }));
+    await waitFor(() => expect(page().getByText(t("shell.otherServer"))).toBeVisible());
   },
 });
-WorkspaceMenuOnWindows.name = "Workspace menu on Windows";
+WorkspaceMenuAddWays.name = "Workspace menu, Add workspace open";
 
 /**
  * A notice arrives on a page with no conversation header: on Windows, as on a Mac, the island stays in the bar's middle,
@@ -220,7 +234,7 @@ export const ComputerWindow: StoryObj = screen(`/org/${ORG_ID}/agents/${ADA_ID}`
     if (machine) await api.sandbox.setTarget(ORG_ID, ADA_ID, machine.id);
   },
   play: async () => {
-    await press("Open");
+    await press("Open Ada's computer");
     await dialogOpen();
   },
 });

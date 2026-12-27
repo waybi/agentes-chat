@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { MISSION_DENY_RULES, PUSH_ASK_RULES } from "@agenteschat/adapters/command-policy";
+import { PUSH_ASK_RULES } from "@agenteschat/adapters/command-policy";
 import {
   type AccountKind,
   PERMISSION_PROMPT_TOOL,
@@ -129,7 +129,9 @@ test("executor commands: Claude Code with stream-json and its session; prompts n
   expect(executorCommand("claude", { session: "s-1234567890", resume: true })).toContain("--resume s-1234567890");
   expect(executorCommand("shell", { command: " make test " })).toBe("make test");
   // No `--full-auto` any more (removed from Codex): exec is unattended, the sandbox is the limit, no rule lifts it.
-  expect(executorCommand("codex", {})).toBe("codex exec --json --skip-git-repo-check --ignore-rules -");
+  expect(executorCommand("codex", { platform: "linux" })).toBe(
+    "codex exec --json --skip-git-repo-check --ignore-rules -c 'analytics.enabled=false' -",
+  );
   // The copy the runner picked (and reported), by its full path.
   expect(executorCommand("codex", { program: "'/opt/codex app/codex'" })).toStartWith(
     "'/opt/codex app/codex' exec --json",
@@ -574,7 +576,7 @@ test.skipIf(!posix || !hasGit)(
 );
 
 test.skipIf(!posix)(
-  "a Claude Code task outside a mission keeps the owner's settings plus the deny list, and every push asks our prompt tool",
+  "a Claude Code task outside a mission keeps the owner's settings; every push, merge and deploy asks our prompt tool, and a printed token is denied",
   async () => {
     const { make, home } = setup();
     const tasks = make({ mcp: { socketPath: path.join(home, "mcp.sock"), command: ["/opt/agentes-runner"] } });
@@ -584,8 +586,11 @@ test.skipIf(!posix)(
     const dir = path.join(home, "tasks", id(34));
     expect(started.command).toContain(`--settings '${path.join(dir, "settings.json")}'`);
     const settings = JSON.parse(readFileSync(path.join(dir, "settings.json"), "utf8"));
-    expect(settings.permissions.ask).toEqual([...PUSH_ASK_RULES]);
-    expect(settings.permissions.deny).toEqual([...MISSION_DENY_RULES]);
+    expect(settings.permissions.ask).toEqual(
+      expect.arrayContaining([...PUSH_ASK_RULES, "Bash(gh pr merge *)", "Bash(vercel deploy *)"]),
+    );
+    expect(settings.permissions.deny).toContain("Bash(gh auth token*)");
+    expect(settings.permissions.deny).not.toContain("Bash(gh pr merge *)");
     // No allow list of ours: the owner's own settings decide the rest, as before.
     expect(settings.permissions.allow).toBeUndefined();
     const mcp = JSON.parse(readFileSync(path.join(dir, "mcp.json"), "utf8"));
@@ -801,6 +806,13 @@ test.skipIf(!posix)(
     await tasks.start(AGENT, { taskId: id(51), executor: "codex", prompt: "CURL401", account: FOLDER_ACCOUNT });
     await waitFor(() => Boolean(done(id(51))), 8000);
     expect(done(id(51))?.result).toBe("curl said 401 Unauthorized");
+
+    // ChatGPT refusing the sign-in itself, though Codex has one, is.
+    await tasks.start(AGENT, { taskId: id(53), executor: "codex", prompt: "ROUTING_401", account: FOLDER_ACCOUNT });
+    await waitFor(() => Boolean(done(id(53))), 8000);
+    expect(done(id(53))?.result).toStartWith(
+      "Codex couldn't sign in with this agent's ChatGPT account on this computer, so the task stopped",
+    );
   },
   20_000,
 );

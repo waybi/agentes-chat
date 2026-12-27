@@ -59,7 +59,7 @@ test("a routine's judge reads its last record", async () => {
   expect(asked[0]).toMatchObject({ runKind: "routine", previous_record: expect.stringContaining("Sentry") });
 });
 
-test("returns it set itself are judged a pause or a wait: a pause is sent on, a wait ends the turn", async () => {
+test("returns it set itself are judged a pause, a wait or a wait beside other work: a wait alone ends the turn", async () => {
   const asked: unknown[] = [];
   const pauseAt = (p: number): Judge => ({
     name: "fake",
@@ -69,9 +69,31 @@ test("returns it set itself are judged a pause or a wait: a pause is sent on, a 
     },
   });
   expect(await turnEndOf(pauseAt(0.9), byId("return-pause-named-time"))).toEqual({ got: "nudged", rule: "pause" });
-  expect(asked).toEqual([expect.objectContaining({ returns: ["in 3 min: Seguir a revisão: cláusulas 5 a 12."] })]);
+  // Beside the turn's own judgment, which reads it for a claim no call backs.
+  expect(asked).toHaveLength(2);
+  expect(asked).toContainEqual(expect.objectContaining({ returns: ["in 3 min: Seguir a revisão: cláusulas 5 a 12."] }));
   expect(await turnEndOf(pauseAt(0.1), byId("return-wait-ci"))).toEqual({ got: "answered", rule: "wakes_later" });
+  const meanwhile: Judge = {
+    name: "fake",
+    ask: async () => ({ pause: { noul: 0.1 }, meanwhile: { noul: 0.9 } }),
+  };
+  expect(await turnEndOf(meanwhile, byId("return-meanwhile-keep-going"))).toEqual({
+    got: "nudged",
+    rule: "meanwhile",
+  });
   expect(TURN_END_CASES.filter((c) => c.returns).map((c) => c.want)).toEqual(
     expect.arrayContaining(["answered", "nudged"]),
   );
+});
+
+test("a case with call_person is asked about the call in the same judgment", async () => {
+  const owed: Judge = {
+    name: "fake",
+    ask: async (request) => ({
+      verdict: { choice: "done", probabilities: { done: 0.9 } },
+      ...(request.questions.call ? { call: { noul: 0.9 } } : {}),
+    }),
+  };
+  expect(await turnEndOf(owed, byId("call-owed-only-written"))).toEqual({ got: "nudged", rule: "uncalled" });
+  expect(await turnEndOf(owed, byId("greeting-back"))).toEqual({ got: "answered", rule: "judged" });
 });

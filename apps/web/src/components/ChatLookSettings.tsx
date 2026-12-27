@@ -2,11 +2,14 @@ import { type AgentStyle, useSetAgentStyle, useSetChatPrefs } from "@agenteschat
 import {
   CHAT_STYLES,
   CHAT_TEXT_SIZES,
+  CHAT_WIDTHS,
   type ChatOpenAt,
   type ChatStyle,
   type ChatTextSize,
   type ChatTone,
+  type ChatWidth,
   chatLookOf,
+  chatWidthOf,
   DEFAULT_TEXT_SIZE,
   dockRequestsOf,
   facesShown,
@@ -193,6 +196,20 @@ export function ChatLookSettings() {
             />
           }
         />
+        <SettingRow
+          id="look-width"
+          title={t("settings.account.chat.width")}
+          hint={t("settings.account.chat.widthHelp")}
+        >
+          <Select
+            size="sm"
+            align="end"
+            aria-label={t("settings.account.chat.width")}
+            value={chatWidthOf(prefs)}
+            options={CHAT_WIDTHS.map((w) => ({ value: w, label: t(`settings.account.chat.width_${w}`) }))}
+            onValueChange={(v: ChatWidth) => save({ width: v })}
+          />
+        </SettingRow>
         {/* Background: the one behind every conversation, mine alone, chosen in a dialog. */}
         <SettingRow
           id="look-wallpaper"
@@ -288,9 +305,9 @@ function LookPreview({
   const faces = facesShown(style, dm);
   const look = { style, tone, mine: agentGradient(dm ? SAMPLE_AGENT.color : "sky")[1], names: !dm, faces };
   const talk: SampleLine[] = [
-    { who: "me", text: t("settings.account.chat.sample.ask"), time: "14:30" },
-    { who: "agent", text: t("settings.account.chat.sample.answer"), time: "14:31" },
-    { who: "me", text: t("settings.account.chat.sample.go"), time: "14:32" },
+    { who: "me", text: t("settings.account.chat.sample.ask") },
+    { who: "agent", text: t("settings.account.chat.sample.answer") },
+    { who: "me", text: t("settings.account.chat.sample.go") },
   ];
   return (
     <figure className="chat-look__preview">

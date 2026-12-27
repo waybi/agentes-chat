@@ -45,7 +45,7 @@ import { useTheme } from "@/ui/theme";
 const STEP_MS = 6000;
 /** The conversation's own room under its last row (`ChatScreen`'s `LIST_END_AIR`). */
 const END_AIR = 22;
-/** Android's conversation bar is an opaque band in the bars' tone (`ChatScreen`'s `OPAQUE_BAR`). */
+/** Android's conversation bar is an opaque band in the page's color (`ChatScreen`'s `OPAQUE_BAR`). */
 const OPAQUE_BAR = Platform.OS === "android";
 /** iOS's bar stands the pill in the middle: back · pill · "…", one item a side (`ChatHeader`'s `sides`). */
 const SIDES = Platform.OS === "ios" ? { left: 1, right: 1 } : undefined;
@@ -105,7 +105,6 @@ function Thread() {
   const [asks] = useState(() => new AskStore());
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const shown = useSharedValue(1);
-  const [today] = useState(() => new Date().toISOString());
   useTour([
     { name: "thread", ms: STEP_MS },
     { name: "thread-end", ms: STEP_MS, run: () => scroll.current?.scrollToEnd({ animated: false }) },
@@ -157,12 +156,9 @@ function Thread() {
             ))}
           </ScrollView>
           {OPAQUE_BAR ? (
-            <View
-              pointerEvents="none"
-              style={[styles.band, { height: headerHeight, backgroundColor: colors.chrome }]}
-            />
+            <View pointerEvents="none" style={[styles.band, { height: headerHeight, backgroundColor: colors.bg }]} />
           ) : null}
-          <DatePill day={today} shown={shown} top={headerHeight + 8} />
+          <DatePill day={PREVIEW_THREAD_QUESTION.createdAt} shown={shown} top={headerHeight + 8} />
         </View>
       </RowLookContext.Provider>
     </AskStoreProvider>

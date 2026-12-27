@@ -20,7 +20,7 @@ import {
   MoreMenu,
 } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { actorKey, useActors } from "@/components/actors";
@@ -33,6 +33,7 @@ import { publicOrigin } from "@/lib/public-origin";
 import { useToast } from "@/lib/toast";
 import { TopicLeadMark, useThreadControls, useThreadFlows, useThreadWork } from "./ThreadBits";
 import "./threads.css";
+import { ErrorState } from "@/components/Loading";
 
 /**
  * The thread view's own parts: the header
@@ -117,6 +118,11 @@ function ThreadTitle({ thread }: { thread: ThreadInfo }) {
   );
 }
 
+export interface ThreadSession {
+  identity: ReactNode;
+  details: ReactNode;
+}
+
 /**
  * The thread's header, in two rows. On top, one line: back to the channel, who is in it (their faces, not a generic
  * icon), where it lives, its state when it isn't open, and ⋯. Under it the title at the header's width, one line: its
@@ -127,12 +133,14 @@ function ThreadTitle({ thread }: { thread: ThreadInfo }) {
  * channel below, or returns false for a thread of another channel, which navigates as on the full page.
  */
 export function ThreadHeader({
+  session,
   thread,
   onClose,
   onBack,
   onSeeInChannel,
   allowExpand,
 }: {
+  session?: ThreadSession | undefined;
   thread: ThreadInfo;
   onClose?: () => void;
   onBack?: (() => void) | undefined;
@@ -153,6 +161,11 @@ export function ThreadHeader({
   const archived = thread.state === "archived";
   const people = thread.participants.flatMap((p) => (p.id && p.type !== "app" ? [{ type: p.type, id: p.id }] : []));
   const more = t("threads.view.more");
+  const title = (
+    <h1 className="channel__title thread-title">
+      <ThreadTitle thread={thread} />
+    </h1>
+  );
   return (
     <header className={cx("channel__header thread-head thread-head--rows", onClose && "thread-head--panel")}>
       <div className="thread-head__bar">
@@ -392,6 +405,7 @@ export function ContextBlock({ thread }: { thread: ThreadInfo }) {
       {open && (
         <div className="thread-context__body" id={`thread-context-${thread.id}`}>
           {range.isLoading && <p className="thread-context__note">{t("common.loading")}</p>}
+          {range.isError && !range.data && <ErrorState error={range.error} onRetry={() => void range.refetch()} />}
           {list.map((m) => {
             const name = dir.authorName(m.author, m.meta);
             return (

@@ -1,4 +1,12 @@
-import { createContext, type HTMLAttributes, type ReactNode, useContext } from "react";
+import {
+  createContext,
+  type HTMLAttributes,
+  type ReactNode,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { Expression } from "../agent/engine.js";
 import { cx } from "../cx";
 import { initialsOf } from "../names";
@@ -54,7 +62,7 @@ export interface AvatarProps extends HTMLAttributes<HTMLSpanElement> {
    * The tile: a rounded square with a hairline, the
    * agent standing in its own pixel sky. On by default; off for the 18px
    * receipts (`xs`) and the 112px hero (`xl`), where the agent stands on the
-   * page's own sky. An agent in an `AvatarStack` is never framed, whatever this says.
+   * page's own sky. An agent in an `AvatarStack` is never framed, whatever this says, unless the stack is.
    */
   framed?: boolean;
   /**
@@ -76,8 +84,8 @@ export interface AvatarProps extends HTMLAttributes<HTMLSpanElement> {
   speaking?: boolean;
 }
 
-/** Set by `AvatarStack` around its faces. */
-const InStack = createContext(false);
+/** Set by `AvatarStack` around its faces: how its agents stand there. */
+const InStack = createContext<"body" | "tile" | null>(null);
 
 /** The first letter of initials, a letter with its accents (one code point or more). */
 const firstLetter = (initials: string) => initials.match(/^\P{M}\p{M}*/u)?.[0] ?? initials;
@@ -139,7 +147,7 @@ export function Avatar({
   ...rest
 }: AvatarProps) {
   const stacked = useContext(InStack);
-  const tile = kind === "agent" && stacked ? false : (framed ?? (size !== "xs" && size !== "xl"));
+  const tile = kind === "agent" && stacked === "body" ? false : (framed ?? (size !== "xs" && size !== "xl"));
   const a11y = labelled ? ({ role: "img", "aria-label": name } as const) : ({ "aria-hidden": true } as const);
   const agent = kind === "agent";
   const mood: AgentState = state ?? (running ? "thinking" : "idle");
@@ -148,6 +156,8 @@ export function Avatar({
   const portrait = !agent && imageUrl && canDrawPortraits() ? recipeOfUrl(imageUrl) : null;
   const letters = initials ?? initialsOf(name);
   const monogram = agent ? agentMonogram(name, initials, stacked) : "";
+  // A photo that doesn't load (a picture hosted elsewhere that moved) shows the initials, never a broken image.
+  const [broken, setBroken] = useState<string | null>(null);
   return (
     <span
       className={cx(
@@ -177,8 +187,16 @@ export function Avatar({
         </span>
       ) : portrait ? (
         <PersonPortrait recipe={portrait} />
-      ) : imageUrl ? (
-        <img src={imageUrl} alt="" loading="lazy" decoding="async" />
+      ) : imageUrl && broken !== imageUrl ? (
+        // No referrer: a photo hosted elsewhere (an outside surface's picture) learns nothing of the page showing it.
+        <img
+          src={imageUrl}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => setBroken(imageUrl)}
+        />
       ) : (
         // One letter in a stack: a second one was cut by the face over the tile's end.
         <span className="ac-avatar__initials">{stacked ? firstLetter(letters) : letters}</span>
@@ -201,11 +219,17 @@ export function Avatar({
 
 /**
  * Overlapping avatars (channel header, invitation). A span, so it may sit in a button (a vote's option, a pill). Its
- * agents stand as their own body, the size of a person's tile (see `framed`).
+ * agents stand as their own body, the size of a person's tile (see `Avatar`'s `framed`). `framed`: they keep the look
+ * each has alone, its tile included, for a group whose first face also stands by itself (the working row) and must not
+ * change as another joins it.
  */
-export function AvatarStack({ className, ...rest }: HTMLAttributes<HTMLSpanElement>) {
+export function AvatarStack({
+  className,
+  framed = false,
+  ...rest
+}: HTMLAttributes<HTMLSpanElement> & { framed?: boolean }) {
   return (
-    <InStack.Provider value={true}>
+    <InStack.Provider value={framed ? "tile" : "body"}>
       <span className={cx("ac-avatar-stack", className)} {...rest} />
     </InStack.Provider>
   );

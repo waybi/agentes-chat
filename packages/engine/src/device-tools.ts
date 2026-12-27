@@ -20,6 +20,7 @@ import {
   type DeviceTarget,
   deviceRoster,
   firstNames,
+  mayStillUseComputer,
   noteDeviceInUse,
   phoneAliases,
   phoneReasonText,
@@ -39,10 +40,11 @@ import { type MachineCaller, MachineRequestError } from "./machine-hub";
 import { formatDuration } from "./machine-task-text";
 import { MachineDroppedError, MachineOfflineError, pausedMessage } from "./machines";
 import { lineLocale } from "./requester";
+import { machineScope } from "./right-hand-seats";
 import type { ArtifactCapture } from "./run-tools";
 import { runnerUpdateWay } from "./runner-update";
 import { replyThreadOf } from "./runs";
-import { SANDBOX_SCOPE, truncateOutput, withConnectedMachine } from "./sandbox";
+import { SANDBOX_SCOPE, SandboxUnavailableError, truncateOutput, withConnectedMachine } from "./sandbox";
 import { sessionFolder, sessionPathOn, shownPath } from "./session-paths";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { untrustedBlock } from "./untrusted";
@@ -181,11 +183,14 @@ export function createDeviceToolSource(deps: DeviceToolDeps): ToolSource {
         "device.phone_missing",
       );
     const status = await hub.status(host.id);
-    if (!status?.online)
+    if (!status?.online) {
+      // Its phone may be all the person may use of it.
+      const seen = (await mayStillUseComputer(ctx, host.id)) ? ` (${seenAgo(host.lastSeenAt)})` : "";
       return refusal(
-        `${host.name} is offline (${seenAgo(host.lastSeenAt)}), so ${phone.name} on it can't be reached. ${waitHint(phone.name)}`,
+        `${host.name} is offline${seen}, so ${phone.name} on it can't be reached. ${waitHint(phone.name)}`,
         "device.offline",
       );
+    }
     if (status.paused)
       return refusal(pausedMessage(host.name, status.paused.until, status.paused.timezone), "device.paused");
     if (status.protocol < PHONES_PROTOCOL)
@@ -201,13 +206,20 @@ export function createDeviceToolSource(deps: DeviceToolDeps): ToolSource {
         "device.stopped",
       );
     }
-    const agent = await getAgentCached(ctx.db, ctx.orgId, ctx.agentId);
+    // The right hand's requests go to the seat its run works in, as on any computer (ADR 0175).
+    let scope: Reached["scope"];
+    try {
+      scope = await machineScope(hub, ctx, host.id);
+    } catch (error) {
+      if (error instanceof SandboxUnavailableError) return refusal(error.message, "device.unavailable");
+      throw error;
+    }
     return {
       phone,
       host,
       target,
       requester: check.requester,
-      scope: { id: ctx.agentId, handle: agent?.handle ?? "agent", ...(agent?.name ? { name: agent.name } : {}) },
+      scope,
       ...(sessionId && session
         ? {
             session: {
@@ -822,6 +834,7 @@ async function waitForDevice(deps: DeviceToolDeps, ctx: ToolContext, asked: stri
     target,
     reason,
     detail,
+    requestId: check.ok ? null : check.requestId,
     holder,
     requester: check.requester,
     note,

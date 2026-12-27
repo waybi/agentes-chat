@@ -8,12 +8,14 @@ import {
   CHANNEL_LEAD_JOB,
   consultationConversation,
   createAgent,
+  workRunId as currentRunOf,
   endWork,
   executeRun,
   FOLLOW_UP_TOOL,
   getIssue,
   handOffsFrom,
   insertMessage,
+  invokeToolForRun,
   JevOffError,
   listMessages,
   listThreads,
@@ -27,6 +29,8 @@ import {
   recoverStaleRuns,
   replyPolicyFor,
   runReturns,
+  STEER_WORK_TOOL,
+  STOP_WORK_TOOL,
   steerWork,
   type ToolContext,
   tellChannelLead,
@@ -54,26 +58,31 @@ const addAgent = (name: string) =>
     f.db,
     f.owner.id,
     f.org.id,
-    { name, handle: name.toLowerCase(), role: "Operations", credentialId: f.credential.id },
+    { name, handle: name.toLowerCase(), role: "Operations", credentialId: f.credential.id, audienceMode: "everyone" },
     { model: "claude-sonnet-5-5" },
   );
 
 /** A run of @dev in #general on the person's message: the conversation the hand-off reports to. */
-async function devRun(body: string, channelId = f.general.id, threadId?: string) {
+async function devRun(
+  body: string,
+  channelId = f.general.id,
+  place: string | { threadId?: string; agentId?: string; userId?: string } = {},
+) {
+  const at = typeof place === "string" ? { threadId: place } : place;
   const trigger = await insertMessage(f.db, {
     orgId: f.org.id,
     channelId,
-    threadId,
-    author: { type: "person", userId: f.owner.id },
+    ...(at.threadId ? { threadId: at.threadId } : {}),
+    author: { type: "person", userId: at.userId ?? f.owner.id },
     body,
   });
   const [run] = await f.db
     .insert(schema.agentRuns)
     .values({
       orgId: f.org.id,
-      agentId: f.agent.id,
+      agentId: at.agentId ?? f.agent.id,
       channelId,
-      threadRootId: threadId ?? trigger.id,
+      threadRootId: at.threadId ?? trigger.id,
       triggerMessageId: trigger.id,
       trigger: "mention",
       hop: 1,
@@ -125,7 +134,7 @@ async function reports(run: AgentRun, body: string) {
     channelId: run.channelId,
     author: { type: "agent", agentId: run.agentId, runId: run.id, hop: run.hop },
     body,
-    meta: { workEnd: { id: run.workId, status: "done" } },
+    meta: { workEnd: { id: run.workId, status: "done" }, toAgent: f.agent.id },
   });
   await f.db
     .update(schema.agentRuns)
@@ -187,6 +196,19 @@ describe("work handed to another agent reports where the person asked (F1)", () 
     });
   });
 
+  test("the helper is told its report goes to the person as-is: written to them, in their language", async () => {
+    f = await setup({ askAgent: true });
+    const atlas = await addAgent("Atlas");
+    const dev = await devRun("@dev get the report ready");
+    await tell(dev, "@atlas", "Build the October sales report.");
+    const [c] = await consultations();
+    const context = await buildRunContext(f.db, await runOf(c?.targetRunId), atlas, { maxMessages: 10 });
+    const system = systemText(context.system);
+    expect(system).toContain("your last message is your report, posted as-is as your own message where");
+    expect(system).toContain("in their language, never as a note to that agent");
+    expect(system).not.toContain("which relays it to");
+  });
+
   test("a run a note only joined never becomes a handed work, even through work_in_background", async () => {
     f = await setup({ askAgent: true });
     await addAgent("Atlas");
@@ -242,7 +264,14 @@ describe("work handed to another agent reports where the person asked (F1)", () 
       .update(schema.agentRuns)
       .set({ status: "running", startedAt: long, heartbeatAt: long })
       .where(eq(schema.agentRuns.id, c?.targetRunId ?? ""));
-    // Its job went with its worker.
+    // Its worker died in the middle of a tool, and its job went with it.
+    await f.db.insert(schema.agentRunSteps).values({
+      orgId: f.org.id,
+      runId: c?.targetRunId ?? "",
+      seq: 1,
+      kind: "tool_call",
+      data: { toolUseId: "toolu_cut", name: "long_task", input: {} },
+    });
     await f.db.update(schema.outbox).set({ status: "done" }).where(eq(schema.outbox.kind, "agent_run.execute"));
     expect((await recoverStaleRuns({ db: f.db, pubsub: f.pubsub })).failed).toEqual([c?.targetRunId ?? ""]);
     const [w] = await works();
@@ -309,6 +338,8 @@ describe("work handed to another agent reports where the person asked (F1)", () 
       .where(eq(schema.messages.id, w?.resultMessageId ?? ""));
     expect(copy).toMatchObject({ channelId: f.general.id, body: said.body, agentRunId: run.id });
     expect(copy?.meta.handedReport).toEqual({ fromMessageId: said.id });
+    // Written to the person: not folded as words to another agent.
+    expect(copy?.meta).not.toHaveProperty("toAgent");
     const issue = await getIssue(f.db, { type: "person", userId: f.owner.id }, f.org.id, { id: issueId });
     expect(issue.status).toBe("done");
     expect(issue.backgroundWork?.result).toEqual({ text: "Report saved in Drive.", messageId: copy?.id ?? "" });
@@ -391,6 +422,8 @@ describe("a helper waiting on something slow comes back where the person asked, 
       (m) => (m.meta.notice as { kind?: string } | undefined)?.kind === "follow_up",
     );
     expect(line).toMatchObject({ channelId: f.general.id, threadId: null, authorAgentId: atlas.id });
+    // It answers the agent that handed the work: past the stretch's run limit it is held like any wake between agents.
+    expect((line?.meta.notice as { refs?: { own?: string } } | undefined)?.refs?.own).toBeUndefined();
     // People see it where they read, and the helper's promise is kept: no nudge to wait in its turn.
     expect((await pendingReturns(f.db, f.owner.id, f.org.id)).map((r) => r.messageId)).toEqual([line?.id ?? ""]);
     expect((await runReturns(f.db, await runOf(run.id))).map((r) => r.id)).toEqual([line?.id ?? ""]);
@@ -411,6 +444,7 @@ describe("a helper waiting on something slow comes back where the person asked, 
     // At its time it wakes in the person's conversation, not in the agents' DM.
     const woke = await wakeFollowUp({ db: f.db, pubsub: f.pubsub }, f.org.id, line?.id ?? "");
     expect(woke).toMatchObject({ channelId: f.general.id, authorAgentId: atlas.id });
+    expect((woke?.meta.notice as { refs?: { own?: string } } | undefined)?.refs?.own).toBeUndefined();
     const fresh = (await f.db.select().from(schema.agentRuns)).filter((r) => r.agentId === atlas.id && r.id !== run.id);
     expect(fresh.map((r) => r.channelId)).toEqual([f.general.id]);
   });
@@ -487,56 +521,151 @@ describe("the person who asked for a work reaches it from any conversation they 
   });
 });
 
-describe("a background work's card counts one reply per question or hand-off", () => {
-  for (const tool of ["ask_agent", "tell_agent"] as const)
-    test(`one ${tool} inside background work: its helper's updates, report and notice count once`, async () => {
-      f = await setup({ askAgent: true });
-      await addAgent("Atlas");
-      const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
-      const first = await devRun("Get the report ready", dm.id);
-      const moved = await moveToBackground({ db: f.db, pubsub: f.pubsub }, first.id, { how: "agent", title: "Report" });
-      const card = moved?.anchor.id ?? "";
-      const ask = async (words: string) => {
-        const input = tool === "ask_agent" ? { agent: "@atlas", question: words } : { agent: "@atlas", message: words };
-        await f.tools?.invoke(ctxOf(await runOf(first.id)), {
-          toolUseId: `tu_${crypto.randomUUID()}`,
-          name: tool,
-          input,
-        });
-        const c = (await consultations()).at(-1);
-        // A question its helper takes to the background, as a hand-off is from the start.
-        if (tool === "ask_agent")
-          await moveToBackground({ db: f.db, pubsub: f.pubsub }, c?.targetRunId ?? "", {
-            how: "auto",
-            title: "Orders",
-          });
-        const run = await runOf(c?.targetRunId);
-        for (const [i, text] of ["Pulled the orders.", "Matched the refunds."].entries()) {
-          const at = new Date(Date.now() + i * 10 * 60_000);
-          expect(await postWorkUpdate({ db: f.db }, run.id, { text }, at)).toMatchObject({ ok: true });
-        }
-        return run;
-      };
-      const count = async () => {
-        const { threads } = await listThreads(f.db, f.owner.id, { orgId: f.org.id, channelId: dm.id });
-        const n = threads.find((x) => x.id === card)?.replyCount;
-        const top = await listMessages(f.db, f.owner.id, f.org.id, dm.id, { includeReplies: true });
-        expect(top.find((m) => m.id === card)?.replies?.count).toBe(n);
-        // The DM and the card's thread both carry the helper's works: the same rows in either.
-        const inside = await listMessages(f.db, f.owner.id, f.org.id, dm.id, { threadId: card });
-        for (const list of [top, inside]) expect(list.flatMap((m) => m.handedWorks ?? [])).toHaveLength(n ?? 0);
-        return n;
-      };
-      const run = await ask("Which orders are in?");
-      expect(await count()).toBe(1);
+describe("a handed work is its thread's (#1870)", () => {
+  test("its thread reads, steers and stops it; another thread or the main timeline only for its asker, as elsewhere", async () => {
+    f = await setup({ askAgent: true, workTools: true });
+    const atlas = await addAgent("Atlas");
+    const bia = await addMember(f.db, f.org.id, "member", "bia");
+    const post = (body: string, threadId?: string) =>
+      insertMessage(f.db, {
+        orgId: f.org.id,
+        channelId: f.general.id,
+        ...(threadId ? { threadId } : {}),
+        author: { type: "person", userId: f.owner.id },
+        body,
+      });
+    const rootA = await post("October numbers");
+    const rootB = await post("Hiring plan");
+    // Asked in thread A, @dev hands it to Atlas: the work reports to thread A.
+    await tell(await devRun("@dev get the report ready", f.general.id, { threadId: rootA.id }), "@atlas", "Build it.");
+    const [w] = await works();
+    expect(w).toMatchObject({ how: "handed", channelId: f.general.id, handedThreadId: rootA.id, ownThread: false });
+    const workRunId = (await consultations())[0]?.targetRunId ?? "";
+    await f.db.update(schema.agentRuns).set({ status: "running" }).where(eq(schema.agentRuns.id, workRunId));
+    const workId = w?.id ?? "";
+    // Atlas's own runs in #general, each on a person's message.
+    const atlasIn = async (body: string, threadId?: string, userId = f.owner.id) => {
+      const run = await devRun(body, f.general.id, { agentId: atlas.id, userId, ...(threadId ? { threadId } : {}) });
       await f.db.update(schema.agentRuns).set({ status: "running" }).where(eq(schema.agentRuns.id, run.id));
-      await reports(await runOf(run.id), "1,284 orders.");
-      expect(await count()).toBe(1);
-      // A second real one to the same agent is another.
-      await ask("And the refunds?");
-      expect(await count()).toBe(2);
-    });
+      return run;
+    };
+    const listed = async (run: AgentRun) => ((await f.tools?.list(ctxOf(run))) ?? []).map((t) => t.name);
+    const call = (run: AgentRun, name: string) =>
+      invokeToolForRun(
+        { db: f.db, pubsub: f.pubsub, tools: f.tools ?? null },
+        { orgId: f.org.id, agentId: atlas.id, runId: run.id, machineId: "" },
+        { id: `${name}-${run.id}`, name, input: { work_id: workId } },
+      );
+    const unchanged = async () => {
+      const [still] = await works();
+      expect(still?.status).toBe("live");
+      const target = await runOf(workRunId);
+      expect(target.status).toBe("running");
+      expect(target.pendingMessageIds).toEqual([]);
+    };
+
+    // Someone else, in thread B or the main timeline: nothing, and the server's own checks refuse it too.
+    for (const hers of [
+      await atlasIn("@atlas the hiring plan?", rootB.id, bia.id),
+      await atlasIn("@atlas hi", undefined, bia.id),
+    ]) {
+      expect(await workBrief(f.db, hers)).toBeNull();
+      expect(await listed(hers)).not.toContain(STEER_WORK_TOOL);
+      expect(await listed(hers)).not.toContain(STOP_WORK_TOOL);
+      expect((await call(hers, STEER_WORK_TOOL)).result.isError).toBe(true);
+      expect((await call(hers, STOP_WORK_TOOL)).result.isError).toBe(true);
+      expect(await steerWork({ db: f.db, pubsub: f.pubsub }, hers, workId)).toEqual({
+        ok: false,
+        gone: true,
+        reason: "No background work of yours here has that id.",
+      });
+      expect(await currentRunOf(f.db, hers, workId, bia.id)).toBeNull();
+      await unchanged();
+    }
+
+    // Its asker in thread B: a work in another thread, not this thread's.
+    const mineInB = await atlasIn("@atlas and the hiring plan?", rootB.id);
+    expect(await workBrief(f.db, mineInB)).toContain(`work_id ${workId}: "Build it." (0 min in, in a separate thread)`);
+    expect(await currentRunOf(f.db, mineInB, workId, f.owner.id)).toBe(workRunId);
+
+    // Thread A: its own, with no place.
+    const inA = await atlasIn("@atlas only the refunds", rootA.id);
+    expect(await workBrief(f.db, inA)).toContain(`work_id ${workId}: "Build it." (0 min in).`);
+    expect(await currentRunOf(f.db, inA, workId, null)).toBe(workRunId);
+    expect(await listed(inA)).toEqual(expect.arrayContaining([STEER_WORK_TOOL, STOP_WORK_TOOL]));
+    expect((await call(inA, STEER_WORK_TOOL)).result.isError).not.toBe(true);
+    expect((await runOf(workRunId)).pendingMessageIds).toContain(inA.triggerMessageId);
+    expect((await call(inA, STOP_WORK_TOOL)).result.isError).not.toBe(true);
+    expect((await runOf(workRunId)).status).toBe("canceled");
+  });
 });
+
+for (const legacy of [false, true])
+  describe(`a ${legacy ? "legacy threaded" : "flat"} work counts a helper once`, () => {
+    for (const tool of ["ask_agent", "tell_agent"] as const)
+      test(`one ${tool} inside background work: its helper's updates, report and notice count once`, async () => {
+        f = await setup({ askAgent: true });
+        await addAgent("Atlas");
+        const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+        const first = await devRun("Get the report ready", dm.id);
+        const moved = await moveToBackground({ db: f.db, pubsub: f.pubsub }, first.id, {
+          how: "agent",
+          title: "Report",
+        });
+        if (!moved) throw new Error("no work");
+        const card = moved.anchor.id;
+        if (legacy) {
+          await f.db.update(schema.agentWorks).set({ ownThread: true }).where(eq(schema.agentWorks.id, moved.work.id));
+          await f.db.update(schema.agentRuns).set({ threadRootId: card }).where(eq(schema.agentRuns.id, first.id));
+          await f.db.insert(schema.threads).values({ orgId: f.org.id, channelId: dm.id, rootMessageId: card });
+        }
+        const ask = async (words: string) => {
+          const input =
+            tool === "ask_agent" ? { agent: "@atlas", question: words } : { agent: "@atlas", message: words };
+          await f.tools?.invoke(ctxOf(await runOf(first.id)), {
+            toolUseId: `tu_${crypto.randomUUID()}`,
+            name: tool,
+            input,
+          });
+          const c = (await consultations()).at(-1);
+          // A question its helper takes to the background, as a hand-off is from the start.
+          if (tool === "ask_agent")
+            await moveToBackground({ db: f.db, pubsub: f.pubsub }, c?.targetRunId ?? "", {
+              how: "auto",
+              title: "Orders",
+            });
+          const run = await runOf(c?.targetRunId);
+          for (const [i, text] of ["Pulled the orders.", "Matched the refunds."].entries()) {
+            const at = new Date(Date.now() + i * 10 * 60_000);
+            expect(await postWorkUpdate({ db: f.db }, run.id, { text }, at)).toMatchObject({ ok: true });
+          }
+          return run;
+        };
+        const count = async () => {
+          const { threads } = await listThreads(f.db, f.owner.id, { orgId: f.org.id, channelId: dm.id });
+          const n = threads.find((x) => x.id === card)?.replyCount;
+          const top = await listMessages(f.db, f.owner.id, f.org.id, dm.id, { includeReplies: true });
+          if (!legacy) {
+            expect(n).toBeUndefined();
+            expect(top.find((m) => m.id === card)?.replies?.count).toBe(0);
+            return top.flatMap((m) => m.handedWorks ?? []).length;
+          }
+          expect(top.find((m) => m.id === card)?.replies?.count).toBe(n);
+          // The DM and the card's thread both carry the helper's works: the same rows in either.
+          const inside = await listMessages(f.db, f.owner.id, f.org.id, dm.id, { threadId: card });
+          for (const list of [top, inside]) expect(list.flatMap((m) => m.handedWorks ?? [])).toHaveLength(n ?? 0);
+          return n;
+        };
+        const run = await ask("Which orders are in?");
+        expect(await count()).toBe(1);
+        await f.db.update(schema.agentRuns).set({ status: "running" }).where(eq(schema.agentRuns.id, run.id));
+        await reports(await runOf(run.id), "1,284 orders.");
+        expect(await count()).toBe(1);
+        // A second real one to the same agent is another.
+        await ask("And the refunds?");
+        expect(await count()).toBe(2);
+      });
+  });
 
 describe("the agent that handed it goes on when a step of its own waits on the result", () => {
   /** The delegate's reply matters to the sender; `next` is the judge's reading of whether the sender goes on. */
@@ -962,7 +1091,7 @@ describe("the channel's responsible agent gets the turn when work a person asked
     expect(systemText(context.system)).toContain(WHY_GOING_ON);
   });
 
-  test("not when the judge reads no step, the lead waits to be mentioned, or people can continue that end", async () => {
+  test("not when the judge reads no step, or the lead waits to be mentioned", async () => {
     f = await setup({ judge: judging(0.1) });
     const first = await ownWorkEnds();
     expect(await tellChannelLead(leadDeps(), f.org.id, { workId: first.work.id, runId: first.run.id })).toBeNull();
@@ -976,15 +1105,6 @@ describe("the channel's responsible agent gets the turn when work a person asked
     expect(
       await tellChannelLead(leadDeps(), f.org.id, { workId: mentioned.work.id, runId: mentioned.run.id }),
     ).toBeNull();
-    await f.close();
-    f = await setup({ judge: judging(0.9) });
-    const cut = await ownWorkEnds();
-    // Its step limit cut it short: Continuar goes on from that reply.
-    await f.db
-      .update(schema.messages)
-      .set({ meta: { ...cut.said.meta, stepLimit: true } })
-      .where(eq(schema.messages.id, cut.said.id));
-    expect(await tellChannelLead(leadDeps(), f.org.id, { workId: cut.work.id, runId: cut.run.id })).toBeNull();
   });
 
   test("work handed off queues nothing: it goes back to the agent that handed it", async () => {

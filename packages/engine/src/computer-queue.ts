@@ -25,7 +25,7 @@ import { enqueue } from "./outbox";
 import { runState } from "./run-state";
 import { RUN_STALE_MS, replyThreadOf } from "./runs";
 
-const { agentRuns, agents, channelMembers, channels, machines, messages } = schema;
+const { agentRuns, agents, channelMembers, channels, machines, messages, outbox } = schema;
 
 /**
  * The line for a shared computer's room (ADR 0032, "Calm waits" and "Calm wakes"). The runner admits a turn only
@@ -98,6 +98,10 @@ export function antigravitySignInCap(cap: number, env: NodeJS.ProcessEnv = proce
   }
   return cap > 0 ? cap : DEFAULT_ANTIGRAVITY_SIGN_IN_CAP;
 }
+ * How long a run's due wake may wait for one of the server's job slots before the run stops holding its computer's
+ * line. A free slot takes a job in well under a second.
+ */
+export const ROOM_SLOT_GRACE_MS = 5_000;
 
 const inLine = and(eq(agentRuns.status, "waiting_input"), sql`${runState}->'waitingForBrain'->>'code' = 'busy'`);
 const waitingForRoom = (machineId: string) => and(eq(agentRuns.waitingMachineId, machineId), inLine);
@@ -131,6 +135,19 @@ export function effectiveRoomRank(rank: RoomRank, since: number, now = Date.now(
   if (rank === 2 && since > 0 && since < now - ROOM_RANK_AGE_MS) return 1;
   return rank;
 }
+
+/**
+ * A run whose wake is due and that no worker has taken: it waits for a job slot (routines' runs share half of the
+ * long ones, ADR 0053 §10), not for the computer, so it can't ask for the room it is first for. It keeps its place
+ * and asks first once a worker takes the wake; until then it holds back nobody who can ask. Its jobs are a byte range
+ * of `outbox_open_dedupe2_idx`, read as `routineJobAlive` reads one, the outer row's id written out for the same reason.
+ */
+const wantsWorkerSql = (now: number) => {
+  const name = sql.raw(`('agent_run.execute:' || "agent_runs"."id"::text)`);
+  return sql`exists (select 1 from ${outbox} o where o.status = 'pending'
+    and o.dedupe_key ~>=~ ${name} and o.dedupe_key ~<~ (${name} || ';')
+    and o.next_attempt_at < ${new Date(now - ROOM_SLOT_GRACE_MS).toISOString()}::timestamptz offset 0)`;
+};
 
 /**
  * Which gate held a run waiting for room, kept on its wait step (`room`): another run ahead in the line, its plan
@@ -201,11 +218,12 @@ export async function fullSignIns(db: Executor, orgId: string, cap: number, rank
   return new Set(rows.map((r) => r.key));
 }
 
-/** The run first in line for room on this computer, with the wait its job must carry. */
+/** The first run in line for room on this computer that can ask for it (`wantsWorkerSql`), with the wait its job must carry. */
 export async function roomHead(
   db: Database,
   machineId: string,
 ): Promise<{ id: string; orgId: string; waitId: string | null } | null> {
+  const now = Date.now();
   const [head] = await db
     .select({
       id: agentRuns.id,
@@ -213,8 +231,8 @@ export async function roomHead(
       waitId: waitIdSql,
     })
     .from(agentRuns)
-    .where(waitingForRoom(machineId))
-    .orderBy(rankSql(Date.now()), sinceSql, agentRuns.id)
+    .where(and(waitingForRoom(machineId), sql`not ${wantsWorkerSql(now)}`))
+    .orderBy(rankSql(now), sinceSql, agentRuns.id)
     .limit(1);
   return head ?? null;
 }
@@ -284,8 +302,8 @@ export async function kickSignInLine(db: Executor, machineId: string, key: strin
 /**
  * Whether this run may send its computer turn now. Null: go (its ask is recorded, and the next in line is asked
  * at once on a computer with clear headroom, else once the spacing is over). Otherwise it is behind: `retryAt` is when
- * it may look again. Behind when a run waiting for room ranks ahead of it (by rank, then the longest wait), or, for
- * agents' work on a computer without clear headroom (`roomIsClear`), when another run asked it less than
+ * it may look again. Behind when a run waiting for room that can ask for it (`wantsWorkerSql`) ranks ahead of it (by
+ * rank, then the longest wait), or, for agents' work on a computer without clear headroom (`roomIsClear`), when another run asked it less than
  * `ROOM_ASK_SPACING_MS` ago. A person's turn and one on a CLI already open on this computer (`warmOn`: it starts no process) never wait
  * for the spacing; the runner's memory floor still decides whether each fits.
  */
@@ -313,6 +331,7 @@ export async function roomGate(
           sql`(${rankSql(now)}, ${sinceSql}, ${agentRuns.id}) < (${rank}::int, ${place.since}::bigint, ${run.id}::uuid)`,
           // A run held only by another sign-in's limit doesn't hold this one back.
           sql`(${signInWaitSql} is null or ${signInWaitSql} = ${signIn?.key ?? ""})`,
+          sql`not ${wantsWorkerSql(now)}`,
         ),
       )
       .limit(1);

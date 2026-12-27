@@ -1,4 +1,7 @@
+import type { AgentMail } from "./agent-mail";
 import type { BlobStore } from "./blob";
+import type { CaptchaSolver } from "./captcha";
+import type { CaptchaSolverRegistry } from "./captcha-config";
 import type { DatabaseDriver } from "./database";
 import type { EmailSender } from "./email";
 import type { GifProvider } from "./gifs";
@@ -15,20 +18,32 @@ import type { VaultSources } from "./vault/source";
 import type { VoiceService } from "./voice-service";
 import type { WebPushSender } from "./web-push";
 
+export * from "./agent-mail";
+export * from "./agent-mail-fake";
+export * from "./argument-limit";
 export * from "./blob";
 export * from "./blob-disk";
 export * from "./blob-postgres";
+export * from "./captcha";
+export * from "./captcha-clients";
+export * from "./captcha-config";
+export * from "./captcha-http";
 export * from "./command-policy";
 export * from "./composio";
 export { parseAddressList } from "./composio-mail";
 export * from "./database";
+export * from "./domain-dns";
 export * from "./email";
 export * from "./error-reports";
 export * from "./error-scrub";
 export * from "./gifs";
+export * from "./google-calendar";
+export * from "./google-meet";
+export * from "./google-token";
 export { cleanOutside, decodeEntities, hasInvisible, htmlToText, replaceDisguised } from "./html-text";
 export * from "./human-check";
 export * from "./imap";
+export { readEmailFile } from "./imap-parse";
 export * from "./keys";
 export * from "./machine-protocol";
 export * from "./mail";
@@ -87,6 +102,8 @@ export interface Adapters {
   webPush?: WebPushSender | null;
   /** People's mailboxes for agents (ADR 0038); absent = no email connectors. */
   mail?: MailAdapters;
+  /** Agents' own email addresses (`AGENT_MAIL_*`, ADR 0333); null/absent = agents have none. */
+  agentMail?: AgentMail | null;
   /** People's Postgres databases for agents (ADR 0039); null/absent = no database connector. */
   databases?: DatabaseDriver | null;
   /** A bot check before public forms (ADR 0075): Turnstile when both of its keys are set; null/absent = none. */
@@ -109,4 +126,8 @@ export interface Adapters {
   productAnalytics?: ProductAnalyticsSender | null;
   /** The voice service for calls (`VOICE_SERVICE_URL`, ADR 0298); null/absent = no calls. */
   voice?: VoiceService | null;
+  /** Optional third-party CAPTCHA solver; null/absent = manual browser handoff only. */
+  captcha?: CaptchaSolver | null;
+  /** Provider routing and lifecycle for automatic browser verification; null/absent = manual handoff only. */
+  captchaRegistry?: CaptchaSolverRegistry | null;
 }

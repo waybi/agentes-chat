@@ -3,7 +3,17 @@ import { ApiError, useMission, useMissionAct, useMissionCommands } from "@agente
 import { errorText } from "@agenteschat/client/lib/errors";
 import { formatTime } from "@agenteschat/client/lib/format";
 import { executorName } from "@agenteschat/client/lib/missions";
-import { Button, Checkbox, Chip, DetailsDialog, DetailsSection, Icon, Skeleton, Tip } from "@agenteschat/ui";
+import {
+  Button,
+  Checkbox,
+  Chip,
+  DetailsDialog,
+  DetailsSection,
+  Icon,
+  MenuItem,
+  MoreMenu,
+  Skeleton,
+} from "@agenteschat/ui";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
@@ -37,7 +47,7 @@ export function MissionCommandCard({ command: meta }: { command: MissionCommandM
   const c = commands.data?.commands.find((x) => x.id === meta.id);
   if (!m || !c) {
     return mission.isPending || commands.isPending ? (
-      <div className="mi-card mi-cmd" aria-hidden="true">
+      <div className="mi-card ac-msgcard mi-cmd" aria-hidden="true">
         <Skeleton width="60%" height={18} />
       </div>
     ) : null;
@@ -48,7 +58,7 @@ export function MissionCommandCard({ command: meta }: { command: MissionCommandM
   const by = c.decidedBy ? (dir.memberById.get(c.decidedBy)?.name ?? t("missions.someone")) : "";
   const time = c.decidedAt ? formatTime(i18n.language, c.decidedAt) : "";
   return (
-    <section className="mi-card mi-cmd" aria-label={t("missions.command.label", { executor: who })}>
+    <section className="mi-card ac-msgcard mi-cmd" aria-label={t("missions.command.label", { executor: who })}>
       <div className="mi-tags">
         <Chip icon="code">{t("missions.command.cap", { executor: who })}</Chip>
         {c.state !== "pending" && (
@@ -69,29 +79,25 @@ export function MissionCommandCard({ command: meta }: { command: MissionCommandM
             <Button size="sm" icon="close" disabled={decide.isPending} onClick={() => answer("deny")}>
               {t("missions.command.deny")}
             </Button>
-            {c.rules.length > 0 && (
-              <Tip
-                tip={t("missions.command.alwaysHint", { rules: c.rules.map(ruleText).join(", ") })}
-                look="ac-hint__bubble ac-glass"
-                align="center"
-                button
-              >
-                <Button size="sm" variant="ghost" disabled={decide.isPending} onClick={() => answer("always")}>
-                  {t("missions.command.always")}
-                </Button>
-              </Tip>
-            )}
-            {c.agentKind && (
-              <Tip
-                tip={t("missions.command.alwaysAgentHint", { kind: c.agentKind })}
-                look="ac-hint__bubble ac-glass"
-                align="center"
-                button
-              >
-                <Button size="sm" variant="ghost" disabled={decide.isPending} onClick={() => answer("agent")}>
-                  {t("missions.command.alwaysAgent")}
-                </Button>
-              </Tip>
+            {(c.rules.length > 0 || c.agentKind) && (
+              <MoreMenu disabled={decide.isPending}>
+                {c.rules.length > 0 && (
+                  <MenuItem
+                    description={t("missions.command.alwaysHint", { rules: c.rules.map(ruleText).join(", ") })}
+                    onSelect={() => answer("always")}
+                  >
+                    {t("missions.command.always")}
+                  </MenuItem>
+                )}
+                {c.agentKind && (
+                  <MenuItem
+                    description={t("missions.command.alwaysAgentHint", { kind: c.agentKind })}
+                    onSelect={() => answer("agent")}
+                  >
+                    {t("missions.command.alwaysAgent")}
+                  </MenuItem>
+                )}
+              </MoreMenu>
             )}
           </div>
         ) : (

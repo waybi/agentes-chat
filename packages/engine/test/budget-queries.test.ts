@@ -132,6 +132,8 @@ test("with tools, as every production run has them (find_agent among them): with
   // 26 with the agent's code sessions everyone here also reads (ADR 0215 §19).
   // 27 with the agent's plugins and its computer (ADR 0280; one statement, read beside the rest).
   // 28 with the messages before a thin message, which its memory search adds (`runQueryText`).
+  // 29 with the agent's own pending approval cards across the workspace (`openApprovalsOf`, one statement).
+  // 28 since who is behind the run comes from the run it claimed and the trigger it read, not from reading them again.
   expect(run.beforeModel).toBeLessThanOrEqual(28);
   // 36: the browser profile release above, and the turn-end judge naming the teammates the person may reach (ADR 0109):
   // whether they may talk to agents, read again because a resumed run has no context of its own to carry it from.
@@ -146,6 +148,8 @@ test("with tools, as every production run has them (find_agent among them): with
   // 48 with the code sessions read before the model call above.
   // 49 with the plugins read before the model call above.
   // 50 with the thin message's earlier messages read before the model call above.
+  // 51 with the pending approval cards read before the model call above.
+  // 50 with who is behind the run from memory, before the model call above.
   expect(run.total).toBeLessThanOrEqual(50);
 });
 
@@ -191,6 +195,8 @@ test("WAKE_AT_RUN_START: the mention run keeps its budget, and an agent on the A
   expect(run.beforeModel).toBeLessThanOrEqual(21);
   expect(run.total).toBeLessThanOrEqual(43);
   // The posts above left the agent and the standing in the caches: its run asks no computer, and reads nothing.
-  const { queries } = await countQueries(() => wakeForRuns(f.db, f.org.id, [f.agent.id]));
+  const { queries } = await countQueries(() =>
+    wakeForRuns(f.db, f.org.id, crypto.randomUUID(), [{ id: crypto.randomUUID(), agentId: f.agent.id }]),
+  );
   expect(queries).toBe(0);
 });

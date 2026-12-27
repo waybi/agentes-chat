@@ -1,13 +1,14 @@
 import type { WikiGraph } from "@agenteschat/client";
 import { relativeTime } from "@agenteschat/client/lib/format";
 import { buildWikiScene, SCENE_PAGES, type SceneAgent } from "@agenteschat/client/lib/wiki-scene";
-import { Button, CloseButton, Segmented } from "@agenteschat/ui";
+import { Button, CloseButton, Disclosure, Segmented } from "@agenteschat/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { COMPACT_QUERY, useMediaQuery } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
+import { nearerEsc } from "@/hooks/useEscClose";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { lookOf } from "@/lib/look";
 import type { SceneHandle, SceneKind } from "@/wiki-scene";
@@ -15,7 +16,7 @@ import type { SceneHandle, SceneKind } from "@/wiki-scene";
 /** Screen px the drawing keeps clear for what lies over it: the folders over its top, the live feed, the page's panel. */
 const ROOM = {
   wide: { top: 64, bottom: 24, side: 24, panel: 320 },
-  phone: { top: 64, bottom: 96, side: 12, panel: 0 },
+  phone: { top: 64, bottom: 56, side: 12, panel: 0 },
 };
 
 /**
@@ -95,13 +96,16 @@ export function WikiSceneView({
   }, [scene]);
   useEffect(() => {
     if (!focus) return;
+    // Before the window's own listeners (capture), and taken: Esc closes the page's panel first, the full screen next.
+    // A menu or dialog open over the map keeps its Esc: taken here, it would stay open.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || e.defaultPrevented || nearerEsc(e)) return;
+      e.preventDefault();
       setFocus(null);
       handle.current?.setFocus(null);
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [focus]);
 
   const pages = scene.pages;
@@ -125,6 +129,8 @@ export function WikiSceneView({
         className="wiki-scene__canvas"
         role="img"
         aria-label={t("wiki.scene.label", { view: viewName, count: pages.length })}
+        aria-description={t(kind === "brain" ? "wiki.scene.keysBrain" : "wiki.scene.keys")}
+        tabIndex={0}
       />
       {scene.folders.length > 1 && (
         <Segmented
@@ -164,14 +170,23 @@ export function WikiSceneView({
           }}
         />
       )}
+      <Button
+        size="sm"
+        variant="ghost"
+        iconOnly
+        icon="home"
+        className="wiki-scene__reset"
+        aria-label={t("wiki.scene.reset")}
+        onClick={() => handle.current?.reset()}
+      />
       {scene.hidden > 0 && (
         <p className="wiki-scene__note">
           {t("wiki.scene.capped", { shown: pages.length, total: pages.length + scene.hidden })}
         </p>
       )}
       {events.length > 0 && !page && (
-        <section className="wiki-scene__feed" aria-label={t("wiki.scene.live")}>
-          <h3 className="wiki-scene__head">{t("wiki.scene.live")}</h3>
+        // One line until it is opened: the drawing is behind it.
+        <Disclosure summary={t("wiki.scene.live")} className="wiki-scene__feed">
           <ul>
             {events.map((e) => {
               const p = pages[e.page];
@@ -194,7 +209,7 @@ export function WikiSceneView({
               );
             })}
           </ul>
-        </section>
+        </Disclosure>
       )}
       {page && (
         <aside className="wiki-scene__panel" aria-label={page.title}>
@@ -217,7 +232,8 @@ export function WikiSceneView({
             {t("wiki.scene.open")}
           </Button>
           {page.links.length > 0 && (
-            <>
+            // One piece: the heading stands on its list, without the panel's gap between them.
+            <div>
               <h3 className="wiki-scene__head">{t("wiki.scene.linked", { count: page.links.length })}</h3>
               <ul className="wiki-scene__links">
                 {page.links
@@ -232,7 +248,7 @@ export function WikiSceneView({
                     </li>
                   ))}
               </ul>
-            </>
+            </div>
           )}
         </aside>
       )}

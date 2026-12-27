@@ -20,17 +20,31 @@ let windowSeen = true;
 let refresh: (() => void) | null = null;
 let lastInput = Date.now();
 
-/** When the person last pressed, typed, touched, scrolled or moved the pointer (`watchSight` follows it). */
+/** When the person last pressed, typed, touched, scrolled, moved the pointer or came to the page (`watchSight` follows it). */
 export const lastInputAt = () => lastInput;
 const listeners = new Set<(sight: Sight) => void>();
 
 export const sight = (): Sight => current;
 
+interface PictureWindow extends EventTarget {
+  window: Window | null;
+}
+const pictureWindow = () =>
+  typeof window === "undefined"
+    ? undefined
+    : (window as { documentPictureInPicture?: PictureWindow }).documentPictureInPicture;
+
+/**
+ * The page's tab is out of sight and so is all it draws. With its picture-in-picture window open (a popped-out call)
+ * the browser still says the page is hidden, but goes on painting it: that window shows what this page draws.
+ */
+export const pageHidden = () => typeof document !== "undefined" && document.hidden && !pictureWindow()?.window;
+
 /**
  * Nobody can see the page: what draws on a timer of its own skips its frames. The page's visibility too, for pages
  * that don't run `watchSight` (the desktop app's own windows).
  */
-export const outOfSight = () => current === "hidden" || (typeof document !== "undefined" && document.hidden);
+export const outOfSight = () => current === "hidden" || pageHidden();
 
 /** Calls `cb` on each change; returns the unsubscribe. */
 export function onSight(cb: (sight: Sight) => void): () => void {
@@ -72,7 +86,7 @@ export function watchSight(idleMs = IDLE_MS): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const update = () => {
     const elsewhere = !pointerIn && !document.hasFocus();
-    if (document.hidden || (elsewhere && !windowSeen)) setSight("hidden");
+    if (pageHidden() || (elsewhere && !windowSeen)) setSight("hidden");
     else setSight(elsewhere ? "away" : idle ? "idle" : "present");
   };
   refresh = update;
@@ -94,6 +108,11 @@ export function watchSight(idleMs = IDLE_MS): () => void {
     idle = false;
     update();
   };
+  // Switching to the page or its window is input of the person's that the page itself never hears.
+  const forward = () => {
+    if (!pageHidden()) active();
+    update();
+  };
   const over = () => {
     if (pointerIn) return;
     pointerIn = true;
@@ -105,11 +124,17 @@ export function watchSight(idleMs = IDLE_MS): () => void {
     pointerIn = false;
     update();
   };
+  // The browser still names the window while it closes, and no longer a turn later.
+  const popped = (e: Event) => {
+    update();
+    (e as Event & { window?: Window }).window?.addEventListener("pagehide", () => setTimeout(() => refresh?.()));
+  };
   const inputs = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"];
   for (const name of inputs) window.addEventListener(name, active, { capture: true, passive: true });
-  window.addEventListener("focus", update);
+  window.addEventListener("focus", forward);
   window.addEventListener("blur", update);
-  document.addEventListener("visibilitychange", update);
+  document.addEventListener("visibilitychange", forward);
+  pictureWindow()?.addEventListener("enter", popped);
   document.addEventListener("pointerover", over, { passive: true });
   document.addEventListener("pointerout", out, { passive: true });
   active();
@@ -117,9 +142,10 @@ export function watchSight(idleMs = IDLE_MS): () => void {
   return () => {
     clearTimeout(timer);
     for (const name of inputs) window.removeEventListener(name, active, { capture: true });
-    window.removeEventListener("focus", update);
+    window.removeEventListener("focus", forward);
     window.removeEventListener("blur", update);
-    document.removeEventListener("visibilitychange", update);
+    document.removeEventListener("visibilitychange", forward);
+    pictureWindow()?.removeEventListener("enter", popped);
     document.removeEventListener("pointerover", over);
     document.removeEventListener("pointerout", out);
     refresh = null;

@@ -1,4 +1,4 @@
-import { useAuthConfig } from "@agenteschat/client";
+import { useAuthConfig, useLinksShown } from "@agenteschat/client";
 import { showsAbout } from "@agenteschat/client/lib/about";
 import { markTerms, searchTerms } from "@agenteschat/client/lib/search-filters";
 import { useCallback, useMemo, useRef, useState } from "react";
@@ -24,12 +24,19 @@ export function useFoundSettings(q: string): FoundSetting[] {
   const { org } = useOrg();
   const { others } = usePersonalView();
   const icon = useAppIcon();
-  const about = showsAbout(useAuthConfig().data);
+  const server = useAuthConfig().data;
+  const about = showsAbout(server);
+  const contact = Boolean(server?.supportChat);
+  const feedback = server?.feedback === true;
   const appIcon = icon.supported && icon.icon !== null;
+  const links = useLinksShown() === true;
   const active = Boolean(q.trim());
   const index = useMemo(
-    () => (active ? prepareSettings(settingsIndex({ org, others, appIcon, about }), (key) => t(key)) : []),
-    [active, org, others, appIcon, about, t],
+    () =>
+      active
+        ? prepareSettings(settingsIndex({ org, others, appIcon, about, contact, feedback, links }), (key) => t(key))
+        : [],
+    [active, org, others, appIcon, about, contact, feedback, links, t],
   );
   return useMemo(() => findSettings(q, index), [q, index]);
 }
@@ -115,7 +122,7 @@ export function SettingsSearchScreen() {
         )}
         {q.trim() && found.length === 0 ? (
           <NoResults
-            title={t("mobile.find.nothing", { q: q.trim() })}
+            title={t("common.noMatch", { q: q.trim() })}
             label={t("filters.clearSearch")}
             onPress={() => setQ("")}
           />

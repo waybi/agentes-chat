@@ -1,0 +1,90 @@
+import { expect, test } from "bun:test";
+import type { ApiClient, VaultItem } from "@agenteschat/client";
+import { ADA_ID } from "../../../web/test/fake-api";
+import { show, words } from "../render";
+
+const { VaultAccessScreen } = await import("../../src/features/vault/VaultAccessScreen");
+const { VaultItemScreen } = await import("../../src/features/vault/VaultItemScreen");
+
+const { DeleteAgentScreen } = await import("../../src/features/agents/DeleteAgentScreen");
+
+const NOW = new Date().toISOString();
+const team: VaultItem = {
+  id: "vi-team",
+  kind: "key",
+  scope: "team",
+  ownerUserId: null,
+  title: "Payments",
+  description: "",
+  website: null,
+  match: "exact",
+  username: null,
+  keyName: "ACME_API_KEY",
+  keyHint: null,
+  hasSecret: true,
+  contact: null,
+  connectionId: null,
+  sourceName: null,
+  accessFromConnection: false,
+  access: { everyone: false, roleIds: [], userIds: [], allAgents: true, agentIds: [] },
+  missing: false,
+  createdByUserId: null,
+  createdByAgentId: null,
+  lastUsedAt: null,
+  createdAt: NOW,
+  updatedAt: NOW,
+  can: { edit: true, delete: true },
+};
+
+const vault = (items: VaultItem[]) => ({
+  server: (api: ApiClient) => {
+    api.vault = {
+      overview: async () => ({ items, connections: [], sources: [], canManageTeam: true }),
+      item: async () => ({ ...team, uses: [] }),
+    } as unknown as NonNullable<ApiClient["vault"]>;
+  },
+});
+
+test("a team's key with a personal one of the same name says whose agents use", async () => {
+  const line = "There is more than one ACME_API_KEY.";
+  await show(<VaultItemScreen id={team.id} />, vault([team]));
+  expect(words()).not.toContain(line);
+  await show(<VaultItemScreen id={team.id} />, vault([team, { ...team, id: "vi-mine", scope: "personal" }]));
+  expect(words()).toContain(line);
+});
+
+const PASTE =
+  "(umask 077; mkdir -p ~/.ssh; printf '\\n%s\\n' 'ssh-ed25519 AAAAexample ada-agentes' >> ~/.ssh/authorized_keys)";
+const serverKey: VaultItem = {
+  ...team,
+  id: "vi-server-key",
+  kind: "server_key",
+  title: "Chave de servidor da Ada",
+  keyName: "SERVER_KEY_ADA",
+  serverLine: { paste: PASTE, ending: "ada-agentes" },
+  createdByAgentId: ADA_ID,
+};
+
+test("a server key's page shows the line to paste, whole, with Copy", async () => {
+  const { server } = vault([serverKey]);
+  await show(<VaultItemScreen id={serverKey.id} />, {
+    server: (api) => {
+      server(api);
+      Object.assign(api.vault ?? {}, { item: async () => ({ ...serverKey, uses: [] }) });
+    },
+  });
+  expect(words()).toContain(PASTE);
+  expect(words()).toContain("Copy");
+  expect(words()).toContain("Paste this line on each server Ada should work on.");
+  expect(words()).toContain("Server key");
+});
+
+test("deleting an agent says which line it leaves on the person's servers", async () => {
+  await show(<DeleteAgentScreen id={ADA_ID} />, vault([serverKey]));
+  expect(words()).toContain("Also remove the line ending in “ada-agentes” from your servers.");
+});
+
+test("a role in an item's access says how many people hold it", async () => {
+  await show(<VaultAccessScreen itemId={team.id} />, vault([team]));
+  expect(words()).toMatch(/\d+ members?/);
+});

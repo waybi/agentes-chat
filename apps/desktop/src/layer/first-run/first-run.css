@@ -93,7 +93,7 @@
 /* ── the step's parts on the card ── */
 .dk-flow__step {
   margin-bottom: var(--space-2);
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 16px;
   font-weight: 600;
   color: var(--muted);
@@ -117,6 +117,24 @@
   align-items: center;
   gap: var(--space-2);
 }
+/* A long list of optional programs scrolls inside the card so the person can always skip it. */
+.dk-flow[data-step="programs"] .dk-first__card {
+  max-height: 100%;
+}
+.dk-flow[data-step="programs"] .dk-flow__body {
+  overflow-y: auto;
+  /* Room for its controls' focus rings, which its scroll would cut at its edges. */
+  margin-inline: calc(-1 * var(--space-1));
+  margin-bottom: calc(-1 * var(--space-1));
+  padding: 0 var(--space-1) var(--space-1);
+}
+.dk-flow[data-step="programs"] :is(.dk-flow__foot, .dk-flow__acts) {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.dk-flow[data-step="programs"] .dk-flow__acts {
+  justify-content: flex-end;
+}
 
 /* ── type ── */
 .dk-first__h1 {
@@ -136,14 +154,14 @@
 .dk-first__lead {
   margin: var(--space-2) 0 0;
   color: var(--muted);
-  font-size: 14.5px;
+  font-size: var(--text-md);
   line-height: 21px;
   text-wrap: pretty;
 }
 .dk-first__hint,
 .dk-first__foot {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 18px;
   color: var(--muted);
   text-wrap: pretty;
@@ -151,7 +169,7 @@
 /* A group's caption, on its rows' edge. */
 .dk-first__label {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 16px;
   font-weight: 600;
   text-transform: uppercase;
@@ -169,7 +187,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 18px;
   color: var(--muted);
 }
@@ -184,7 +202,7 @@
   margin-inline: 2px;
 }
 :is(.dk-first, .dk-linksheet) .dk-honest {
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 18px;
   color: var(--ink2);
 }
@@ -197,8 +215,12 @@
   width: 20px;
   color: var(--muted);
 }
-.dk-first__rows,
-.dk-first__picks {
+/* Two lines beside it: on the first one's middle. */
+.dk-first__foundrow > .dk-first__glyph {
+  align-self: flex-start;
+  height: 20px;
+}
+.dk-first__rows {
   display: flex;
   flex-direction: column;
   border-top: 1px solid var(--line);
@@ -221,13 +243,13 @@ label.dk-first__pick {
   flex-direction: column;
 }
 .dk-first__rowtext b {
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 20px;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 .dk-first__rowtext small {
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 18px;
   font-weight: 400;
   color: var(--muted);
@@ -260,14 +282,14 @@ label.dk-first__pick {
   color: var(--muted);
 }
 .dk-first .dk-first__links .ac-optrow__title {
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 20px;
   font-weight: 600;
   letter-spacing: 0;
 }
 .dk-first .dk-first__links .ac-optrow__desc {
   margin-top: 0;
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 18px;
 }
 
@@ -282,7 +304,7 @@ label.dk-first__pick {
   gap: var(--space-2);
   font-family: var(--font-brand);
   font-weight: 600;
-  font-size: 16px;
+  font-size: var(--text-lg);
   line-height: 20px;
   color: #fff;
 }
@@ -290,7 +312,7 @@ label.dk-first__pick {
   max-width: 440px;
 }
 .dk-welcome .dk-first__h1 {
-  font-size: 28px;
+  font-size: var(--text-h1);
   line-height: 1.1;
 }
 /* The team alone, at their own size: no place is picked yet, so no trail and nothing at its end. */
@@ -311,10 +333,9 @@ label.dk-first__pick {
   gap: var(--space-2);
   margin-top: var(--space-6);
 }
-/* Each sign-in's mark 16 in, in a 20 px slot, its words at 48: the rows' columns under them. */
+/* Each sign-in's mark 16 in, in a 20 px slot, on the button's own gap. */
 .dk-welcome .dk-welcome__provider {
   justify-content: flex-start;
-  gap: var(--space-3);
   padding-inline: var(--space-4);
 }
 .dk-welcome__mark {
@@ -334,7 +355,7 @@ label.dk-first__pick {
 }
 .dk-welcome__or {
   margin: var(--space-6) 0 var(--space-2);
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 16px;
   font-weight: 600;
   text-transform: uppercase;
@@ -360,20 +381,38 @@ label.dk-first__pick {
   grid-template-columns: 1fr 1fr;
   gap: var(--space-4);
 }
-/* The usage line: the checkbox in the icon column, centred on the first line. */
+/* The two consequences of installing stay visible. Details of anonymous usage are behind the hint. */
+.dk-first__notices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.dk-first__notice {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  text-wrap: pretty;
+}
 .dk-first__check {
   display: flex;
-  align-items: flex-start;
-  gap: var(--space-3);
+  align-items: center;
+  gap: var(--space-1);
+}
+.dk-first__check label {
   cursor: pointer;
-}
-.dk-first__check > .dk-first__glyph {
-  height: 20px;
-}
-.dk-first__check > .dk-first__rowtext {
-  font-size: 14px;
-  line-height: 20px;
+  font-size: var(--text-md);
+  line-height: 1.4;
   font-weight: 600;
+}
+/* Run here's three actions may wrap with a long translation. The main one stays last on the right. */
+.dk-flow:is([data-step="net"], [data-step="setup"]) .dk-flow__acts {
+  flex-wrap: wrap;
+  min-width: 0;
+  justify-content: flex-end;
+}
+.dk-flow:is([data-step="owner"], [data-step="where"]) .dk-first__lead {
+  overflow-wrap: anywhere;
 }
 
 /* ── the setup's steps: the shared list (`.dk-fr__steps`), its lines in the first run's sizes ── */
@@ -381,17 +420,18 @@ label.dk-first__pick {
   margin: 0;
   gap: var(--space-3);
 }
-.dk-first__steps .dk-fr__stepname b {
+.dk-first__steps li {
+  font-size: var(--text-md);
   line-height: 20px;
 }
 .dk-first__steps .dk-fr__stepname small,
 .dk-first__steps .dk-fr__steptime {
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 18px;
   color: var(--muted);
 }
 .dk-first__steps :is(.dk-fr__stepline, .dk-reach-stage, .dk-fr__problem) {
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 18px;
 }
 /* The step's own mark spins already: its stage line says what it does, with no second spinner. */
@@ -401,7 +441,7 @@ label.dk-first__pick {
 /* What is left on Tailscale's page, or why an address doesn't lead here, under its step's name. */
 .dk-first__ask {
   display: block;
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 18px;
   color: var(--muted);
   text-wrap: pretty;
@@ -410,12 +450,6 @@ label.dk-first__pick {
   color: var(--ink);
   font-weight: 600;
 }
-.dk-first__askacts {
-  flex-wrap: wrap;
-  row-gap: var(--space-2);
-  margin-top: var(--space-2);
-}
-
 /* ── the phone's code: the code, its steps beside it from its top, the address under ── */
 .dk-first__phone {
   display: grid;
@@ -439,7 +473,7 @@ label.dk-first__pick {
   align-items: center;
   gap: var(--space-3);
   margin: 0;
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 18px;
   color: var(--muted);
 }
@@ -451,10 +485,15 @@ label.dk-first__pick {
   user-select: text;
 }
 
-/* Numbered steps (the phone's, the install's): the number's ring in the icon column, the words at 32. */
-.dk-first__numbered {
+/* Numbered steps (the phone's, the install's): the number's ring in the icon column, the words at 32. In the title's
+   type, which a title's ⓘ line takes too, so the ⓘ sits on its capitals. */
+:where(.dk-first__numbered) {
   margin: 0;
+}
+.dk-first__numbered {
   padding: 0;
+  font-size: var(--text-md);
+  line-height: 20px;
   list-style: none;
   counter-reset: dk-first-step;
   display: flex;
@@ -467,9 +506,6 @@ label.dk-first__pick {
   grid-template-columns: 20px minmax(0, 1fr);
   column-gap: var(--space-3);
   row-gap: var(--space-1);
-  /* The title's type, which a title's ⓘ line takes too, so the ⓘ sits on its capitals. */
-  font-size: 14px;
-  line-height: 20px;
 }
 .dk-first__numbered li::before {
   content: counter(dk-first-step);
@@ -480,7 +516,7 @@ label.dk-first__pick {
   display: grid;
   place-items: center;
   font-family: var(--font-sans);
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1;
   font-weight: 600;
   color: var(--muted);
@@ -497,7 +533,7 @@ label.dk-first__pick {
   font-weight: 600;
 }
 .dk-first__numbered small {
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 18px;
   color: var(--muted);
 }
@@ -510,7 +546,7 @@ label.dk-first__pick {
   box-shadow: var(--field-inset);
 }
 .dk-first .dk-fr__cmd code {
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 18px;
 }
 
@@ -558,6 +594,30 @@ label.dk-first__pick {
 @media (prefers-reduced-motion: reduce) {
   .dk-first {
     animation: none;
+  }
+}
+
+/* Leave room for all five programs on shorter screens. */
+@media (max-height: 700px) {
+  .dk-flow[data-step="programs"] .dk-first__art {
+    display: none;
+  }
+  .dk-flow[data-step="programs"] :is(.dk-first__pick, .dk-first__row) {
+    padding-block: var(--space-2);
+  }
+}
+
+/* At the desktop minimum leave room for the owner's field errors without moving the buttons off screen. */
+@media (max-height: 640px) {
+  .dk-flow[data-step="owner"] .dk-first__art {
+    height: var(--control-h-lg);
+    margin-bottom: var(--space-2);
+  }
+  .dk-flow[data-step="owner"] .dk-flow__body {
+    margin-top: var(--space-4);
+  }
+  .dk-first__owner {
+    gap: var(--space-3);
   }
 }
 

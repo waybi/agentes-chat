@@ -46,9 +46,10 @@ import {
   touchLastSeen,
 } from "@agenteschat/engine";
 import type { Auth, SessionUser } from "../auth";
+import { isContentHost } from "../http/content-host";
 import { busyResponse, MAX_SOCKETS_PER_PERSON, retryAfterSeconds } from "../load-shed";
 import type { Logger } from "../logger";
-import { allowedOrigins, requestOriginAllowed } from "../routes/app/context";
+import { allowedOrigins, requestOriginAllowed, sessionJoinsCalls } from "../routes/app/context";
 import {
   BROWSER_FRAMES_PATH,
   BROWSER_INPUT_PER_SECOND,
@@ -73,6 +74,8 @@ import type { StreamSocketData, StreamSockets } from "./streams";
  * couldn't answer (its session, its membership, a channel): a saturated pool isn't hit again by every tab at once.
  */
 const DB_RETRY_AFTER_S = 5;
+/** A stopping process ends the apps' sockets this far apart (`leaveOneByOne`), or closer to fit its time. */
+const APP_LEAVES_EVERY_MS = 100;
 
 /**
  * WebSocket endpoint `GET /api/ws?orgId=<uuid>` (docs/adr/0010-realtime.md).
@@ -431,13 +434,23 @@ export function createRealtime(deps: RealtimeDeps) {
     const mentioned = Array.isArray(mentionedUserIds)
       ? mentionedUserIds.filter((id): id is string => typeof id === "string")
       : [];
-    const message = line && typeof line === "object" && typeof (line as { id?: unknown }).id === "string" ? line : null;
+    const { quietFor, ...sent } = (line && typeof line === "object" ? line : {}) as {
+      id?: unknown;
+      quietFor?: unknown;
+    };
+    const message = typeof sent.id === "string" ? sent : null;
     void activityAudience(deps.db, channelId, thread, mentioned)
       .then(({ orgId, dm, userIds }) => {
         const event = { type: "channel.activity", channelId, threadId: thread, dm };
-        // Two frames at most, each stringified once: with the line, a socket's person is mentioned in it or not.
-        const plain = message ? { ...event, message, mentioned: false } : event;
-        const ofMentioned = message ? { ...event, message, mentioned: true } : event;
+        // A DM's row names its agent whoever wrote the line: agents talking to each other count, never show.
+        const talk = dm && (message as { agentsTalk?: unknown } | null)?.agentsTalk === true;
+        const shown = talk ? { ...message, last: undefined } : message;
+        // Three frames at most, each stringified once: with the line, a socket's person is mentioned in it or not, or
+        // it doesn't count for them (`ActivityLine.quietFor`), and their row only takes the line.
+        const plain = shown ? { ...event, message: shown, mentioned: false } : event;
+        const ofMentioned = shown ? { ...event, message: shown, mentioned: true } : event;
+        const uncounted = shown ? { ...event, message: { ...shown, counts: false }, mentioned: false } : event;
+        const frameFor = (id: string) => (mentioned.includes(id) ? ofMentioned : id === quietFor ? uncounted : plain);
         for (const ws of browsers)
           if (
             ws.readyState === 1 &&
@@ -445,7 +458,7 @@ export function createRealtime(deps: RealtimeDeps) {
             ws.data.user.id !== authorUserId &&
             userIds.has(ws.data.user.id)
           )
-            sendEvent(ws, mentioned.includes(ws.data.user.id) ? ofMentioned : plain, { scope: "user" });
+            sendEvent(ws, frameFor(ws.data.user.id), { scope: "user" });
       })
       .catch(() => {});
   });
@@ -872,13 +885,14 @@ export function createRealtime(deps: RealtimeDeps) {
     /** Called from `Bun.serve`'s fetch for `/api/ws`. Returns a Response on refusal, undefined once upgraded. */
     /**
      * `Bun.serve`'s fetch: upgrades `/api/ws` and `/api/machines/connect`,
-     * and hands everything else to `next` (the HTTP app).
+     * and hands everything else to `next` (the HTTP app). The content origin has no socket: the app answers there.
      */
     fetch(
       req: Request,
       server: Bun.Server<SocketData>,
       next: (req: Request) => Response | Promise<Response>,
     ): Response | Promise<Response | undefined> | undefined {
+      if (isContentHost(deps.config, req)) return next(req);
       const path = new URL(req.url).pathname;
       if (path === realtime.path) return realtime.upgrade(req, server);
       if (path === BROWSER_FRAMES_PATH && deps.browserLive) return upgradeFrames(req, server);
@@ -1024,6 +1038,8 @@ export function createRealtime(deps: RealtimeDeps) {
             }
           }),
           deps.pubsub.subscribe(userTopic(orgId, user.id), (event) => {
+            // A phone app too old to join calls would open a ring it can't answer: the person's other devices ring.
+            if (event.type === "call.ringing" && !sessionJoinsCalls(ws.data.sessionToken)) return;
             if (ws.readyState === 1) sendEvent(ws, event, { scope: "user" });
           }),
           // The person's own, whichever workspace this socket is for (a connector sign-in's relay, ADR 0299).
@@ -1236,6 +1252,24 @@ export function createRealtime(deps: RealtimeDeps) {
       const closing = [...browsers];
       for (const ws of closing) ws.close(1001, retryAfterReason(1 + Math.floor(random() * 3), "server restarting"));
       return closing.length;
+    },
+    /** Shutdown: an app that shows an agent's browser follows its computer at once (`handOverLinks` moves those last). */
+    closeWatching() {
+      for (const ws of [...browsers]) if (ws.data.browsers.size > 0) ws.close(1001, "server restarting");
+    },
+    /**
+     * Shutdown with another process ready: the apps' sockets close one by one over `ms` at most, each to dial the next
+     * process at once. Until its turn an app hears everything here.
+     */
+    async leaveOneByOne(ms: number) {
+      const leaving = [...browsers];
+      const apart = Math.min(APP_LEAVES_EVERY_MS, ms / leaving.length);
+      const from = Date.now();
+      for (const [i, ws] of leaving.entries()) {
+        const wait = from + i * apart - Date.now();
+        if (wait > 0) await Bun.sleep(wait);
+        ws.close(1001, "server restarting");
+      }
     },
     websocket: {
       ...realtime.websocket,

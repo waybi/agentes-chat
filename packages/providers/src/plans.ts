@@ -150,7 +150,12 @@ export const CODING_PLANS = {
     claudeCode: {
       baseUrl: "https://api.minimax.io/anthropic",
       tokenEnv: "ANTHROPIC_AUTH_TOKEN",
-      models: [{ id: "MiniMax-M3.1-Flash[1m]", label: "MiniMax M3.1 Flash", alias: "sonnet" }],
+      // Every M Plan tier has M4 (platform.minimax.io/docs/coding-plan/intro, read 2026-12-16). Its list
+      // (`/v1/models`) needs the key, which only the computer holds, so this table is the plan's whole list.
+      models: [
+        { id: "MiniMax-M3.1-Flash[1m]", label: "MiniMax M3.1 Flash", alias: "sonnet" },
+        { id: "MiniMax-M4[1m]", label: "MiniMax M4", alias: "opus", tag: "smart" },
+      ],
     },
   },
   opencode: {
@@ -356,7 +361,8 @@ export function readPlanModels(plan: CodingPlan, body: unknown): PlanModel[] {
     const needs = known?.needs ?? (maker === "deepseek" ? "globalRegion" : trains);
     const textOnly = known ? known.images === false : maker === "deepseek";
     const name = typeof raw.name === "string" ? raw.name.trim() : "";
-    const { reasoningContent: _chatOnly, ...limits } = readModelLimits(raw);
+    // Whether it reads pictures is the table's or the maker's (`textOnly`), not the list's.
+    const { reasoningContent: _chatOnly, images: _listed, ...limits } = readModelLimits(raw);
     listed.set(id, {
       id,
       ...limits,
@@ -641,6 +647,18 @@ export const isPiProvider = (id: unknown): id is PiProvider["id"] =>
  * Antigravity: Google forbids automating account rotation (ADR 0143). Not Grok, Cursor or OpenCode.
  */
 export const NEXT_ACCOUNT_KINDS: readonly string[] = ["claude_code", "codex"];
+const NO_ROTATION_KIND = "antigravity";
+
+/**
+ * The kinds of account a run on `kind` may go on with at its limit: every one of `NEXT_ACCOUNT_KINDS`, Gemini's
+ * (Antigravity) only while the run used no Gemini account yet (`usedKinds`: what it started on and every account it
+ * tried), as Google forbids automating the rotation of its accounts (ADR 0143). `sameKind`: its own kind's alone.
+ */
+export function nextAccountKinds(kind: string, usedKinds: readonly string[] = [], sameKind = false): string[] {
+  if (!NEXT_ACCOUNT_KINDS.includes(kind)) return [];
+  const geminiUsed = kind === NO_ROTATION_KIND || usedKinds.includes(NO_ROTATION_KIND);
+  return NEXT_ACCOUNT_KINDS.filter((k) => (!sameKind || k === kind) && (k !== NO_ROTATION_KIND || !geminiUsed));
+}
 
 /**
  * The computer's own sign-in where a run's accounts and sign-ins go by id (a move's `from`, the accounts it tried, a

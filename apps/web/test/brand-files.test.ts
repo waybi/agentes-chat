@@ -4,6 +4,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 setupDom();
 
 import { existsSync, readdirSync } from "node:fs";
+import { codingStoreApps } from "@agenteschat/client/lib/coding-store";
 import { POSTGRES_MARK } from "@agenteschat/client/lib/databases";
 import { PROVIDER_MARKS } from "@agenteschat/ui/brand/marks";
 import { cleanup, render } from "@testing-library/react";
@@ -20,6 +21,20 @@ afterEach(() => cleanup());
 const PUBLIC = new URL("../public/", import.meta.url).pathname;
 
 describe("the brand files the app serves", () => {
+  test("coding connector covers and thread logos use the same marks", async () => {
+    for (const app of codingStoreApps) {
+      const mark = PROVIDER_MARKS[app.provider];
+      if ("image" in mark) {
+        const tile = render(createElement(ConnectorIcon, { def: app, label: app.label }));
+        expect(app.iconUrl).toBe(mark.image);
+        expect(tile.container.querySelector("img")?.getAttribute("src")).toBe(mark.image);
+        continue;
+      }
+      const svg = await Bun.file(PUBLIC + app.iconUrl.slice(1)).text();
+      expect(svg).toContain(`<path d="${mark.path}"`);
+    }
+  });
+
   test("every SVG is a drawing on the 24×24 grid that runs nothing and loads nothing", async () => {
     const svgs = ["brands/", "connectors/"].flatMap((dir) =>
       readdirSync(PUBLIC + dir)
@@ -39,7 +54,7 @@ describe("the brand files the app serves", () => {
 
   test("each AI maker's image mark is a file here, 128 px square", async () => {
     const images = Object.values(PROVIDER_MARKS).flatMap((mark) => ("image" in mark ? [mark.image] : []));
-    expect(images).toEqual(["/brands/soniox.png", "/brands/gemini.png", "/brands/vscode.png"]);
+    expect(images).toEqual(["/brands/maestri.png", "/brands/soniox.png", "/brands/gemini.png", "/brands/vscode.png"]);
     for (const image of images) {
       const png = new DataView(await Bun.file(new URL(`../public${image}`, import.meta.url).pathname).arrayBuffer());
       // The PNG signature, then the header's width and height.
@@ -72,7 +87,7 @@ describe("the brand files the app serves", () => {
     expect([other.querySelector("img"), other.classList.contains("connector-icon--initial")]).toEqual([null, true]);
   });
 
-  test("every mailbox card but 'Outro email' draws its maker's mark, a file here, never a letter", () => {
+  test("every mailbox card but 'Outro e-mail' draws its maker's mark, a file here, never a letter", () => {
     const i18n = createI18n("pt-BR");
     const choices = mailChoices(MAIL_PROVIDERS);
     expect(choices).toEqual(["gmail", "outlook", "icloud", "other"]);

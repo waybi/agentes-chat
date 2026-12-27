@@ -3,12 +3,22 @@ import { File, Paths } from "expo-file-system";
 import { LinearGradient } from "expo-linear-gradient";
 import i18n from "i18next";
 import { type ComponentRef, createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, AppState, Pressable, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, AppState, StyleSheet, View } from "react-native";
 import { Easing, LinearTransition } from "react-native-reanimated";
 import { afterLaunch } from "@/lib/after-launch";
-import { Icon, motion, Text, useTheme } from "@/ui";
-import { keepSize, keptHeightAfter, keptSize, keptWordHeights, PAST_RULE, restoreWordHeights } from "./kept-sizes";
-import { useLayoutKey } from "./look";
+import { haptics, Icon, motion, Pressable, Text, useTheme } from "@/ui";
+import { SPACE } from "@/ui/rhythm";
+import {
+  keepSize,
+  keptHeightAfter,
+  keptSize,
+  keptWordHeights,
+  PAST_RULE,
+  restoreWordHeights,
+  wordsKey,
+} from "./kept-sizes";
+import { isPage } from "./logic";
+import { useLayoutKey, useRowLook } from "./look";
 import { useRowFullMessages } from "./row-data";
 import { useRowEnv } from "./row-env";
 import { withOpacity } from "./turn";
@@ -116,8 +126,16 @@ export interface OpenedMessages {
   open: (id: string) => void;
   /** The newest message, the reader's answer (`answerIds`) and the ones that mention them: whole however long. */
   answer: (id: string) => boolean;
+  /**
+   * A press opens (or closes) something long in a row, starting where it was pressed. The list, at its end, would push
+   * the row up as it grows, its start off the screen: it stops following, so the row grows down.
+   */
+  grows: (open: boolean) => void;
 }
 export const OpenedMessagesContext = createContext<OpenedMessages | null>(null);
+
+/** `grows` of the conversation this is drawn in; nothing to tell outside one. */
+export const useRowGrows = () => useContext(OpenedMessagesContext)?.grows;
 
 /** The message whose "See more" was just tapped: its words take the screen reader's focus once they show open. */
 let focusOnOpen: string | null = null;
@@ -131,25 +149,39 @@ let focusOnOpen: string | null = null;
  */
 export function ClippedMessage({
   id,
+  part,
   behind,
   ink,
   lead,
   onEnd,
+  stamp,
+  lift = 0,
   children,
 }: {
   /** Where the words end in what holds them (their top plus their height), after each layout (`useBubbleCap`). */
   onEnd?: ((end: number) => void) | undefined;
   /** The message's id: the screen keeps it open by that. */
   id: string;
+  /** Which of the message's parts these words are, when it has several (a routine's latest report): each its height. */
+  part?: string | undefined;
   behind: readonly string[];
   /** The words' colour on a solid bubble. */
   ink?: string | undefined;
   /** The words folded to their start, shown until "Ver mais". */
   lead?: ReactNode;
+  /**
+   * The bubble's time and receipt, at its end after the words: on their last line (`lift`, that line's height, when
+   * the words keep its room there: `MessageText`'s `stamp`), else on a line of its own, beside "Ver mais" when folded.
+   * `spoken`: whether a screen reader should read its time, false where the words' room already says it.
+   */
+  stamp?: (spoken: boolean) => ReactNode;
+  lift?: number;
   children: ReactNode;
 }) {
   const { t, language } = useRowEnv();
   const { colors } = useTheme();
+  // On a page, and never over my bubble's color: a quiet word under the words, with no mark of its own.
+  const quiet = isPage(useRowLook().style) && !ink;
   const screen = useContext(OpenedMessagesContext);
   readSavedHeights(language);
   // Opened from this row, or one the screen kept open coming back, or shown whole before this session (an answer,
@@ -165,7 +197,7 @@ export function ClippedMessage({
   // it as the person scrolled. Kept by what it shows: an agent's long message to another agent shows its start
   // (`lead`) in the conversation and whole on its thread's screen, and one size kept for both drew it whole for a frame
   // there, or faded its short start out here.
-  const sizeKey = `words:${id}:${open || lead == null ? "whole" : "lead"}:${useLayoutKey()}`;
+  const sizeKey = wordsKey(id, part, open || lead == null, useLayoutKey());
   const [height, setHeight] = useState(() => keptSize(sizeKey) ?? 0);
   const cut = clippedHeight(height);
   const foldable = cut !== null || lead != null;
@@ -222,22 +254,41 @@ export function ClippedMessage({
         ))}
       </View>
       {foldable && !open ? (
-        // A 20-point line: 12 of slop around it gives the 44-point target.
-        <Pressable
-          accessibilityRole="button"
-          hitSlop={12}
-          onPress={() => {
-            focusOnOpen = id;
-            setTapped(true);
-            screen?.open(id);
-          }}
-          style={({ pressed }) => [styles.more, shows !== null && styles.overFade, pressed && styles.pressed]}
-        >
-          <Text variant="label" tone="ink2" style={ink ? { color: ink } : undefined}>
-            {t("channel.long.more")}
-          </Text>
-          <Icon name="chev" size={14} color={ink ?? colors.ink2} />
-        </Pressable>
+        <View style={stamp ? styles.moreRow : undefined}>
+          {/* A 20-point line: 12 of slop around it gives the 44-point target. */}
+          <Pressable
+            accessibilityRole="button"
+            hitSlop={12}
+            onPress={() => {
+              haptics.light();
+              focusOnOpen = id;
+              setTapped(true);
+              screen?.open(id);
+            }}
+            style={({ pressed }) => [
+              styles.more,
+              quiet && styles.moreQuiet,
+              shows !== null && styles.overFade,
+              pressed && styles.pressed,
+            ]}
+          >
+            {quiet ? (
+              <Text variant="subhead" tone="muted" style={styles.quietWords}>
+                {t("channel.long.more")}
+              </Text>
+            ) : (
+              <>
+                <Text variant="label" tone="ink2" style={ink ? { color: ink } : undefined}>
+                  {t("channel.long.more")}
+                </Text>
+                <Icon name="chev" size={14} color={ink ?? colors.ink2} />
+              </>
+            )}
+          </Pressable>
+          {stamp?.(lead != null || !lift)}
+        </View>
+      ) : stamp ? (
+        <View style={lift ? [styles.lift, { height: lift, marginTop: -lift }] : undefined}>{stamp(!lift)}</View>
       ) : null}
     </View>
   );
@@ -248,6 +299,10 @@ const styles = StyleSheet.create({
   unmeasured: { maxHeight: LONG_MESSAGE.over + PAST_RULE, overflow: "hidden" },
   fade: { position: "absolute", left: 0, right: 0, bottom: 0, height: FADE },
   more: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 },
+  moreQuiet: { marginTop: SPACE[2] },
+  quietWords: { fontWeight: "500" },
   overFade: { marginTop: -CLEAR },
+  lift: { justifyContent: "flex-end" },
+  moreRow: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 8 },
   pressed: { opacity: 0.6 },
 });

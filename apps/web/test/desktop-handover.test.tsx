@@ -132,7 +132,7 @@ describe("/desktop/handover", () => {
       window.history.pushState(null, "", url);
       await renderApp(url, { api: createFakeApi(seedState({ me: null })), auth });
       await settle(6);
-      expect(screen().getByRole("heading").textContent).toBe("GitHub não terminou");
+      expect(screen().getByRole("heading").textContent).toBe("GitHub não terminou.");
       expect(screen().getByText("O servidor não respondeu.")).toBeTruthy();
       await act(async () => fireEvent.click(screen().getByRole("button", { name: "Voltar" })));
       expect(back).toHaveBeenCalledTimes(1);
@@ -168,7 +168,7 @@ describe("/desktop/handover", () => {
       await act(async () => fireEvent.click(screen().getByRole("button", { name: "Cancelar" })));
       expect(back).toHaveBeenCalledTimes(1);
       await act(async () => waits.at(-1)?.());
-      expect(screen().getByRole("heading").textContent).toBe("GitHub não terminou");
+      expect(screen().getByRole("heading").textContent).toBe("GitHub não terminou.");
       expect(screen().getByText("Nada voltou em 3 minutos.")).toBeTruthy();
       // Signed in already: Try again goes on to GitHub's page once more.
       await act(async () => fireEvent.click(screen().getByRole("button", { name: "Tentar de novo" })));
@@ -265,6 +265,29 @@ describe("the desktop app's notifications", () => {
     expect(desktopNotice(t, "o1", n({ latest: { text: "x".repeat(400) } }))?.body).toHaveLength(180);
   });
 
+  test("the title says who, in the inbox's words; the plain ones when this page doesn't know them", () => {
+    const agents = (id: string) => (id === "ag_lodi" ? "Lodi" : undefined);
+    const people = (id: string) => (id === "u_ana" ? "Ana <b>Lima</b>" : undefined);
+    const title = (kind: string, actor: object, more: object = {}) =>
+      desktopNotice(t, "o1", n({ kind, actors: [actor], ...more } as Partial<AppNotification>), agents, people)?.title;
+    const ana = { type: "user", id: "u_ana" };
+    const lodi = { type: "agent", id: "ag_lodi" };
+    expect(title("dm", { type: "user", id: "u_bia" })).toBe("New direct message");
+    expect(title("dm", lodi)).toBe("Lodi");
+    expect(title("mention", ana)).toBe("Ana Lima mentioned you");
+    expect(title("agent_reply", lodi)).toBe("Lodi replied");
+    expect(title("agent_question", lodi, { waiting: true })).toBe("Lodi asked a question");
+    expect(title("approval", lodi, { waiting: true })).toMatch(/^Lodi .*approval/);
+    expect(title("routine_failed", lodi)).toBe("A routine didn't finish");
+    expect(title("browser_handoff", lodi)).toBe("Lodi needs you in the browser");
+    expect(title("browser_handoff", lodi, { source: { screen: "desktop" } })).toBe("Lodi needs you on the computer");
+    const sent = n({ kind: "dm", actors: [lodi as never], latest: { text: "The report is ready", onBehalfOf: "Ana" } });
+    expect(desktopNotice(t, "o1", sent, agents)).toMatchObject({
+      title: "Lodi",
+      body: "on behalf of Ana: The report is ready",
+    });
+  });
+
   test("someone's agent on a phone of mine: who, what for whom, the phone's page and its Stop", () => {
     const inUse = n({
       kind: "device.in_use",
@@ -283,6 +306,33 @@ describe("the desktop app's notifications", () => {
       title: "An agent is using Pixel 8",
       body: "For Rui",
     });
+  });
+
+  test("a call I missed: who called, a click opens its conversation, and nothing rings on", () => {
+    const missed = n({
+      kind: "call_missed",
+      actors: [{ type: "user", id: "u_ana" }],
+      source: { channelId: "c1" },
+      latest: {},
+    });
+    expect(desktopNotice(t, "o1", missed, undefined, (id) => (id === "u_ana" ? "Ana" : undefined))).toEqual({
+      title: "Missed call",
+      body: "Ana",
+      path: "/org/o1/c/c1",
+    });
+  });
+
+  test("a call in our direct conversation opens it by the person, even the first thing there, on no list yet", () => {
+    for (const kind of ["call_missed", "call_incoming"] as const) {
+      const call = n({ kind, source: { channelId: "d1", dmId: "d1" }, latest: {} });
+      expect(desktopNotice(t, "o1", { ...call, actors: [{ type: "user", id: "u_ana" }] })?.path).toBe(
+        "/org/o1/dm/person/u_ana",
+      );
+      // An agent's: by the conversation, which may be another agent's.
+      expect(desktopNotice(t, "o1", { ...call, actors: [{ type: "agent", id: "ag_lodi" }] })?.path).toBe(
+        "/org/o1/c/d1",
+      );
+    }
   });
 
   test("a call ringing me: who calls, a click opens its conversation, and the app keeps ringing (ADR 0298)", () => {

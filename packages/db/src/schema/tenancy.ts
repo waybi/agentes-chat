@@ -84,6 +84,8 @@ export const organizations = pgTable("organizations", {
   limitBiggerComputer: jsonb().$type<{ cpus: number; memoryGb: number }>(),
   /** A bigger disk another plan gives, offered once its computer's disk is almost full (ADR 0079); null: none. */
   limitBiggerDisk: jsonb().$type<{ gb: number }>(),
+  /** Calls one connection of an AI app may make to `/mcp` in 10 minutes (ADR 0119); null: the server's default. */
+  limitMcpCallsPer10Min: integer(),
   /** When a limit last changed; null: never set. */
   limitsUpdatedAt: timestamp({ withTimezone: true }),
   /** The month (`YYYY-MM`) and highest share (50, 100) of the platform's AI already told (`platform_ai.threshold`). */
@@ -99,6 +101,12 @@ export const organizations = pgTable("organizations", {
   /** The operator's deletion hold (a legal hold): the deletion waits while it is set. Never shown to the workspace. */
   deletionHoldAt: timestamp({ withTimezone: true }),
   deletionHoldReason: text(),
+  /**
+   * Set while an admin keeps every agent and routine of the workspace paused, and who did (`agents-pause.ts` in the
+   * engine). A person's own switch: never read nor written by the operator's `standing`.
+   */
+  agentsPausedAt: timestamp({ withTimezone: true }),
+  agentsPausedByUserId: text().references(() => users.id, { onDelete: "set null" }),
   /**
    * Set while an owner's reset is under way (`org.reset` job): its content goes and it starts over as a new one. The
    * job clears both in the transaction that erases it, so a retry after that erases nothing new.
@@ -198,6 +206,8 @@ export const organizationMembers = pgTable(
      * null marks an outside collaborator, who never counts toward the workspace's limit of people (`limits.ts`).
      */
     outsideOf: text(),
+    /** Since when Lodi goes, unasked, to every outside meeting this person organizes and invites it to; null: it asks. */
+    alwaysMeetingsAt: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

@@ -2,7 +2,7 @@ import { type AgentColorName, gradientOf, mixHex } from "@agenteschat/ui/agent/e
 import { BAYER, bayerAt, ditherIndex } from "@agenteschat/ui/sky/math";
 
 /** The web's soft tones (activity bar, cards): the same function, so both draw the same colors. */
-export { softTones } from "@agenteschat/ui/sky/math";
+export { callTones, softTones } from "@agenteschat/ui/sky/math";
 
 export { BAYER, bayerAt };
 
@@ -46,6 +46,16 @@ export function fromSurface(surface: string, depth = 1, color: AgentColorName = 
     mixHex(top, "#ffffff", 0.5),
   ];
 }
+
+/**
+ * The day sky's clouds on the phone's black ground: the sky's own deepest tone, lit (a cloud's top) and barely (its
+ * body). White thinned toward black, right on the web's gray menu, is as dark as the sky around it here: a gray stain
+ * behind the bar's buttons.
+ */
+export const darkClouds = (deepest: string) => ({
+  bright: mixHex(deepest, "#ffffff", 0.24),
+  dim: mixHex(deepest, "#ffffff", 0.08),
+});
 
 /** A pixel agent going up an agent's computer's sky: its column, pace (sky cells a second) and where it starts. */
 export interface ComputerSprite {

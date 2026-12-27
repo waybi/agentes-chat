@@ -29,6 +29,7 @@ import {
   useThreadMission,
   useThreadTasks,
 } from "@agenteschat/client";
+import { autonomyName } from "@agenteschat/client/lib/agent-setup";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { formatTime } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
@@ -78,6 +79,7 @@ import { FoldedBody } from "@/chat/FoldedBody";
 import { ActorAvatar, AgentAvatar, WorkingFace } from "@/components/AgentAvatar";
 import { ArtifactCard } from "@/components/artifacts/ArtifactCard";
 import { useChannelActions } from "@/components/channel-actions";
+import { ErrorState } from "@/components/Loading";
 import { MachineIcon, TerminalFallback } from "@/components/machine-bits";
 import { useOrg } from "@/components/org-context";
 import { ShowRequestsButton, useIsThisMac } from "@/components/ThisMac";
@@ -238,6 +240,8 @@ export function MissionPlanCard({ plan: meta }: { plan: MissionPlanMeta }) {
           <Skeleton width="60%" />
           <Skeleton width="45%" />
         </div>
+      ) : plan.isError && !plan.data ? (
+        <ErrorState error={plan.error} onRetry={() => void plan.refetch()} />
       ) : items.length > 0 ? (
         <PlanBoxes items={items.slice(0, PLAN_SHOWN)} />
       ) : waitPlan ? (
@@ -453,8 +457,7 @@ function PlanApprovalSelect({ mission }: { mission: Mission }) {
         value={mission.commandApproval}
         onChange={(v) =>
           set.mutate(v, {
-            onSuccess: () =>
-              toast.show(t("missions.commandApproval.changed", { value: t(`missions.commandApproval.${v}`) })),
+            onSuccess: () => toast.show(t("missions.commandApproval.changed", { value: autonomyName(t, v) })),
             onError: (error) => toast.show(errorText(t, error), "error"),
           })
         }
@@ -959,7 +962,7 @@ export function MissionDeliveryCard({ message }: { message: Message }) {
   const time = d.decidedAt ? formatTime(i18n.language, d.decidedAt) : "";
   if (d.status !== "pending") {
     return (
-      <section className="mi-card" aria-label={t("missions.delivery.label")}>
+      <section className="mi-card ac-msgcard" aria-label={t("missions.delivery.label")}>
         <div className="mi-decided">
           <span className="mi-ok">
             <Icon name={d.status === "accepted" ? "check" : "edit"} size={16} />
@@ -993,7 +996,7 @@ export function MissionDeliveryCard({ message }: { message: Message }) {
   const checked = d.checklist.filter((c) => c.checkedBy.includes(me.user.id)).length;
   return (
     <section
-      className={d.auto ? "mi-card mi-delivery mi-delivery--auto" : "mi-card mi-delivery"}
+      className={d.auto ? "mi-card ac-msgcard mi-delivery mi-delivery--auto" : "mi-card ac-msgcard mi-delivery"}
       aria-label={t("missions.delivery.label")}
     >
       <div className="mi-tags">
@@ -1340,7 +1343,7 @@ export function MissionSuggestionBar({ message, suggestion }: { message: Message
       </Chip>
       {m?.canAct ? (
         <Locked when={act.isPending}>
-          <Button size="sm" icon="check" loading={act.isPending} onClick={() => answer("accept")}>
+          <Button size="sm" variant="primary" icon="check" loading={act.isPending} onClick={() => answer("accept")}>
             {t("missions.suggestion.accept")}
           </Button>
           <Button size="sm" variant="ghost" icon="close" onClick={() => answer("decline")}>
@@ -1393,7 +1396,7 @@ export function MissionLinkCard({ link }: { link: MissionLinkMeta }) {
   };
   if (!m) {
     return mission.isPending ? (
-      <div className="mi-card mi-linkcard" aria-hidden="true">
+      <div className="mi-card ac-msgcard mi-linkcard" aria-hidden="true">
         <Skeleton width="55%" height={18} />
       </div>
     ) : null;
@@ -1403,7 +1406,7 @@ export function MissionLinkCard({ link }: { link: MissionLinkMeta }) {
   // Before Start: still planning, or the plan is there and waits for the person who asked.
   const proposed = m.status === "proposed" ? (m.plan.total > 0 ? "ready" : "planning") : null;
   return (
-    <section className="mi-card mi-linkcard" aria-label={t("missions.link.label", { title: m.title })}>
+    <section className="mi-card ac-msgcard mi-linkcard" aria-label={t("missions.link.label", { title: m.title })}>
       <MissionHead
         agentId={m.agentId}
         agentName={agentName}
@@ -1547,7 +1550,7 @@ export function MissionSetupCard({ setup, threadId }: { setup: MissionSetupMeta;
   const title = t(lost ? "missions.setup.lostTitle" : "missions.setup.failedTitle");
   const open = m ? m.status !== "done" && m.status !== "canceled" : false;
   return (
-    <section className="mi-card mi-setup" aria-label={title}>
+    <section className="mi-card ac-msgcard mi-setup" aria-label={title}>
       <div className="mi-tags">
         <Chip icon="alert" tone={m?.canAct && state === "failed" && open ? "waiting" : "neutral"}>
           {t("missions.setup.cap")}

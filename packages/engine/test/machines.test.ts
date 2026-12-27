@@ -1,10 +1,14 @@
-import { afterEach, describe, expect, jest, test } from "bun:test";
+import { afterEach, describe, expect, jest, setSystemTime, test } from "bun:test";
 import { createHash } from "node:crypto";
 import {
   CO_AUTHOR_CASE_PROTOCOL,
   createFakeErrorReporter,
+  HELD_EXEC_PROTOCOL,
+  HELD_TURN_PROTOCOL,
   listenResumedTopic,
   MACHINE_PROTOCOL_VERSION,
+  type MachineRequest,
+  machineRpcTopic,
   orgTopic,
   type PubSub,
   RUNNER_STOPPED_CLOSE,
@@ -12,29 +16,40 @@ import {
   sealSecret,
   secretAad,
 } from "@agenteschat/adapters";
-import { and, eq, isNull, schema } from "@agenteschat/db";
+import { and, eq, isNull, schema, sql } from "@agenteschat/db";
 import { systemText } from "@agenteschat/providers";
 import {
   authenticateMachine,
+  callCommandThroughDrops,
+  callTurnThroughDrops,
+  callWhenBack,
   cancelRun,
   createAgent,
   createMachineHub,
+  createMachineSandboxProvider,
+  createOrganization,
+  createRole,
   declineSecret,
   deleteMachine,
   deliverSecret,
   drainOutbox,
   enableCaches,
+  ensureRightHand,
   executeRun,
   expireSecretRequests,
   ForbiddenError,
   getAgentComputer,
   grantScopes,
+  HELD_TURN_DROPS,
   helloRetryAfterSeconds,
+  keysMayHaveRun,
   listAgentSecrets,
   listMachines,
   listNotifications,
   MACHINE_CONTROL_TOPIC,
   MACHINE_DISCONNECTS_KEPT,
+  MAX_MESSAGE_LENGTH,
+  MAX_RESULT_CHARS,
   MachineDroppedError,
   type MachineHub,
   MachineOfflineError,
@@ -44,6 +59,7 @@ import {
   NotFoundError,
   offlineCause,
   postPersonMessage,
+  RIGHT_HAND,
   receiveMachineUpload,
   reconnectEnds,
   registerPushDevice,
@@ -52,12 +68,17 @@ import {
   renameMachine,
   renderPush,
   SERVER_DOWN_LONGEST_MS,
+  SERVER_HANDOVER_CLOSE,
   SERVER_STOP_CLOSE,
   SERVER_STOP_TASK_GRACE_MS,
   type SecretRequestView,
+  SHARED_SEAT,
+  SHUTDOWN_REASON,
+  seatOf,
   secretSite,
   setAgentCoAuthor,
   setAgentComputerTarget,
+  setMemberRoles,
   setMyLocale,
   setOrgAccent,
   setServerStartedAt,
@@ -66,14 +87,23 @@ import {
   shownReconnecting,
   TASK_OFFLINE_GRACE_MS,
   type ToolContext,
+  TurnLeftError,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
-import { type FakeRunnerOptions, fakeRunner, pairMachine, RUNNER } from "./machine-fixtures";
+import {
+  type DialingComputer,
+  dialingComputer,
+  type FakeRunnerOptions,
+  fakeRunner,
+  pairMachine,
+  RUNNER,
+} from "./machine-fixtures";
 import { until } from "./stream-fixtures";
 
 let f: Fixture;
 const hubs: MachineHub[] = [];
 afterEach(async () => {
+  setSystemTime();
   for (const hub of hubs.splice(0)) await hub.stop();
   await f?.machineHub?.stop();
   const current = f;
@@ -188,6 +218,36 @@ describe("a runner that dies mid-request (brain turns never stay working)", () =
     expect(rpc?.status).toBe("failed");
   });
 
+  test("a call that finds the computer gone: its status says so at once, and what waits for it goes again when it is back", async () => {
+    f = await setup({ machines: true });
+    const hubB = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "replica-b" });
+    hubs.push(hubB);
+    const paired = await pair();
+    const row = (patch: Partial<typeof schema.machines.$inferInsert>) =>
+      f.db.update(schema.machines).set(patch).where(eq(schema.machines.id, paired.machineId));
+    enableCaches();
+    try {
+      await row({ online: true, connectedReplica: "gone", lastSeenAt: new Date(), protocol: MACHINE_PROTOCOL_VERSION });
+      expect(await hubB.status(paired.machineId)).toMatchObject({ online: true });
+      // The process with its link stopped since: another one hears of it only by reading the row again.
+      await row({ online: false, connectedReplica: null });
+
+      const runner = fakeRunner(hubB);
+      runner.files.set("notes.txt", new TextEncoder().encode("hi"));
+      const back = setTimeout(() => void runner.hello(paired.token), 300);
+      let sends = 0;
+      const reply = await callWhenBack(hubB, paired.machineId, () => {
+        sends++;
+        return hubB.call(paired.machineId, { op: "read", path: "notes.txt", maxBytes: 100 });
+      }).catch((error: unknown) => error);
+      clearTimeout(back);
+      expect(reply).toMatchObject({ base64: btoa("hi") });
+      expect(sends).toBe(2);
+    } finally {
+      enableCaches(false);
+    }
+  });
+
   test("a row a little stale while its replica still holds the socket: the turn goes on, never canceled", async () => {
     f = await setup({ machines: true });
     const hubA = f.machineHub as MachineHub;
@@ -216,6 +276,44 @@ describe("a runner that dies mid-request (brain turns never stay working)", () =
     await lastSeen(10 * 60_000);
     expect(await within(turn, 300)).toBeInstanceOf(MachineDroppedError);
     expect(runner.sent.some((s) => s.type === "cancel")).toBe(false);
+  });
+
+  test("this server stopping leaves a computer's turn running for the next one; a person's stop still ends it", async () => {
+    for (const from of ["here", "another replica"]) {
+      f = await setup({ machines: true });
+      const hubA = f.machineHub as MachineHub;
+      const hubB = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "replica-b", rpcPollMs: 10 });
+      hubs.push(hubB);
+      const asker = from === "here" ? hubA : hubB;
+      const paired = await pair();
+      const ask = async (protocol: number, reason: unknown) => {
+        const runner = fakeRunner(hubA);
+        await runner.hello(paired.token, { protocol });
+        const stop = new AbortController();
+        const turn = asker.call(paired.machineId, brainTurn(), { signal: stop.signal });
+        turn.catch(() => undefined);
+        await until(() => runner.sent.some((s) => s.type === "request" && s.op === "brain.turn"));
+        stop.abort(reason);
+        const ended = await within(turn, 1_000);
+        // The cancel of a turn asked from elsewhere crosses the pub/sub.
+        await Bun.sleep(50);
+        return { ended, canceled: runner.sent.some((s) => s.type === "cancel") };
+      };
+      const left = await ask(HELD_TURN_PROTOCOL, SHUTDOWN_REASON);
+      expect(left.ended).toBeInstanceOf(TurnLeftError);
+      expect(left.canceled).toBe(false);
+      const stopped = await ask(HELD_TURN_PROTOCOL, new Error("run canceled"));
+      expect(stopped.ended).not.toBeInstanceOf(TurnLeftError);
+      expect(stopped.canceled).toBe(true);
+      // A runner that can't hand a turn over: nobody could take it, so it ends as before.
+      const older = await ask(HELD_TURN_PROTOCOL - 1, SHUTDOWN_REASON);
+      expect(older.ended).not.toBeInstanceOf(TurnLeftError);
+      expect(older.canceled).toBe(true);
+      for (const hub of hubs.splice(0)) await hub.stop();
+      await hubA.stop();
+      await f.close();
+    }
+    f = await setup({ machines: true });
   });
 
   test("no pong: the socket's requests fail and the machine goes offline even if its close never comes", async () => {
@@ -535,6 +633,24 @@ describe("a runner that dies mid-request (brain turns never stay working)", () =
     expect(runs).toBe(1);
   });
 
+  test("what people wrote after a full tool result reaches the turn whole, on the first answer and a copy", async () => {
+    f = await setup({ machines: true });
+    const hub = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "replica-w", rpcPollMs: 10 });
+    hubs.push(hub);
+    // The longest result the gateway passes on, then a message of the longest kind and a short one.
+    const text = `${"r".repeat(MAX_RESULT_CHARS)}\n\n${"m".repeat(MAX_MESSAGE_LENGTH)}\n\nplease stop`;
+    hub.setMissionHooks({ mcp: async () => ({ ok: true, text }) });
+    const paired = await pair();
+    const runner = fakeRunner(hub);
+    await runner.hello(paired.token);
+    const answers = () => runner.sent.filter((s) => s.type === "mcp.result") as { text?: string }[];
+    for (const n of [1, 2]) {
+      await runner.frame({ type: "mcp.call", callId: "call-w", taskId: "t", tool: "read_log", args: {} });
+      await until(() => answers().length === n, `answer ${n}`);
+      expect(answers().at(-1)?.text === text).toBe(true);
+    }
+  });
+
   test("a copy whose first run died with its server hears soon that it was cut off, and nothing runs again", async () => {
     f = await setup({ machines: true });
     const hub = createMachineHub({
@@ -657,14 +773,17 @@ describe("a runner that dies mid-request (brain turns never stay working)", () =
       sharedGb: 2.5,
       sizeGb: null,
       parts: null,
+      agents: null,
     });
 
     await runner.frame({ type: "pong", at: 2, load: { ...base, diskFreeGb: 9, diskUse: 0.91, sharedGb: 30 } });
     const parts = { projects: 20, apps: 15, agents: 40, caches: 12, system: 6 };
+    await setAgentComputerTarget(deps(), f.owner.id, f.org.id, f.agent.id, paired.machineId);
+    const diskAgents = { [f.agent.id]: 12.5 };
     await runner.frame({
       type: "pong",
       at: 3,
-      load: { ...base, diskFreeGb: 8, diskUse: 0.92, sharedGb: 31, diskGb: 100, diskParts: parts },
+      load: { ...base, diskFreeGb: 8, diskUse: 0.92, sharedGb: 31, diskGb: 100, diskParts: parts, diskAgents },
     });
     const [warned] = await warnings();
     expect(await warnings()).toHaveLength(1);
@@ -679,6 +798,7 @@ describe("a runner that dies mid-request (brain turns never stay working)", () =
       sharedGb: 31,
       sizeGb: 100,
       parts,
+      agents: diskAgents,
     });
     await runner.frame({ type: "pong", at: 5, load: { ...base, diskFreeGb: 8, diskUse: 0.92 } });
     // Hovering at the line: under 85% but not under 80% doesn't arm it again.
@@ -986,6 +1106,78 @@ describe("a runner that dies mid-request (brain turns never stay working)", () =
     });
     expect(await alive).toMatchObject({ final: { type: "done" } });
   });
+
+  test("a turn waiting on a command of ours is alive until it answers; quiet after that, it fails", async () => {
+    f = await setup({ machines: true });
+    const answers = new Map<string, () => void>();
+    const hub = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "replica-i", brainIdleMs: 200 });
+    hubs.push(hub);
+    hub.setMissionHooks({
+      mcp: (_machineId, frame) =>
+        new Promise((resolve) => {
+          answers.set(frame.callId, () => resolve({ ok: true, text: "built" }));
+        }),
+    });
+    const paired = await pair();
+    const runner = fakeRunner(hub);
+    await runner.hello(paired.token);
+    const runId = crypto.randomUUID();
+    let ended: unknown;
+    const turn = hub.call(paired.machineId, brainTurn(runId)).catch((error) => {
+      ended = error;
+    });
+    await Bun.sleep(5);
+    const req = [...runner.sent].reverse().find((s) => s.type === "request" && s.op === "brain.turn") as Request;
+    await runner.frame({
+      type: "mcp.call",
+      callId: "long",
+      taskId: runId,
+      tool: "run_code",
+      args: { timeout_seconds: 700 },
+      token: req.op === "brain.turn" ? req.mcp.token : "",
+    });
+    // Not a word from the computer for three times the idle window.
+    await Bun.sleep(600);
+    expect(ended).toBeUndefined();
+    expect(runner.sent.some((s) => s.type === "cancel")).toBe(false);
+    answers.get("long")?.();
+    await turn;
+    expect(runner.sent).toContainEqual(expect.objectContaining({ type: "mcp.result", callId: "long", ok: true }));
+    expect((ended as MachineRequestError).code).toBe("timeout");
+  });
+
+  test("a turn taken over goes on with the token it began with: its long tool keeps the new ask alive", async () => {
+    f = await setup({ machines: true });
+    const hub = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "replica-i", brainIdleMs: 200 });
+    hubs.push(hub);
+    const paired = await pair();
+    const runner = fakeRunner(hub);
+    await runner.hello(paired.token);
+    const runId = crypto.randomUUID();
+    const taken = hub.call(paired.machineId, { ...brainTurn(runId), reattach: true });
+    await Bun.sleep(5);
+    const req = [...runner.sent].reverse().find((s) => s.type === "request" && s.op === "brain.turn") as Request;
+    // Only the bridge's own polls, for twice the idle window.
+    for (let i = 0; i < 7; i++) {
+      await Bun.sleep(60);
+      await runner.frame({
+        type: "mcp.call",
+        callId: `c${i}`,
+        taskId: runId,
+        tool: "x",
+        args: {},
+        token: `agr_${"o".repeat(43)}`,
+      });
+    }
+    expect(runner.sent.some((s) => s.type === "cancel")).toBe(false);
+    await runner.frame({
+      type: "result",
+      id: req.id,
+      ok: true,
+      data: { runId, final: { type: "done", text: "ok" } },
+    });
+    expect(await taken).toMatchObject({ final: { type: "done" } });
+  });
 });
 
 // Connecting a computer (the device-code flow) is covered in desktop.test.ts.
@@ -1031,6 +1223,41 @@ describe("machines and targets", () => {
     expect(await named(carl.id)).toEqual([]);
     expect(await named(bia.id)).toEqual(["dev"]);
     expect(await named(f.owner.id)).toEqual(["dev"]);
+  });
+
+  test("what each agent keeps on the disk names only the agents shown to the reader, and the right hand's seats as the right hand", async () => {
+    f = await setup();
+    await ensureRightHand(f.db, f.org.id);
+    const [lodi] = await f.db
+      .select({ id: schema.agents.id })
+      .from(schema.agents)
+      .where(and(eq(schema.agents.orgId, f.org.id), eq(schema.agents.builtin, RIGHT_HAND)));
+    const bia = await addMember(f.db, f.org.id, "member", "bia");
+    const ops = await createRole(f.db, f.owner.id, f.org.id, { name: "Ops", permissions: ["configure"] });
+    await setMemberRoles(f.db, f.owner.id, f.org.id, bia.id, [ops.id]);
+    const box = await pair();
+    await setAgentComputerTarget(deps(), f.owner.id, f.org.id, f.agent.id, box.machineId);
+    await f.db.update(schema.agents).set({ audienceMode: "owner" }).where(eq(schema.agents.id, f.agent.id));
+    const own = await seatOf(f.db, f.org.id, f.owner.id);
+    const shared = await seatOf(f.db, f.org.id, SHARED_SEAT);
+    const load = {
+      loadAvg: 0.1,
+      loadPeak: 0.5,
+      memoryAvg: 0.3,
+      memoryPeak: 0.4,
+      hours: 0.2,
+      diskFreeGb: 10,
+      at: new Date().toISOString(),
+    };
+    const diskAgents = { [f.agent.id]: 12.5, [own?.id as string]: 3.2, [shared?.id as string]: 1.1 };
+    await f.db
+      .update(schema.machines)
+      .set({ load: { ...load, diskAgents } })
+      .where(eq(schema.machines.id, box.machineId));
+    const disk = async (userId: string) => (await listMachines(f.db, userId, f.org.id))[0]?.disk?.agents;
+    // A role holding only `configure` sees the disk, but not the private agent it isn't listed.
+    expect(await disk(bia.id)).toEqual({ [lodi?.id as string]: 4.3 });
+    expect(await disk(f.owner.id)).toEqual({ [f.agent.id]: 12.5, [lodi?.id as string]: 4.3 });
   });
 
   test("list, rename and delete: every member sees them, only the pairer or an admin changes them", async () => {
@@ -1191,24 +1418,104 @@ describe("hub", () => {
     expect(checking.closed()).toBeNull();
   });
 
-  test("past `maxHellos` at once a hello is turned away with a spread retry-after; it is taken once one finishes", async () => {
+  /**
+   * A hub that works on one hello at a time, each held at its end until `let go`: the ones that come meanwhile stand in
+   * line. `say`: a computer's hello, once the hub knows whose it is.
+   */
+  async function hubWithLine(helloWaitMs?: number) {
     f = await setup({ machines: true });
-    const hub = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "replica-h", maxHellos: 1 });
+    const gate = Promise.withResolvers<void>();
+    const pubsub: PubSub = Object.create(f.pubsub, {
+      publish: {
+        value: async (topic: string, event: { type: string }) => {
+          if (event.type === "machine.connected") await gate.promise;
+          return f.pubsub.publish(topic, event);
+        },
+      },
+    });
+    const hub = createMachineHub({ db: f.db, pubsub, replicaId: "replica-h", maxHellos: 1, helloWaitMs });
     hubs.push(hub);
-    const [a, b] = [await pair(f.owner.id, "A"), await pair(f.owner.id, "B")];
-    const first = fakeRunner(hub);
-    const second = fakeRunner(hub);
-    const checking = first.hello(a.token);
-    await second.hello(b.token);
-    expect(second.sent).toEqual([]);
-    expect(second.closed()).toEqual({ code: 1013, reason: expect.stringMatching(/^busy; retry-after=([2-9]|10)$/) });
-    await checking;
-    expect(first.sent[0]).toMatchObject({ type: "welcome", machineId: a.machineId });
-    const again = fakeRunner(hub);
-    await again.hello(b.token);
-    expect(again.sent[0]).toMatchObject({ type: "welcome", machineId: b.machineId });
+    const paired: Awaited<ReturnType<typeof pair>>[] = [];
+    for (const name of ["A", "B", "C", "D"]) paired.push(await pair(f.owner.id, name));
+    const say = async (i: number) => {
+      const runner = fakeRunner(hub);
+      const done = runner.hello(paired[i]?.token ?? "");
+      // One connection answers in order: past these, the token was read and the hello stands in line.
+      for (let n = 0; n < 2; n++) await f.db.execute(sql`select 1`);
+      return { ...runner, done };
+    };
+    return { hub, paired, say, letGo: gate.resolve };
+  }
+
+  test("past `maxHellos` at once hellos wait in line, the first to come first; one computer stands there once", async () => {
+    const { hub, paired, say, letGo } = await hubWithLine();
+    const order: number[] = [];
+    const runners = [];
+    for (const i of [0, 1, 2, 3]) {
+      const runner = await say(i);
+      void runner.done.then(() => order.push(i));
+      runners.push(runner);
+    }
+    const twin = await say(3);
+    await twin.done;
+    expect(twin.closed()).toEqual({ code: 1013, reason: expect.stringMatching(/^busy; retry-after=([2-9]|10)$/) });
+    expect(runners.map((r) => r.closed())).toEqual([null, null, null, null]);
+    letGo();
+    await Promise.all(runners.map((r) => r.done));
+    expect(order).toEqual([0, 1, 2, 3]);
+    for (const [i, r] of runners.entries())
+      expect(r.sent[0]).toMatchObject({ type: "welcome", machineId: paired[i]?.machineId });
     expect(hub.takeBusyHellos()).toBe(1);
     expect(hub.takeBusyHellos()).toBe(0);
+  });
+
+  test("of the hellos in line, one that hung up takes no slot, and one whose computer was removed meanwhile is refused", async () => {
+    const { hub, paired, say, letGo } = await hubWithLine();
+    const [first, gone, removed, last] = [await say(0), await say(1), await say(2), await say(3)];
+    await gone.disconnect();
+    // One that hangs up while its token is read takes none.
+    const early = fakeRunner(hub);
+    const said = early.hello(paired[1]?.token ?? "");
+    await early.disconnect();
+    // The same computer, back before its turn came, takes a place of its own.
+    const back = await say(1);
+    await said;
+    expect(early.sent).toEqual([]);
+    const removedId = paired[2]?.machineId ?? "";
+    await f.db.update(schema.machines).set({ deletedAt: new Date() }).where(eq(schema.machines.id, removedId));
+    letGo();
+    await Promise.all([first, gone, removed, last, back].map((r) => r.done));
+    expect(gone.sent).toEqual([]);
+    expect(back.sent[0]).toMatchObject({ type: "welcome", machineId: paired[1]?.machineId });
+    expect(removed.closed()).toMatchObject({ code: 4401 });
+    expect(last.sent[0]).toMatchObject({ type: "welcome", machineId: paired[3]?.machineId });
+    expect(hub.takeBusyHellos()).toBe(0);
+  });
+
+  test("a process that hands its links over sends the hellos in line on at once", async () => {
+    const { hub, say, letGo } = await hubWithLine();
+    const [first, waits] = [await say(0), await say(1)];
+    const left = hub.handOverLinks(0);
+    await waits.done;
+    expect(waits.closed()).toMatchObject({ code: 1012 });
+    expect(hub.takeBusyHellos()).toBe(0);
+    letGo();
+    await Promise.all([first.done, left]);
+  });
+
+  test("a hello that waited too long is turned away with a spread retry-after; it is taken once one finishes", async () => {
+    const { hub, paired, say, letGo } = await hubWithLine(20);
+    const [first, second] = [await say(0), await say(1)];
+    await second.done;
+    expect(second.sent).toEqual([]);
+    expect(second.closed()).toEqual({ code: 1013, reason: expect.stringMatching(/^busy; retry-after=([2-9]|10)$/) });
+    letGo();
+    await first.done;
+    expect(first.sent[0]).toMatchObject({ type: "welcome", machineId: paired[0]?.machineId });
+    const again = await say(1);
+    await again.done;
+    expect(again.sent[0]).toMatchObject({ type: "welcome", machineId: paired[1]?.machineId });
+    expect(hub.takeBusyHellos()).toBe(1);
   });
 
   test("one computer holds at most one hello slot, and a bad token holds none", async () => {
@@ -1366,6 +1673,58 @@ describe("hub", () => {
     await expect(hubB.call(paired.machineId, { op: "list", path: "", depth: 1 })).rejects.toThrow(MachineOfflineError);
   });
 
+  test("another replica gets the answer of a turn that worked for hours", async () => {
+    f = await setup({ machines: true });
+    const hubA = f.machineHub as MachineHub;
+    const hubB = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "replica-b", rpcPollMs: 20 });
+    hubs.push(hubB);
+    const paired = await pair();
+    const runner = fakeRunner(hubA);
+    await runner.hello(paired.token);
+
+    const runId = crypto.randomUUID();
+    const turn = hubB.call(paired.machineId, brainTurn(runId));
+    turn.catch(() => {});
+    const asked = () => runner.sent.find((s) => s.type === "request" && s.op === "brain.turn") as Request | undefined;
+    while (!asked()) await Bun.sleep(5);
+    const later = new Date(Date.now() + 5 * 3600_000);
+    // Its computer was online all along.
+    await f.db.update(schema.machines).set({ lastSeenAt: later });
+    setSystemTime(later);
+    // Another request has the old rows pruned.
+    await hubB.call(paired.machineId, { op: "read", path: "notes.txt", maxBytes: 1 });
+    expect(await within(turn, 100)).toBe("pending");
+    await runner.frame({
+      type: "result",
+      id: asked()?.id ?? "",
+      ok: true,
+      data: { runId, final: { type: "done", text: "ok" } },
+    });
+    expect(await within(turn, 2000)).toBe("resolved");
+    expect(await turn).toMatchObject({ final: { type: "done" } });
+  });
+
+  test("a turn another replica never heard of ends long before the longest turn", async () => {
+    f = await setup({ machines: true });
+    const hubA = f.machineHub as MachineHub;
+    // The signal that tells the holder of a new request is lost.
+    const lossy: PubSub = {
+      publish: (topic, event) => (event.type === "machine.rpc" ? Promise.resolve() : f.pubsub.publish(topic, event)),
+      subscribe: (topic, handler) => f.pubsub.subscribe(topic, handler),
+    };
+    const hubB = createMachineHub({ db: f.db, pubsub: lossy, replicaId: "replica-b", rpcPollMs: 20 });
+    hubs.push(hubB);
+    const paired = await pair();
+    await fakeRunner(hubA).hello(paired.token);
+
+    const turn = hubB.call(paired.machineId, brainTurn());
+    expect(await within(turn, 100)).toBe("pending");
+    const later = new Date(Date.now() + 3600_000);
+    await f.db.update(schema.machines).set({ lastSeenAt: later });
+    setSystemTime(later);
+    expect(await within(turn, 2000)).toMatchObject({ code: "timeout" });
+  });
+
   test("a caller whose read of its machine_rpc row fails (the database restarting) reads again, never fails the call", async () => {
     f = await setup({ machines: true });
     const hubA = f.machineHub as MachineHub;
@@ -1418,6 +1777,108 @@ describe("hub", () => {
     expect(picture?.width).toBe(1);
     const [row] = await f.db.select().from(schema.machineRpc);
     expect(row).toMatchObject({ status: "done", reply: null });
+  });
+
+  test("words and pictures of a call sent through machine_rpc are not kept there once answered", async () => {
+    f = await setup({ machines: true });
+    const hubA = f.machineHub as MachineHub;
+    const hubB = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "replica-b", rpcPollMs: 20 });
+    hubs.push(hubB);
+    const paired = await pair();
+    const runner = fakeRunner(hubA);
+    await runner.hello(paired.token);
+    const voice = {
+      callId: "c",
+      system: "You are Pico.",
+      messages: [{ role: "user" as const, content: "Ana: the zebra is loose" }],
+      notes: "",
+      pictures: [{ name: "Ana's screen now", mediaType: "image/png" as const, data: "emVicmE=" }],
+    };
+    const answer = hubB.call(paired.machineId, { ...brainTurn(), voice });
+    const asked = () => runner.sent.find((s) => s.type === "request" && s.op === "brain.turn") as Request | undefined;
+    await until(() => !!asked(), "the turn");
+    expect(asked()).toMatchObject({ voice });
+    const data = { final: { type: "done", text: "The zebra?" } };
+    await runner.frame({ type: "result", id: asked()?.id, ok: true, data });
+    expect(await answer).toMatchObject({ final: { text: "The zebra?" } });
+    expect(JSON.stringify(await f.db.select().from(schema.machineRpc))).not.toMatch(/zebra|emVicmE/);
+  });
+
+  test("words of a call answered after its caller gave up are not kept in machine_rpc either", async () => {
+    f = await setup({ machines: true });
+    const hubA = f.machineHub as MachineHub;
+    const hubB = createMachineHub({
+      db: f.db,
+      pubsub: f.pubsub,
+      replicaId: "replica-b",
+      rpcPollMs: 10,
+      rpcLivenessMs: 20,
+    });
+    hubs.push(hubB);
+    const paired = await pair();
+    const runner = fakeRunner(hubA);
+    await runner.hello(paired.token);
+    const messages = [{ role: "user" as const, content: "Ana: the zebra is loose" }];
+    const voice = { callId: "c", system: "You are Pico.", messages, notes: "" };
+    const turn = within(hubB.call(paired.machineId, { ...brainTurn(), voice }), 2000);
+    const asked = () => runner.sent.find((s) => s.type === "request" && s.op === "brain.turn") as Request | undefined;
+    await until(() => !!asked(), "the turn");
+    const [rpc] = await f.db.select().from(schema.machineRpc);
+    // Said once the other replica's write is over.
+    let written = false;
+    const off = f.pubsub.subscribe(`machine-rpc-reply:${rpc?.id}`, () => {
+      written = true;
+    });
+    // For the caller the computer left that replica, which still runs the turn and answers it.
+    await f.db
+      .update(schema.machines)
+      .set({ connectedReplica: "replica-c" })
+      .where(eq(schema.machines.id, paired.machineId));
+    expect(await turn).toBeInstanceOf(MachineDroppedError);
+    const data = { final: { type: "done", text: "The zebra?" } };
+    await runner.frame({ type: "result", id: asked()?.id, ok: true, data });
+    await until(() => written, "the late reply");
+    off();
+    const [row] = await f.db.select().from(schema.machineRpc);
+    expect(row).toMatchObject({ status: "failed", reply: null, request: { op: "brain.turn" } });
+  });
+
+  test("a call's request its replica never answers in time ends in machine_rpc, so a late reply finds no row to fill", async () => {
+    f = await setup({ machines: true });
+    const hubA = f.machineHub as MachineHub;
+    const hubB = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "replica-b", rpcPollMs: 10 });
+    hubs.push(hubB);
+    const paired = await pair();
+    const runner = fakeRunner(hubA);
+    await runner.hello(paired.token);
+    const voice = { callId: "c", system: "You are Pico.", messages: [], notes: "" };
+    // The caller waits 10 s past its limit: under zero, it gives up in half a second.
+    const turn = hubB.call(paired.machineId, { ...brainTurn(), voice }, { timeoutMs: -9_500 });
+    expect(await within(turn, 3000)).toMatchObject({ code: "timeout" });
+    expect(runner.sent.some((s) => s.type === "request" && s.op === "brain.turn")).toBe(true);
+    expect(await f.db.select().from(schema.machineRpc)).toMatchObject([{ status: "failed", reply: null }]);
+  });
+
+  test("a request given up on while it crosses to the computer's replica never runs on", async () => {
+    f = await setup({ machines: true });
+    const hubA = f.machineHub as MachineHub;
+    const hubB = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "replica-b", rpcPollMs: 20 });
+    hubs.push(hubB);
+    const paired = await pair();
+    const runner = fakeRunner(hubA);
+    await runner.hello(paired.token);
+    const left = () => {
+      const canceled = runner.sent.flatMap((s) => (s.type === "cancel" ? [s.id] : []));
+      return runner.sent.filter((s) => s.type === "request" && s.op === "brain.turn" && !canceled.includes(s.id));
+    };
+    for (const ms of [0, 1, 2, 3, 5, 8]) {
+      const stop = new AbortController();
+      const turn = hubB.call(paired.machineId, brainTurn(), { signal: stop.signal });
+      if (ms) await Bun.sleep(ms);
+      stop.abort();
+      expect(await within(turn, 1000)).not.toBe("pending");
+      expect(left()).toEqual([]);
+    }
   });
 
   test("a reply whose signal was lost waits for the caller's next read, which a pub/sub that missed events brings now", async () => {
@@ -1585,6 +2046,8 @@ describe("tools on a connected machine", () => {
         id: f.agent.id,
         handle: "dev",
         name: "Dev",
+        // Its person's language, which its browser speaks to sites.
+        lang: "pt-BR",
         ...(r.op === "exec" ? { coAuthors: ["Co-Authored-By: Dev <noreply@agentes.chat>"] } : {}),
       });
     }
@@ -1592,7 +2055,7 @@ describe("tools on a connected machine", () => {
     await setAgentCoAuthor(f.db, f.org.id, false);
     await call(ctx, "run_code", { language: "python", code: "print(1)" });
     const last = runner.sent.filter((s) => s.type === "request" && s.op === "exec").at(-1);
-    expect(last?.agent).toEqual({ id: f.agent.id, handle: "dev", name: "Dev" });
+    expect(last?.agent).toEqual({ id: f.agent.id, handle: "dev", name: "Dev", lang: "pt-BR" });
     await setAgentCoAuthor(f.db, f.org.id, true);
 
     const status = await call(ctx, "computer_status", {});
@@ -2630,7 +3093,7 @@ describe("secrets for a connected machine (ADR 0027)", () => {
     });
     expect(n?.source).toMatchObject({ channelId: f.general.id, messageId: row.messageId, label: "general" });
     const pushes = await f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, "push.send"));
-    expect(pushes.map((p) => p.payload)).toContainEqual({ notificationId: n?.id });
+    expect(pushes.map((p) => p.payload)).toContainEqual(expect.objectContaining({ notificationId: n?.id }));
     const latest = n?.latest as { text?: string } | undefined;
     expect(renderPush("en", { kind: "secret_request", waiting: true, actorName: "Dev", text: latest?.text })).toEqual({
       title: "Dev needs a secret from you",
@@ -2855,4 +3318,689 @@ test("a runner older than protocol 85 gets the co-author line in the only capita
   await until(() => runner.sent.some((s) => s.type === "request"));
   const turn = (runner.sent.find((s) => s.type === "request") as Request | undefined)?.agent;
   expect(turn).toMatchObject({ coAuthors: ["Co-authored-by: Dev <noreply@agentes.chat>"] });
+});
+
+describe("a command whose computer dropped mid-way (HELD_EXEC_PROTOCOL)", () => {
+  const DROPPED =
+    "The connection to the computer Build box dropped while this ran: it may have stopped partway or finished, and may have had effects. Check before running it again.";
+  const done = { exitCode: 0, stdout: "released 1.2\n", stderr: "" };
+  type Exec = Extract<Request, { op: "exec" }>;
+
+  /** A computer whose command runs on: `links()` connects it again, and its asks are kept over all its links. */
+  async function computer(options: { protocol?: number; held?: FakeRunnerOptions["exec"]; hub?: MachineHub } = {}) {
+    f = await setup({ machines: true });
+    const hub = options.hub ?? (f.machineHub as MachineHub);
+    const paired = await pair();
+    const asks: Exec[] = [];
+    const link = async (on = hub, protocol = options.protocol ?? HELD_EXEC_PROTOCOL, hello = {}) => {
+      const runner = fakeRunner(on, {
+        exec: (req, out) => {
+          asks.push(req);
+          return req.reattach ? (options.held?.(req, out) ?? done) : "hang";
+        },
+      });
+      await runner.hello(paired.token, { protocol, ...hello });
+      return runner;
+    };
+    const asked = (n: number) => until(() => asks.length >= n, `ask ${n}`);
+    const id = paired.machineId;
+    const agent = { id: f.agent.id, handle: "dev" };
+    return { hub, id, asks, asked, link, provider: createMachineSandboxProvider(hub, agent) };
+  }
+  const said = (p: Promise<unknown>) => p.then(String, (error: Error) => error.message);
+
+  test("before: it was told it dropped; now the same command is taken over, with nothing it had to be given sent again", async () => {
+    const c = await computer({
+      held: (_req, out) => {
+        out("stdout", "after\n");
+        return { ...done, exitCode: 4 };
+      },
+    });
+    const first = await c.link();
+    const vault = { keyId: "k1", keys: [] } as never;
+    const heard: string[] = [];
+    const run = c.provider.execStream?.(
+      c.id,
+      { command: "make release", timeoutSeconds: 60, approved: true, vault },
+      (_stream, chunk) => heard.push(chunk),
+    );
+    await c.asked(1);
+    await first.frame({ type: "output", id: c.asks[0]?.id, stream: "stdout", chunk: "before\n" });
+    await first.disconnect({ code: 1006, reason: "" });
+    // Paused meanwhile: what already runs is still heard to its end.
+    await c.link(c.hub, HELD_EXEC_PROTOCOL, { paused: { paused: true, until: null } });
+    expect(await run).toMatchObject({ exitCode: 4, stdout: "released 1.2\n" });
+    expect(heard).toEqual(["before\n", "after\n"]);
+    expect(c.asks).toHaveLength(2);
+    const [start, again] = c.asks;
+    expect(start).toMatchObject({ approved: true, vault: { keyId: "k1" } });
+    expect(start?.hold).toMatch(/^[0-9a-f-]{36}$/);
+    expect(start).not.toHaveProperty("reattach");
+    expect(again).toMatchObject({ hold: start?.hold as string, reattach: true });
+    expect(again).not.toHaveProperty("vault");
+    // Another one is new work there: refused, not sent.
+    await expect(c.provider.exec(c.id, { command: "ls", timeoutSeconds: 5 })).rejects.toThrow("paused");
+    expect(c.asks).toHaveLength(2);
+  });
+
+  test("the process with the socket restarts: another one that asked waits, and asks through the next", async () => {
+    const c = await computer();
+    const worker = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "worker", rpcPollMs: 10 });
+    const next = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "next", rpcPollMs: 10 });
+    hubs.push(worker, next);
+    const first = await c.link();
+    const run = createMachineSandboxProvider(worker, { id: f.agent.id, handle: "dev" }).exec(c.id, {
+      command: "make release",
+      timeoutSeconds: 60,
+    });
+    await c.asked(1);
+    await c.hub.stop();
+    // Another process waits for it: this one stopping leaves it running.
+    expect(first.sent.some((s) => s.type === "cancel")).toBe(false);
+    await Bun.sleep(1_500);
+    await c.link(next);
+    expect(await run).toMatchObject({ exitCode: 0, stdout: "released 1.2\n" });
+    expect(c.asks.map((a) => a.reattach)).toEqual([undefined, true]);
+  }, 15_000);
+
+  test("the process with the socket dies without a word: the computer, back on another, is asked for the command and never told to stop it", async () => {
+    let dead = false;
+    const c = await computer();
+    const wire: PubSub = {
+      publish: async (topic, event) => (dead ? undefined : f.pubsub.publish(topic, event)),
+      subscribe: (topic, handler) => f.pubsub.subscribe(topic, (event) => (dead ? undefined : handler(event))),
+    };
+    const db = new Proxy(f.db, {
+      get(target, prop) {
+        if (dead) throw new Error("this process is dead");
+        const value = Reflect.get(target, prop, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const socket = createMachineHub({ db, pubsub: wire, replicaId: "socket", rpcPollMs: 10 });
+    const options = { db: f.db, pubsub: f.pubsub, rpcPollMs: 10, rpcLivenessMs: 50 };
+    const worker = createMachineHub({ ...options, replicaId: "worker" });
+    const next = createMachineHub({ ...options, replicaId: "next" });
+    hubs.push(worker, next);
+    const stops: unknown[] = [];
+    f.pubsub.subscribe(machineRpcTopic("socket"), (event) => {
+      if (event.type === "machine.rpc.cancel") stops.push(event);
+    });
+    await c.link(socket);
+    const run = createMachineSandboxProvider(worker, { id: f.agent.id, handle: "dev" }).exec(c.id, {
+      command: "make release",
+      timeoutSeconds: 60,
+    });
+    await c.asked(1);
+    dead = true;
+    await c.link(next);
+    expect(await run).toMatchObject({ exitCode: 0, stdout: "released 1.2\n" });
+    expect(c.asks.map((a) => a.reattach)).toEqual([undefined, true]);
+    expect(stops).toEqual([]);
+  }, 15_000);
+
+  test("a status read just before the drop still says online: the ask that finds it away is made again, and isn't a drop", async () => {
+    const asks: (true | "stop" | undefined)[] = [];
+    const errors = [
+      new MachineDroppedError("box"),
+      ...Array.from({ length: 2 }, () => new MachineOfflineError("box", null)),
+    ];
+    const hub = {
+      status: async () => ({ online: true, protocol: HELD_EXEC_PROTOCOL }) as never,
+      call: async (_id: string, request: Extract<MachineRequest, { op: "exec" }>) => {
+        asks.push(request.reattach);
+        const error = errors.shift();
+        if (error) throw error;
+        return { ...done, timedOut: false } as never;
+      },
+    } as unknown as Parameters<typeof callCommandThroughDrops>[0];
+    const command = { op: "exec" as const, command: "make", timeoutSeconds: 60, stream: false };
+    expect(await callCommandThroughDrops(hub, "m1", command)).toMatchObject(done);
+    expect(asks).toEqual([undefined, true, true, true]);
+    // One that keeps dropping is left at the fourth.
+    errors.push(...Array.from({ length: 4 }, () => new MachineDroppedError("box")));
+    asks.length = 0;
+    await expect(callCommandThroughDrops(hub, "m1", command)).rejects.toBeInstanceOf(MachineDroppedError);
+    // The agent may run it again now: the one there is stopped, not left beside it until its hold ends.
+    await until(() => asks.length === 5, "the stop");
+    expect(asks).toEqual([undefined, true, true, true, "stop"]);
+    // Our own server's stops and hand-overs aren't its drops: however many, it goes on. A turn too.
+    const ours = () => Array.from({ length: 5 }, () => new MachineDroppedError("box", { serverStop: true }));
+    errors.push(...ours());
+    asks.length = 0;
+    expect(await callCommandThroughDrops(hub, "m1", command)).toMatchObject(done);
+    expect(asks).toEqual([undefined, true, true, true, true, true]);
+    errors.push(...ours());
+    const { op: _, ...turn } = brainTurn();
+    expect(await callTurnThroughDrops(hub, "m1", turn)).toMatchObject(done);
+
+    // Canceled right after the drop: the stop that finds it away, or loses its link, is said again too.
+    errors.push(new MachineDroppedError("box"), new MachineOfflineError("box", null), new MachineDroppedError("box"));
+    asks.length = 0;
+    const stop = new AbortController();
+    const call = hub.call;
+    hub.call = ((...args: Parameters<typeof call>) => {
+      stop.abort();
+      return call(...args);
+    }) as typeof call;
+    const canceled = await createMachineSandboxProvider(hub as MachineHub, { id: "a1", handle: "dev" })
+      .exec("m1", { command: "make", timeoutSeconds: 60, signal: stop.signal })
+      .catch((error: unknown) => error);
+    expect(canceled).toMatchObject({ message: "canceled" });
+    // It started there: the use of its Vault keys is recorded, unlike a cancel before it was sent.
+    expect(keysMayHaveRun(canceled)).toBe(true);
+    expect(keysMayHaveRun(new Error("canceled", { cause: new MachineRequestError("canceled", "canceled") }))).toBe(
+      false,
+    );
+    await until(() => asks.length === 4, "the stop, heard");
+    expect(asks).toEqual([undefined, "stop", "stop", "stop"]);
+  }, 15_000);
+
+  test("a turn's ask that finds the computer away on a status still online is made again until the wait from the last drop ends", async () => {
+    const asks: (boolean | "stop" | undefined)[] = [];
+    let errors: Error[] = [];
+    const hub = {
+      status: async () => ({ online: true, protocol: HELD_TURN_PROTOCOL }) as never,
+      call: async (_id: string, request: Extract<MachineRequest, { op: "brain.turn" }>) => {
+        asks.push(request.reattach);
+        const error = errors.shift();
+        if (error) throw error;
+        return { runId: request.runId, final: { type: "done" } } as never;
+      },
+    } as unknown as Parameters<typeof callTurnThroughDrops>[0];
+    const { op: _, ...turn } = brainTurn();
+    const away = (n: number) => Array.from({ length: n }, () => new MachineOfflineError("box", null));
+    const ask = (first: Error[], options: Parameters<typeof callTurnThroughDrops>[3] = {}) => {
+      errors = first;
+      asks.length = 0;
+      return callTurnThroughDrops(hub, "m1", turn, options).catch((error: unknown) => error);
+    };
+    const stopped = () => new MachineDroppedError("box", { serverStop: true });
+
+    // Each ask that finds it away waits a second, so the last one goes out past `waitMs` from the first stop.
+    expect(await ask([stopped(), ...away(1), stopped(), ...away(1)], { waitMs: 1_900 })).toMatchObject({
+      final: { type: "done" },
+    });
+    expect(asks).toEqual([undefined, true, true, true, true]);
+    // Left by a worker that is gone: however many asks find it away, none is a drop.
+    expect(await ask(away(HELD_TURN_DROPS + 1), { reattach: true })).toMatchObject({ final: { type: "done" } });
+    expect(asks).toEqual(Array(HELD_TURN_DROPS + 2).fill(true));
+
+    // Never there: the wait ends with the drop, or with the turn not known to be over.
+    expect(await ask([stopped(), ...away(9)], { waitMs: 1_500 })).toMatchObject({ serverStop: true });
+    expect(await ask(away(9), { waitMs: 1_500, reattach: true })).toMatchObject({ name: "TurnGoneError", away: true });
+
+    // Given up on meanwhile: a person's cancel, or our own stop, which leaves the turn to the next server.
+    for (const [reason, name] of [
+      [new Error("run canceled"), "MachineRequestError"],
+      [SHUTDOWN_REASON, "TurnLeftError"],
+    ] as const) {
+      const stop = new AbortController();
+      setTimeout(() => stop.abort(reason), 100);
+      expect(await ask([stopped(), ...away(1)], { signal: stop.signal })).toMatchObject({ name, code: "canceled" });
+      expect(asks.slice(0, 2)).toEqual([undefined, true]);
+    }
+
+    // Away before anything of it ran there: no wait.
+    const from = Date.now();
+    expect(await ask(away(1))).toMatchObject({ name: "MachineOfflineError" });
+    expect(asks).toEqual([undefined]);
+    expect(Date.now() - from).toBeLessThan(500);
+  }, 30_000);
+
+  test("a command left by a process that is gone, its computer away at the first ask: waited for, or stopped once given up", async () => {
+    const asks: unknown[] = [];
+    let away = 1;
+    const hub = {
+      status: async () => ({ online: true, protocol: HELD_EXEC_PROTOCOL }) as never,
+      call: async (_id: string, request: Extract<MachineRequest, { op: "exec" }>) => {
+        asks.push(request.reattach);
+        if (away-- > 0) throw new MachineOfflineError("box", null);
+        return { ...done, timedOut: false } as never;
+      },
+    } as unknown as Parameters<typeof callCommandThroughDrops>[0];
+    const left = { op: "exec", command: "make", timeoutSeconds: 60, stream: false, hold: "h", reattach: true } as const;
+    expect(await callCommandThroughDrops(hub, "m1", left)).toMatchObject(done);
+    expect(asks).toEqual([true, true]);
+    asks.length = 0;
+    away = 1;
+    await expect(callCommandThroughDrops(hub, "m1", left, { waitMs: 0 })).rejects.toBeInstanceOf(MachineOfflineError);
+    await until(() => asks.length === 2, "the stop");
+    expect(asks).toEqual([true, "stop"]);
+    // One never sent isn't waited for here: nothing of it runs there.
+    asks.length = 0;
+    away = 1;
+    const { reattach: _, ...fresh } = left;
+    await expect(callCommandThroughDrops(hub, "m1", fresh)).rejects.toBeInstanceOf(MachineOfflineError);
+    expect(asks).toEqual([undefined]);
+  }, 15_000);
+
+  test("this process stops with commands that answer calls: each is left with its row, no Vault box in it; an older runner's is ended", async () => {
+    const ask = (c: Awaited<ReturnType<typeof computer>>, command: string) =>
+      void c.provider
+        .exec(c.id, {
+          command: "make",
+          timeoutSeconds: 60,
+          vault: { keyId: "k1", keys: [] } as never,
+          answers: { callId: "call-1", label: "run_code bash", command },
+        })
+        .catch(() => undefined);
+    const rows = async () =>
+      (await f.db.select().from(schema.machineRpc)).map((r) => ({ status: r.status, ...r.request }));
+    const old = await computer({ protocol: HELD_EXEC_PROTOCOL - 1 });
+    const older = await old.link();
+    ask(old, "make");
+    await old.asked(1);
+    await old.hub.stop();
+    expect(older.sent).toContainEqual({ type: "cancel", id: old.asks[0]?.id as string });
+    expect(await rows()).toEqual([]);
+    await f.close();
+
+    const c = await computer();
+    const runner = await c.link();
+    ask(c, "make");
+    ask(c, "printf '\0'");
+    await c.asked(2);
+    expect(c.asks[0]).toMatchObject({ vault: { keyId: "k1" } });
+    await c.hub.stop();
+    expect(runner.sent.filter((s) => s.type === "cancel")).toEqual([]);
+    const kept = await rows();
+    // A NUL, which Postgres refuses, loses neither command its row.
+    expect(kept.map((r) => r.status)).toEqual(["failed", "failed"]);
+    expect(kept.map((r) => (r as { answers?: { command: string } }).answers?.command).sort()).toEqual([
+      "make",
+      "printf ''",
+    ]);
+    for (const row of kept) expect(row).not.toHaveProperty("vault");
+  }, 20_000);
+
+  test("its status can't be read as it drops: waited for and taken over all the same", async () => {
+    const c = await computer();
+    const first = await c.link();
+    let failing = false;
+    const status: MachineHub["status"] = async (...args) => {
+      if (failing) throw new Error("the database is restarting");
+      return c.hub.status(...args);
+    };
+    const call: MachineHub["call"] = (...args) =>
+      c.hub.call(...args).finally(() => void setTimeout(() => (failing = false), 50));
+    const run = createMachineSandboxProvider({ ...c.hub, status, call }, { id: f.agent.id, handle: "dev" }).exec(c.id, {
+      command: "make release",
+      timeoutSeconds: 60,
+    });
+    await c.asked(1);
+    failing = true;
+    await first.disconnect();
+    await Bun.sleep(100);
+    await c.link();
+    expect(await run).toMatchObject({ exitCode: 0, stdout: "released 1.2\n" });
+    expect(c.asks.map((a) => a.reattach)).toEqual([undefined, true]);
+  }, 15_000);
+
+  test("an older runner: a drop ends it at once in the same words, and no `reattach` ever reaches it", async () => {
+    const c = await computer({ protocol: HELD_EXEC_PROTOCOL - 1 });
+    const first = await c.link();
+    const run = said(c.provider.exec(c.id, { command: "make release", timeoutSeconds: 60 }));
+    await c.asked(1);
+    await first.disconnect();
+    expect(await Promise.race([run, Bun.sleep(900).then(() => "waiting")])).toBe(DROPPED);
+
+    // Its runner went back to an older version while it was waited for: that one would run the command again.
+    const back = await c.link(c.hub, HELD_EXEC_PROTOCOL);
+    const second = said(c.provider.exec(c.id, { command: "make release", timeoutSeconds: 60 }));
+    await c.asked(2);
+    await back.disconnect();
+    await c.link();
+    expect(await second).toBe(DROPPED);
+    await expect(
+      c.hub.call(c.id, { op: "exec", command: "x", timeoutSeconds: 5, stream: false, hold: "h", reattach: "stop" }),
+    ).rejects.toMatchObject({ code: "not_found" });
+    expect(c.asks).toHaveLength(2);
+  }, 15_000);
+
+  test("not there any more, not back in time, or this server stopping: the first drop stands; its own error is its answer", async () => {
+    const command = { op: "exec" as const, command: "make", timeoutSeconds: 60, stream: false };
+    const answers = { fail: { code: "not_found", message: "The command stopped on the computer" } };
+    const c = await computer({ held: () => answers });
+    const cutOne = async (waitMs?: number) => {
+      const runner = await c.link();
+      const n = c.asks.length;
+      const run = callCommandThroughDrops(c.hub, c.id, command, { waitMs }).catch((error: unknown) => error);
+      await c.asked(n + 1);
+      await runner.disconnect();
+      return run;
+    };
+    const gone = cutOne();
+    await c.asked(1);
+    await Bun.sleep(50);
+    await c.link();
+    expect(await gone).toBeInstanceOf(MachineDroppedError);
+    expect(await gone).toMatchObject({ message: DROPPED });
+    expect(c.asks).toHaveLength(2);
+    // Held by the command policy just as the link dropped: that is what the agent must read, not a drop.
+    answers.fail = { code: "approval_needed", message: "A person approves it first." };
+    const refused = cutOne();
+    await c.asked(3);
+    await Bun.sleep(50);
+    await c.link();
+    expect(await refused).toMatchObject({ code: "approval_needed" });
+
+    expect(await cutOne(300)).toMatchObject({ message: DROPPED });
+
+    // Back too late: what still runs there is stopped, as the agent was told it may have.
+    const last = await c.link();
+    await until(() => c.asks.at(-1)?.reattach === "stop", "the stop");
+    const n = c.asks.length;
+    const stopping = callCommandThroughDrops(c.hub, c.id, command).catch((error: unknown) => error);
+    await c.asked(n + 1);
+    await c.hub.stop();
+    const error = await Promise.race([stopping, Bun.sleep(900).then(() => "waiting")]);
+    expect(error).toMatchObject({ message: DROPPED, serverStop: true });
+    // Nobody is left to take it over: it ends with the link.
+    expect(last.sent).toContainEqual({ type: "cancel", id: c.asks.at(-1)?.id as string });
+  }, 20_000);
+
+  test("canceled while the link is down: canceled at once, and the computer, back by itself, is told to stop it", async () => {
+    const c = await computer();
+    const first = await c.link();
+    const stop = new AbortController();
+    const woken: string[] = [];
+    const hub = { ...c.hub, wake: async (id: string) => void woken.push(id) };
+    const run = said(
+      createMachineSandboxProvider(hub, { id: f.agent.id, handle: "dev" }).exec(c.id, {
+        command: "make release",
+        timeoutSeconds: 60,
+        signal: stop.signal,
+      }),
+    );
+    await c.asked(1);
+    await first.disconnect();
+    await Bun.sleep(100);
+    stop.abort(new Error("run canceled"));
+    expect(await Promise.race([run, Bun.sleep(500).then(() => "waiting")])).toBe("canceled");
+    // Asleep now: nothing wakes it for this.
+    const standby = (at: Date | null) =>
+      f.db.update(schema.machines).set({ standbyAt: at }).where(eq(schema.machines.id, c.id));
+    await standby(new Date());
+    await Bun.sleep(1_200);
+    expect([c.asks.length, woken]).toEqual([1, []]);
+    await standby(null);
+    await c.link();
+    await until(() => c.asks.length === 2, "the stop");
+    expect(c.asks[1]).toMatchObject({ hold: c.asks[0]?.hold as string, reattach: "stop" });
+  }, 15_000);
+});
+
+describe("links handed over to another process (SHUTDOWN_HANDOVER_MS)", () => {
+  const two = async (options: { handsOver?: boolean } = { handsOver: true }) => {
+    f = await setup({ machines: true });
+    const [a, b] = ["a", "b"].map((replicaId) =>
+      createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId, rpcPollMs: 10, ...options }),
+    ) as [MachineHub, MachineHub];
+    hubs.push(a, b);
+    return { a, b };
+  };
+  test("every link closes within the window, spread, one workspace's apart; each is on the other process, never told away", async () => {
+    const { a, b } = await two();
+    const { organization: other } = await createOrganization(f.db, f.owner.id, { name: "Two" });
+    const said: unknown[] = [];
+    for (const org of [f.org.id, other.id])
+      f.pubsub.subscribe(orgTopic(org), (event) => {
+        if (JSON.stringify(event).includes("machine.status")) said.push(JSON.stringify(event));
+      });
+    let on = a;
+    const all: DialingComputer[] = [];
+    for (const orgId of [f.org.id, f.org.id, f.org.id, other.id, other.id])
+      all.push(
+        await dialingComputer(await pairMachine(deps(), f.owner.id, orgId, { name: "Box", ...RUNNER }), () => on),
+      );
+    said.length = 0;
+    on = b;
+    const from = Date.now();
+    await a.handOverLinks(1_000);
+    const closes = all.flatMap((c) => c.closes).sort((x, y) => x.at - y.at);
+    expect(closes.map((c) => c.code)).toEqual(Array(5).fill(1012));
+    expect(closes.map((c) => c.orgId === f.org.id)).toEqual([true, false, true, false, true]);
+    expect((closes.at(-1)?.at ?? 0) - from).toBeLessThan(1_100);
+    for (const [i, c] of closes.entries()) if (i) expect(c.at - (closes[i - 1]?.at ?? 0)).toBeGreaterThan(120);
+    await until(() => all.every((c) => b.isLocal(c.id)), "the computers on the other process");
+    await a.stop();
+    expect(all.flatMap((c) => c.closes)).toHaveLength(5);
+    expect(said.filter((event) => String(event).includes('"online":false'))).toEqual([]);
+  });
+
+  test("between the close and its next hello it reads reconnecting, by our own doing", async () => {
+    const { a, b } = await two();
+    const paired = await pair();
+    let on: MachineHub | null = a;
+    const c = await dialingComputer(paired, () => on);
+    on = null;
+    await a.handOverLinks(100);
+    expect(await b.status(c.id)).toMatchObject({ online: false, maintenance: { kind: "reconnecting", away: true } });
+    const [row] = await f.db.select().from(schema.machines);
+    expect(row?.disconnects).toMatchObject([SERVER_HANDOVER_CLOSE]);
+    // Its tasks get our own stop's long backstop, not the grace of a computer that went away.
+    const jobs = await f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, "machine.tasks_offline"));
+    expect(jobs.find((j) => !("statusOnly" in j.payload))?.nextAttemptAt.getTime()).toBeGreaterThan(
+      Date.now() + SERVER_STOP_TASK_GRACE_MS - 5_000,
+    );
+    // The other process down too: it counts from the next start, as after our stop.
+    const now = new Date(Date.now() + 5 * 60_000);
+    expect(shownReconnecting(row as MachineRow, now)).toBeNull();
+    setServerStartedAt(now.getTime() - 1_000);
+    expect(shownReconnecting(row as MachineRow, now)).toMatchObject({ kind: "reconnecting" });
+    setServerStartedAt(null);
+  });
+
+  test("a computer amid a request that would be cut goes once it ended, or at the window's end; the idle ones first", async () => {
+    const { a, b } = await two();
+    let on = a;
+    const exec = { exec: () => "hang" as const };
+    const [short, long, idle] = [
+      await dialingComputer(await pair(f.owner.id, "Short"), () => on, exec),
+      await dialingComputer(await pair(f.owner.id, "Long"), () => on, exec),
+      await dialingComputer(await pair(f.owner.id, "Idle"), () => on),
+    ];
+    const command = { op: "exec" as const, command: "make", timeoutSeconds: 60, stream: false };
+    const quick = a.call(short.id, command);
+    const endless = a.call(long.id, command).catch((error: unknown) => error);
+    const asked = (c: typeof short) => c.links[0]?.sent.find((s) => s.type === "request") as Request | undefined;
+    await until(() => Boolean(asked(short) && asked(long)), "the commands");
+    on = b;
+    const from = Date.now();
+    const gone = a.handOverLinks(900);
+    await Bun.sleep(500);
+    expect([idle, short, long].map((c) => c.closes.length)).toEqual([1, 0, 0]);
+    const data = { exitCode: 0, stdout: "built", stderr: "", timedOut: false };
+    await short.links[0]?.frame({ type: "result", id: asked(short)?.id, ok: true, data });
+    expect(await quick).toMatchObject({ stdout: "built" });
+    await gone;
+    const after = (c: typeof short) => (c.closes[0]?.at ?? 0) - from;
+    expect(after(short)).toBeGreaterThanOrEqual(500);
+    expect(after(short)).toBeLessThan(800);
+    expect(after(long)).toBeGreaterThanOrEqual(890);
+    expect(after(long)).toBeLessThan(1_300);
+    expect(long.closes[0]?.code).toBe(1012);
+    // Cut all the same: by our own stop, never the computer's fault.
+    expect(await endless).toMatchObject({ name: "MachineDroppedError", serverStop: true });
+  });
+
+  test("a held turn and a held command, asked here or by another process, go on through it and end once, over there", async () => {
+    for (const from of ["here", "another process"]) {
+      const { a, b } = await two();
+      const worker = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "worker", rpcPollMs: 10 });
+      hubs.push(worker);
+      const asker = from === "here" ? a : worker;
+      let on = a;
+      const c = await dialingComputer(await pair(), () => on, { exec: () => "hang" });
+      const asks = (op: string, link: number) =>
+        (c.links[link]?.sent ?? []).filter((s): s is Request => s.type === "request" && s.op === op);
+      const command = createMachineSandboxProvider(asker, { id: f.agent.id, handle: "dev" }).exec(c.id, {
+        command: "make release",
+        timeoutSeconds: 60,
+      });
+      const { op: _, ...turn } = brainTurn();
+      const answered = callTurnThroughDrops(asker, c.id, turn);
+      await until(() => asks("exec", 0).length + asks("brain.turn", 0).length === 2, "both on the computer");
+      on = b;
+      const started = Date.now();
+      await a.handOverLinks(5_000);
+      // Neither holds the hand-over back, and this process goes on stopping before the computer is back.
+      expect(Date.now() - started).toBeLessThan(2_000);
+      await a.stop();
+      await until(() => asks("exec", 1).length + asks("brain.turn", 1).length === 2, "both taken over");
+      expect([...asks("exec", 1), ...asks("brain.turn", 1)]).toMatchObject([{ reattach: true }, { reattach: true }]);
+      const result = (id: string | undefined, data: unknown) =>
+        c.links[1]?.frame({ type: "result", id, ok: true, data });
+      await result(asks("exec", 1)[0]?.id, { exitCode: 0, stdout: "released", stderr: "", timedOut: false });
+      await result(asks("brain.turn", 1)[0]?.id, { final: { type: "done" } });
+      expect(await command).toMatchObject({ exitCode: 0, stdout: "released" });
+      expect(await answered).toMatchObject({ final: { type: "done" } });
+      expect(c.links.flatMap((l) => l.sent).filter((s) => s.type === "cancel")).toEqual([]);
+      expect(c.links).toHaveLength(2);
+      for (const hub of hubs.splice(0)) await hub.stop();
+      await f.machineHub?.stop();
+      await f.close();
+    }
+    f = await setup({ machines: true });
+  }, 20_000);
+
+  test("one that dials back to the stopping process is closed again, taken by neither its row nor the hub", async () => {
+    const { a, b } = await two();
+    const paired = await pair();
+    let on = a;
+    const c = await dialingComputer(paired, () => on);
+    await a.handOverLinks(100);
+    await until(() => c.closes.length >= 3, "its dials");
+    expect(c.closes.map((x) => x.code).slice(0, 3)).toEqual([1012, 1012, 1012]);
+    expect(a.isLocal(c.id)).toBe(false);
+    expect(c.links[1]?.sent).toEqual([]);
+    expect((await f.db.select().from(schema.machines))[0]).toMatchObject({ online: false, connectedReplica: null });
+    on = b;
+    await until(() => b.isLocal(c.id), "the other process");
+
+    // Without the hand-over, one that says hello as the hub stops isn't left online on a process that is gone.
+    const late = await pair(f.owner.id, "Late");
+    await b.stop();
+    const f2 = fakeRunner(b);
+    await f2.hello(late.token);
+    expect(f2.closed()).toEqual(SERVER_STOP_CLOSE);
+    expect(b.isLocal(late.machineId)).toBe(false);
+  });
+
+  test("watched ones go last, together, just before the apps' sockets close: nobody watches a computer that is gone", async () => {
+    const { a, b } = await two();
+    let on = a;
+    const boxes: DialingComputer[] = [];
+    for (const name of ["Seen", "One", "Seen too", "Two"])
+      boxes.push(await dialingComputer(await pair(f.owner.id, name), () => on));
+    const [seen, one, seenToo, other] = boxes as [DialingComputer, DialingComputer, DialingComputer, DialingComputer];
+    a.setBrowserHooks({ watched: (id) => id === seen.id || id === seenToo.id });
+    on = b;
+    await a.handOverLinks(800);
+    const over = Date.now();
+    const at = (c: DialingComputer) => c.closes[0]?.at ?? 0;
+    expect(Math.min(at(seen), at(seenToo))).toBeGreaterThan(Math.max(at(one), at(other)) + 100);
+    expect(over - Math.min(at(seen), at(seenToo))).toBeLessThan(100);
+  });
+
+  test("a link asked over that dials back to where it was: no other is asked over until a computer dials here", async () => {
+    const { a, b } = await two();
+    let on = a;
+    const c = await dialingComputer(await pair(), () => on);
+    const other = await dialingComputer(await pair(f.owner.id, "Other"), () => on);
+    for (const box of [c, other]) box.upAMinute();
+    expect(await b.bringHere(c.id)).toBe(false);
+    expect(c.closes).toHaveLength(1);
+    await until(() => a.isLocal(c.id), "its dial");
+    c.upAMinute();
+    expect(await b.bringHere(c.id)).toBe(false);
+    expect(await b.bringHere(other.id)).toBe(false);
+    expect([c.closes.length, other.closes.length]).toEqual([1, 0]);
+    // One dials here: new links come here now.
+    on = b;
+    await dialingComputer(await pair(f.owner.id, "New"), () => on);
+    expect(await b.bringHere(c.id)).toBe(true);
+    // About to stop, it asks for none.
+    b.askNoMoreLinks();
+    expect(await b.bringHere(other.id)).toBe(false);
+    expect(other.closes).toEqual([]);
+  }, 20_000);
+
+  test("asked for between its close and its next hello, it is waited for; one gone for good isn't", async () => {
+    const { a, b } = await two();
+    let on: MachineHub | null = a;
+    const paired = await pair();
+    const c = await dialingComputer(paired, () => on);
+    on = null;
+    await a.handOverLinks(50);
+    const asked = b.bringHere(c.id);
+    await Bun.sleep(300);
+    on = b;
+    await dialingComputer(paired, () => on);
+    expect(await asked).toBe(true);
+    const never = await pair(f.owner.id, "Never on");
+    const from = Date.now();
+    expect(await b.bringHere(never.machineId)).toBe(false);
+    expect(Date.now() - from).toBeLessThan(1_000);
+  });
+
+  test("a link asked over: only with the setting on both sides, once a minute, never from who watches or amid a request", async () => {
+    const off = await two({});
+    const first = await dialingComputer(await pair(), () => off.a);
+    first.upAMinute();
+    expect(await off.b.bringHere(first.id)).toBe(false);
+    // Nor honoured, when a process with it on asks.
+    const asks = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "asks", handsOver: true });
+    hubs.push(asks);
+    expect(await asks.bringHere(first.id)).toBe(false);
+    expect(first.closes).toEqual([]);
+    await off.a.stop();
+    expect(first.closes.map((x) => x.code)).toEqual([1001]);
+    for (const hub of hubs.splice(0)) await hub.stop();
+    await f.machineHub?.stop();
+    await f.close();
+
+    const { a, b } = await two();
+    let on = a;
+    let watched = true;
+    a.setBrowserHooks({ watched: () => watched });
+    const c = await dialingComputer(await pair(), () => on, { exec: () => "hang" });
+    on = b;
+    // Just connected there.
+    watched = false;
+    expect(await b.bringHere(c.id)).toBe(false);
+    c.upAMinute();
+    watched = true;
+    expect(await b.bringHere(c.id)).toBe(false);
+    watched = false;
+    // One without the setting asks for nothing.
+    const plain = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "plain" });
+    hubs.push(plain);
+    expect(await plain.bringHere(c.id)).toBe(false);
+    expect(c.closes).toEqual([]);
+    const stop = new AbortController();
+    const command = a.call(
+      c.id,
+      { op: "exec", command: "make", timeoutSeconds: 60, stream: false },
+      { signal: stop.signal },
+    );
+    await until(() => c.links[0]?.sent.some((s) => s.type === "request") === true, "the command");
+    expect(await b.bringHere(c.id)).toBe(false);
+    expect(c.closes).toEqual([]);
+    // It ends while another view asks: the link comes, for everyone who asked.
+    const asked = [b.bringHere(c.id), b.bringHere(c.id)];
+    await Bun.sleep(100);
+    stop.abort();
+    await command;
+    expect(await Promise.all(asked)).toEqual([true, true]);
+    expect(b.isLocal(c.id)).toBe(true);
+    expect(c.closes.map((x) => x.code)).toEqual([1012]);
+    // And back, not within the minute.
+    on = a;
+    expect(await a.bringHere(c.id)).toBe(false);
+    expect(b.isLocal(c.id)).toBe(true);
+    c.upAMinute();
+    expect(await a.bringHere(c.id)).toBe(true);
+  }, 20_000);
 });

@@ -35,6 +35,13 @@ export function fitTiles(
   return { columns: best.columns, width: Math.floor(best.width), height: Math.floor(best.height) };
 }
 
+/**
+ * A phone-wide stage's square tiles, `gap` apart: two columns at least while it is wider than tall, and one under the
+ * other when it is taller (two tiles side by side there would leave most of it empty).
+ */
+export const fitSquares = (box: { width: number; height: number }, count: number, gap: number): TileFit =>
+  fitTiles(box, count, { ratio: 1, gap, minColumns: box.height > box.width ? 1 : 2 });
+
 /** At most `cap` tiles: past it, the last place goes to a "+N" tile standing for the rest. */
 export function capTiles<T>(list: readonly T[], cap: number): { shown: T[]; more: T[] } {
   return list.length > cap
@@ -45,4 +52,17 @@ export function capTiles<T>(list: readonly T[], cap: number): { shown: T[]; more
 /** Raised hands, in the order they went up. */
 export function raisedHands<T extends { hand: number | null }>(members: readonly T[]): T[] {
   return members.filter((m) => m.hand !== null).sort((a, b) => (a.hand ?? 0) - (b.hand ?? 0));
+}
+
+/**
+ * Who shares a screen, in the order they started, the newest last: `before`'s order kept for those still sharing, the
+ * ones who just started after them. Mine counts too: what I share takes my stage, as a meeting app shows the presenter.
+ */
+export function screenOrder(
+  before: readonly string[],
+  members: readonly { identity: string; screenOn: boolean }[],
+): string[] {
+  const sharing = new Set(members.filter((m) => m.screenOn).map((m) => m.identity));
+  const kept = before.filter((id) => sharing.has(id));
+  return [...kept, ...[...sharing].filter((id) => !kept.includes(id))];
 }

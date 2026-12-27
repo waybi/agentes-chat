@@ -13,7 +13,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
-import { AgentWho } from "@/components/AgentAvatar";
+import { AgentWho, PersonWho } from "@/components/AgentAvatar";
 
 /**
  * Minimal toasts in the design language (glass, overlay shadow, icon + words, the tone's soft glow from the right).
@@ -36,19 +36,23 @@ export interface Toast {
 }
 
 /**
- * An agent named in a toast. Toasts draw outside the workspace (no directory there), so the caller hands its look.
+ * Who a toast names, an agent (its look) or a person (`person`, with their photo when they have one). Toasts draw outside
+ * the workspace (no directory there), so the caller hands the face.
  */
 export interface ToastWho {
   name: string;
   appearance?: AgentAppearance;
+  person?: { image?: string | null };
 }
 
-/** Words for a toast: plain, or naming an agent (`who`), drawn with its face before its name. */
+/** Words for a toast: plain, or naming someone (`who`), drawn with their face before their name. */
 export type ToastText = string | { text: string; who: ToastWho };
 
 export interface ToastAction {
   label: string;
   run: () => void;
+  /** The only way back for this one thing: the same words said of another don't take its toast away. */
+  keeps?: true;
 }
 
 interface ToastApi {
@@ -72,6 +76,14 @@ export const TOAST_MS = 6000;
 let nextId = 1;
 /** A toast's exit (`--dur-fast`). */
 const LEAVE_MS = 140;
+/** The check is for what was done; a neutral toast only tells. */
+const TONE_ICON: Record<Toast["tone"], IconName> = {
+  success: "check",
+  info: "check",
+  warning: "alert",
+  error: "alert",
+  neutral: "info",
+};
 
 /** A tiny store so non-React code (the QueryClient) can raise toasts. */
 export function createToastStore() {
@@ -100,7 +112,7 @@ export function createToastStore() {
         ...(actions.length > 0 ? { actions } : {}),
       };
       // The same words replace the older one ("Salvo" after "Salvo": the newest detail and Desfazer).
-      toasts = [...toasts.filter((t) => t.text !== text), toast].slice(-3);
+      toasts = [...toasts.filter((t) => t.text !== text || t.actions?.some((a) => a.keeps)), toast].slice(-3);
       emit();
       setTimeout(() => {
         toasts = toasts.map((t) => (t.id === toast.id ? { ...t, leaving: true } : t));
@@ -175,7 +187,7 @@ export function ToastProvider({
               role={toast.tone === "error" ? "alert" : "status"}
               data-leaving={toast.leaving || undefined}
             >
-              <Icon name={toast.icon ?? (toast.tone === "error" || toast.tone === "warning" ? "alert" : "check")} />
+              <Icon name={toast.icon ?? TONE_ICON[toast.tone]} />
               {/* Actions that don't fit beside the words go under them, the × stays beside the first line. */}
               <span className="ac-actline">
                 <span className="ac-toast__text">
@@ -235,7 +247,7 @@ export const toastLifts = (heights: readonly number[]) =>
   heights.map((_, i) => ({ y: heights.slice(i + 1).reduce((sum, h) => sum + h, 0), n: heights.length - 1 - i }));
 
 /**
- * A toast's words, a command or a setting in them as code; the agent it names with its face before the name
+ * A toast's words, a command or a setting in them as code; the agent or person it names with their face before the name
  * (`.ac-who`), as in the conversation.
  */
 function ToastWords({ toast }: { toast: Toast }) {
@@ -246,6 +258,8 @@ function ToastWords({ toast }: { toast: Toast }) {
       {splitAtNames(toast.text, [who.name]).map((part, i) =>
         typeof part === "string" ? (
           codeAndBold(part, `w${i}`)
+        ) : who.person ? (
+          <PersonWho key="who" name={who.name} image={who.person.image} />
         ) : (
           <AgentWho key="who" name={who.name} appearance={who.appearance} />
         ),

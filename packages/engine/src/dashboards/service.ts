@@ -1,4 +1,5 @@
 import { and, type Database, desc, type Executor, eq, inArray, isNull, lt, ne, schema, sql } from "@agenteschat/db";
+import { sameLook, validateWidgetLook, type WidgetLook, widgetLookOf } from "@agenteschat/ui/widgets/look";
 import {
   clipText,
   DASHBOARDS_MAX,
@@ -39,10 +40,18 @@ import {
   requireWidget,
   viewerOf,
 } from "./access";
+import { widgetAllows } from "./allow";
 import { publishDashboardChanged, publishWidgetChanged, widgetEvent } from "./events";
 import { forgetWidgetRecipe } from "./recipe-store";
-import { dropWidgetRoutine, refreshWidgetNow, syncWidgetRoutine } from "./refresh";
+import {
+  dropWidgetRoutine,
+  handOverWidgetRoutine,
+  refreshWidgetNow,
+  restartOthersUpdate,
+  syncWidgetRoutine,
+} from "./refresh";
 import { mayContinueWidgetWait, widgetRunWaits } from "./refresh-fire";
+import { foldedBy } from "./refresh-ledger";
 import {
   type AgentMaker,
   type ConfirmWidgetInput,
@@ -73,8 +82,11 @@ import {
   WIDGET_FAILURES,
   WIDGET_PROMPT_MAX,
   WIDGET_TITLE_MAX,
+  type WidgetAllowView,
   type WidgetDetailView,
   type WidgetFormat,
+  type WidgetLastRunView,
+  type WidgetPressView,
   type WidgetRow,
   type WidgetSchedule,
   type WidgetSize,
@@ -284,6 +296,8 @@ function toWidgetView(
   wait: WidgetWaitView | null,
   lastFailureCode: string | null = null,
   step: WidgetStepView | null = null,
+  last: LastSlot | null = null,
+  allow: WidgetAllowView[] = [],
 ): WidgetView {
   const schedule: WidgetSchedule = isWidgetSchedule(row.schedule) ? row.schedule : "manual";
   const status: WidgetStatus = isStatus(row.status) ? row.status : "building";
@@ -296,6 +310,7 @@ function toWidgetView(
     format: isWidgetFormat(row.format) ? row.format : "auto",
     kind: isWidgetKind(row.kind) ? row.kind : null,
     spec: row.spec ? widgetSpecOf(row.spec) : null,
+    look: widgetLookOf(row.look),
     sources: row.sources,
     layout: { position: row.position, w: fitWidth(row.w), h: fitHeight(row.h) },
     schedule,
@@ -307,6 +322,7 @@ function toWidgetView(
             code: row.failureCode ?? WIDGET_FAILURES.error,
             detail: row.failureDetail ?? null,
             ...(row.failureCode === "failing" && lastFailureCode ? { cause: lastFailureCode } : {}),
+            ...(allow.length > 0 ? { allow } : {}),
           }
         : null,
     wait: status === "building" || status === "updating" ? wait : null,
@@ -323,9 +339,29 @@ function toWidgetView(
     draft: row.draft,
     lastCostUsd: lastCostNano && lastCostNano > 0 ? lastCostNano / 1e9 : null,
     step: status === "building" || status === "updating" ? step : null,
+    lastRun: lastRunOf(row, status, last),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
+}
+
+/** A widget routine's latest slot (`routine_runs`), as `widgetViews` reads it. */
+type LastSlot = { status: string; code: string | null; createdAt: Date; finishedAt: Date | null };
+
+const PASSED = new Set(["skipped", "superseded", "missed"]);
+
+/**
+ * What its routine's latest slot says when the widget shows nothing of it: in line while the widget isn't being redone
+ * (its run not started yet), or passed without a run since it was last redone. Read fresh with every view, so it
+ * never outlives the slot that made it.
+ */
+function lastRunOf(row: WidgetRow, status: WidgetStatus, last: LastSlot | null): WidgetLastRunView | null {
+  if (!last || status === "building" || status === "updating") return null;
+  if (last.status === "queued" || last.status === "starting")
+    return { status: "queued", code: last.code, at: last.createdAt.toISOString() };
+  const at = last.finishedAt ?? last.createdAt;
+  if (!PASSED.has(last.status) || (row.refreshedAt && row.refreshedAt >= at)) return null;
+  return { status: last.status as WidgetLastRunView["status"], code: last.code, at: at.toISOString() };
 }
 
 /**
@@ -392,6 +428,23 @@ export async function widgetViews(
       );
     for (const u of last) lastFailure.set(u.widgetId, u.failureCode);
   }
+  // Each routine's latest slot: a widget that is neither being redone nor failed says what became of it.
+  const lastSlot = new Map<string, LastSlot>();
+  const quiet = [...new Set(rows.flatMap((r) => (r.routineId && r.status === "ok" ? [r.routineId] : [])))];
+  if (quiet.length > 0) {
+    for (const s of await db
+      .selectDistinctOn([routineRuns.routineId], {
+        routineId: routineRuns.routineId,
+        status: routineRuns.status,
+        code: routineRuns.code,
+        createdAt: routineRuns.createdAt,
+        finishedAt: routineRuns.finishedAt,
+      })
+      .from(routineRuns)
+      .where(inArray(routineRuns.routineId, quiet))
+      .orderBy(routineRuns.routineId, desc(routineRuns.createdAt), desc(routineRuns.id)))
+      lastSlot.set(s.routineId, s);
+  }
   const busy = rows.flatMap((r) =>
     r.routineId && (r.status === "building" || r.status === "updating") ? [r.routineId] : [],
   );
@@ -403,6 +456,7 @@ export async function widgetViews(
       .filter((r) => r.routineId && (r.status === "building" || r.status === "updating"))
       .map(async (r) => steps.set(r.id, await widgetStep(db, r.orgId, r, viewer?.userId ?? null))),
   );
+  const allows = await widgetAllows(db, rows, viewer ?? null);
   const who = viewer?.membership ? { userId: viewer.userId, membership: viewer.membership } : null;
   return Promise.all(
     rows.map(async (r) => {
@@ -428,6 +482,8 @@ export async function widgetViews(
         wait,
         lastFailure.get(r.id) ?? null,
         steps.get(r.id) ?? null,
+        r.routineId ? (lastSlot.get(r.routineId) ?? null) : null,
+        allows.get(r.id),
       );
     }),
   );
@@ -1024,6 +1080,13 @@ function scheduleOf(raw: unknown): WidgetSchedule {
   return raw;
 }
 
+/** A look as given (null: the standard look), or a 400 that says what a look is. */
+function lookOf(raw: unknown): WidgetLook | null {
+  const checked = validateWidgetLook(raw);
+  if (!checked.ok) throw new ValidationError(checked.error, DASHBOARD_ERRORS.invalidLook);
+  return checked.look;
+}
+
 function sizeOf(raw: unknown): WidgetSize | undefined {
   if (raw === undefined) return undefined;
   if (!isWidgetSize(raw)) throw new ValidationError("Unknown size");
@@ -1119,7 +1182,11 @@ export async function insertWidget(
     createdByRunId?: string | null;
     routineCreatorUserId?: string | null;
     titleSetByUser?: boolean;
+    /** How it is drawn (ADR 0324): an agent's choice, checked here. */
+    look?: WidgetLook | null;
     draft?: boolean;
+    /** Its instructions hold words that aren't only its creator's: its updates serve nobody's own things. */
+    othersWords?: boolean;
   },
 ): Promise<WidgetRow> {
   const { orgId } = input;
@@ -1131,12 +1198,15 @@ export async function insertWidget(
     if (!checked.ok) throw new ValidationError(checked.error);
     spec = checked.spec;
   }
+  const look = lookOf(input.look);
   const format: WidgetFormat = isWidgetFormat(input.format) ? input.format : "auto";
   const schedule = draft ? "manual" : scheduleOf(input.schedule);
   const layout = sizeToLayout(input.size ?? defaultSize(format === "auto" ? (spec?.kind ?? null) : format));
   const at = nowOf(deps);
   // Never the ask itself: its agent names it on its first build (ADR 0135 §17).
   const title = widgetTitle(input.title);
+  const creator = input.routineCreatorUserId ?? input.createdByUserId ?? board.ownerUserId;
+  const writer = input.othersWords ? null : (input.createdByUserId ?? creator);
   const row = await deps.db.transaction(async (tx) => {
     // One insert at a time per board, so two can't both take its last place.
     await tx.execute(sql`select id from dashboards where id = ${board.id}::uuid for update`);
@@ -1156,6 +1226,7 @@ export async function insertWidget(
         format,
         kind: spec ? spec.kind : format === "auto" ? null : format,
         spec: spec ? (spec as unknown as Record<string, unknown>) : null,
+        look: look as Record<string, unknown> | null,
         sources: (input.sources ?? []).slice(0, 20),
         position: fill.next,
         w: layout.w,
@@ -1167,6 +1238,8 @@ export async function insertWidget(
         status: spec ? "ok" : "building",
         sourceMessageId: input.sourceMessageId ?? null,
         createdByUserId: input.createdByUserId,
+        promptBy: writer ? [writer] : [],
+        alertBy: writer,
         createdByRunId: input.createdByRunId ?? null,
         refreshedAt: spec ? at : null,
         createdAt: at,
@@ -1179,7 +1252,6 @@ export async function insertWidget(
   });
   await publishWidgetChanged(deps.pubsub, board, widgetEvent(row, row.status as WidgetStatus));
   if (!draft) await publishDashboardChanged(deps.pubsub, board);
-  const creator = input.routineCreatorUserId ?? input.createdByUserId ?? board.ownerUserId;
   // A scheduled widget gets its routine now; one without data gets one for its first build (ADR 0135 §4).
   const routineId = await syncWidgetRoutine(deps, orgId, row.id, {
     ...(creator ? { creatorUserId: creator } : {}),
@@ -1193,9 +1265,15 @@ export async function insertWidget(
 }
 
 /**
- * Title, instructions, schedule, alert (its recipient becomes the person who changed it), size, or another board the
- * person edits (editors). A schedule change goes through `syncWidgetRoutine`. Whoever writes its instructions or
- * moves it becomes its person (`createdByUserId`).
+ * Title, instructions, schedule, alert (its recipient becomes the person who changed it), size, look (kept from then
+ * on, ADR 0324 §2), or another board the person edits (editors). A schedule change goes through `syncWidgetRoutine`.
+ * Whoever writes its instructions, gives it to another agent or moves it becomes its person (`createdByUserId`) and its
+ * routine's creator: it runs as them, so the agent must be one they talk to. Its alert's condition is words to the agent
+ * too, so only from someone who may talk to it, and it keeps its person. Who wrote what is kept (`promptBy`, `alertBy`):
+ * with words of anyone else than who it runs as, an update serves nobody's own things (`mixedWords`). A schedule asks
+ * the agent again and again: only who may talk to it sets one, as for a pin.
+ * `byAgent`: an agent writes it for them, over the words it read (`foldedBy`); `alone`: no one else's reached its run
+ * (`onlyTheirWords`).
  */
 export async function updateWidget(
   deps: DashboardDeps,
@@ -1203,12 +1281,14 @@ export async function updateWidget(
   orgId: string,
   widgetId: string,
   patch: UpdateWidgetInput,
+  byAgent?: { alone: boolean },
 ): Promise<WidgetView> {
   const { widget, board, membership, viewer } = await requireWidget(deps.db, actorId, orgId, widgetId, "edit");
   // A draft changes only by being tested again or confirmed (ADR 0135 §16).
   if (widget.draft) throw new NotFoundError("Widget not found", DASHBOARD_ERRORS.widgetNotFound);
   const set: Partial<typeof dashboardWidgets.$inferInsert> = {};
   let routineChanged = false;
+  let alertWords = false;
   if (patch.title !== undefined) {
     const title = widgetTitle(patch.title);
     if (!title) throw new ValidationError("A widget needs a title", DASHBOARD_ERRORS.titleRequired);
@@ -1226,20 +1306,31 @@ export async function updateWidget(
       // talk to it (ADR 0085).
       await requireReachableAgent(deps.db, orgId, patch.agentId ?? widget.agentId, actorId, membership);
       set.prompt = prompt;
+      set.promptBy = !byAgent ? [actorId] : byAgent.alone ? foldedBy(widget, actorId) : [];
       routineChanged = true;
     }
   }
   if (patch.schedule !== undefined) {
     const schedule = scheduleOf(patch.schedule);
     if (schedule !== widget.schedule) {
-      if (schedule !== "manual" && widget.schedule === "manual") await assertScheduledRoom(deps.db, orgId, widget.id);
+      if (schedule !== "manual") {
+        await requireReachableAgent(deps.db, orgId, patch.agentId ?? widget.agentId, actorId, membership);
+        if (widget.schedule === "manual") await assertScheduledRoom(deps.db, orgId, widget.id);
+      }
       set.schedule = schedule;
       routineChanged = true;
     }
   }
   if (patch.alert !== undefined) {
     set.alertEnabled = patch.alert.enabled === true;
-    set.alertCondition = alertCondition(patch.alert.condition);
+    const condition = alertCondition(patch.alert.condition);
+    // Written only when it changes, with its writer: the condition is words to its agent, as its instructions are.
+    if (condition !== widget.alertCondition) {
+      if (condition) await requireReachableAgent(deps.db, orgId, patch.agentId ?? widget.agentId, actorId, membership);
+      set.alertCondition = condition;
+      set.alertBy = byAgent?.alone === false ? null : actorId;
+      alertWords = condition !== "";
+    }
     // Who hears it: whoever turned it on or last changed it (ADR 0135 §6).
     set.alertUserId = patch.alert.enabled ? actorId : null;
   }
@@ -1248,6 +1339,12 @@ export async function updateWidget(
     const layout = sizeToLayout(size);
     set.w = layout.w;
     set.h = layout.h;
+  }
+  if (patch.look !== undefined) {
+    // A person's look stays: its agent never changes it again (ADR 0324 §2), even when it is the standard one.
+    const look = lookOf(patch.look);
+    if (!sameLook(look, widgetLookOf(widget.look))) set.look = look as Record<string, unknown> | null;
+    if (!widget.lookSetByUser) set.lookSetByUser = true;
   }
   if (patch.agentId !== undefined && patch.agentId !== widget.agentId) {
     await requireReachableAgent(deps.db, orgId, patch.agentId, actorId, membership);
@@ -1259,15 +1356,21 @@ export async function updateWidget(
     target = (await requireDashboard(deps.db, actorId, orgId, patch.dashboardId, "edit")).board;
     const fill = await boardFill(deps.db, target);
     if (fill.count >= WIDGETS_PER_DASHBOARD_MAX) throw tooManyWidgets();
+    if (widget.createdByUserId !== actorId && (widget.routineId || widget.schedule !== "manual"))
+      await requireReachableAgent(deps.db, orgId, patch.agentId ?? widget.agentId, actorId, membership);
     set.dashboardId = target.id;
     set.position = fill.next;
     routineChanged = true;
   }
   if (Object.keys(set).length === 0) return widgetView(deps.db, widget, viewer);
   // New instructions, or a board its people may not see, are this person's: the widget is theirs from now on, so its
-  // right hand builds think with their AI, never with the AI of who made it (ADR 0137 §11).
-  if ((set.prompt !== undefined || set.agentId !== undefined || target) && widget.createdByUserId !== actorId)
+  // updates reach what they reach and its right hand builds think with their AI, never as who made it (ADR 0137 §11).
+  const takes = set.prompt !== undefined || set.agentId !== undefined || target !== null;
+  if (takes) {
     set.createdByUserId = actorId;
+    // What someone else wrote stays theirs, so its updates serve nobody's own things (`mixedWords`).
+    if (!set.promptBy && !widget.promptBy) set.promptBy = widget.createdByUserId ? [widget.createdByUserId] : [];
+  }
   const at = nowOf(deps);
   const updated = await deps.db.transaction(async (tx) => {
     const [row] = await tx
@@ -1275,11 +1378,12 @@ export async function updateWidget(
       .set({ ...set, updatedAt: at })
       .where(and(eq(dashboardWidgets.orgId, orgId), eq(dashboardWidgets.id, widget.id)))
       .returning();
+    if (takes && row) await handOverWidgetRoutine(tx, row, actorId);
     if (set.prompt !== undefined || set.agentId !== undefined || target) await forgetWidgetRecipe(tx, widget);
     else if (
       patch.alert &&
       (set.alertEnabled !== widget.alertEnabled ||
-        set.alertCondition !== widget.alertCondition ||
+        set.alertCondition !== undefined ||
         set.alertUserId !== widget.alertUserId)
     ) {
       // Turning a rule off and on between readings starts a new watch, keeping the same measurements.
@@ -1293,13 +1397,7 @@ export async function updateWidget(
   });
   let row = updated ?? widget;
   if (routineChanged && (row.routineId || row.schedule !== "manual")) {
-    // A new agent's routine is the person's who handed it over: its runs answer to them, as a new widget's would.
-    const routineId = await syncWidgetRoutine(
-      deps,
-      orgId,
-      row.id,
-      set.agentId !== undefined ? { creatorUserId: actorId } : undefined,
-    );
+    const routineId = await syncWidgetRoutine(deps, orgId, row.id);
     if (routineId !== row.routineId) {
       const [synced] = await deps.db
         .update(dashboardWidgets)
@@ -1308,6 +1406,10 @@ export async function updateWidget(
         .returning();
       row = synced ?? row;
     } else row = await loadWidgetRow(deps.db, row.id);
+  }
+  if (takes || alertWords) {
+    await restartOthersUpdate(deps, orgId, row, actorId);
+    row = await loadWidgetRow(deps.db, row.id);
   }
   const status = row.status as WidgetStatus;
   if (target) {
@@ -1529,7 +1631,7 @@ export async function getWidget(
 /**
  * The tool call the widget's refresh run is in: the latest step of its routine's unfinished run, when that is a call
  * (a result or a model round after it means it is thinking: null). A call in a person's own connection is only for
- * that person, the routine's creator: anyone else reads it thinking. No access check: callers check.
+ * that person, who the run works as: anyone else reads it thinking. No access check: callers check.
  */
 async function widgetStep(
   db: Executor,
@@ -1543,7 +1645,8 @@ async function widgetStep(
       kind: agentRunSteps.kind,
       data: agentRunSteps.data,
       at: agentRunSteps.createdAt,
-      creator: routines.createdByUserId,
+      // A change request runs as who asked it, any other run as the routine's creator.
+      creator: sql<string | null>`coalesce(${routineRuns.event}->>'byUserId', ${routines.createdByUserId}::text)`,
     })
     .from(agentRunSteps)
     .innerJoin(routineRuns, eq(routineRuns.agentRunId, agentRunSteps.runId))
@@ -1568,6 +1671,15 @@ async function widgetStep(
   };
 }
 
+/** A press as its history row keeps it (ADR 0324 §5), or null for an agent's update. */
+function pressOf(raw: unknown, by: { id: string; name: string } | null): WidgetPressView | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.button === "string") return { by, button: r.button };
+  if (typeof r.check === "string") return { by, check: r.check, done: r.done === true };
+  return null;
+}
+
 /** A widget's latest updates, newest first (at most `WIDGET_HISTORY_KEPT`). No access check: callers check. */
 export async function widgetHistory(
   db: Executor,
@@ -1576,13 +1688,14 @@ export async function widgetHistory(
   limit = WIDGET_HISTORY_KEPT,
 ): Promise<WidgetUpdateView[]> {
   const rows = await db
-    .select()
+    .select({ update: dashboardWidgetUpdates, byName: users.name })
     .from(dashboardWidgetUpdates)
+    .leftJoin(users, eq(users.id, dashboardWidgetUpdates.pressedByUserId))
     .where(and(eq(dashboardWidgetUpdates.orgId, orgId), eq(dashboardWidgetUpdates.widgetId, widgetId)))
     .orderBy(desc(dashboardWidgetUpdates.createdAt), desc(dashboardWidgetUpdates.id))
     .limit(Math.max(1, Math.min(limit, WIDGET_HISTORY_KEPT)));
   return rows.map(
-    (r): WidgetUpdateView => ({
+    ({ update: r, byName }): WidgetUpdateView => ({
       id: r.id,
       at: r.createdAt.toISOString(),
       status: r.status === "failed" ? "failed" : "ok",
@@ -1591,6 +1704,7 @@ export async function widgetHistory(
       failureCode: r.failureCode,
       change: r.change,
       costUsd: r.costNanoUsd > 0 ? r.costNanoUsd / 1e9 : null,
+      press: pressOf(r.press, r.pressedByUserId && byName ? { id: r.pressedByUserId, name: byName } : null),
     }),
   );
 }

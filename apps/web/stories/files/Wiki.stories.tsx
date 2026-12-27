@@ -4,7 +4,7 @@ import type { WikiView } from "@agenteschat/client/lib/wiki-scene";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { ADA_ID, ATLAS_ID, type FakeState, ORG_ID } from "../../test/fake-api";
-import { dialogOpen, press } from "../plays";
+import { dialogOpen, openMenu, press } from "../plays";
 import { filesScreen as screen } from "./page";
 
 const meta = {
@@ -47,6 +47,51 @@ export const Article: StoryObj = {
   ...screen(`${wiki}/overview`, {}),
   parameters: { layout: "fullscreen", covers: { route: "/org/$orgId/wiki/$slug" } },
 };
+
+function diagram(lines: string[], scrolls = false): StoryObj {
+  return screen(`${wiki}/overview`, {
+    prepare: async (api) => {
+      const article = await api.wiki.get(ORG_ID, "overview");
+      await api.wiki.update(ORG_ID, "overview", {
+        baseVersion: article.version,
+        body: ["```mermaid", ...lines, "```"].join("\n"),
+      });
+    },
+    play: async () => {
+      const image = await page().findByRole("img", { name: "Diagram" }, { timeout: 10000 });
+      await expect(image).toBeVisible();
+      if (scrolls && image instanceof HTMLImageElement) {
+        await image.decode();
+        const card = image.parentElement;
+        if (!card) throw new Error("Missing preview card");
+        await expect(card.scrollWidth).toBeGreaterThan(card.clientWidth);
+        await expect(card.scrollHeight).toBeGreaterThan(card.clientHeight);
+        await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+      }
+    },
+  });
+}
+
+export const DiagramPreview = diagram([
+  "flowchart TB",
+  "  Draft --> Review --> Revisions --> Approval --> Publish --> Notify",
+  "  Review --> Verify[Verify documentation and screenshots] --> Approval",
+  "  Publish --> Archive[Archive the previous release]",
+]);
+
+/** The card scrolls in both directions without widening the article. */
+const reviews = ["Desktop", "Mobile", "Accessibility", "Security", "Performance", "Documentation"];
+export const LargeDiagram = diagram(
+  [
+    "flowchart LR",
+    ...reviews.flatMap((area) => [
+      `  ${area}[${area} review] --> ${area}Check[Check the release candidate]`,
+      `  ${area}Check --> ${area}Fix[Resolve outstanding findings] --> ${area}Test[Repeat the affected checks]`,
+      `  ${area}Test --> ${area}Sign[Record the review outcome] --> Publish[Publish release notes]`,
+    ]),
+  ],
+  true,
+);
 
 /** A page opened for editing. */
 export const Editing: StoryObj = screen(`${wiki}/overview`, {
@@ -229,8 +274,21 @@ export const MapPagePanel: StoryObj = screen(wiki, {
   play: async () => {
     await press(/^(Graph|See the graph)/);
     await page().findByRole("img", { name: "Town with 40 pages" }, { timeout: 5000 });
+    // A `<summary>`, which has no button role.
+    await userEvent.click(await page().findByText("Live", {}, { timeout: 5000 }));
     await press(/Atlas read Product overview/);
     await page().findByRole("button", { name: "Open page" }, { timeout: 5000 });
+  },
+});
+
+/** The scenes that are not in sight, in the map's ⋯. */
+export const MapMoreScenes: StoryObj = screen(wiki, {
+  state: viewing("brain"),
+  prepare: manyPages,
+  play: async () => {
+    await press(/^(Graph|See the graph)/);
+    await page().findByRole("img", { name: "Brain with 40 pages" }, { timeout: 5000 });
+    await openMenu("Map view");
   },
 });
 
@@ -257,7 +315,7 @@ export const NoMatch: StoryObj = screen(wiki, {
       .findAllByRole("searchbox", { name: "Search pages" }, { timeout: 5000 })
       .catch(() => page().findAllByPlaceholderText("Search pages"));
     await userEvent.type(search as HTMLElement, "zzzz-nothing");
-    await expect(await page().findByText("No page with that name.", {}, { timeout: 5000 })).toBeVisible();
+    await expect(await page().findByText(/^Nothing found for/, {}, { timeout: 5000 })).toBeVisible();
   },
 });
 
@@ -291,18 +349,19 @@ export const Trash: StoryObj = screen(wiki, {
     // On a phone the trash is in the pages drawer, out of reach while it is closed.
     await openPagesDrawer();
     await press(/Trash/);
-    await expect((await page().findAllByText(/Trash/, {}, { timeout: 5000 }))[0]).toBeVisible();
+    // By its heading: on a phone the drawer's own Trash slides out of sight as this page comes in.
+    await expect(await page().findByRole("heading", { name: "Trash" }, { timeout: 5000 })).toBeVisible();
   },
 });
 
-/** Every page selected, and Delete asks to confirm. */
+/** Every page selected, and Move to trash asks to confirm. */
 export const DeleteSelected: StoryObj = screen(wiki, {
   play: async () => {
     await openPagesDrawer();
     await press("Select");
     await userEvent.click(await page().findByRole("checkbox", { name: "Select all" }, { timeout: 5000 }));
-    const bar = await page().findByRole("toolbar", { name: /selected$/ }, { timeout: 5000 });
-    await userEvent.click(await within(bar).findByRole("button", { name: "Delete" }));
+    const bar = await page().findByRole("toolbar", { name: "Selection" }, { timeout: 5000 });
+    await userEvent.click(await within(bar).findByRole("button", { name: "Move to trash" }));
     await dialogOpen();
   },
 });

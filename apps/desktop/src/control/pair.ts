@@ -8,7 +8,7 @@ import { normalizeUserCode } from "@agenteschat/client/lib/machines";
 import type { Host } from "../host/types";
 import { siteApi } from "./devices";
 import { appServer, homeServer, type ServerWorkspaces } from "./server";
-import { type DesktopStore, isPairedHome, isUnpairedHome, type Snapshot } from "./store";
+import { type DesktopStore, isPairedHome, isRefusedHome, isUnpairedHome, type Snapshot } from "./store";
 import { connect, type PairTools, whenPaired } from "./this-mac";
 
 /** A workspace this computer could work for: offered once after sign-in, and listed in Preferences. */
@@ -21,6 +21,8 @@ export interface PairTarget {
 
 /** What a pair link's server says about it (`pair_link_info`); `computer`: this computer's own name, when known. */
 export interface LinkInfo {
+  /** The workspace's id; null from a server that doesn't say it. */
+  orgId: string | null;
   org: string;
   by: string;
   kind: "computer" | "server";
@@ -44,6 +46,9 @@ export function parsePairLink(raw: string): { server: string; code: string } | n
   const code = normalizeUserCode(fields.get("link") ?? "");
   return server && code.length === 8 ? { server, code } : null;
 }
+
+/** Until every running home reports its pairing, a connected workspace might look like a new one. */
+export const pairingKnown = (snap: Snapshot) => snap.loaded && !snap.homes.some((home) => home.running && !home.status);
 
 /**
  * The workspaces this computer could work for and doesn't yet: signed in there, on a server where agents may work
@@ -79,7 +84,7 @@ export function nextOffer(
   snap: Snapshot,
   offered: readonly string[],
 ) {
-  if (!before || !snap.loaded || snap.homes.some((h) => h.running && !h.status)) return null;
+  if (!before || !pairingKnown(snap)) return null;
   const had = signedIn(before);
   return unpairedWorkspaces(list, snap).find((t) => !had.has(targetKey(t)) && !offered.includes(targetKey(t))) ?? null;
 }
@@ -95,6 +100,13 @@ export async function pairWithSession(host: Host, store: DesktopStore, target: P
   const machine = await siteApi(host, target.server).machines.confirmDevice(target.orgId, userCode, {});
   return machine.id;
 }
+
+/** This computer works for the link's workspace already (a home the server didn't refuse): nothing to ask it again. */
+export const worksFor = (snap: Snapshot, server: string, orgId: string | null) =>
+  orgId !== null &&
+  snap.homes.some(
+    (h) => isPairedHome(h) && !isRefusedHome(h) && homeServer(h) === server && h.status?.org?.id === orgId,
+  );
 
 /** How a link pairing ended badly: `pair.failed`'s code. */
 export type LinkFailure = "expired" | "denied" | "network" | "internal" | "link_invalid";

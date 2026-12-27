@@ -1,6 +1,15 @@
 import { createMemoryPubSub } from "@agenteschat/adapters";
 import { and, eq, inArray, isNull, schema } from "@agenteschat/db";
 import { LOCALE_CODES } from "@agenteschat/i18n/locale";
+import { ownDomainAllowed } from "../agent-mail/addresses";
+import {
+  addOwnDomain,
+  checkNewDomain,
+  checkOwnDomain,
+  getOwnDomain,
+  removeOwnDomain,
+  setOwnDomainInUse,
+} from "../agent-mail/domains";
 import { releaseAccountAgents } from "../ai-accounts/agents";
 import { planKeyFallbackOn, setPlanKeyFallback } from "../ai-accounts/fallback";
 import { endCover, getMyCovers, setMyCover } from "../approval-covers";
@@ -19,7 +28,19 @@ import { getRightHandApprovals, setRightHandApprovals } from "../right-hand-appr
 import { getSandboxSettings, updateSandboxSettings } from "../sandbox";
 import type { ToolContext } from "../tools/types";
 import type { ActionDeps, WorkspaceAction } from "../workspace-actions";
-import { fromTo, idRef, obj, oneNamed, personNamed, pickOf, rolesNamed, same, str, words } from "./shared";
+import {
+  AlreadySoError,
+  fromTo,
+  idRef,
+  obj,
+  oneNamed,
+  personNamed,
+  pickOf,
+  rolesNamed,
+  same,
+  str,
+  words,
+} from "./shared";
 
 const { approvals, machineAccounts, machines, organizationInviteLinks, organizations, providerCredentials, users } =
   schema;
@@ -68,7 +89,7 @@ const aiKeyAction: WorkspaceAction = {
     const [row] = await deps.db.select().from(providerCredentials).where(eq(providerCredentials.id, id));
     if (!row) throw new NotFoundError("The key is gone", "action.target_gone");
     const before = await defaultOf(deps, orgId, row.provider);
-    if (before === id) throw new ValidationError(`${row.label} already is the default`);
+    if (before === id) throw new AlreadySoError(`${row.label} already is the default`);
     await makeDefaultCredential(deps.db, actorId, orgId, id);
     return {
       target: { type: "workspace", id, title: row.label },
@@ -176,7 +197,7 @@ const planSettingsAction: WorkspaceAction = {
     const p = { db: deps.db, pubsub: deps.pubsub };
     if (op === "key_fallback") {
       const before = await planKeyFallbackOn(deps.db, orgId);
-      if (before === input.on) throw new ValidationError("It already is like that");
+      if (before === input.on) throw new AlreadySoError("It already is like that");
       await setPlanKeyFallback(deps.db, actorId, orgId, input.on);
       return {
         target: { type: "workspace", id: orgId, title: await orgName(deps, orgId) },
@@ -202,7 +223,7 @@ const planSettingsAction: WorkspaceAction = {
       return { target, words: words({ name, variant: op }), final: true };
     }
     const before = await servesOf(deps, orgId, id);
-    if (before === input.serves) throw new ValidationError("It already is like that");
+    if (before === input.serves) throw new AlreadySoError("It already is like that");
     await setAccountServes(p, actorId, orgId, id, input.serves);
     return {
       target,
@@ -371,7 +392,7 @@ const rightHandApprovalsAction: WorkspaceAction = {
     };
     const now = await getRightHandApprovals(deps.db, actorId, orgId);
     const before = pickOf(now as unknown as Record<string, unknown>, patch);
-    if (same(before, patch)) throw new ValidationError("It already is like that");
+    if (same(before, patch)) throw new AlreadySoError("It already is like that");
     await setRightHandApprovals(deps, actorId, orgId, patch);
     return {
       target: { type: "person", id: actorId },
@@ -502,7 +523,7 @@ const accentAction: WorkspaceAction = {
       .from(organizations)
       .where(eq(organizations.id, orgId));
     const accent = (input.accent as string | null) ?? null;
-    if ((org?.accent ?? null) === accent) throw new ValidationError("It already is like that");
+    if ((org?.accent ?? null) === accent) throw new AlreadySoError("It already is like that");
     await setOrgAccent(deps, actorId, orgId, accent);
     return {
       target: { type: "workspace", id: orgId, title: org?.name ?? "" },
@@ -564,7 +585,7 @@ const usageLimitsAction: WorkspaceAction = {
     if (str(input.userId)) next.people[str(input.userId)] = usd(input.usd) ?? null;
     if (input.on_limit === "block" || input.on_limit === "notify") next.onLimit = input.on_limit;
     if (typeof input.warn === "boolean") next.warn = input.warn;
-    if (same(before, next)) throw new ValidationError("The limits already are like that");
+    if (same(before, next)) throw new AlreadySoError("The limits already are like that");
     await setPersonLimits(deps.db, actorId, orgId, next);
     return {
       target: { type: "workspace", id: orgId, title: await orgName(deps, orgId) },
@@ -604,7 +625,7 @@ const sandboxAction: WorkspaceAction = {
     const before = pickOf(now as unknown as Record<string, unknown>, patch);
     const saved = await updateSandboxSettings(deps.db, actorId, orgId, patch);
     const after = pickOf(saved as unknown as Record<string, unknown>, patch);
-    if (same(before, after)) throw new ValidationError("It already is like that");
+    if (same(before, after)) throw new AlreadySoError("It already is like that");
     return {
       target: { type: "workspace", id: orgId, title: await orgName(deps, orgId) },
       words: words({}),
@@ -617,6 +638,78 @@ const sandboxAction: WorkspaceAction = {
     if (!same(pickOf((await getSandboxSettings(deps.db, a.orgId)) as unknown as Record<string, unknown>, from), from))
       throw changedSince();
     await updateSandboxSettings(deps.db, actorId, a.orgId, to);
+    return undefined;
+  },
+};
+
+// ── Email ────────────────────────────────────────────────────────────────────
+
+/** What an email domain's receipt compares: which domain, and whether the agents are on it. */
+const emailDomainNow = async (deps: Pick<ActionDeps, "db">, actorId: string, orgId: string) => {
+  const own = await getOwnDomain(deps.db, actorId, orgId);
+  return { domain: own?.domain ?? null, inUse: own?.inUse ?? false };
+};
+
+const emailDomainAction: WorkspaceAction = {
+  id: "set_email_domain",
+  does: "The workspace's own domain for its agents' email addresses (ada@example.com in place of the address they came with). show: it with the DNS records it needs, and which are there. check: look for the records now. add: ask for a domain; show then gives the records to add where it is managed (in a minute at most). use: put every agent's address on it, once it is ready. stop: back to the addresses they came with. remove: let it go (its inboxes are deleted).",
+  input: {
+    type: "object",
+    properties: {
+      op: { enum: ["show", "check", "add", "use", "stop", "remove"] },
+      domain: { type: "string", minLength: 1, maxLength: 300, description: "Such as example.com (add)." },
+    },
+    required: ["op"],
+    additionalProperties: false,
+  },
+  mode: "now",
+  cardOps: ["remove"],
+  needs: "configure",
+  here: ownDomainAllowed,
+  async look(ctx, person, input) {
+    if (input.op !== "show" && input.op !== "check") return null;
+    const own = await getOwnDomain(ctx.db, person, ctx.orgId);
+    if (!own) return "This workspace has no domain of its own for its agents' email.";
+    return JSON.stringify(input.op === "check" ? await checkOwnDomain(ctx.db, person, ctx.orgId) : own);
+  },
+  async resolve(ctx, _person, input) {
+    if (!ownDomainAllowed(ctx.orgId)) return "This server gives this workspace no email domain of its own.";
+    const op = str(input.op);
+    const [row] = await ctx.db
+      .select({ domain: schema.agentMailDomains.domain })
+      .from(schema.agentMailDomains)
+      .where(eq(schema.agentMailDomains.orgId, ctx.orgId));
+    const domain = op === "add" ? str(input.domain) : row?.domain;
+    if (!domain) return op === "add" ? "Say which domain." : "This workspace has no domain of its own.";
+    if (op === "add") await checkNewDomain(domain);
+    return { input: { op, domain }, words: words({ name: domain, variant: op }) };
+  },
+  async run(deps, actorId, orgId, input) {
+    const [op, domain] = [str(input.op), str(input.domain)];
+    const before = await emailDomainNow(deps, actorId, orgId);
+    // A card may wait for days: it never touches a domain that took this one's place.
+    if (op !== "add" && before.domain !== domain) {
+      throw new NotFoundError("That domain is not the workspace's any more", "action.target_gone");
+    }
+    if (op === "add") await addOwnDomain(deps.db, actorId, orgId, domain, { later: true });
+    else if (op === "remove") await removeOwnDomain(deps.db, actorId, orgId);
+    else await setOwnDomainInUse(deps.db, actorId, orgId, op === "use");
+    const after = await emailDomainNow(deps, actorId, orgId);
+    if (same(before, after)) throw new AlreadySoError("It already is like that");
+    return {
+      target: { type: "workspace", id: orgId, title: await orgName(deps, orgId) },
+      words: words({ name: after.domain ?? domain, variant: op }),
+      before,
+      after,
+      ...(op === "remove" ? { final: true } : {}),
+    };
+  },
+  async revert(deps, actorId, a, direction, changedSince) {
+    const [from, to] = fromTo(a, direction);
+    if (!same(await emailDomainNow(deps, actorId, a.orgId), from)) throw changedSince();
+    if (!to.domain) await removeOwnDomain(deps.db, actorId, a.orgId);
+    else if (!from.domain) await addOwnDomain(deps.db, actorId, a.orgId, str(to.domain), { later: true });
+    else await setOwnDomainInUse(deps.db, actorId, a.orgId, to.inUse === true);
     return undefined;
   },
 };
@@ -679,7 +772,7 @@ const computerAction: WorkspaceAction = {
       };
     }
     const paused = op === "pause";
-    if (m.paused === paused) throw new ValidationError(`${m.name} already is ${paused ? "paused" : "running"}`);
+    if (m.paused === paused) throw new AlreadySoError(`${m.name} already is ${paused ? "paused" : "running"}`);
     await setMachinePause(
       hubDeps(deps),
       actorId,
@@ -742,7 +835,7 @@ const myProfileAction: WorkspaceAction = {
   },
   async run(deps, actorId, orgId, input) {
     const before = pickOf(await profileOf(deps, actorId, orgId), input);
-    if (same(before, input)) throw new ValidationError("It already is like that");
+    if (same(before, input)) throw new AlreadySoError("It already is like that");
     await setProfile(deps, actorId, orgId, input);
     return {
       target: { type: "person", id: actorId },
@@ -785,6 +878,7 @@ export const WORKSPACE_ADMIN_ACTIONS: readonly WorkspaceAction[] = [
   accentAction,
   usageLimitsAction,
   sandboxAction,
+  emailDomainAction,
   computerAction,
   myProfileAction,
 ];

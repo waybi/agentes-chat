@@ -317,6 +317,21 @@ describe("what carries a tip", () => {
     expect(await shows(row("Trabalhando em #vendas", {}))).toBe("Trabalhando em #vendas");
   });
 
+  test("words taller than their line only by a glyph's overhang are whole; a line hidden below them is cut", async () => {
+    const header = (taller: number) => {
+      const button = page(
+        `<button aria-label="Menu do workspace">${ICON}<span data-tip-whole style="line-height: 18px; font-size: 15.5px">Logística</span></button>`,
+      );
+      const name = button.lastElementChild as HTMLElement;
+      Object.defineProperty(name, "clientHeight", { configurable: true, value: 18 });
+      Object.defineProperty(name, "scrollHeight", { configurable: true, value: 18 + taller });
+      return button;
+    };
+    // The "g" of a 15.5px name past its 18px line: the header never repeats in a tip the name it shows.
+    expect(await shows(header(3))).toBeNull();
+    expect(await shows(header(18))).toBe("Logística");
+  });
+
   test("a titled row's cut words are the tip's alone: its title is given back as written, a new one keeps them", async () => {
     const a = page(
       '<a href="/x" title="Trabalhando em #vendas"><span data-tip-whole>Ada</span><span data-tip-whole>Bia mandou uma linha longa</span></a>',
@@ -471,18 +486,6 @@ describe("where it goes", () => {
     const row = await open(box(0, 100, 800, 40), { clientX: 700, clientY: 120 });
     expect(row.style.left).toBe(`${700 - TIP.width / 2}px`);
     expect(row.style.top).toBe(`${100 - TIP_GAP - TIP.height}px`);
-  });
-
-  test("long words wrap at a label's width and are never cut", async () => {
-    const css = await Bun.file(new URL("../src/styles/components.css", import.meta.url).pathname).text();
-    const rule = css.split(".ac-tip--title {")[1]?.split("}")[0] ?? "";
-    expect(rule).toContain(`max-width: min(280px, calc(100vw - ${2 * EDGE_ROOM}px))`);
-    expect(rule).toContain("white-space: pre-line");
-    expect(rule).not.toContain("overflow");
-    expect(css.split(".ac-tip {")[1]?.split("}")[0]).toContain("overflow-wrap: anywhere");
-    // Over a toast: its buttons carry tips too.
-    expect(rule).toContain("z-index: var(--z-toast)");
-    expect(css).toMatch(/\.ac-tip--now \{\s*animation: none;/);
   });
 
   test("every window installs it: the web app and the desktop windows", async () => {

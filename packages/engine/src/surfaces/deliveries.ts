@@ -25,6 +25,7 @@ import type { AppLocale } from "@agenteschat/i18n/locale";
 import { normalizeAppearance } from "@agenteschat/tokens/look";
 import { gradientOf, type SkyPair } from "@agenteschat/ui/agent/engine";
 import { workspaceSky } from "@agenteschat/ui/sky/accent";
+import { waitsOnPerson } from "../app-answers";
 import { approvalTitleIn } from "../approval-wording";
 import { getApproval } from "../approvals";
 import { type ArtifactDeps, artifactFile, cleanFileName } from "../artifacts";
@@ -37,7 +38,7 @@ import { fileLink, messageLink, publicPageLink } from "../message-links";
 import { inMillisecondOf, postedBySql, readMarkFor } from "../message-place";
 import { fileIdsOf, mentionsAsNames, parseMentionHandles } from "../messages";
 import type { AnswerNowDeps } from "../no-ai";
-import { notifyMessage, quietForPeople, waitsOnPerson } from "../notification-producers";
+import { notifyMessage, quietForPeople } from "../notification-producers";
 import { can, getMembership, type Membership } from "../organizations";
 import { enqueue } from "../outbox";
 import { personLocale, routineCreatorOf } from "../requester";
@@ -78,7 +79,10 @@ export const SURFACE_FALLBACK_MS = 5 * 60_000;
 export const SURFACE_FALLBACK_JOB = "surface.fallback";
 /** A `connect_ai` page of the surface connected an AI: the message its no-AI card kept is answered (`answerKept`). */
 export const SURFACE_ANSWER_JOB = "surface.answer_kept";
+/** How long a delivery's files, buttons and questions answer. */
 export const SURFACE_DELIVERY_KEEP_MS = 7 * 24 * 3600_000;
+/** How long core knows which messages were read on the surface (`lastTalkThere`): their rows hold ids, no words. */
+export const SURFACE_TALK_KEEP_MS = 90 * 24 * 3600_000;
 const SURFACE_CALL_KEEP_MS = 90 * 24 * 3600_000;
 
 export type DeliveryDeps = { db: Database; pubsub?: PubSub; artifacts?: ArtifactDeps };
@@ -154,13 +158,29 @@ export interface SurfaceDeliveryView {
 
 /**
  * Whether the run is a surface turn: the latest person message it read (its trigger, or one steered into it while it
- * worked) came through the bridge. That message, its author and its link; null otherwise.
+ * worked) came through the bridge from the surface replies are read on (`surfaceOn`). That message, its author and its
+ * link; null otherwise, a message from a surface whose replies stay in the app (ADR 0322) included: the person last
+ * wrote there, so the answer is the app's.
  */
 export async function surfaceOfRun(
   db: Executor,
   orgId: string,
   runId: string,
 ): Promise<{ userId: string; messageId: string; linkId: string } | null> {
+  const turn = await viaOfRun(db, orgId, runId);
+  if (!turn || turn.surface !== surfaceOn()?.id) return null;
+  return { userId: turn.userId, messageId: turn.messageId, linkId: turn.linkId };
+}
+
+/**
+ * The latest person message the run read (its trigger, or one steered into it while it worked) when it came through
+ * any surface's bridge: that message, its author, its link and its surface; null otherwise.
+ */
+export async function viaOfRun(
+  db: Executor,
+  orgId: string,
+  runId: string,
+): Promise<{ userId: string; messageId: string; linkId: string; surface: string } | null> {
   const [run] = await db
     .select({ channelId: agentRuns.channelId, createdAt: agentRuns.createdAt, triggerId: agentRuns.triggerMessageId })
     .from(agentRuns)
@@ -189,14 +209,18 @@ export async function surfaceOfRun(
   const latest = [trigger, steered]
     .filter((m) => m !== undefined)
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
-  const via = latest?.meta.via as { kind?: unknown; linkId?: unknown } | undefined;
+  const via = latest?.meta.via as { kind?: unknown; linkId?: unknown; surface?: unknown } | undefined;
   if (!latest?.userId || via?.kind !== "surface" || typeof via.linkId !== "string") return null;
-  return { userId: latest.userId, messageId: latest.id, linkId: via.linkId };
+  // A mark written without its surface is the chat surface's, the only one a server had before ADR 0322.
+  const surface = typeof via.surface === "string" ? via.surface : surfaceOn()?.id;
+  if (!surface) return null;
+  return { userId: latest.userId, messageId: latest.id, linkId: via.linkId, surface };
 }
 
 /**
  * Whether the DM was on the surface when `posted` (a message in it) was posted: the latest message a person had
- * written in it by then came through the bridge, within `SURFACE_WINDOW_MS` before. That person and the link they
+ * written in it by then came through the bridge of the surface replies are read on (`surfaceOn`), within
+ * `SURFACE_WINDOW_MS` before. One from a surface whose replies stay in the app (ADR 0322) puts the DM in the app. That person and the link they
  * wrote on; null otherwise. Told from `posted` and never from the clock, so a job that runs late decides as one that
  * ran at once: what the person wrote after `posted` moves nothing. Only a person's own DM with the right hand ever
  * holds such a message (`postFromSurface`), so another DM or a channel is never on the surface.
@@ -222,8 +246,9 @@ export async function surfaceConversation(
     )
     .orderBy(desc(messages.createdAt))
     .limit(1);
-  const via = latest?.meta.via as { kind?: unknown; linkId?: unknown } | undefined;
+  const via = latest?.meta.via as { kind?: unknown; linkId?: unknown; surface?: unknown } | undefined;
   if (!latest?.userId || via?.kind !== "surface" || typeof via.linkId !== "string") return null;
+  if ((typeof via.surface === "string" ? via.surface : surfaceOn()?.id) !== surfaceOn()?.id) return null;
   return { userId: latest.userId, linkId: via.linkId };
 }
 
@@ -399,6 +424,21 @@ export const tellSurfaceConnected = (
   link: { id: string; userId: string },
   name: string,
 ) => tellOnActiveLink(deps, orgId, link, "surfaceConnected", { name });
+
+/**
+ * What changed in an outside meeting, for who sent Lodi there from the surface: it shows no card, so the right hand says
+ * it there. Nothing while their conversation is in the app.
+ */
+export async function tellSurfaceMeeting(
+  deps: { db: Database; pubsub?: PubSub },
+  at: { orgId: string; channelId: string; userId: string },
+  line: (locale: AppLocale) => string,
+): Promise<void> {
+  const on = surfaceOn() ? await surfaceConversationNow(deps.db, at.orgId, at.channelId) : null;
+  if (on?.userId !== at.userId) return;
+  const said = line(await personLocale(deps.db, on.userId));
+  await tellOnActiveLink(deps, at.orgId, { id: on.linkId, userId: on.userId }, "surfaceMeeting", { line: said });
+}
 
 /** A line of the right hand on the surface, while the link it is for is still active. */
 async function tellOnActiveLink(
@@ -665,7 +705,8 @@ export async function listSurfaceDeliveries(
   } = {},
 ): Promise<SurfaceDeliveryView[]> {
   const { db } = deps;
-  if (!surfaceOn()) return [];
+  const surface = surfaceOn();
+  if (!surface) return [];
   const rows = await db
     .select({ row: surfaceDeliveries, link: surfaceLinks })
     .from(surfaceDeliveries)
@@ -673,6 +714,8 @@ export async function listSurfaceDeliveries(
     .where(
       and(
         isNull(surfaceDeliveries.takenAt),
+        // Only this surface's: a row whose link ended falls back to the app here.
+        or(isNull(surfaceLinks.id), eq(surfaceLinks.surface, surface.id)),
         gt(surfaceDeliveries.createdAt, openSince()),
         options.nudges ? undefined : ne(surfaceDeliveries.kind, "nudge"),
         // Reactions too: an older service would read one as a reply and send the person's own words back.
@@ -981,6 +1024,7 @@ export async function offeredOnSurface(
         eq(surfaceDeliveries.linkId, link.id),
         eq(surfaceDeliveries.kind, "reply"),
         eq(surfaceDeliveries.messageId, approval.messageId),
+        gt(surfaceDeliveries.createdAt, new Date(Date.now() - SURFACE_DELIVERY_KEEP_MS)),
         or(isNull(surfaceDeliveries.outcome), eq(surfaceDeliveries.outcome, "sent")),
       ),
     );
@@ -1073,7 +1117,7 @@ async function contentOf(
       ? serverText(locale, "chat.body.calendar_proposal", { title: proposal.title })
       : null;
   // Imported on use, as `views.ts` below: it reads the calendar and the blocks, which import far more.
-  const { askedOnce, surfaceQuestionOf } = await import("./questions");
+  const { askedOnce, surfaceQuestionOf, withEmailLine } = await import("./questions");
   // Imported on use: `views.ts` imports this file, and the screens and tasks it reads import far more.
   const views = await import("./views");
   // The card's own body says "a plan and an AI connected" in English: here it says what the person can do about it.
@@ -1107,7 +1151,7 @@ async function contentOf(
       : surfaceNoAiText(locale, meta.noAi);
   const said = planHold
     ? serverText(locale, mayPay ? "chat.body.surfacePlanHold" : "chat.body.surfacePlanHoldAsk", org)
-    : (noAiLine ?? (await withMentionNames(db, orgId, approval?.text ?? proposed ?? charts.text)));
+    : (noAiLine ?? (await withMentionNames(db, orgId, approval?.text ?? proposed ?? withEmailLine(meta, charts.text))));
   const question = await surfaceQuestionOf({ db, artifacts: artifactDeps }, orgId, m, link.userId, locale);
   // A document's card opens the document itself, not the conversation it was posted in.
   // ponytail: the first document only; a reply with several, or one beside a question's card, links the rest in the app.
@@ -1236,14 +1280,20 @@ export async function deliveryFile(deps: DeliveryDeps, deliveryId: string, artif
 }
 
 /**
- * Deliveries after `SURFACE_DELIVERY_KEEP_MS`, bridge call records after 90 days, and what ran out of view links: each
- * listing of a waiting reply mints its own (`views.ts`), most of them never sent. Returns the rows deleted.
+ * Replies after `SURFACE_TALK_KEEP_MS`, other deliveries after `SURFACE_DELIVERY_KEEP_MS`, bridge call records after 90
+ * days, and what ran out of view links: each listing of a waiting reply mints its own (`views.ts`), most of them never
+ * sent. Returns the rows deleted.
  */
 export async function pruneSurfaceRows(db: Executor): Promise<number> {
   const now = Date.now();
   const deliveries = await db
     .delete(surfaceDeliveries)
-    .where(lt(surfaceDeliveries.createdAt, new Date(now - SURFACE_DELIVERY_KEEP_MS)))
+    .where(
+      and(
+        lt(surfaceDeliveries.createdAt, new Date(now - SURFACE_DELIVERY_KEEP_MS)),
+        or(ne(surfaceDeliveries.kind, "reply"), lt(surfaceDeliveries.createdAt, new Date(now - SURFACE_TALK_KEEP_MS))),
+      ),
+    )
     .returning({ id: surfaceDeliveries.id });
   const calls = await db
     .delete(surfaceCalls)

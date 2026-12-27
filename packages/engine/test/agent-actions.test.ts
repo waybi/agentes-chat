@@ -31,6 +31,7 @@ import {
   replyThreadOf,
   type ToolContext,
   type ToolDefinition,
+  takeOverRoutine,
   toTurns,
   UNDO_WINDOW_MS,
   undoAgentAction,
@@ -137,6 +138,39 @@ test("the wiki index filters folders and a long read continues exactly at the re
   const next = (await call("read_wiki_page", { page: page.slug, offset: 39999 })).content;
   expect(next).toContain("🌊 Fim do manual");
   expect(next).not.toContain("Continues:");
+});
+
+test("a long task list says how many there are and goes on from the offset; a task gives its link and comments", async () => {
+  f = await setup();
+  const ctx = await runContext(f);
+  const call = await toolsOf([createIssueToolSource(f.artifactDeps)], ctx);
+  const by = person(f.owner.id);
+  for (let n = 1; n <= 33; n++) await createIssue(deps(f), by, f.org.id, { title: `Etapa ${n}` });
+  const first = (await call("list_issues", {})).content;
+  expect(first.match(/^#\d+ /gm)).toHaveLength(30);
+  expect(first).toContain("Shown: 1 to 30 of 33. The rest: offset 30");
+  const rest = (await call("list_issues", { offset: 30 })).content;
+  expect(rest.match(/^#\d+ /gm)).toHaveLength(3);
+  expect(rest).not.toContain("Shown:");
+  const numbers = `${first}\n${rest}`.match(/^#\d+ /gm);
+  expect(new Set(numbers).size).toBe(33);
+  expect((await call("list_issues", { offset: 33 })).content).toBe("No more issues: 33 in all.");
+  expect((await call("list_issues", { query: "Etapa 33" })).content).not.toContain("Shown:");
+
+  const issue = await getIssue(f.db, by, f.org.id, { number: 1 });
+  expect((await call("list_issues", { issue: "#1" })).content).toContain(`/org/${f.org.id}/issues/1`);
+  expect((await call("create_issue", { title: "Última" })).content).toContain(`/org/${f.org.id}/issues/34`);
+  for (let n = 1; n <= 22; n++) await commentIssue(deps(f), by, f.org.id, issue.id, `nota <${n}>`);
+  const read = (await call("list_issues", { issue: "#1" })).content;
+  expect(read).toContain("Comments, 20 of 22");
+  expect(read).toContain("nota <22>");
+  expect(read).not.toContain("nota <2>");
+  expect(read).toContain('list_issues with issue "#1" and offset 20');
+  const older = (await call("list_issues", { issue: "#1", offset: 20 })).content;
+  expect(older).toContain("nota <1>");
+  expect(older).toContain("nota <2>");
+  expect(older).not.toContain("nota <3>");
+  expect(older).not.toContain("Earlier comments");
 });
 
 describe("act with undo: issues", () => {
@@ -421,6 +455,26 @@ describe("act with undo: memory, routines, channels, wiki, threads", () => {
     expect(back.deletedAt).toBeNull();
     expect(back.active).toBe(true);
     expect(back.nextRunAt).not.toBeNull();
+  });
+
+  test("a routine someone took over: instructions from before are theirs to bring back, not the last person's", async () => {
+    f = await setup();
+    const ctx = await runContext(f, "toda segunda me manda o resumo");
+    const call = await toolsOf([createScheduleToolSource({ pubsub: f.pubsub, context: f.context })], ctx);
+    const out = await call("create_routine", { schedule: "toda segunda às 9h", prompt: "Resumo da semana" });
+    const routineId = (out.data?.routine as { id: string } | undefined)?.id ?? "";
+    await call("update_routine", { id: routineId, prompt: "Resumo curto da semana" });
+    const m = await reply(f, ctx);
+    const [, updated] = (await actionsFor(f.db, f.org.id, [m.id])).get(m.id) ?? [];
+    const admin = await addMember(f.db, f.org.id, "admin", "caio");
+    await f.db.insert(schema.channelMembers).values({ orgId: f.org.id, channelId: f.general.id, userId: admin.id });
+    await takeOverRoutine(deps(f), admin.id, f.org.id, routineId);
+    await expect(undoAgentAction(deps(f), f.owner.id, f.org.id, updated?.id ?? "")).rejects.toMatchObject({
+      code: "routine.act_take_over",
+    });
+    await undoAgentAction(deps(f), admin.id, f.org.id, updated?.id ?? "");
+    const [row] = await f.db.select().from(schema.routines).where(eq(schema.routines.id, routineId));
+    expect(row).toMatchObject({ prompt: "Resumo da semana", createdByUserId: admin.id });
   });
 
   test("an agent added to a channel; wiki pages created and edited; a thread renamed and closed", async () => {

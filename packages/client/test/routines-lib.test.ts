@@ -11,8 +11,10 @@ import {
   isRoutineCall,
   mailboxReader,
   platformZoneName,
+  routineAddsOf,
   routineHookUrl,
   routineReplyOf,
+  routineTriggerOptions,
   routineZoneNote,
   timezoneName,
   triggerChoices,
@@ -34,7 +36,40 @@ const msg = (id: string, minute: number, meta?: Record<string, unknown>): Messag
   ...(meta ? { meta } : {}),
 });
 
+test("both routine forms explain each available trigger and only offer its connected mail sources", () => {
+  const t = ((key: string) => key) as TFunction;
+  const options = (mail: boolean, connector: boolean) => routineTriggerOptions(t, mail, connector).map((o) => o.value);
+  expect(options(false, false)).toEqual(["schedule", "event", "webhook"]);
+  expect(options(true, false)).toEqual(["schedule", "event", "email", "webhook"]);
+  expect(options(false, true)).toEqual(["schedule", "event", "connector", "webhook"]);
+  expect(options(true, true)).toEqual(["schedule", "event", "email", "connector", "webhook"]);
+  for (const option of routineTriggerOptions(t, true, true)) {
+    expect(option.description).toBe(`routines.form.example.${option.value}`);
+  }
+});
+
 describe("routine messages", () => {
+  test("what a routine added to its post of the day, trusted only while each place still starts a report", () => {
+    const body = "Bom dia: 3 pedidos.\n\nMeio-dia: 5 pedidos.\n\nTarde: 9 pedidos.";
+    const [noon, afternoon] = [body.indexOf("Meio-dia"), body.indexOf("Tarde")];
+    const adds = [
+      { at: "2026-10-14T12:00:00.000Z", from: noon },
+      { at: "2026-10-14T17:00:00.000Z", from: afternoon },
+    ];
+    expect(routineAddsOf({ routineAdds: adds }, body)).toEqual(adds);
+    // Said once, or by a server that doesn't say.
+    expect(routineAddsOf({}, body)).toEqual([]);
+    expect(routineAddsOf(undefined, body)).toEqual([]);
+    // Its words changed since: a place that no longer follows a blank line, out of order, past the end.
+    expect(routineAddsOf({ routineAdds: [{ ...adds[0], from: noon + 1 }] }, body)).toEqual([]);
+    expect(routineAddsOf({ routineAdds: [adds[1], adds[0]] }, body)).toEqual([]);
+    expect(routineAddsOf({ routineAdds: [{ ...adds[0], from: body.length }] }, body)).toEqual([]);
+    // Not the shape the server writes.
+    expect(routineAddsOf({ routineAdds: [null] }, body)).toEqual([]);
+    expect(routineAddsOf({ routineAdds: [{ from: noon }] }, body)).toEqual([]);
+    expect(routineAddsOf({ routineAdds: "x" }, body)).toEqual([]);
+  });
+
   test("the agent's message tagged with the routine it answers; a call written as its creator never shows", () => {
     const routine = { routine: { id: "r1", name: "Relatório semanal", runId: "rr1", noticeId: "n1" } };
     const answer = { ...msg("answer", 3, routine), author: { type: "agent" as const, id: "atlas" } };

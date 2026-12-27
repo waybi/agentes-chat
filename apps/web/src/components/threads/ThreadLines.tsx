@@ -3,34 +3,32 @@ import { repliesUnder, runsInChannel, useChannelThreads, usePrefetchConversation
 import {
   returnClock,
   type ThreadWorkState,
+  threadWorkState,
   threadWorkTone,
   threadWorkWord,
   WORK_TICK_MS,
   workTime,
 } from "@agenteschat/client/lib/agent-work";
 import { formatTime, joinNames, relativeTime } from "@agenteschat/client/lib/format";
-import {
-  isStalePlaceholderThread,
-  threadDisplayTitle,
-  threadMessageCount,
-  threadTitle,
-} from "@agenteschat/client/lib/threads";
+import { threadMessageCount, threadStatus, threadTitle } from "@agenteschat/client/lib/threads";
 import { AvatarStack, Button, CountBadge, Icon } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { createContext, type ReactNode, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActorAvatar, WorkingFace } from "@/components/AgentAvatar";
+import { ActorAvatar, AuthorFace, WorkingFace } from "@/components/AgentAvatar";
 import { actorKey, useActors } from "@/components/actors";
 import { useChannelActions } from "@/components/channel-actions";
 import { HeaderList } from "@/components/HeaderList";
 import { useNow } from "@/components/missions/MissionBits";
 import { useOrg } from "@/components/org-context";
 import { WaitMark } from "@/components/RequestCard";
+import { UnreadCount } from "@/components/Sidebar";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useStorePart, type ValueStore } from "@/lib/value-store";
 import { useStreams } from "@/realtime/context";
 import { ThreadStatusChip, useThreadWork } from "./ThreadBits";
 import "./threads.css";
+import { ErrorState, LoadingList } from "@/components/Loading";
 
 /**
  * What a channel shows of its threads:
@@ -63,11 +61,14 @@ export const OpenThreadContext = createContext<string | null>(null);
  * "Abrir" for a thread: in a channel, the panel beside it; elsewhere, the
  * thread's own page. `reply` goes straight to its composer.
  */
-function OpenThread({
+export function OpenThread({
   threadId,
   channelId,
   reply,
   pressed,
+  label,
+  title,
+  answer,
   className,
   children,
 }: {
@@ -76,6 +77,10 @@ function OpenThread({
   reply?: boolean;
   /** Open in the panel right now. */
   pressed?: boolean;
+  label?: string;
+  title?: string;
+  /** A pending question can open with the usual reply field focused. */
+  answer?: Message | undefined;
   className?: string;
   children: ReactNode;
 }) {
@@ -90,9 +95,11 @@ function OpenThread({
         type="button"
         className={className}
         aria-pressed={pressed}
+        aria-label={label}
+        title={title}
         onPointerEnter={warm}
         onFocus={warm}
-        onClick={() => actions.openThread?.(threadId)}
+        onClick={() => (answer && actions.reply ? actions.reply(answer) : actions.openThread?.(threadId))}
       >
         {children}
       </button>
@@ -103,6 +110,8 @@ function OpenThread({
       onPointerEnter={warm}
       onFocus={warm}
       className={className}
+      aria-label={label}
+      title={title}
       to="/org/$orgId/threads/$threadId"
       params={{ orgId: org.id, threadId }}
       search={reply ? { reply: true } : undefined}
@@ -116,7 +125,7 @@ function OpenThread({
  * Under a message someone answered with "Responder":
  * who is in it, "N respostas", how its work stands (ADR 0084 addendum: Esperando você, Trabalhando, what it waits on,
  * work handed off from it included) and for how long, else the last reply's time. Opens the thread in the panel beside
- * the channel; pressed while open there.
+ * the channel; pressed while open there. Its unread for me wears the red count its channel has in the sidebar.
  */
 export function ThreadReplyLine({ thread, count }: { thread: ThreadInfo; count: number }) {
   const { t } = useTranslation();
@@ -126,9 +135,11 @@ export function ThreadReplyLine({ thread, count }: { thread: ThreadInfo; count: 
   const at = thread.lastMessage?.createdAt ?? thread.lastActivityAt;
   const replies = t("threads.line.replies", { count });
   const open = openId === thread.id;
+  const unread = open ? 0 : (thread.unread ?? 0);
   return (
     <OpenThread threadId={thread.id} channelId={thread.channelId} className="thread-line" pressed={open}>
       <ThreadLineBody people={people} label={replies} work={work} at={at} closed={thread.state === "closed"} />
+      {unread > 0 && <UnreadCount count={unread} mentions />}
     </OpenThread>
   );
 }
@@ -279,7 +290,7 @@ export function ThreadStartLine({
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  const title = thread ? threadTitle(thread, dir.mentionName) : start.title;
+  const title = thread ? threadTitle(thread, dir.mentionName, t("channel.deleted")) : start.title;
   const moved = thread?.context?.moved ?? start.moved;
   const open = (
     <Button size="sm" variant={moved ? "default" : "ghost"} asChild>
@@ -335,7 +346,10 @@ export function ClosedThreadLine({ thread }: { thread: ThreadInfo }) {
       <span className="thread-closed__text ac-iconline">
         <Icon name="check" size={16} />
         <span>
-          {t("threads.line.closed", { title: threadTitle(thread, dir.mentionName), count: threadMessageCount(thread) })}
+          {t("threads.line.closed", {
+            title: threadTitle(thread, dir.mentionName, t("channel.deleted")),
+            count: threadMessageCount(thread),
+          })}
         </span>
       </span>
       <span className="thread-closed__actions">
@@ -446,37 +460,34 @@ export function ChannelThreadsButton({
         )
       }
     >
-      {threads.length === 0 && <p className="thread-pop__empty">{t("threads.popover.empty")}</p>}
+      {list.isLoading && <LoadingList count={3} />}
+      {list.isError && !list.data && <ErrorState error={list.error} onRetry={() => void list.refetch()} />}
+      {list.isSuccess && threads.length === 0 && <p className="thread-pop__empty">{t("threads.popover.empty")}</p>}
       <div className="thread-pop__list">
-        {threads.map((thread) => {
-          const stale = isStalePlaceholderThread(thread);
-          const label = threadDisplayTitle(thread, t("threads.untitledBackground"), dir.mentionName);
-          return (
-            <button
-              key={thread.id}
-              type="button"
-              className="thread-pop__row ac-mediarow ac-mediarow--beside"
-              data-stale={stale || undefined}
-              onClick={() => go(thread.id)}
-            >
-              <span className="ac-mediarow__face">
-                <span className="thread-kind" aria-hidden="true">
-                  <Icon name={stale ? "clock" : "thread"} size={14} />
-                </span>
-              </span>
-              <span className="ac-mediarow__head thread-pop__name ac-captop">
-                <b>{label}</b>
-              </span>
+        {threads.map((thread) => (
+          <button
+            key={thread.id}
+            type="button"
+            className="thread-pop__row ac-mediarow ac-mediarow--beside"
+            onClick={() => go(thread.id)}
+          >
+            <span className="ac-mediarow__face">
+              <AuthorFace author={thread.rootAuthor} name={dir.authorName(thread.rootAuthor)} size="md" />
+            </span>
+            <span className="ac-mediarow__head thread-pop__name ac-captop">
+              <b>{threadTitle(thread, dir.mentionName, t("channel.deleted"))}</b>
+            </span>
+            {(threadStatus(thread) !== "open" || threadWorkState(thread)) && (
               <span className="ac-mediarow__end ac-captop">
                 <ThreadStatusChip thread={thread} face />
               </span>
-              <small className="ac-mediarow__body thread-pop__sub">
-                {t("threads.messages", { count: threadMessageCount(thread) })} ·{" "}
-                {relativeTime(t, i18n.language, thread.lastActivityAt)}
-              </small>
-            </button>
-          );
-        })}
+            )}
+            <small className="ac-mediarow__body thread-pop__sub">
+              {t("threads.messages", { count: threadMessageCount(thread) })} ·{" "}
+              {relativeTime(t, i18n.language, thread.lastActivityAt)}
+            </small>
+          </button>
+        ))}
       </div>
       {/* TODO(missions): "Nova missão aqui" goes in this footer when missions land (ADR 0029 §3). */}
       <div className="thread-pop__foot">

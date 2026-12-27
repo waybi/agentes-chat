@@ -1,7 +1,7 @@
 import { DatabaseError } from "@agenteschat/adapters";
 import { and, type Database, eq, gte, schema, sql } from "@agenteschat/db";
 import { sha256 } from "../crypto";
-import { cutText } from "../format";
+import { cutText, utcDayStart } from "../format";
 import type { CallCheck, ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import {
   CATALOG_LIMITS,
@@ -15,7 +15,7 @@ import {
   orgDbConnections,
   serverDatabases,
 } from "./connections";
-import { allowedRelations, guardSql, hiddenColumnsOf, relationAllowed } from "./guard";
+import { allowedRelations, guardSql, hiddenColumnsOf, relationAllowed, runGuarded } from "./guard";
 import { identPath, parseIdentPath, quoteIdent } from "./identifiers";
 import { agentDatabasePolicies, type DatabasePolicy } from "./policies";
 import { cellValue, formatRows, MAX_ROWS, wrapRows } from "./text";
@@ -25,7 +25,6 @@ const { dbQueries } = schema;
 export type DatabaseToolDeps = Omit<DatabaseDeps, "db">;
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
-const utcDayStart = (now: Date) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
 
 /**
  * Tool name slugs per connection (`pg_<slug>_query`): the label as `[a-z0-9]`,
@@ -373,7 +372,7 @@ export function createDatabaseToolSource(deps: DatabaseToolDeps): ToolSource {
             const client = await clientFor({ ...deps, db: ctx.db }, connection, database);
             const result = await client.readOnly(
               { statementTimeoutMs: policy.timeoutSeconds * 1000, searchPath: "public" },
-              (run) => run(text, params),
+              (run) => runGuarded(run, g, rules, text, params),
             );
             const ms = Date.now() - started;
             const out = formatRows(result);

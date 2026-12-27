@@ -3,6 +3,7 @@ import { createMemoryRateLimiter } from "@agenteschat/adapters";
 import { and, eq, schema } from "@agenteschat/db";
 import {
   autoPostNote,
+  buildRunContext,
   chartFileId,
   claimLink,
   confirmLink,
@@ -36,6 +37,7 @@ import {
   surfaceOfRun,
   switchLinkWorkspace,
   takeDeliveries,
+  tellSurfaceMeeting,
   tellSurfaceVoiceDropped,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
@@ -223,6 +225,22 @@ test("the turn follows the latest person message the run read: a steered surface
   await runHook(answer.id);
   expect(await deliveries()).toHaveLength(1);
   expect((await notificationsOf()).map((n) => n.kind)).toContain("agent_reply");
+});
+
+test("two apps in the same minute: the last talk on the surface holds the answer that went there, not the app's", async () => {
+  const { id: linkId } = await link();
+  const inChat = await runOn(await said("how is the price list?", { via: linkId }));
+  const inApp = await runOn(await said("how is the guest list?"));
+  await runHook((await reply(inApp, "The guest list is late.")).id);
+  await runHook((await reply(inChat, "The price list is ready.")).id);
+  const run = await runOn(await said("and that one?", { via: linkId }));
+  const { system } = await buildRunContext(f.db, run, await lodi(), { maxMessages: 30 });
+  const block = system.find((b) => b.text.startsWith("# The last talk on Example Chat"))?.text;
+  expect(block).toContain(
+    '"how is the price list?"\n- You, 0 min ago: "The price list is ready."\nYou two last talked elsewhere',
+  );
+  expect(block).not.toContain("the guest list");
+  expect(block).not.toContain("The guest list");
 });
 
 test("progress lines, quiet notices and replies outside the DM are never delivered, nor notified as replies", async () => {
@@ -462,14 +480,22 @@ test("the fallback job notifies once; a later taken is late, and after a taken t
   expect((await deliveries()).map((d) => d.outcome).sort()).toEqual(["fallback", "sent"]);
 });
 
-test("rows older than five minutes are not listed, and pruning keeps a week of deliveries", async () => {
+test("rows older than five minutes are not listed, and pruning keeps a week of deliveries and 90 days of replies", async () => {
   const { id: linkId } = await link();
   const run = await runOn(await said("hi", { via: linkId }));
   await queueSurfaceDelivery(f.db, f.org.id, (await reply(run, "Hello")).id);
   await f.db.update(surfaceDeliveries).set({ createdAt: new Date(Date.now() - 6 * 60_000) });
   expect(await listSurfaceDeliveries(deps(), 50)).toEqual([]);
   expect(await pruneSurfaceRows(f.db)).toBe(0);
-  await f.db.update(surfaceDeliveries).set({ createdAt: new Date(Date.now() - 8 * 24 * 3600_000) });
+  await f.db.insert(surfaceDeliveries).values({ orgId: f.org.id, linkId, kind: "nudge" });
+  const aged = (days: number) =>
+    f.db.update(surfaceDeliveries).set({ createdAt: new Date(Date.now() - days * 24 * 3600_000) });
+  await aged(8);
+  expect(await pruneSurfaceRows(f.db)).toBe(1);
+  expect((await deliveries()).map((d) => d.kind)).toEqual(["reply"]);
+  await aged(89);
+  expect(await pruneSurfaceRows(f.db)).toBe(0);
+  await aged(91);
   expect(await pruneSurfaceRows(f.db)).toBe(1);
 });
 
@@ -910,4 +936,28 @@ test("the reminder never also fires for what went out unprompted: nothing is lef
     .insert(notifications)
     .values({ orgId: f.org.id, userId: f.owner.id, kind: "agent_reply", groupKey: "test:unsent" });
   expect(await queueSurfaceNudges(f.db, later)).toBe(1);
+});
+
+test("how an outside meeting goes is said on the surface, while the conversation it was sent from is there", async () => {
+  const { id: linkId } = await link();
+  const dm = await dmOf();
+  const tell = (userId = f.owner.id) =>
+    tellSurfaceMeeting(deps(), { orgId: f.org.id, channelId: dm.id, userId }, (l) => `in ${l}`);
+  await said("join this", {});
+  await tell();
+  expect(await deliveries()).toEqual([]);
+
+  await said("join this", { via: linkId });
+  await tell();
+  // Someone else's meeting is none of theirs.
+  await tell(crypto.randomUUID());
+  const rows = await deliveries();
+  expect(rows.map((r) => [r.kind, r.linkId, r.inReplyTo])).toEqual([["reply", linkId, null]]);
+  const posted = await f.db
+    .select()
+    .from(messages)
+    .where(and(eq(messages.channelId, dm.id), eq(messages.authorType, "agent")));
+  const lines = posted.filter((m) => m.meta.bodyCode === "surfaceMeeting");
+  expect(lines.map((m) => m.body.startsWith("in "))).toEqual([true]);
+  expect(autoPostNote(lines[0] ?? {})).toContain("how the outside meeting they sent you to goes");
 });

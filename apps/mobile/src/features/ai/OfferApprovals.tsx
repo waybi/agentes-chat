@@ -6,9 +6,9 @@ import { digestLine } from "@agenteschat/client/lib/approval-words";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { EventPillAction, EventPillText, Text, useToast } from "@/ui";
+import { EventPillAction, EventPillText, Pressable, Text, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { approvalTitleText, useApprovalSources } from "../approvals/parts";
 import { WhenAsksLink } from "../approvals/when-asks";
@@ -94,6 +94,11 @@ export function OfferApprovals({ card }: { card: ApprovalsCard }) {
                     {under ? (
                       <Text variant="footnote" tone="muted">
                         <Spans inline={parseInline(under)} />
+                      </Text>
+                    ) : null}
+                    {row.why ? (
+                      <Text variant="footnote" tone="muted">
+                        <Spans inline={parseInline(row.why)} />
                       </Text>
                     ) : null}
                   </View>

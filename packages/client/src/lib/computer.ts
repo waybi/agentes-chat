@@ -9,6 +9,7 @@ import type {
   Edition,
   Machine,
 } from "../api/types";
+import { formatBytes } from "./files";
 import { type ComputerState, computerKind, machineTitle } from "./machines";
 
 /**
@@ -170,6 +171,15 @@ export interface SetupView {
   /** The server sends email (`promisesEmail`). */
   notifyByEmail: boolean;
 }
+
+/** A Cloud computer's storage, its disk's GB in the locale's unit: "200 GB", "1 TB". */
+export const storageText = (locale: string, diskGb: number) => formatBytes(locale, diskGb * 2 ** 30);
+
+/** `computerSetup.specs`'s values: the storage one phrase, as the line breaks only after its dots. */
+export const specsValues = (locale: string, specs: NonNullable<ComputerSetup["specs"]>) => ({
+  ...specs,
+  storage: storageText(locale, specs.diskGb).replaceAll(" ", "\u00a0"),
+});
 
 /**
  * Null where people connect their own computers (`pair`), or before the server answers: nothing to show.
@@ -435,7 +445,7 @@ const givenNames = (orgName: string): string[] => [
 
 /**
  * The agent's computer as this reader calls it. The workspace's own keeps the name it got in its first owner's
- * language (mirrors `managedMachineName` in packages/engine/src/machine-provisioning.ts) until someone renames
+ * language (mirrors `managedMachineName` in packages/engine/src/machine-names.ts) until someone renames
  * it: until then it reads in the reader's words, as before it exists, in the workspace's mode (a name given in the
  * other mode reads as this one's too). Any other computer goes by its own name, and the server's own, until its
  * runner names it, by what it is. `personal`: the workspace is personal (ADR 0159), where its own computer is its

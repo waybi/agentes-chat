@@ -1,3 +1,4 @@
+import { RING_EVERY_MS } from "@agenteschat/client/lib/call-sounds";
 import {
   DEFAULT_SOUND_VOLUME,
   isSoundVolume,
@@ -11,6 +12,7 @@ import {
   soundsOffOf,
 } from "@agenteschat/client/lib/sounds";
 import { DEFAULT_SOUND_STYLE, isSoundStyle, renderSound, SAMPLE_RATE, type SoundStyle } from "@agenteschat/ui/sfx";
+import { inDesktopApp } from "./desktop";
 import { STORAGE_KEYS, sessionStore, storage } from "./storage";
 
 /**
@@ -78,13 +80,24 @@ let ctx: AudioContext | null = null;
 let out: GainNode | null = null;
 const buffers = new Map<string, AudioBuffer>();
 const lastPlayed = new Map<SoundName, number>();
-/** A click or a key switched audio on once: from then on the app turns it on by itself to play. */
+/**
+ * A click or a key switched audio on once (in the desktop app, from the start): from then on the app turns it on by
+ * itself to play.
+ */
 let unlocked = false;
 /**
- * Audio goes off this long after the last sound ends. Running, a context holds the output device and plays silence
- * into it: on a Mac the device shows as playing for as long as the window is open, and its audio service keeps busy.
+ * Audio goes off this long after the last sound ends or the last press. Running, a context holds the output device and
+ * plays silence into it: on a Mac the device shows as playing for as long as the window is open, and its audio service
+ * keeps busy. As long as a ring's period, so a ringing call doesn't put the device to sleep between two rings.
  */
-const RELEASE_MS = 1500;
+const RELEASE_MS = RING_EVERY_MS;
+/**
+ * Audio back on, the output device takes a moment to wake (longer on Bluetooth) and drops what plays meanwhile: a sound
+ * starts no sooner than this after the context came back, so the device eats silence instead of the sound's attack.
+ */
+const WAKE_MS = 120;
+/** When the context last came back on (`performance.now()`). */
+let wokeAt = Number.NEGATIVE_INFINITY;
 /** A sound that would start later than this after it was asked for doesn't play (late is worse than none). */
 const LATE_MS = 1000;
 let releaseTimer: ReturnType<typeof setTimeout> | undefined;
@@ -101,10 +114,20 @@ function releaseLater(c: AudioContext) {
   }, left + RELEASE_MS);
 }
 
+/** Audio on, noting when it came back on (`WAKE_MS`). */
+function wake(c: AudioContext): Promise<void> {
+  if (c.state === "running") return Promise.resolve();
+  return c.resume().then(() => {
+    wokeAt = performance.now();
+  });
+}
+
 function audio(): AudioContext | null {
   if (ctx) return ctx;
   if (typeof AudioContext === "undefined") return null;
   ctx = new AudioContext();
+  // A context can start running (the desktop app, or made by a press): its device wakes now too (`WAKE_MS`).
+  wokeAt = performance.now();
   out = ctx.createGain();
   out.gain.value = VOLUME * SOUND_VOLUME_GAIN[prefs.volume];
   out.connect(ctx.destination);
@@ -126,8 +149,11 @@ function buffer(c: AudioContext, style: SoundStyle, name: SoundName) {
 function play(name: SoundName) {
   if (choice === "off" || prefs.off.includes(soundGroupOf(name))) return;
   const c = audio();
-  // Before the first click or key the browser keeps audio off: nothing plays (late is worse than none).
-  if (!c || !out || !unlocked) return;
+  if (!c || !out) return;
+  // Before the first click or key a browser keeps audio off: nothing plays (late is worse than none). A ring tries
+  // anyway: a tab that reloaded in the background (an update) has had no click yet, and the browser still lets audio
+  // start for a site the person often hears sound from. The desktop app has no such wait (`installSounds`).
+  if (!unlocked && name !== "ring") return;
   const now = performance.now();
   if (now - (lastPlayed.get(name) ?? -Infinity) < REPEAT_MS) return;
   lastPlayed.set(name, now);
@@ -137,13 +163,14 @@ function play(name: SoundName) {
     const source = c.createBufferSource();
     source.buffer = sound;
     source.connect(out);
-    source.start();
-    playingUntil = Math.max(playingUntil, c.currentTime + sound.duration);
+    const at = c.currentTime + Math.max(0, WAKE_MS - (performance.now() - wokeAt)) / 1000;
+    source.start(at);
+    playingUntil = Math.max(playingUntil, at + sound.duration);
     releaseLater(c);
   };
   // Switched off after the last sound (`releaseLater`): on again first, which takes a moment.
   if (c.state === "running") start();
-  else c.resume().then(start, () => {});
+  else wake(c).then(start, () => {});
 }
 
 /**
@@ -162,26 +189,35 @@ export function notificationAudience(): { mine: boolean; background: boolean } {
   return { mine: document.visibilityState === "visible" || storage.get(STORAGE_KEYS.soundTab) === TAB_ID, background };
 }
 
-/** Once at start: the player for the shared code, and audio switched on by the person's first gesture. */
+/**
+ * Once at start: the player for the shared code, and audio switched on by the person's first gesture (in the desktop
+ * app, at once). Later presses (any click or key) switch it on again ahead of the sound they may bring, so the device
+ * is awake by the time the sound plays. Any key, not just Enter: the send sound plays in Enter's own keydown, before a
+ * resume started there is done, so typing has to keep the device awake.
+ */
 export function installSounds() {
   setSoundPlayer(play);
+  // The desktop app's web view lets audio start without a click (wry's autoplay, on by default: WebView2 runs with
+  // `--autoplay-policy=no-user-gesture-required`), as long as no web view of the app passes `additional_browser_args`
+  // (wry then drops its defaults). Its page reloads by itself while the window sits in the tray or behind other apps
+  // (an update, the server back), and waiting for a click there kept every sound but a ring off.
+  if (inDesktopApp()) unlocked = true;
   markActive();
   document.addEventListener("visibilitychange", markActive);
   window.addEventListener("focus", markActive);
-  const unlock = () => {
+  const press = () => {
+    if (unlocked && choice === "off") return;
     const c = audio();
     if (!c) return;
-    c.resume()
+    wake(c)
       .then(() => {
         if (c.state !== "running") return;
         unlocked = true;
-        window.removeEventListener("pointerdown", unlock, true);
-        window.removeEventListener("keydown", unlock, true);
-        // Nothing to play yet: off again until a sound comes.
+        // Nothing to play yet: off again unless a sound comes.
         releaseLater(c);
       })
       .catch(() => {});
   };
-  window.addEventListener("pointerdown", unlock, true);
-  window.addEventListener("keydown", unlock, true);
+  window.addEventListener("pointerdown", press, true);
+  window.addEventListener("keydown", press, true);
 }

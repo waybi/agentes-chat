@@ -82,6 +82,92 @@ export function watchLoad(
  * second; the client's own opening retry is capped at 1.5 s (see `openingRetryDelay`).
  */
 export const retryAfterSeconds = (random = Math.random) => 1 + Math.floor(random() * 2);
+/** A read that started no query for this long gives its place up: it waits on a computer or a provider, not on the database. */
+const READ_PLACE_MS = 1_000;
+/**
+ * A read that waited this long in line is turned away: the app tries again at a moment of its own. The apps give a read
+ * up after 30 seconds (`READ_TIMEOUT_MS`).
+ */
+const READ_WAIT_MS = 20_000;
+/** Of the turns, one in this many goes to the other reads while conversations wait: nobody's asking for one after another holds everyone else up. */
+const REST_TURN = 4;
+
+/**
+ * The apps' reads, at most `atOnce` at a time; the next ones wait in line. A read makes its queries one after another:
+ * when hundreds share the pool at once (every open app reading again after a restart), each query of each waits for a
+ * connection, so the ones with most queries take longest and nothing else gets one. The line takes one read of each
+ * person (`who`) in turn, so nobody waits behind another's whole screen, and of one person the newest and the oldest by
+ * turns: what they just opened goes before what their app reads again by itself, and none is passed over for ever.
+ * The reads of a conversation (`open`) stand in a line of their own that goes first: they are what a person looks at,
+ * the others fill in around it. Null: it waited too long and was not read.
+ */
+export function readsInLine(atOnce: number, { placeMs = READ_PLACE_MS, waitMs = READ_WAIT_MS } = {}) {
+  let reading = 0;
+  let turns = 0;
+  /** Each person's waiting reads, the oldest first; the person at the front has the next turn. */
+  type Line = Map<string, { reads: Set<() => void>; newest: boolean }>;
+  const conversations: Line = new Map();
+  const others: Line = new Map();
+  const leaveLine = (line: Line, who: string, go: () => void) => {
+    const theirs = line.get(who);
+    theirs?.reads.delete(go);
+    if (theirs?.reads.size === 0) line.delete(who);
+  };
+  const turn = (line: Line, who: string) =>
+    new Promise<boolean>((resolve) => {
+      const go = () => {
+        clearTimeout(late);
+        resolve(true);
+      };
+      const late = setTimeout(() => {
+        leaveLine(line, who, go);
+        resolve(false);
+      }, waitMs);
+      const theirs = line.get(who);
+      if (theirs) theirs.reads.add(go);
+      else line.set(who, { reads: new Set([go]), newest: true });
+    });
+  const next = () => {
+    const rest = conversations.size === 0 || (others.size > 0 && ++turns % REST_TURN === 0);
+    const line = rest ? others : conversations;
+    const [first] = line;
+    if (!first) return false;
+    const [who, theirs] = first;
+    const go = [...theirs.reads].at(theirs.newest ? -1 : 0);
+    theirs.newest = !theirs.newest;
+    line.delete(who);
+    if (go) theirs.reads.delete(go);
+    if (theirs.reads.size > 0) line.set(who, theirs);
+    go?.();
+    return true;
+  };
+  /** `queries`: how many this read has started so far. `open`: it reads a conversation. */
+  return async <T>(who: string, read: () => Promise<T>, queries = () => 0, open = false): Promise<T | null> => {
+    if (reading < atOnce) reading++;
+    else if (!(await turn(open ? conversations : others, who))) return null;
+    let left = false;
+    let started = queries();
+    const leave = () => {
+      if (left) return;
+      left = true;
+      clearInterval(timer);
+      if (!next()) reading--;
+    };
+    const timer = setInterval(() => {
+      const before = started;
+      started = queries();
+      if (started === before) leave();
+    }, placeMs);
+    try {
+      return await read();
+    } finally {
+      leave();
+    }
+  };
+}
+
+/** 5 to 15 seconds: clients turned away together don't all come back in the same second. */
+export const retryAfterSeconds = (random = Math.random) => 5 + Math.floor(random() * 11);
 
 /** The answer of an overloaded process: try again later, here or (behind a proxy) at another process. */
 export const busyResponse = () =>

@@ -34,7 +34,7 @@ export interface AgentAudience {
 /** An audience as a save takes it: an older app sends no roles, and a change then keeps the ones picked. */
 export type AudienceInput = Omit<AgentAudience, "roleIds"> & { roleIds?: string[] };
 
-type AudienceFields = Pick<
+export type AudienceFields = Pick<
   Agent,
   "audienceMode" | "audienceUserIds" | "audienceRoleIds" | "ownerUserId" | "ownerRoleId" | "consultable" | "brain"
 >;
@@ -232,6 +232,23 @@ export async function newRoleMemberMailLoss(
 /** Someone besides its owner can talk to the agent. */
 export const answersOthers = (a: AgentAudience, ownerUserId: string | null) =>
   widensAudience(OWNER_ONLY, a, ownerUserId);
+
+/** The agent thinks with its owner's own plan, which answers only its owner (ADR 0059 §5): nobody else reaches it. */
+export const onOwnersPlanOnly = (a: AudienceFields) =>
+  isComputerBrain(a.brain) && !answersOthers({ ...audienceOf(a), consultable: false }, a.ownerUserId);
+
+/**
+ * Why an agent's mention or request couldn't reach `a` for the person behind it (`person`, null for nobody): the real
+ * cause, so the asker says it right. Its owner's own plan answering only its owner (ADR 0059 §5) keeps everyone else
+ * out, consultations too, and no switch of the agent's opens that.
+ */
+export function unreachableWhy(a: AudienceFields, person: string | null) {
+  if (onOwnersPlanOnly(a)) return "it thinks with its owner's own AI plan, which answers only its owner";
+  const who = person ? "the person you work for isn't one" : "nobody is behind this work";
+  return a.consultable
+    ? `only certain people may talk to it, and ${who}`
+    : `only certain people may talk to it, it takes no requests from other agents for anyone else, and ${who}`;
+}
 
 /** What the audience rule needs of a person: whether their roles let them talk to agents, and which roles they hold. */
 export interface Speaker {
@@ -488,11 +505,14 @@ export async function agentIdsSeen(db: Database, userId: string, orgId: string) 
  * with no owner compares to null: `coalesce` makes that a no, so `not allowed` holds for it too (the blocked person's
  * notice).
  * In a channel (`channelId`), `talk_to_agents` is the person's in that channel, with its exceptions (ADR 0134).
+ * `plan: false`: its plan's "Atender todos" left to the run's start, where the person's own plan thinks instead or the
+ * plan's owner is asked (`insertPlanAsk`): for an agent the person addresses.
  */
-export function audienceSql(alias: string, userId: SQL, options: { channelId?: SQL } = {}): SQL {
+export function audienceSql(alias: string, userId: SQL, options: { channelId?: SQL; plan?: boolean } = {}): SQL {
+  const plan = options.plan === false ? sql`true` : replyAllowsSql(alias, userId);
   return sql`coalesce((${userId} is not null and ${ownsAgentSql(alias, userId)})
     or (${audienceTakesSql(alias, userId)}
-      and (${userId} is null or (${talksSql(alias, userId, options.channelId)} and ${replyAllowsSql(alias, userId)}))), false)`;
+      and (${userId} is null or (${talksSql(alias, userId, options.channelId)} and ${plan}))), false)`;
 }
 
 /** `audienceSql`'s audience alone: everyone, or the person by name or by one of their roles. */
@@ -536,21 +556,30 @@ async function refusalOf(
 
 /**
  * What would still turn this person down once the agent's audience took them: their `talk_to_agents` here (`talk`,
- * the channel's exceptions included) or its plan (`plan`). Null: its audience alone.
+ * the channel's exceptions included). Null: its audience alone. Its plan never does: the run its message starts asks
+ * the plan's owner (`insertPlanAsk`).
  */
 export async function refusalBesidesAudience(
   db: Executor,
   a: Pick<Agent, "orgId" | "id">,
   ask: { userId: string; channelId: string },
-): Promise<"talk" | "plan" | null> {
-  const why = await refusalOf(db, a, ask, true);
-  return why === "audience" ? null : why;
+): Promise<"talk" | null> {
+  return (await refusalOf(db, a, ask, true)) === "talk" ? "talk" : null;
 }
 
-/** `audienceSql` for one agent and person: who may start its runs, its plan's "Atender todos" included. */
-export async function reachesAgent(db: Executor, orgId: string, agentId: string, userId: string): Promise<boolean> {
+/**
+ * `audienceSql` for one agent and person: who may start its runs, its plan's "Atender todos" included unless `plan`
+ * is false (an agent the person addresses, as `insertMessageWithRuns` reads it).
+ */
+export async function reachesAgent(
+  db: Executor,
+  orgId: string,
+  agentId: string,
+  userId: string,
+  options: { plan?: boolean } = {},
+): Promise<boolean> {
   const [row] = await db
-    .select({ ok: audienceSql("agents", sql`${userId}::text`) })
+    .select({ ok: audienceSql("agents", sql`${userId}::text`, options) })
     .from(agents)
     .where(and(eq(agents.orgId, orgId), eq(agents.id, agentId)));
   return row?.ok === true;
@@ -731,9 +760,9 @@ const englishNotice = (agentName: string, names: string[]) => {
   return `${agentName} only replies to ${list}.`;
 };
 
-/** The ForbiddenError for someone the agent doesn't answer (`userId`), with code and params. */
-export async function audienceError(db: Database, a: Agent, userId: string | null) {
-  const d = await audienceDetail(db, a, userId ? { userId } : undefined);
+/** The ForbiddenError for someone the agent doesn't answer (`userId`, in `channelId`), with code and params. */
+export async function audienceError(db: Database, a: Agent, userId: string | null, channelId?: string) {
+  const d = await audienceDetail(db, a, userId ? { userId, channelId } : undefined);
   return new ForbiddenError(d.english, d.code, d.params);
 }
 
@@ -909,6 +938,10 @@ export async function setAgentAudience(
     }
     if (audience.mode === "people" && userIds.length === 0 && roleIds.length === 0 && !hasOwner(agent)) {
       throw new ValidationError("Pick at least one person or role");
+    }
+    // With no owner it would answer nobody. One already there (its owner left) keeps it through a save of the rest.
+    if (audience.mode === "owner" && agent.audienceMode !== "owner" && !hasOwner(agent)) {
+      throw new ValidationError("Only an agent with an owner can answer only its owner");
     }
     // Under "owner" the lists are who a plan kept out (ADR 0059 §5), back once it is let out: staying "owner" keeps them.
     if (audience.mode === "owner" && agent.audienceMode === "owner") {

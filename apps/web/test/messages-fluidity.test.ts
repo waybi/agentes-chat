@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { ChannelEvent, Message } from "@agenteschat/client";
+import type { Message } from "@agenteschat/client";
 import { ApiError } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import type { TimelineItem } from "@agenteschat/client/lib/timeline";
@@ -45,11 +45,22 @@ describe("the round button's count and the 'Novas' divider", () => {
     expect(unseenOf(items, null, "u-me")).toEqual({ count: 0, authors: [], mentionsMe: false });
   });
 
+  test("a missed call's line is no news: it neither counts nor opens the divider", () => {
+    const line = msg("b", marina);
+    if (line.kind === "message") line.message.meta = { bodyCode: "call_missed" };
+    expect(firstNewKey([msg("a", me), line], "a")).toBeNull();
+    expect(unseenOf([msg("a", me), line, msg("c", ada)], "b", "u-me")).toMatchObject({ count: 1, authors: [ada] });
+  });
+
   test("a new message by someone else that @mentions me turns the count red; my own never does", () => {
     const said = [msg("a", marina), msg("b", me, "@Helena olha"), msg("c", ada, "pronto @helena")];
     expect(unseenOf(said, "b", "u-me", "helena").mentionsMe).toBe(true);
     expect(unseenOf(said.slice(0, 2), "b", "u-me", "helena").mentionsMe).toBe(false);
     expect(unseenOf(said, "b", "u-me").mentionsMe).toBe(false);
+    // An agent's note to itself: new, and no mention.
+    const note = msg("c", ada, "ver com @helena");
+    if (note.kind === "message") note.message.meta = { notice: { kind: "follow_up", text: "ver com @helena" } };
+    expect(unseenOf([...said.slice(0, 2), note], "b", "u-me", "helena")).toMatchObject({ count: 1, mentionsMe: false });
   });
 
   test("'2 novas · Marina e Ada · Theo escrevendo'; more than two names", () => {
@@ -158,7 +169,7 @@ describe("'Continuar' in the live store", () => {
       runId: "r3",
       newRunId: "r4",
       messageId: "m3",
-    } as unknown as ChannelEvent);
+    });
     expect(store.get().continued.r3).toBe("r4");
   });
 });

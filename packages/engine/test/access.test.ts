@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { eq, schema } from "@agenteschat/db";
 import { en, ptBR } from "@agenteschat/i18n";
 import {
+  accessInputOf,
   accessMatrix,
   BUILTIN_TOOL_INFO,
   BUILTIN_TOOLS,
@@ -14,9 +15,11 @@ import {
   getAgentAccess,
   grantKey,
   postPersonMessage,
+  replaceableGrants,
   resolveApps,
   setAgentAccess,
   setAgentScopes,
+  setConnectionLevel,
   toolAccess,
   ValidationError,
 } from "../src";
@@ -89,6 +92,35 @@ describe("agent access", () => {
     };
     return { deps, gateway, ctx };
   }
+
+  test("taking one connection from an agent with every tool leaves it the others by name", async () => {
+    f = await setup();
+    const [github, telegram] = await Promise.all(
+      ["github", "telegram"].map(async (connector) => {
+        const [row] = await f.db
+          .insert(schema.connectorConnections)
+          .values({
+            orgId: f.org.id,
+            connector,
+            toolPrefix: connector,
+            label: connector,
+            serverUrl: `https://${connector}.example.com`,
+            authType: "none",
+          })
+          .returning();
+        return row?.id as string;
+      }),
+    );
+    const at = [f.db, f.owner.id, f.org.id, f.agent.id] as const;
+    await setAgentAccess(...at, { ...none, all: true });
+    await setConnectionLevel(...at, github as string, "none");
+    const held = (await replaceableGrants(f.db, f.org.id, f.agent.id)).map((g) => grantKey(g.connectionId, g.scope));
+    expect(held).toContain(`${telegram}|connector:*`);
+    expect(held).toContain("builtin|issues:write");
+    expect(
+      held.filter((key) => key === "builtin|*" || key.startsWith(`${github}|`) || key.includes("sandbox")),
+    ).toEqual([]);
+  });
 
   test("all covers a connector added later; deny overrides all; sensitive tools still ask for approval", async () => {
     f = await setup();
@@ -209,6 +241,25 @@ describe("agent access", () => {
     const cells = matrix.cells[f.agent.id] ?? {};
     expect(cells["builtin|list_issues"]).toBe("off");
     expect(cells["builtin|read_artifact"]).toBe("denied");
+  });
+
+  test("a built-in grant the catalog no longer has stays when what the agent holds is saved back; a new one is refused", async () => {
+    f = await setup();
+    const retired = "retired:scope";
+    await f.db.insert(schema.agentScopes).values({ orgId: f.org.id, agentId: f.agent.id, scope: retired });
+    const held = await replaceableGrants(f.db, f.org.id, f.agent.id);
+    await setAgentAccess(f.db, f.owner.id, f.org.id, f.agent.id, {
+      ...accessInputOf(held),
+      scopes: [...accessInputOf(held).scopes, { connectionId: null, scope: "drive:read" }],
+    });
+    await setAgentScopes(f.db, f.owner.id, f.org.id, f.agent.id, await replaceableGrants(f.db, f.org.id, f.agent.id));
+    const after = await replaceableGrants(f.db, f.org.id, f.agent.id);
+    expect(after.map((g) => g.scope)).toEqual(expect.arrayContaining([retired, "drive:read"]));
+    const fresh = { ...none, scopes: [{ connectionId: null, scope: "other:retired" }] };
+    await expect(setAgentAccess(f.db, f.owner.id, f.org.id, f.agent.id, fresh)).rejects.toBeInstanceOf(ValidationError);
+    await expect(setAgentScopes(f.db, f.owner.id, f.org.id, f.agent.id, fresh.scopes)).rejects.toBeInstanceOf(
+      ValidationError,
+    );
   });
 });
 

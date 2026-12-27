@@ -141,13 +141,15 @@ fn menu(app: &AppHandle, agents: bool) -> tauri::Result<tauri::menu::Menu<tauri:
         let (state, action) = match phase {
             Phase::Running => ("serverRunning", ("hereStop", "serverStop")),
             Phase::Starting | Phase::Updating | Phase::Restarting => ("serverStarting", ("hereStop", "serverStop")),
-            Phase::Failing => ("serverFailing", ("hereStart", "serverStart")),
+            Phase::Failing | Phase::Foreign => ("serverFailing", ("hereStart", "serverStart")),
             Phase::Stopped | Phase::Off => ("serverStopped", ("hereStart", "serverStart")),
         };
         menu.append(&PredefinedMenuItem::separator(app)?)?;
         let line = format!("{} · {}", l("serverTitle"), l(state));
         menu.append(&MenuItemBuilder::new(line).enabled(false).build(app)?)?;
-        menu.append(&item(action.0, action.1)?)?;
+        let action_item = item(action.0, action.1)?;
+        action_item.set_enabled(action.0 != "hereStart" || !crate::processor::too_old())?;
+        menu.append(&action_item)?;
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     // This computer's settings (the app layer, ADR 0265), the same as ⌘, on a Mac.
@@ -223,16 +225,22 @@ pub fn set_state(app: &AppHandle, state: &str) -> Result<(), String> {
     let attention = state == "attention";
     let changed = ATTENTION.swap(attention, std::sync::atomic::Ordering::Relaxed) != attention;
     if changed {
-        refresh(app);
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            refresh(&handle);
+        });
     }
     #[cfg(target_os = "macos")]
     {
         if LAST_STATE.load(std::sync::atomic::Ordering::Relaxed) != index {
-            let tray = app.tray_by_id(TRAY_ID).ok_or("no tray icon")?;
-            let image = cached_icon(index)?;
-            tray.set_icon(Some(image)).map_err(|e| e.to_string())?;
-            tray.set_icon_as_template(true).map_err(|e| e.to_string())?;
-            LAST_STATE.store(index, std::sync::atomic::Ordering::Relaxed);
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                if let (Some(tray), Ok(image)) = (handle.tray_by_id(TRAY_ID), cached_icon(index)) {
+                    let _ = tray.set_icon(Some(image));
+                    let _ = tray.set_icon_as_template(true);
+                    LAST_STATE.store(index, std::sync::atomic::Ordering::Relaxed);
+                }
+            });
         }
     }
     // Windows and Linux keep the app's own icon (template images are a Mac's); the menu follows whether
@@ -242,7 +250,10 @@ pub fn set_state(app: &AppHandle, state: &str) -> Result<(), String> {
         let _ = index;
         let agents = agents_work_here(app);
         if BUILT_WITH_AGENTS.load(std::sync::atomic::Ordering::Relaxed) != u8::from(agents) {
-            refresh_menu(app, agents);
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                refresh_menu(&handle, agents);
+            });
         }
     }
     Ok(())

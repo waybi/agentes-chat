@@ -5,6 +5,7 @@ import {
   type ChannelAccess,
   type ChannelAccessMode,
 } from "@agenteschat/client/lib/channel-access";
+import { CHANNEL_NAME, toChannelName } from "@agenteschat/client/lib/channel-refs";
 import { useHeldWhile } from "@agenteschat/client/lib/hold";
 import { rolePicksInSight } from "@agenteschat/client/lib/personal-view";
 import { isEveryone, sortRoles } from "@agenteschat/client/lib/roles";
@@ -237,6 +238,15 @@ export const toChannelName = (value: string) =>
  */
 export const toGroupName = (value: string) => value.replace(/\s+/g, " ").replace(/^ /, "").slice(0, 80);
 
+/**
+ * A name field's value as it is typed. Text an input method is still composing stays as it is: changing it would break
+ * the word being written (Japanese is typed through Latin letters).
+ */
+export const typedName = (value: string, event: Event | null, personal: boolean) => {
+  if (event && (event as InputEvent).isComposing) return value;
+  return personal ? toGroupName(value) : toChannelName(value);
+};
+
 /** Same rule as the backend (`personalChannelName`): something written, never `dm-`. */
 const groupNameOk = (name: string) => {
   const clean = name.trim().replace(/^#+\s*/, "");
@@ -244,8 +254,9 @@ const groupNameOk = (name: string) => {
 };
 
 /**
- * Why a channel can't take `name`: a team's must be lower case, digits, - or _; a personal workspace's group
- * conversation (`personal`) any name on one line. Taken in any case, as the backend checks (`requireChannelNameFree`).
+ * Why a channel can't take `name`: a team's must be lower-case letters, digits, - or _ (`CHANNEL_NAME`); a personal
+ * workspace's group conversation (`personal`) any name on one line. Taken in any case, as the backend checks
+ * (`requireChannelNameFree`).
  */
 export function channelNameError(name: string, taken: Set<string>, personal = false): "invalid" | "taken" | null {
   if (!(personal ? groupNameOk(name) : CHANNEL_NAME.test(name))) return "invalid";
@@ -424,7 +435,7 @@ export function NewChannelDialog({
             <PeoplePicker
               label={t(modeKey(org, "newChannel.members"))}
               searchLabel={t("newChannel.membersSearch")}
-              emptyText={(q) => t("newChannel.membersEmpty", { q })}
+              emptyText={(q) => t("common.noMatch", { q })}
               selected={selected}
               onChange={setSelected}
               channel

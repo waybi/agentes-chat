@@ -1,21 +1,24 @@
 import type { PubSub } from "@agenteschat/adapters";
-import { and, type Database, type Executor, eq, or, schema, sql } from "@agenteschat/db";
+import { and, type Database, type Executor, eq, inArray, isNotNull, or, schema, sql } from "@agenteschat/db";
+import { OWN_SIGN_IN } from "@agenteschat/providers/plans";
 import { routineBriefOfRun } from "./background";
-import type { ToolResult } from "./brains/types";
+import type { BrainKind, ToolResult } from "./brains/types";
 import { threadIsConfidential } from "./confidential";
 import { deliverNotice, publishDelivery } from "./delivery";
 import { pgSafeJson } from "./format";
 import type { Message } from "./messages";
 import type { Notice } from "./notices";
 import { enqueue } from "./outbox";
+import { askedFromOutside } from "./outsider";
 import { missStaleRoutineRun } from "./routine-firing";
 import { holdsMessages } from "./run-hold";
 import { runState } from "./run-state";
 import type { ArtifactLink } from "./run-tools";
 import { type AgentRun, replyThreadOf } from "./runs";
 import { runStretchOf } from "./stretch";
+import { REPARK_STEADY_MS } from "./usage-pause";
 
-const { agentRuns, machines, messages } = schema;
+const { agentRuns, agents, machines, messages } = schema;
 
 /** A wait the run stopped waiting on (`waits.ts` `detachWait`): its result comes later as a notice. */
 export interface DetachedWait {
@@ -147,19 +150,34 @@ export async function lateNoticeSent(
 const ACTIVE: AgentRun["status"][] = ["queued", "running", "waiting_approval", "waiting_input"];
 
 /**
- * Where a run's background work reported once it ended (ADR 0121): home, the conversation it was asked in. The run
- * itself still points at the work's own thread (the anchor's), where its updates went and nobody looks after the
- * report. Undefined: the run has no work, its work kept the thread it was asked in, or it is still on.
+ * Lock the run that setWorkThread moves (ADR 0121). A timer or a batch of hand-offs can have read it before
+ * the move. The first notices in a batch only write a message, but need the same destination as the last.
+ * Only legacy work with its own automatic progress thread can have reported somewhere else.
  */
-async function workHome(tx: Executor, run: Pick<AgentRun, "id" | "orgId">) {
+async function noticeRun(tx: Executor, run: Pick<AgentRun, "id" | "orgId">, canJoin: boolean) {
   const { agentWorks } = schema;
-  const [work] = await tx
-    .select({ channelId: agentWorks.channelId, threadId: agentWorks.homeThreadId, status: agentWorks.status })
+  const [current] = await tx
+    .select({
+      id: agentRuns.id,
+      orgId: agentRuns.orgId,
+      status: agentRuns.status,
+      workId: agentRuns.workId,
+      channelId: agentRuns.channelId,
+      threadRootId: agentRuns.threadRootId,
+      triggerMessageId: agentRuns.triggerMessageId,
+      replyInThread: agentRuns.replyInThread,
+      legacy: { channelId: agentWorks.channelId, threadId: agentWorks.homeThreadId, status: agentWorks.status },
+    })
     .from(agentRuns)
-    .innerJoin(agentWorks, and(eq(agentWorks.id, agentRuns.workId), eq(agentWorks.orgId, agentRuns.orgId)))
-    .where(and(eq(agentRuns.orgId, run.orgId), eq(agentRuns.id, run.id), eq(agentWorks.ownThread, true)));
-  if (!work || work.status === "live" || work.status === "queued") return undefined;
-  return { channelId: work.channelId, threadId: work.threadId };
+    .leftJoin(
+      agentWorks,
+      and(eq(agentWorks.id, agentRuns.workId), eq(agentWorks.orgId, agentRuns.orgId), eq(agentWorks.ownThread, true)),
+    )
+    .where(
+      and(eq(agentRuns.orgId, run.orgId), eq(agentRuns.id, run.id), canJoin ? undefined : isNotNull(agentRuns.workId)),
+    )
+    .for("update", { of: agentRuns });
+  return current;
 }
 
 /**
@@ -169,12 +187,13 @@ async function workHome(tx: Executor, run: Pick<AgentRun, "id" | "orgId">) {
  * joins the agent's run there or starts one (a self-report about the run, `SELF_REPORT_NOTICES`, only waits for its next turn), in the run's stretch: past its limits the run is held for the pause
  * card (ADR 0089), and the notice is still read by the agent's next run there. A routine's run that ended hears
  * it where the routine reports, like its approval cards: nobody reads its room; a run whose background work ended
- * hears it where that work reported (`workHome`), so what it answers shows in the conversation, not in the work's
- * thread. `home`: where it goes once the run ended instead (a follow-up set where its person reads). `wake: false`:
+ * hears it where that work reported, including a thread the requester chose.
+ * `home`: where it goes once the run ended instead (a follow-up set where its person reads). `wake: false`:
  * only written there,
  * for a notice that wakes the agent right after it (`reportHandOffs`) or that no run should read. `joinRun: false`:
  * never read by the run itself, even while it is active (a routine's hand-offs, which come back where it reports). In the caller's
- * transaction; publish with `publishDelivery` after the commit.
+ * transaction; publish with `publishDelivery` after the commit. An agent that isn't in the run's channel is never woken
+ * there.
  */
 export async function deliverNoticeToRun(
   tx: Executor,
@@ -204,22 +223,18 @@ export async function deliverNoticeToRun(
   } = {},
 ): Promise<{ message: Message; runs: AgentRun[] }> {
   const wake = options.wake !== false;
-  let active = false;
-  if (wake && options.joinRun !== false) {
-    const [current] = await tx
-      .select({ id: agentRuns.id, orgId: agentRuns.orgId, status: agentRuns.status })
-      .from(agentRuns)
-      .where(eq(agentRuns.id, run.id))
-      .for("update");
-    // A run held by a decision (an approval, a secret, a mission's) reads nothing new until it comes: the
-    // notice wakes the agent in a run of its own instead.
-    active = Boolean(current && ACTIVE.includes(current.status) && !(await holdsMessages(tx, current)));
-  }
+  const canJoin = wake && options.joinRun !== false;
+  const current = canJoin || (!options.home && !run.background) ? await noticeRun(tx, run, canJoin) : undefined;
+  const place = current?.workId && current.channelId === run.channelId ? current : run;
+  // A run held by a decision reads nothing new until it comes. The notice wakes a turn of its own instead.
+  const active = Boolean(canJoin && current && ACTIVE.includes(current.status) && !(await holdsMessages(tx, current)));
+  const legacy = current?.legacy;
+  const reported = legacy && legacy.status !== "live" && legacy.status !== "queued" ? legacy : undefined;
   const elsewhere = active
     ? undefined
-    : (options.home ?? (run.background ? (await routineBriefOfRun(tx, run))?.deliverTo : await workHome(tx, run)));
+    : (options.home ?? (run.background ? (await routineBriefOfRun(tx, run))?.deliverTo : reported));
   // What a run of a confidential thread is told stays in that thread (ADR 0190), whoever reads the other place.
-  const report = elsewhere && (await threadIsConfidential(tx, run.orgId, run.threadRootId)) ? undefined : elsewhere;
+  const report = elsewhere && (await threadIsConfidential(tx, run.orgId, place.threadRootId)) ? undefined : elsewhere;
   const channelId = report?.channelId ?? run.channelId;
   // Checked for the asker's conversation (`handOffFiles`): landing elsewhere, only what everyone there sees goes along.
   // Imported on use: `artifacts.ts` imports through `consultations.ts`, which imports this file.
@@ -237,7 +252,7 @@ export async function deliverNoticeToRun(
     orgId: run.orgId,
     agentId: run.agentId,
     channelId,
-    threadId: report ? report.threadId : replyThreadOf(run),
+    threadId: report ? report.threadId : replyThreadOf(place),
     hop: run.hop,
     stretchId: runStretchOf(run),
     notice,
@@ -247,9 +262,12 @@ export async function deliverNoticeToRun(
     ...(options.readOutside ? { readOutside: true } : {}),
     ...(files?.length ? { files } : {}),
     // Where the run answered, the agent goes on where it did (ADR 0214); elsewhere, as a request made there.
-    ...(report ? {} : { after: run }),
+    ...(report ? {} : { after: place }),
   };
-  if (!wake) return deliverNotice(tx, { ...into, wake: false });
+  // An agent that isn't in the channel answered there once (`askedFromOutside`): a run woken by this would answer again,
+  // without the question it was for.
+  if (!wake || (!active && !report && (await askedFromOutside(tx, run))))
+    return deliverNotice(tx, { ...into, wake: false });
   const delivered = await deliverNotice(tx, { ...into, wake: !active });
   if (active) {
     await tx
@@ -267,7 +285,7 @@ export async function deliverNoticeToRun(
  */
 export function forPeople(notice: Notice) {
   const text = [notice.from, notice.text].filter(Boolean).join(": ");
-  return text.replace(/(^|[^\w@.])@(?=[a-zA-Z0-9])/g, "$1").slice(0, 40_000);
+  return text.replace(/(^|[^\w@.])@(?=[\p{L}\p{N}])/gu, "$1").slice(0, 40_000);
 }
 
 /**
@@ -280,31 +298,54 @@ export function forPeople(notice: Notice) {
  * (`missStaleRoutineRun`, ADR 0053 §6.4). A run parked on this computer's own refusal or its CLI's failure
  * (`parkOutage`, `outage.machineId`) is queued too: a runner reconnects with what changed there (its shared Claude
  * login passing its self-check again). One whose agent's sign-in never answered a turn stays on its own resume: the
- * computer coming back changes nothing there. Returns the runs queued again.
+ * computer coming back changes nothing there.
+ *
+ * `ai`: the computer never left, and one sign-in there is known to work (`accountId` absent: the computer's own): a
+ * turn of `agentId` went through on it, or (no `agentId`) someone just signed in. Only the runs that waited on that
+ * sign-in or its program (`AI_WAIT_CODES`) go on. A turn proves nothing for another agent refused the plan itself
+ * (`plan_not_owner`). One refused again since its last such wait (`steady`) looks at most every `REPARK_STEADY_MS`
+ * after a turn, and never again once its CLI was stopped twice for a tool of its own: that look costs a whole turn.
+ * Returns the runs queued again, oldest first.
  */
 export async function resumeRunsWaitingForMachine(
   db: Database,
   machineId: string,
-  options: { pubsub?: PubSub; now?: Date } = {},
+  options: { pubsub?: PubSub; now?: Date; ai?: { kind: BrainKind; accountId?: string; agentId?: string } } = {},
 ): Promise<string[]> {
+  const { ai } = options;
+  // Imported on use: `brains/select.ts` first would load the engine's import cycle from the wrong side.
+  const aiCodes = ai ? [...(await import("./brains/select")).AI_WAIT_CODES] : [];
+  const wait = sql`${runState}->'waitingForBrain'`;
   const rows = await db
     .select({
       id: agentRuns.id,
       orgId: agentRuns.orgId,
       background: agentRuns.background,
-      waitId: sql<string | null>`${runState}->'waitingForBrain'->>'waitId'`,
+      waitId: sql<string | null>`${wait}->>'waitId'`,
+      steadyAt: sql<string | null>`case when ${wait} ? 'steady' then ${wait}->>'at' end`,
       updatedAt: agentRuns.updatedAt,
     })
     .from(agentRuns)
+    .innerJoin(agents, eq(agents.id, agentRuns.agentId))
     .where(
       and(
-        or(
-          eq(agentRuns.waitingMachineId, machineId),
-          and(
-            sql`${agentRuns.orgId} = (select ${machines.orgId} from ${machines} where ${machines.id} = ${machineId})`,
-            sql`${runState}->'outage'->>'machineId' = ${machineId}`,
-          ),
-        ),
+        ai
+          ? and(
+              eq(agentRuns.waitingMachineId, machineId),
+              inArray(sql`${wait}->>'code'`, aiCodes),
+              sql`${wait}->>'kind' = ${ai.kind}`,
+              // Waits stored without their sign-in: the agent's own.
+              sql`coalesce(${wait}->>'account', ${agents.brainAccountId}::text, ${OWN_SIGN_IN}) = ${ai.accountId ?? OWN_SIGN_IN}`,
+              sql`(${wait}->>'code' <> 'plan_not_owner' or ${agentRuns.agentId} = ${ai.agentId ?? null}::uuid)`,
+              sql`not (${wait}->>'code' = 'tools_not_locked' and ${wait} ? 'steady')`,
+            )
+          : or(
+              eq(agentRuns.waitingMachineId, machineId),
+              and(
+                sql`${agentRuns.orgId} = (select ${machines.orgId} from ${machines} where ${machines.id} = ${machineId})`,
+                sql`${runState}->'outage'->>'machineId' = ${machineId}`,
+              ),
+            ),
         eq(agentRuns.status, "waiting_input"),
         // The computer coming back says nothing about a plan's limit or a budget.
         sql`coalesce(${runState}->'waitingForBrain'->>'code', '') not in ('plan_limit', 'budget', 'usage_pause')`,
@@ -316,17 +357,21 @@ export async function resumeRunsWaitingForMachine(
           and coalesce(ma.last_success_at, ma.last_used_at) is null))`,
       ),
     )
+    .orderBy(agentRuns.createdAt)
     .limit(200);
+  const now = (options.now ?? new Date()).getTime();
   const resumed: string[] = [];
   for (const r of rows) {
     if (r.background && (await missStaleRoutineRun({ db, pubsub: options.pubsub }, r.id, options.now))) continue;
     resumed.push(r.id);
+    const later = ai?.agentId && r.steadyAt ? Number(r.steadyAt) + REPARK_STEADY_MS : 0;
     await enqueue(db, {
       orgId: r.orgId,
       kind: "agent_run.execute",
       payload: { runId: r.id, ...(r.waitId ? { wait: r.waitId } : {}) },
+      ...(later > now ? { runAt: new Date(later) } : {}),
       // The wait's own id (older waits: when the run started waiting, which no reconnect changes).
-      dedupeKey: `agent_run.execute:${r.id}:brain_back:${r.waitId ?? r.updatedAt.getTime()}`,
+      dedupeKey: `agent_run.execute:${r.id}:${later > now ? "ai_later" : "brain_back"}:${r.waitId ?? r.updatedAt.getTime()}`,
       maxAttempts: 4,
     });
   }

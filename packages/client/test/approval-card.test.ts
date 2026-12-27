@@ -3,8 +3,12 @@ import { resources } from "@agenteschat/i18n";
 import i18next, { type TFunction } from "i18next";
 import type { Approval } from "../src/index";
 import {
+  approvalPhase,
   approveAllByAgent,
+  approveAllScope,
+  approveAlwaysAlso,
   approveAlwaysKinds,
+  approvedAlone,
   decidedRuns,
   digestCounts,
   digestGroups,
@@ -98,12 +102,21 @@ test("a routine group's rows: one agent's requests that read the same are one ro
   // Ten of one kind by one agent: one row with how many. What ten hold is too much to say under it.
   const ten = Array.from({ length: 10 }, (_, i) => page(String(i)));
   expect(digestRows(ten, titleOf, detailOf)).toEqual({
-    rows: [{ id: "0", title: "Create page", agentId: "agent-ada", count: 10, detail: "" }],
+    rows: [{ id: "0", title: "Create page", agentId: "agent-ada", count: 10, detail: "", why: null }],
     hidden: 0,
     folds: false,
   });
   // Up to three are said whole.
   expect(digestRows(ten.slice(0, 3), titleOf, detailOf).rows[0]?.detail).toBe("Note 0, Note 1, Note 2");
+  const reasons = [
+    page("a", { why: "For the team" }),
+    page("b", { why: "For the client" }),
+    page("c", { why: "For  the team" }),
+  ];
+  expect(digestRows(reasons, titleOf, detailOf).rows.map((r) => [r.why, r.count])).toEqual([
+    ["For the team", 2],
+    ["For the client", 1],
+  ]);
   // Another agent's, or another title, keeps its own row.
   const mixed = [page("a"), page("b", { agentId: "agent-theo" }), page("c", { title: "Update page" }), page("d")];
   expect(digestRows(mixed, titleOf, detailOf).rows.map((r) => [r.id, r.count, r.detail])).toEqual([
@@ -141,6 +154,34 @@ test("'Aprovar todos' per agent: each agent with two or more requests this perso
   expect(approveAllByAgent(list, NOW).map((g) => [g.agentId, g.ids])).toEqual([["agent-ada", ["a1", "a2"]]]);
   // Past its deadline it is no longer waiting.
   expect(approveAllByAgent([ask("a1"), ask("a2", { expiresAt: new Date(NOW - 1).toISOString() })], NOW)).toEqual([]);
+});
+
+test("the line of all an agent's requests leaves out an email with files, which it doesn't name", () => {
+  const letter = {
+    ...{ verb: "send" as const, mailbox: "Ana", provider: null, original: null },
+    ...{ from: "ana@example.com", to: ["bia@example.com"], cc: [], bcc: [], subject: "Hello", body: "" },
+  };
+  const files = [{ id: null, version: null, name: "salaries.txt", size: 3 }];
+  const list = [ask("a", { email: letter }), ask("b"), ask("c", { email: { ...letter, files } })];
+  expect(approveAllByAgent(list, NOW).map((g) => [g.items.map((a) => a.id), g.ids])).toEqual([
+    [
+      ["a", "b"],
+      ["a", "b"],
+    ],
+  ]);
+});
+
+test("a command that takes a certificate is approved by itself, never with others", () => {
+  const signs = ask("b", { tool: "run_code", title: "Use the certificate ACME_SIGNING" });
+  const runs = ask("c", { tool: "run_code", title: "Run bash code with ACME_API_KEY" });
+  expect(approveAllScope([ask("a"), signs, runs], NOW)).toEqual({ ids: ["a", "c"], waiting: 3, blocked: 0 });
+  expect([signs, runs].map(approvedAlone)).toEqual([true, false]);
+});
+
+test("one to read first is left out of approving several, and nobody else is named for it", () => {
+  const items = [ask("a"), ask("b", { readFirst: true }), ask("c", { canDecide: false })];
+  expect(approveAllScope(items, NOW)).toEqual({ ids: ["a"], waiting: 3, blocked: 1 });
+  expect(approveAllScope(items.slice(0, 2), NOW)).toEqual({ ids: ["a"], waiting: 2, blocked: 0 });
 });
 
 test("the foot's ⋯ on a card of several: each kind offered once, with the others it approves too", () => {
@@ -200,4 +241,22 @@ test("decided requests of one kind, decision and decider in one minute read as o
     (a) => a.id === "k",
   );
   expect(runs.map(ids)).toEqual([["a", "b", "c"], ["d"], ["e"], ["f"], ["g"], ["h", "i"], ["j"], ["k"], ["l"]]);
+});
+
+test("one to read first is approved with no other: not by Always approve on its kind, nor with the routine ones", () => {
+  const notes = { tool: "notes_create_page", actions: [] };
+  const items = ["a", "b", "c"].map((id) =>
+    ask(id, { approveAlways: notes, title: "Create page", readFirst: id === "c" }),
+  );
+  const [first] = items;
+  if (!first) throw new Error("no request");
+  expect(approveAlwaysAlso(items, first)).toEqual(["b"]);
+  expect(ids(digestGroups(items, NOW).routine)).toEqual(["a", "b"]);
+});
+
+test("approved while every agent is paused, a request waits its turn: neither running nor, later, done", () => {
+  const approved = ask("a", { status: "approved", decidedAt: new Date(NOW).toISOString() });
+  expect(approvalPhase(approved, NOW)).toBe("running");
+  const held = { ...approved, agentsPaused: true as const };
+  expect([NOW, NOW + 60 * 60_000].map((at) => approvalPhase(held, at))).toEqual(["queued", "queued"]);
 });

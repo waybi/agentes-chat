@@ -7,6 +7,7 @@ import {
   approveJoinRequest,
   askToJoin,
   assertMemberRoom,
+  billedToPlatform,
   createAgent,
   createFakeJudge,
   createFileArtifact,
@@ -71,6 +72,7 @@ const NONE: OrgLimits = {
   connectorUsdPerMonth: null,
   biggerComputer: null,
   biggerDisk: null,
+  mcpCallsPer10Min: null,
 };
 const limit = (over: Partial<OrgLimits>) => setOrgLimits(f.db, f.org.id, { ...NONE, ...over });
 const owner = () => ({ type: "person" as const, userId: f.owner.id });
@@ -112,6 +114,7 @@ describe("limits", () => {
       connectorUsdPerMonth: 1.25,
       biggerComputer: { cpus: 16, memoryGb: 32 },
       biggerDisk: { gb: 1000 },
+      mcpCallsPer10Min: 1000,
     });
     expect(set).toEqual({
       members: 10,
@@ -123,6 +126,7 @@ describe("limits", () => {
       connectorUsdPerMonth: 1.25,
       biggerComputer: { cpus: 16, memoryGb: 32 },
       biggerDisk: { gb: 1000 },
+      mcpCallsPer10Min: 1000,
       updatedAt: expect.any(Date),
     });
     const [row] = await f.db
@@ -144,6 +148,7 @@ describe("limits", () => {
       connectorUsdPerMonth: 1.25,
       biggerComputer: { cpus: 16, memoryGb: 32 },
       biggerDisk: { gb: 1000 },
+      mcpCallsPer10Min: 1000,
     });
     expect(again?.updatedAt).toEqual(new Date("2026-01-01T00:00:00Z"));
     expect((await orgLimitsView(f.db, f.owner.id, f.org.id)).biggerComputer).toEqual({ cpus: 16, memoryGb: 32 });
@@ -626,6 +631,13 @@ describe("the platform's AI", () => {
     const none = await post("still there?");
     expect((await routeMessage(deps(null), { orgId: f.org.id, messageId: none.id })).selected).toEqual([f.agent.id]);
     expect(asked).toEqual(["llm"]);
+  });
+
+  test("the month's sum names the value its index is partial on: a reused plan never sees a parameter's", async () => {
+    f = await setup();
+    const query = f.db.select().from(schema.usageRecords).where(billedToPlatform).toSQL();
+    expect(query.sql).toEndWith("= 'platform'");
+    expect(query.params).toEqual([]);
   });
 
   test("the operator's feed hears 50% and 100% once per month", async () => {

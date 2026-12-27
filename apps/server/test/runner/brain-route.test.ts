@@ -16,7 +16,10 @@ import {
   claudeRouteAnswer,
   claudeRouteArgs,
   codexRouteArgs,
+  type IdleCli,
+  idleCliCandidate,
   newestLuna,
+  reclaimIdleCli,
   routeWithPlan,
 } from "../../runner/brain-route";
 import { windowsShell } from "../../runner/executors";
@@ -115,7 +118,7 @@ test("every CLI tool off, nothing of the folder or its owner loaded, no session 
     schemaFile: "/tmp/r/schema.json",
     lastFile: "/tmp/r/last.txt",
   });
-  expect(codex.slice(0, 11)).toEqual([
+  expect(codex.slice(0, 13)).toEqual([
     "exec",
     "--json",
     "--ephemeral",
@@ -127,6 +130,8 @@ test("every CLI tool off, nothing of the folder or its owner loaded, no session 
     "gpt-5.6-luna",
     "-c",
     'model_reasoning_effort="low"',
+    "-c",
+    "analytics.enabled=false",
   ]);
   for (const feature of ["shell_tool", "plugins", "apps", "multi_agent", "browser_use", "computer_use"]) {
     expect(CODEX_ROUTE_OFF).toContain(feature as (typeof CODEX_ROUTE_OFF)[number]);
@@ -399,4 +404,54 @@ test("the handler: the machine's Claude Code switch decides, and a route needs i
   expect(await errorCode(() => handleRequest(off, req, scope))).toBe("not_allowed");
   const on = { workspaceReal: ws, exec: true, token: "t" };
   expect(await errorCode(() => handleRequest(on, { ...req, agent: undefined }, scope))).toBe("bad_request");
+});
+
+test("short of memory: an idle Claude Code closes first, then a Codex app-server, the waiting turn's own Claude Code last", async () => {
+  const closed: string[] = [];
+  const clis = (name: string, idle: IdleCli[]) => ({
+    idleCandidate: () => idle[0] ?? null,
+    reclaimIdle: async () => {
+      if (!idle.shift()) return false;
+      closed.push(name);
+      return true;
+    },
+  });
+  const claude = clis("claude", [
+    { since: 5, spare: false },
+    { since: 9, spare: true },
+  ]);
+  const codex = clis("codex", [{ since: 1, spare: false, codex: true }]);
+  expect(idleCliCandidate(claude, codex)).toEqual({ since: 5, spare: false });
+  expect(await reclaimIdleCli(claude, codex)).toBe(true);
+  expect(idleCliCandidate(claude, codex)).toEqual({ since: 1, spare: false, codex: true });
+  expect(await reclaimIdleCli(claude, codex)).toBe(true);
+  expect(idleCliCandidate(claude, codex)).toEqual({ since: 9, spare: true });
+  expect(await reclaimIdleCli(claude, codex)).toBe(true);
+  expect(idleCliCandidate(claude, codex)).toBeNull();
+  expect(await reclaimIdleCli(claude, codex)).toBe(false);
+  expect(closed).toEqual(["claude", "codex", "claude"]);
+});
+
+test("short of memory for several: that many idle Claude Codes close at once, the waiting turn's own not among them", async () => {
+  let closing = 0;
+  let most = 0;
+  const idle: IdleCli[] = [
+    { since: 1, spare: false },
+    { since: 2, spare: false },
+    { since: 9, spare: true },
+  ];
+  const claude = {
+    idleCandidate: () => idle[0] ?? null,
+    reclaimIdle: async () => {
+      if (!idle.shift()) return false;
+      most = Math.max(most, ++closing);
+      await Bun.sleep(5);
+      closing--;
+      return true;
+    },
+  };
+  const none = { idleCandidate: () => null, reclaimIdle: async () => false };
+  expect(await reclaimIdleCli(claude, none, "a:s", 4)).toBe(true);
+  expect(most).toBe(2);
+  expect(idle).toEqual([{ since: 9, spare: true }]);
 });

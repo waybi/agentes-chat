@@ -1,10 +1,14 @@
-import { and, type Database, eq, inArray, isNull, schema, sql } from "@agenteschat/db";
+import { and, type Database, type Executor, eq, inArray, isNull, schema, sql } from "@agenteschat/db";
+import { type CustomWidgetSpec, withKeptData } from "@agenteschat/ui/widgets/custom";
+import { validateWidgetLook, widgetLookOf } from "@agenteschat/ui/widgets/look";
 import {
   isWidgetSchedule,
   noteLimitFor,
   validateWidgetSpec,
   WIDGET_SCHEDULE_CRON,
   type WidgetSchedule,
+  type WidgetSpec,
+  widgetSpecOf,
 } from "@agenteschat/ui/widgets/spec";
 import { getAgent } from "../agents";
 import { canTalkTo, speakerOf } from "../audience";
@@ -13,8 +17,12 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from ".
 import { publishRoutineRuns } from "../events";
 import { notifyWidgetAlert, resolveRoutinePaused, resolveWidgetFailed } from "../notification-producers";
 import { can, getMembership, type Membership } from "../organizations";
+import { routineBriefOf } from "../routine-brief";
 import { type EventMerge, queueEventRun, routineInFlight } from "../routine-events";
 import { haltRoutineRuns } from "../routine-firing";
+import { commitScriptReport, lockScriptDelivery } from "../routine-scripts/guards";
+import { retireScript, widgetChanged } from "../routine-scripts/store";
+import { ROUTINE_FATIGUE_LIMIT } from "../routine-state";
 import { queueRoutineRun } from "../routines";
 import type { ToolContext } from "../tools/types";
 import { assertMayContinuePause, overrideUsagePause } from "../usage-pause";
@@ -31,6 +39,7 @@ import {
 } from "./refresh-fire";
 import {
   failWidget,
+  foldedBy,
   holdWidgetForAi,
   trimWidgetHistory,
   widgetChangeOf,
@@ -54,12 +63,20 @@ import {
 
 export { widgetRoutineEnded } from "./refresh-ledger";
 
+/** A stored spec when it is a custom widget's (the data people left on it), else null. */
+const customOf = (raw: unknown): CustomWidgetSpec | null => {
+  const spec: WidgetSpec | null = raw ? widgetSpecOf(raw) : null;
+  return spec?.kind === "custom" ? spec : null;
+};
+
 const {
   dashboards,
   dashboardWidgets,
   dashboardWidgetUpdates,
   routines,
   routineRuns,
+  agentRuns,
+  messages,
   agents,
   organizationMembers,
   organizationSettings,
@@ -85,8 +102,8 @@ export { rightHandWidgetsReady, WIDGET_CHANGE_EVENT };
 /** Most sources a widget names (what its agent read), and how long each. */
 const SOURCES_MAX = 12;
 const SOURCE_MAX = 80;
-/** A history line and an alert, at most. */
-const SUMMARY_MAX = 280;
+/** A history line and an alert, at most (`update_widget`'s own limits; a routine's script cuts its summary to it). */
+export const WIDGET_SUMMARY_MAX = 280;
 const ALERT_MAX = 280;
 
 /** English words of each schedule, for the routine's description (the apps say it in the person's words). */
@@ -115,6 +132,14 @@ async function loadWidget(db: Database, orgId: string, widgetId: string) {
   if (!row) throw widgetNotFound();
   return row;
 }
+
+/** Holds the widget's row until `tx` ends: before its routine's, in every write that takes both. */
+const lockWidget = (tx: Executor, orgId: string, widgetId: string) =>
+  tx
+    .select({ id: dashboardWidgets.id })
+    .from(dashboardWidgets)
+    .where(and(eq(dashboardWidgets.orgId, orgId), eq(dashboardWidgets.id, widgetId)))
+    .for("update");
 
 async function widgetRow(db: Database, widgetId: string): Promise<WidgetRow> {
   const [row] = await db.select().from(dashboardWidgets).where(eq(dashboardWidgets.id, widgetId));
@@ -165,74 +190,142 @@ export async function syncWidgetRoutine(
   widgetId: string,
   options?: { creatorUserId?: string; ensure?: boolean },
 ): Promise<string | null> {
-  const { db } = deps;
-  const { widget, board } = await loadWidget(db, orgId, widgetId);
-  // A draft's routine runs only its test build: never on a schedule (ADR 0135 §16).
-  const schedule: WidgetSchedule = !widget.draft && isWidgetSchedule(widget.schedule) ? widget.schedule : "manual";
-  const [existing] = widget.routineId
-    ? await db
-        .select()
-        .from(routines)
-        .where(and(eq(routines.id, widget.routineId), eq(routines.orgId, orgId), isNull(routines.deletedAt)))
-    : [];
-  if (!existing && schedule === "manual" && !options?.ensure) {
-    if (widget.routineId) {
-      await db.update(dashboardWidgets).set({ routineId: null }).where(eq(dashboardWidgets.id, widget.id));
+  // Its row is held from the read to the write, as an edit holds it: an older read never undoes newer words or who they
+  // run as (`handOverWidgetRoutine`), and two asks at once make one routine.
+  const routineId = await deps.db.transaction(async (raw) => {
+    const db = raw as unknown as Database;
+    await lockWidget(db, orgId, widgetId);
+    const { widget, board } = await loadWidget(db, orgId, widgetId);
+    // A draft's routine runs only its test build: never on a schedule (ADR 0135 §16).
+    const schedule: WidgetSchedule = !widget.draft && isWidgetSchedule(widget.schedule) ? widget.schedule : "manual";
+    const [existing] = widget.routineId
+      ? await db
+          .select()
+          .from(routines)
+          .where(and(eq(routines.id, widget.routineId), eq(routines.orgId, orgId), isNull(routines.deletedAt)))
+      : [];
+    if (!existing && schedule === "manual" && !options?.ensure) {
+      if (widget.routineId) {
+        await db.update(dashboardWidgets).set({ routineId: null }).where(eq(dashboardWidgets.id, widget.id));
+      }
+      return null;
     }
-    return null;
-  }
-  // An existing routine keeps its creator, even one who left (it pauses until an editor presses Resolve, ADR 0135 §6).
-  const creator =
-    options?.creatorUserId ?? (existing ? existing.createdByUserId : await defaultCreator(db, widget, board));
-  const zone =
-    existing?.timezone && existing.createdByUserId === creator ? existing.timezone : await zoneOf(db, orgId, creator);
-  const cron = schedule === "manual" ? null : WIDGET_SCHEDULE_CRON[schedule];
-  const now = nowOf(deps);
-  const target: WidgetRoutineTarget = { type: "widget", widgetId: widget.id, dashboardId: widget.dashboardId };
-  const fields = {
-    agentId: widget.agentId,
-    name: (widget.title.trim() || "Widget").slice(0, 120),
-    prompt: widget.prompt.trim() || `Keep the widget «${widget.title}» up to date.`,
-    target: target as unknown as Record<string, unknown>,
-    triggerType: "schedule",
-    phrase: null,
-    cron,
-    rule: null,
-    timezone: zone,
-    description: SCHEDULE_WORDS[schedule],
-    event: null,
-    access: "act",
-    report: "when_new",
-    ownActions: [] as string[],
-    createdByUserId: creator,
-  };
-  let routineId: string;
-  if (existing) {
-    const moved = existing.cron !== cron || existing.timezone !== zone;
-    const nextRunAt =
-      !cron || !existing.active
-        ? null
-        : moved || !existing.nextRunAt
-          ? nextCronTime(cron, zone, now)
-          : existing.nextRunAt;
-    await db
-      .update(routines)
-      .set({ ...fields, nextRunAt, updatedAt: now })
-      .where(eq(routines.id, existing.id));
-    routineId = existing.id;
-  } else {
-    const [made] = await db
-      .insert(routines)
-      .values({ orgId, ...fields, active: true, nextRunAt: cron ? nextCronTime(cron, zone, now) : null })
-      .returning({ id: routines.id });
-    if (!made) throw new Error("widget routine insert returned nothing");
-    routineId = made.id;
-  }
-  if (widget.routineId !== routineId) {
-    await db.update(dashboardWidgets).set({ routineId }).where(eq(dashboardWidgets.id, widget.id));
-  }
-  await publishRoutineRuns(deps.pubsub, orgId, routineId).catch(() => {});
+    // An existing routine keeps its creator, even one who left (it pauses until an editor presses Resolve, ADR 0135 §6).
+    const creator =
+      options?.creatorUserId ?? (existing ? existing.createdByUserId : await defaultCreator(db, widget, board));
+    const zone =
+      existing?.timezone && existing.createdByUserId === creator ? existing.timezone : await zoneOf(db, orgId, creator);
+    const cron = schedule === "manual" ? null : WIDGET_SCHEDULE_CRON[schedule];
+    const now = nowOf(deps);
+    const target: WidgetRoutineTarget = { type: "widget", widgetId: widget.id, dashboardId: widget.dashboardId };
+    const fields = {
+      agentId: widget.agentId,
+      name: (widget.title.trim() || "Widget").slice(0, 120),
+      prompt: widget.prompt.trim() || "Keep this widget up to date.",
+      target: target as unknown as Record<string, unknown>,
+      triggerType: "schedule",
+      phrase: null,
+      cron,
+      rule: null,
+      timezone: zone,
+      description: SCHEDULE_WORDS[schedule],
+      event: null,
+      access: "act",
+      report: "when_new",
+      ownActions: [] as string[],
+    };
+    let routineId: string;
+    if (existing) {
+      const moved = existing.cron !== cron || existing.timezone !== zone;
+      const nextRunAt =
+        !cron || !existing.active
+          ? null
+          : moved || !existing.nextRunAt
+            ? nextCronTime(cron, zone, now)
+            : existing.nextRunAt;
+      await db
+        .update(routines)
+        .set({
+          ...fields,
+          ...(options?.creatorUserId ? { createdByUserId: creator } : {}),
+          nextRunAt,
+          updatedAt: now,
+        })
+        .where(eq(routines.id, existing.id));
+      routineId = existing.id;
+      // A script proved on what the widget was goes now (ADR 0317 §6); each firing checks the same before one runs.
+      await widgetChanged(db, existing, { prompt: fields.prompt, widget }, now);
+    } else {
+      const [made] = await db
+        .insert(routines)
+        .values({
+          orgId,
+          ...fields,
+          createdByUserId: creator,
+          active: true,
+          nextRunAt: cron ? nextCronTime(cron, zone, now) : null,
+        })
+        .returning({ id: routines.id });
+      if (!made) throw new Error("widget routine insert returned nothing");
+      routineId = made.id;
+    }
+    if (widget.routineId !== routineId) {
+      await db.update(dashboardWidgets).set({ routineId }).where(eq(dashboardWidgets.id, widget.id));
+    }
+    return routineId;
+  });
+  if (routineId) await publishRoutineRuns(deps.pubsub, orgId, routineId).catch(() => {});
   return routineId;
+}
+
+/**
+ * What a widget asks is `userId`'s from now on, so its routine runs as them (ADR 0135 §4): in the transaction that
+ * writes the words, since a routine reaches what its creator reaches. `syncWidgetRoutine` then reads its schedule in
+ * their time zone. The script it had read as someone else, so it goes (as `takeOverRoutine`). `widget`: its row as that
+ * transaction holds it, since a routine may have been made for it meanwhile.
+ */
+export async function handOverWidgetRoutine(tx: Executor, widget: WidgetRow, userId: string): Promise<void> {
+  if (!widget.routineId) return;
+  const [handed] = await tx
+    .update(routines)
+    .set({ createdByUserId: userId, timezone: null, scriptAskedAt: null })
+    .where(
+      and(
+        eq(routines.orgId, widget.orgId),
+        eq(routines.id, widget.routineId),
+        sql`${routines.createdByUserId} is distinct from ${userId}`,
+      ),
+    )
+    .returning({ id: routines.id });
+  if (handed) await retireScript(tx, { orgId: widget.orgId, routineId: handed.id, reason: "edited", byUserId: userId });
+}
+
+/**
+ * After `userId` changed what a widget asks, or who sees it: a run of anyone else's under way works on the old words, so
+ * it stops, and the update or the change it owed is made again. One still queued reads the new words when it fires.
+ */
+export async function restartOthersUpdate(deps: DashboardDeps, orgId: string, widget: WidgetRow, userId: string) {
+  const { routineId } = widget;
+  if (!routineId) return;
+  const open = await deps.db
+    .select({ id: routineRuns.id, event: routineRuns.event, meta: messages.meta })
+    .from(routineRuns)
+    .leftJoin(agentRuns, eq(agentRuns.id, routineRuns.agentRunId))
+    .leftJoin(messages, and(eq(messages.orgId, orgId), eq(messages.id, agentRuns.triggerMessageId)))
+    .where(
+      and(
+        eq(routineRuns.orgId, orgId),
+        eq(routineRuns.routineId, routineId),
+        inArray(routineRuns.status, ["starting", "started"]),
+        isNull(routineRuns.finishedAt),
+      ),
+    );
+  const others = open.filter((r) => routineBriefOf(r.meta)?.creatorUserId !== userId);
+  if (others.length === 0) return;
+  await haltRoutineRuns(deps, orgId, routineId, { code: "superseded", only: others.map((r) => r.id) });
+  const asks = others.map((r) => widgetChangeOf(r.event));
+  for (const ask of asks) if (ask?.byUserId) await queueChange(deps, { id: routineId, orgId }, ask.byUserId, ask.text);
+  if (asks.some((ask) => !ask)) await refreshWidgetNow(deps, null, orgId, widget.id);
 }
 
 /** Deletes the widget's routine (the widget is removed, or its board deleted); stops a run in progress quietly. */
@@ -325,6 +418,9 @@ async function readyRoutine(
     set.pausedReason = null;
     set.failuresInRow = 0;
     set.nextRunAt = routine.cron ? nextCronTime(routine.cron, routine.timezone ?? "UTC", nowOf(deps)) : null;
+  } else if (routine.failuresInRow >= ROUTINE_FATIGUE_LIMIT) {
+    // On its one automatic try (`retryStoppedWidgets`): a person asking starts the count over, as Resolve does.
+    set.failuresInRow = 0;
   }
   if (Object.keys(set).length === 0) return routine;
   await db
@@ -479,20 +575,32 @@ async function goOnNow(
   );
 }
 
-/** Change requests asked while one waits join it, in the order they came (the newest asker keeps it). */
+/** A person's change requests asked while theirs waits join it, in the order they came. */
 const mergeChanges: EventMerge = (current, incoming) => {
   const text = [current.text, incoming.text]
     .filter((t): t is string => typeof t === "string" && t.trim() !== "")
     .join("\n")
     .slice(-WIDGET_CHANGE_MAX * 2);
-  return { type: WIDGET_CHANGE_EVENT, text, summary: text, byUserId: incoming.byUserId ?? current.byUserId ?? null };
+  return { type: WIDGET_CHANGE_EVENT, text, summary: text, byUserId: incoming.byUserId ?? null };
 };
+
+/** `byUserId`'s change request, in the widget's line: with theirs that still waits, else in a run of its own. */
+const queueChange = (deps: DashboardDeps, routine: { id: string; orgId: string }, byUserId: string, text: string) =>
+  queueEventRun({ db: deps.db }, routine, {
+    event: { type: WIDGET_CHANGE_EVENT, summary: text, text, byUserId },
+    merge: mergeChanges,
+    full: (waiting) => {
+      const by = widgetChangeOf(waiting)?.byUserId;
+      return by !== undefined && by !== byUserId;
+    },
+  });
 
 /**
  * "Ask for a change": queues a manual run carrying the person's words (`routine_runs.event` `{ type:
  * "widget.change", text, byUserId }`); that run may change the widget's title, kind (when the format is `auto` or the
  * change asks for another one) and instructions through `update_widget`. Editors only. Asked while a refresh works,
- * it waits for that one to end and runs next (one run at a time, ADR 0053 §6.3).
+ * it waits for that one to end and runs next (one run at a time, ADR 0053 §6.3). It runs as who asked, so two people's
+ * asks never share a run, and with nobody's own things where the widget's instructions are someone else's (`mixedWords`).
  */
 export async function askWidgetChange(
   deps: DashboardDeps,
@@ -507,8 +615,7 @@ export async function askWidgetChange(
   await requireTalksTo(deps.db, orgId, actorId, widget.agentId);
   const routine = await readyRoutine(deps, orgId, widget, board, actorId);
   await holdUnlessAi(deps, actorId, widget, board, { asker: actorId, routineCreator: routine.createdByUserId });
-  const event = { type: WIDGET_CHANGE_EVENT, summary: words, text: words, byUserId: actorId };
-  await queueEventRun({ db: deps.db }, routine, { event, merge: mergeChanges });
+  await queueChange(deps, routine, actorId, words);
   const row = await markBusy(deps, await widgetRow(deps.db, widget.id), board);
   await publishRoutineRuns(deps.pubsub, orgId, routine.id).catch(() => {});
   return widgetView(deps.db, row, viewer);
@@ -581,6 +688,9 @@ export async function applyWidgetUpdate(
     agentRunId: string;
     update: WidgetUpdateInput;
     replay?: ToolContext["widgetReplay"];
+    script?: ToolContext["scriptDelivery"];
+    /** Its run worked for nobody (`RoutineBrief.widget.mixed`). */
+    mixed?: boolean;
   },
 ): Promise<WidgetView> {
   const { db } = deps;
@@ -601,13 +711,13 @@ export async function applyWidgetUpdate(
   if (done || rr.finishedAt || !OPEN_RUN.includes(rr.status)) {
     throw new ConflictError("This run already updated its widget", "widget.already_updated");
   }
-  const { replay } = input;
+  const { replay, script } = input;
   if (
-    replay &&
+    (script || replay) &&
     (rr.trigger !== "schedule" ||
       rr.event ||
       rr.agentRunId !== input.agentRunId ||
-      widget.updatedAt.getTime() !== replay.updatedAt.getTime())
+      widget.updatedAt.getTime() !== (script?.widgetUpdatedAt ?? replay?.updatedAt)?.getTime())
   ) {
     throw new ConflictError("The widget changed while reading", "widget.read_changed");
   }
@@ -632,11 +742,18 @@ export async function applyWidgetUpdate(
     return widgetView(db, await widgetRow(db, widget.id));
   }
 
-  // A note is one line of the card's foot: shorter on a card a quarter of the board wide (`noteLimitFor`).
-  const check = validateWidgetSpec(update.spec, { noteMax: noteLimitFor(widget.w) });
+  // A note is one line of the card's foot: shorter on a card a quarter of the board wide (`noteLimitFor`). A custom
+  // widget's data goes over what people left first: a value the agent leaves out keeps their presses (ADR 0324 §5).
+  const noteMax = noteLimitFor(widget.w);
+  const check = validateWidgetSpec(withKeptData(update.spec, customOf(widget.spec)), { noteMax });
   if (!check.ok) return refuseData(db, rr.id, check.error);
-  const spec = check.spec;
+  let spec = check.spec;
   const firstBuild = widget.spec === null || widget.kind === null;
+  // Its look, from its agent only on a first build or a change request, never over a person's (ADR 0324 §2).
+  const styling = (firstBuild || change !== null) && !widget.lookSetByUser && update.look !== undefined;
+  const lookCheck = styling ? validateWidgetLook(update.look) : null;
+  if (lookCheck && !lookCheck.ok) return refuseData(db, rr.id, lookCheck.error);
+  const look = lookCheck?.ok ? lookCheck.look : widgetLookOf(widget.look);
   // The agent names it on its first build (a draft's test too) and on a change request, never over a person's title
   // and never on a plain refresh (ADR 0135 §17). Too long is refused, never cut mid-word.
   const naming = (firstBuild || change !== null) && !widget.titleSetByUser;
@@ -678,12 +795,16 @@ export async function applyWidgetUpdate(
   // A draft raises no alert: nobody is watching it yet (ADR 0135 §16).
   const alert =
     widget.alertEnabled && !widget.draft && update.alert?.trim() ? update.alert.trim().slice(0, ALERT_MAX) : null;
-  const summary = (update.summary ?? "").replace(/\s+/g, " ").trim().slice(0, SUMMARY_MAX);
+  const summary = (update.summary ?? "").replace(/\s+/g, " ").trim().slice(0, WIDGET_SUMMARY_MAX);
   const request = rr.agentRunId === input.agentRunId ? update.recipe : undefined;
   const now = nowOf(deps);
 
+  const rewritten = prompt !== widget.prompt;
   const row = await db.transaction(async (tx) => {
-    if (replay) {
+    await lockWidget(tx, orgId, widget.id);
+    if (script && !(await lockScriptDelivery(tx, orgId, rr.routineId, script)))
+      throw new ConflictError("The widget's script changed while reading", "widget.read_changed");
+    if (script || replay) {
       // A cancellation or replacement during a slow read wins. Do not apply an obsolete value or send an alert.
       const [live] = await tx
         .select({ id: routineRuns.id })
@@ -699,6 +820,15 @@ export async function applyWidgetUpdate(
         .for("update");
       if (!live) throw new ConflictError("The widget run ended", "widget.already_updated");
     }
+    if (spec.kind === "custom") {
+      // Presses wait on the row's lock (`pressWidget`): one that landed since the check is kept too.
+      const [now] = await tx
+        .select({ spec: dashboardWidgets.spec })
+        .from(dashboardWidgets)
+        .where(and(eq(dashboardWidgets.orgId, orgId), eq(dashboardWidgets.id, widget.id)));
+      const again = validateWidgetSpec(withKeptData(update.spec, customOf(now?.spec ?? null)), { noteMax });
+      if (again.ok) spec = again.spec;
+    }
     const [updated] = await tx
       .update(dashboardWidgets)
       .set({
@@ -706,9 +836,17 @@ export async function applyWidgetUpdate(
         kind: spec.kind,
         format,
         title,
-        prompt,
-        // Instructions a change request rewrote are its asker's words: its builds think with their AI from now on.
-        ...(prompt !== widget.prompt && asked?.byUserId ? { createdByUserId: asked.byUserId } : {}),
+        look: look as Record<string, unknown> | null,
+        ...(rewritten ? { prompt } : {}),
+        // Instructions a change request rewrote are its asker's from now on (its builds think with their AI), and still
+        // the words of whoever wrote what the change was folded into.
+        ...(rewritten && asked?.byUserId
+          ? {
+              createdByUserId: asked.byUserId,
+              // The alert as it fired: turned off since, its words were still read.
+              promptBy: foldedBy(widget, asked.byUserId, input.mixed ? widget.alertBy : null),
+            }
+          : {}),
         sources: sourcesOf(update.sources, widget.sources),
         status: "ok",
         failureCode: null,
@@ -721,11 +859,12 @@ export async function applyWidgetUpdate(
         and(
           eq(dashboardWidgets.orgId, orgId),
           eq(dashboardWidgets.id, widget.id),
-          replay || request ? eq(dashboardWidgets.updatedAt, widget.updatedAt) : undefined,
+          script || replay || request ? eq(dashboardWidgets.updatedAt, widget.updatedAt) : undefined,
         ),
       )
       .returning();
     if (!updated) throw new ConflictError("The widget changed while reading", "widget.read_changed");
+    if (rewritten && asked?.byUserId) await handOverWidgetRoutine(tx, updated, asked.byUserId);
     await saveWidgetReading(tx, { ...widget, prompt }, spec, input.agentRunId, now, Boolean(alert), request, replay);
     await tx.insert(dashboardWidgetUpdates).values({
       orgId,
@@ -745,6 +884,7 @@ export async function applyWidgetUpdate(
       .update(routineRuns)
       .set({ status: "reported", code: null, summary })
       .where(and(eq(routineRuns.id, rr.id), inArray(routineRuns.status, OPEN_RUN)));
+    if (script) await commitScriptReport(tx, orgId, script);
     return updated ?? widget;
   });
 
@@ -761,7 +901,7 @@ export async function applyWidgetUpdate(
     }).catch(() => {});
   }
   // Its routine follows a new title or instructions.
-  if (title !== widget.title || prompt !== widget.prompt) await syncWidgetRoutine(deps, orgId, widget.id);
+  if (title !== widget.title || rewritten) await syncWidgetRoutine(deps, orgId, widget.id);
   await publishWidgetChanged(deps.pubsub, board, widgetEvent(row, "ok")).catch(() => {});
   return widgetView(db, row);
 }

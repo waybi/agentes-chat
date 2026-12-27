@@ -4,6 +4,7 @@ import type { Database } from "@agenteschat/db";
 import {
   type ActionServices,
   type AiStatusDeps,
+  attachmentDisposition,
   baseUrlFor,
   type ConnectorTriggerDeps,
   closedRefusal,
@@ -15,6 +16,7 @@ import {
   MisconfiguredError,
   OrgDeletingError,
   orgStanding,
+  phoneJoinsCalls,
   type RoutineDeps,
   type RoutineHookConfig,
   type RoutineHookDeps,
@@ -23,7 +25,7 @@ import {
 } from "@agenteschat/engine";
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { createMiddleware } from "hono/factory";
-import { type Auth, type SessionUser, sessionUser, signInPageUrl } from "../../auth";
+import { type Auth, type SessionUser, sessionOf, sessionUser, signInPageUrl } from "../../auth";
 import { apiError, errorResponse, validationHook } from "../../http/errors";
 import { trustedLoopbackOrigin } from "../../http/native-hosts";
 import type { Logger } from "../../logger";
@@ -98,6 +100,7 @@ export const actionServices = (deps: AppDeps): ActionServices => {
     },
     ...(deps.extras?.artifacts ? { artifacts: deps.extras.artifacts } : {}),
     hub: deps.extras?.sandbox?.machines?.hub ?? null,
+    calls: deps.extras?.calls,
   };
 };
 
@@ -136,6 +139,9 @@ export function allowedOrigins(config: Config): Set<string> {
  */
 export const APP_CLIENT_HEADER = "x-agentes-client";
 export const MOBILE_CLIENT = "mobile";
+/** The phone app asked (`X-Agentes-Client: mobile`, which no web page can send). */
+export const fromApp = (c: { req: { header: (name: string) => string | undefined } }) =>
+  c.req.header(APP_CLIENT_HEADER) === MOBILE_CLIENT;
 /** The phone app's version, on each of its requests (`appVersionOf`). */
 export const APP_VERSION_HEADER = "x-agentes-app-version";
 
@@ -144,6 +150,29 @@ export function appVersionOf(headers: Headers): string | null {
   const version = headers.get(APP_VERSION_HEADER);
   return version && /^[0-9A-Za-z.+-]{1,32}$/.test(version) ? version : null;
 }
+
+/** This request's app can join calls: anything but a phone app too old to (`phoneJoinsCalls`). */
+export const joinsCalls = (headers: Headers) =>
+  headers.get(APP_CLIENT_HEADER) !== MOBILE_CLIENT || phoneJoinsCalls(appVersionOf(headers));
+
+/**
+ * Each phone session's last request, by session token: whether its app joins calls. The app's socket sends no
+ * version, so a ring on it reads its session's here (`sessionJoinsCalls`).
+ * ponytail: per process and capped, so a session with no request here yet (another replica's, one since a restart,
+ * one past the cap) reads as one that joins; keep it on the session row if that ever matters.
+ */
+const phoneSessions = new Map<string, boolean>();
+const PHONE_SESSIONS_KEPT = 20_000;
+
+function notePhoneSession(token: string, headers: Headers) {
+  if (headers.get(APP_CLIENT_HEADER) !== MOBILE_CLIENT) return;
+  phoneSessions.delete(token);
+  phoneSessions.set(token, joinsCalls(headers));
+  if (phoneSessions.size > PHONE_SESSIONS_KEPT) phoneSessions.delete(phoneSessions.keys().next().value as string);
+}
+
+/** Whether the app behind this session joins calls, as its last request here said; any session not seen does. */
+export const sessionJoinsCalls = (token: string) => phoneSessions.get(token) ?? true;
 
 /**
  * CSRF rule for state-changing requests and WebSocket upgrades: with an
@@ -175,6 +204,8 @@ export const MULTIPART_PATHS = [
   /\/organizations\/[^/]+\/channels\/[^/]+\/voice$/,
   /\/feedback\/files$/,
 ];
+/** One part of a file uploaded in parts (ADR 0328): its bytes as they are, which no page of another site can send. */
+export const FILE_PART_PATH = /\/organizations\/[^/]+\/uploads\/[^/]+\/parts\/\d+$/;
 /** Multipart overhead allowed on top of an uploaded file itself. */
 export const MULTIPART_SLACK_BYTES = 64 * 1024;
 
@@ -195,7 +226,8 @@ export function createAppRouter(deps: AppDeps) {
       c.req.method === "POST" &&
       type.startsWith("multipart/form-data") &&
       MULTIPART_PATHS.some((p) => p.test(c.req.path));
-    if (c.req.method !== "DELETE" && !type.startsWith("application/json") && !upload) {
+    const part = c.req.method === "PUT" && type === "application/octet-stream" && FILE_PART_PATH.test(c.req.path);
+    if (c.req.method !== "DELETE" && !type.startsWith("application/json") && !upload && !part) {
       return apiError(c, 415, "unsupported_media_type", "Send JSON");
     }
     return next();
@@ -207,9 +239,10 @@ export function createAppRouter(deps: AppDeps) {
 export function requireSession(auth: Auth) {
   return createMiddleware<AppEnv>(async (c, next) => {
     if (c.get("user")) return next();
-    const user = await sessionUser(auth, c.req.raw.headers);
-    if (!user) return apiError(c, 401, "unauthorized", "Sign in to continue");
-    c.set("user", user);
+    const session = await sessionOf(auth, c.req.raw.headers);
+    if (!session) return apiError(c, 401, "unauthorized", "Sign in to continue");
+    notePhoneSession(session.session.token, c.req.raw.headers);
+    c.set("user", session.user as SessionUser);
     await next();
   });
 }
@@ -351,6 +384,20 @@ export const body = <T extends z.ZodType>(schema: T) => ({
 });
 export const OrgParams = z.object({ orgId: z.uuid().openapi({ param: { name: "orgId", in: "path" } }) });
 export const noContent = { 204: { description: "Done" } };
+
+/** A download's headers: always an attachment, never sniffed as another type, never run as a page. */
+export const attachmentHeaders = (file: { contentType: string; filename: string }) => ({
+  "content-type": file.contentType,
+  "content-disposition": attachmentDisposition(file.filename),
+  "x-content-type-options": "nosniff",
+  "content-security-policy": "sandbox",
+});
+
+/** A zip's headers, for one made as it is sent: kept nowhere, its bytes left as they are. */
+export const zipHeaders = (filename: string) => ({
+  ...attachmentHeaders({ contentType: "application/zip", filename }),
+  "cache-control": "private, no-store, no-transform",
+});
 
 export const iso = (d: Date | null) => (d ? d.toISOString() : null);
 

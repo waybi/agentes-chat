@@ -18,7 +18,7 @@
     "social": {
       "failed": "Nie udało się teraz zalogować. Spróbuj ponownie.",
       "unfinished": "Logowanie się nie zakończyło. Spróbuj ponownie albo użyj adresu e-mail.",
-      "scanLead": "Na komputerze, na którym jesteś zalogowany, otwórz Twoje konto › Otwórz na innym urządzeniu › Telefon."
+      "scanLead": "Na komputerze, na którym jesteś zalogowany, kliknij swoje imię i wybierz Otwórz na innym urządzeniu › Telefon."
     },
     "errors": {
       "network": "Brak połączenia. Sprawdź internet i spróbuj ponownie.",
@@ -27,8 +27,8 @@
     },
     "flow": {
       "email": "Jaki masz adres e-mail?",
-      "ownerElsewhere": "Ten serwer działa na Twoim komputerze? Otwórz tam agentes.chat, przejdź do Twoje konto › Otwórz na innym urządzeniu › Telefon i zeskanuj kod.",
-      "noPasswordScan": "Na urządzeniu, na którym jesteś zalogowany, otwórz Twoje konto › Otwórz na innym urządzeniu › Telefon i zeskanuj kod.",
+      "ownerElsewhere": "Ten serwer działa na Twoim komputerze? Tam kliknij swoje imię, wybierz Otwórz na innym urządzeniu › Telefon i zeskanuj kod.",
+      "noPasswordScan": "Na komputerze, na którym jesteś zalogowany, kliknij swoje imię, wybierz Otwórz na innym urządzeniu › Telefon i zeskanuj kod.",
       "emailUp": "Załóż konto",
       "emailUpLead": "Zacznij od adresu e-mail.",
       "signUp": "Jak mówi do ciebie zespół?"
@@ -60,6 +60,8 @@
       "menuGetSub": "Na swoim komputerze albo na serwerze",
       "now": "Teraz na {{host}}",
       "invalid": "Sprawdź adres, na przykład agentes.example.com.",
+      "needsHttps": "Aplikacja łączy się tylko przez https, a {{host}} działa na http. Włącz HTTPS na serwerze (instalator robi to z Tailscale), a potem wpisz adres https://, który pokaże, albo zeskanuj jego kod QR.",
+      "localNoHttps": "Nie możemy połączyć się z {{host}} przez https. Aplikacja łączy się tylko przez https: włącz HTTPS na serwerze (instalator robi to z Tailscale) i użyj adresu https://, który pokaże.",
       "unreachable": "Nie możemy połączyć się z {{host}}. Sprawdź adres i połączenie, a potem spróbuj ponownie.",
       "unreachableTailscale": "Nie możemy połączyć się z {{host}}. Jest w Tailscale: otwórz aplikację Tailscale, połącz się i spróbuj ponownie. Już połączono? Komputer serwera może być uśpiony albo mieć zamkniętą aplikację.",
       "certificate": "Certyfikat {{host}} jest nieprawidłowy. Porozmawiaj z osobą, która zarządza serwerem.",
@@ -93,6 +95,7 @@
       "hint": "Skieruj aparat na kod QR na komputerze",
       "typeAddress": "Wpisz adres",
       "notOurs": "Ten kod QR nie pochodzi z serwera agentes.chat.",
+      "needsHttps": "Ten kod otwiera {{host}} przez http. Aplikacja łączy się tylko przez https: włącz HTTPS na serwerze i zeskanuj jego nowy kod.",
       "cameraTitle": "Użyj aparatu",
       "cameraText": "Służy tylko do odczytania kodu QR.",
       "allow": "Zezwól na aparat",
@@ -166,8 +169,5 @@
   },
   "search": {
     "placeholder": "Szukaj"
-  },
-  "picker": {
-    "none": "Nic nie pasuje do „{{text}}”."
   }
 }

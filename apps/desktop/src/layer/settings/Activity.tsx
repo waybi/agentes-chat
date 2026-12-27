@@ -1,5 +1,18 @@
 import type { ActivityEntry } from "@agenteschat/adapters/runner-control";
-import { Avatar, Button, Icon, MenuItem, MoreMenu, PixelSpinner, Refreshing, Segmented } from "@agenteschat/ui";
+import {
+  Avatar,
+  Button,
+  EmptyState,
+  GroupHeading,
+  Icon,
+  MenuItem,
+  MoreMenu,
+  PixelSpinner,
+  Refreshing,
+  Segmented,
+  SettingRow,
+  SkeletonList,
+} from "@agenteschat/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost, useSnapshot, useStore } from "../../app";
@@ -16,8 +29,7 @@ import {
 } from "../../control/activity";
 import { orgName, pairedHomes } from "../../control/store";
 import { agentOf, useAppInfo } from "../../hooks";
-import type { DesktopTranslations } from "../../i18n/keys.en";
-import { mountReportPanel } from "../../report/panel";
+import { mountReportPanel, reportWords } from "../../report/panel";
 import { computerReport } from "../../report/report";
 import { AgentFace, OrgTile } from "../../ui/bits";
 import { PageHead } from "../../ui/settings";
@@ -36,12 +48,14 @@ export function Activity() {
   const [filter, setFilter] = useState<string>("all");
   const [entries, setEntries] = useState<HomeEntry[]>([]);
   const [cursor, setCursor] = useState<ActivityCursor>({});
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [incomplete, setIncomplete] = useState(false);
   // Another organization's first page: the lines shown stay, dimmed, until it comes.
   const [replacing, setReplacing] = useState(false);
   const generation = useRef(0);
 
-  const scope = filter === "all" ? homes.map((h) => h.homeId) : homes.some((h) => h.homeId === filter) ? [filter] : [];
+  const selected = homes.some((h) => h.homeId === filter) ? filter : "all";
+  const scope = selected === "all" ? homes.map((h) => h.homeId) : [selected];
   const scopeKey = scope.join(",");
 
   const loadPage = useCallback(
@@ -50,17 +64,21 @@ export function Activity() {
       setLoading(true);
       setReplacing(!append);
       const ids = homesToFetch(from);
+      let failed = false;
       const pages: HomePage[] = await Promise.all(
         ids.map(async (homeId) => {
           try {
             const res = await store.request(homeId, { type: "activity", before: from[homeId]?.before, limit: PAGE });
             return { homeId, entries: res.entries, more: res.more };
           } catch {
+            failed = true;
             return { homeId, entries: [], more: false };
           }
         }),
       );
       if (gen !== generation.current) return;
+      // Keep the other workspaces’ entries, but never present a failed read as an empty history.
+      setIncomplete((previous) => failed || (append && previous));
       const merged = mergePages(pages, from, PAGE);
       setEntries((prev) => (append ? [...prev, ...merged.entries] : merged.entries));
       setCursor(merged.cursor);
@@ -142,37 +160,59 @@ export function Activity() {
           <Segmented
             size="sm"
             label={t("desktop.prefs.activity.org")}
-            value={filter}
+            value={selected}
             onValueChange={setFilter}
             options={options}
           />
         </div>
       )}
+      {incomplete && (
+        <SettingRow fit title={t("desktop.prefs.activity.incomplete")}>
+          <Button
+            size="sm"
+            loading={loading && replacing}
+            disabled={loading}
+            onClick={() => void loadPage(startCursor(scope), false)}
+          >
+            {t("desktop.common.retry")}
+          </Button>
+        </SettingRow>
+      )}
       <div>
-        {entries.length === 0 && !loading && <p className="dk-help">{t("desktop.prefs.activity.empty")}</p>}
+        {entries.length === 0 &&
+          !incomplete &&
+          (loading ? (
+            <SkeletonList count={5} label={t("common.loading")} />
+          ) : (
+            <EmptyState size="inline" title={t("desktop.prefs.activity.empty")} />
+          ))}
         <Refreshing busy={kept} label={t("common.loading")}>
           <div className="dk-act">
             {groups.map((g) => (
               <div key={g.key}>
-                <div className="dk-act__day">
-                  {g.kind === "today"
-                    ? t("desktop.prefs.activity.today")
-                    : g.kind === "yesterday"
-                      ? t("desktop.prefs.activity.yesterday")
-                      : dayLabel(g.day, i18n.language)}
-                </div>
+                <GroupHeading
+                  className="dk-act__day"
+                  level={3}
+                  title={
+                    g.kind === "today"
+                      ? t("desktop.prefs.activity.today")
+                      : g.kind === "yesterday"
+                        ? t("desktop.prefs.activity.yesterday")
+                        : dayLabel(g.day, i18n.language)
+                  }
+                />
                 {g.entries.map((e) => (
                   <EntryRow
                     key={`${e.homeId}-${e.at}-${e.summary}`}
                     entry={e}
-                    showOrg={filter === "all" && homes.length > 1}
+                    showOrg={selected === "all" && homes.length > 1}
                   />
                 ))}
               </div>
             ))}
           </div>
         </Refreshing>
-        {((loading && !kept) || hasMore(cursor)) && (
+        {entries.length > 0 && ((loading && !kept) || hasMore(cursor)) && (
           <div className="dk-act__more">
             {loading && !kept ? (
               <PixelSpinner size={16} />
@@ -210,11 +250,7 @@ function ComputerReport({ homeId, onClose }: { homeId: string; onClose: () => vo
     const el = document.createElement("div");
     el.className = "dk-report-scrim";
     dialog.append(el);
-    // The panel interpolates the raw templates itself. Both dictionaries are already in this window.
-    const words: DesktopTranslations["report"] = {
-      ...i18n.getResource("en", "translation", "desktop.report"),
-      ...i18n.getResource(i18n.language, "translation", "desktop.report"),
-    };
+    const words = reportWords(i18n);
     let unmount = () => {};
     let live = true;
     // This computer's system and size come too; an app whose Rust is older than its page goes without them.
@@ -267,7 +303,15 @@ function EntryRow({ entry, showOrg }: { entry: HomeEntry; showOrg: boolean }) {
         )}
       </span>
       <span className="dk-ev__tx">
-        {agent && <b>{agent.name} </b>}
+        {agent ? (
+          <b>{agent.name} </b>
+        ) : (
+          // The line is said of a third person in many languages: "You" labels it, never starts its sentence.
+          <>
+            <b>{t("desktop.prefs.activity.you")}</b>
+            {" · "}
+          </>
+        )}
         {said}
         {entry.where && <span className="dk-faint"> · {entry.where}</span>}
         {showOrg && home && <small>{orgName(home)}</small>}

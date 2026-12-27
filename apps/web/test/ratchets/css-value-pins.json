@@ -3,9 +3,7 @@
   "apps/desktop/test/styles.test.ts": 23,
   "apps/web/test/action-lines-css.test.ts": 15,
   "apps/web/test/agent-brain.test.tsx": 1,
-  "apps/web/test/agent-setup-css.test.ts": 1,
-  "apps/web/test/arrival.test.tsx": 3,
-  "apps/web/test/auth-pages.test.tsx": 9,
+  "apps/web/test/auth-pages.test.tsx": 5,
   "apps/web/test/browser-card.test.tsx": 1,
   "apps/web/test/browser-profiles.test.tsx": 1,
   "apps/web/test/calendar-css.test.ts": 7,
@@ -100,15 +98,9 @@
   "packages/ui/test/info-hint.test.tsx": 2,
   "packages/ui/test/kit-frames.test.tsx": 4,
   "packages/ui/test/loading.test.tsx": 7,
-  "packages/ui/test/media-row.test.ts": 32,
   "packages/ui/test/menu-rows.test.ts": 4,
   "packages/ui/test/motion.test.tsx": 3,
   "packages/ui/test/no-blink.test.ts": 1,
-  "packages/ui/test/page-rhythm-css.test.ts": 78,
-  "packages/ui/test/provider-logo.test.tsx": 7,
-  "packages/ui/test/scroll-area.test.tsx": 3,
-  "packages/ui/test/select.test.tsx": 11,
-  "packages/ui/test/title-tips.test.ts": 4,
-  "packages/ui/test/video.test.tsx": 12,
-  "packages/ui/test/voice.test.tsx": 2
+  "packages/ui/test/provider-logo.test.tsx": 1,
+  "packages/ui/test/video.test.tsx": 4
 }

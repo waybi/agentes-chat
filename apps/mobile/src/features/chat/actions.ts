@@ -33,8 +33,10 @@ export const RECEIPT_ICONS: Record<AgentActionKind, IconName> = {
   "thread.closed": "chat",
   "skill.created": "brain",
   "skill.updated": "brain",
+  "skill.scope_changed": "brain",
   "agent.settings_changed": "agent",
   "pr.merged": "code",
+  "approval.unasked": "checkc",
   "workspace.changed": "shield",
 };
 

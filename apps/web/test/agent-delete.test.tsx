@@ -29,6 +29,17 @@ const adaDeleted = () => {
   return state;
 };
 
+/** One of an archived agent's choices, behind its "…" (Radix opens it by keyboard here). */
+const archivedAction = async (card: HTMLElement, action: string) => {
+  const more = within(card).getByRole("button", { name: "Opções de New agent" });
+  await act(async () => {
+    fireEvent.keyDown(more, { key: "Enter" });
+    fireEvent.keyUp(more, { key: "Enter" });
+  });
+  await settle(2);
+  await click(screen().getByRole("menuitem", { name: action }));
+};
+
 describe("deleting an agent (ADR 0082)", () => {
   test("Zona de perigo: what goes and what stays, the name typed to confirm, then the workspace", async () => {
     const { state, router } = await go(`agents/${ADA_ID}?tab=settings&sec=danger`);
@@ -50,6 +61,27 @@ describe("deleting an agent (ADR 0082)", () => {
     // The workspace's home (it opens a channel): no page of hers to come back to.
     expect(router.state.location.pathname).not.toContain("/agents/");
     expect(document.body.textContent).toContain("A Ada foi apagada.");
+  });
+
+  test("her key for the person's server goes too, and the dialog says which line to take off the server", async () => {
+    const api = createFakeApi(seedState());
+    const key = (id: string, agentId: string, ending: string) => ({
+      id,
+      kind: "server_key",
+      createdByAgentId: agentId,
+      serverLine: { paste: "", ending },
+    });
+    const items = [key("vi-1", ADA_ID, "ada-agentes"), key("vi-2", "another-agent", "atlas-agentes")];
+    const overview = async () => ({ items, connections: [], sources: [], canManageTeam: true });
+    api.vault = { ...api.vault, overview } as unknown as NonNullable<typeof api.vault>;
+    await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=settings&sec=danger`, { api });
+    await settle(8);
+    await click(screen().getByRole("button", { name: "Apagar" }));
+    const dialog = screen().getByRole("dialog", { name: "Apagar a Ada de vez?" });
+    expect(dialog.textContent).toContain(
+      "As chaves de servidor da Ada também são apagadas. Tire também a linha que termina em “ada-agentes” dos seus servidores.",
+    );
+    expect(dialog.textContent).not.toContain("atlas-agentes");
   });
 
   test("an old message still names a deleted agent; its card says it left, with nothing to do", async () => {
@@ -114,7 +146,10 @@ describe("deleting an agent (ADR 0082)", () => {
     await go("team", state);
     const card = screen().getByRole("heading", { name: "Arquivados" }).closest(".team-archived") as HTMLElement;
     expect(card.textContent).toContain("New agent");
-    await click(within(card).getByRole("button", { name: "Apagar o New agent" }));
+    // Closed at first, its count on its heading: who archived one sees it gone.
+    expect(card.querySelector("details")?.open).toBe(false);
+    expect(card.querySelector("summary")?.textContent).toBe("Arquivados1");
+    await archivedAction(card, "Apagar");
     const dialog = screen().getByRole("dialog", { name: "Apagar o New agent de vez?" });
     await type(within(dialog).getByRole("textbox", { name: "Digite New agent para confirmar" }), "new agent");
     await click(within(dialog).getByRole("button", { name: "Apagar" }));
@@ -128,11 +163,58 @@ describe("deleting an agent (ADR 0082)", () => {
     state.former = [{ id: "agent-old", name: "New agent", role: "", appearance: null, deleted: false }];
     await go("team", state);
     const card = screen().getByRole("heading", { name: "Arquivados" }).closest(".team-archived") as HTMLElement;
-    await click(within(card).getByRole("button", { name: "Restaurar o New agent" }));
+    await archivedAction(card, "Restaurar");
     await settle(6);
     expect(state.calls.find((c) => c.method === "agents.unarchive")?.args).toEqual([ORG_ID, "agent-old"]);
     expect(document.body.textContent).toContain("O New agent voltou para o time.");
     expect(screen().queryByRole("heading", { name: "Arquivados" })).toBeNull();
+  });
+
+  test("several archived agents picked come back together, and one bar shows at a time", async () => {
+    const state = seedState();
+    state.former = ["Nico", "Opal", "Remy", "Suri"].map((name) => ({
+      id: `old-${name}`,
+      name,
+      role: "",
+      appearance: null,
+      deleted: false,
+    }));
+    await go("team", state);
+    const pickAgent = (name: string) => click(screen().getByRole("checkbox", { name: `Selecionar ${name}` }));
+    const bars = () => screen().queryAllByRole("toolbar", { name: "Agentes selecionados" });
+    await pickAgent("Ada");
+    expect(bars()).toHaveLength(1);
+    await pickAgent("Nico");
+    expect(bars()).toHaveLength(1);
+    expect(screen().getByRole("checkbox", { name: "Selecionar Ada" }).getAttribute("aria-checked")).toBe("false");
+    await pickAgent("Ada");
+    expect(screen().getByRole("checkbox", { name: "Selecionar Nico" }).getAttribute("aria-checked")).toBe("false");
+    // Another view shows neither list: what was picked in either is let go.
+    const show = async (view: string) => {
+      await act(async () => fireEvent.mouseDown(screen().getByRole("tab", { name: view }), { button: 0 }));
+      await settle(4);
+    };
+    for (const name of ["Ada", "Nico"]) {
+      if (name === "Nico") await pickAgent(name);
+      expect(bars()).toHaveLength(1);
+      await show("Organograma");
+      await show("Lista");
+      expect(bars()).toHaveLength(0);
+    }
+    await click(screen().getByRole("heading", { name: "Arquivados" }));
+    for (const name of ["Nico", "Opal", "Remy"]) await pickAgent(name);
+    const bar = within(bars()[0] as HTMLElement);
+    expect(bar.getByText("3 agentes")).toBeTruthy();
+    await click(bar.getByRole("button", { name: "Restaurar" }));
+    await settle(6);
+    expect(state.calls.filter((c) => c.method === "agents.unarchive").map((c) => c.args[1])).toEqual([
+      "old-Nico",
+      "old-Opal",
+      "old-Remy",
+    ]);
+    expect(document.body.textContent).toContain("3 agentes voltaram para o time.");
+    expect(bars()).toHaveLength(0);
+    expect(document.querySelector(".team-archived")?.textContent).toContain("Suri");
   });
 
   test("archiving an agent: Desfazer in its toast brings it back, on its page", async () => {

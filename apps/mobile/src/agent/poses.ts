@@ -1,6 +1,7 @@
 import {
   ACCESSORIES,
   type AccessoryName,
+  callPose,
   type Expression,
   idlePose,
   type Pose,
@@ -30,6 +31,15 @@ export function poseFor(mode: AgentMode, t: number, seed: number, reduced = fals
   return idlePose(t, seed, { every: 12, expressions: IDLE_EXPRESSIONS });
 }
 
+/**
+ * The pose with a nod its call sent at `nod.at` (the clock's seconds) playing on it, as the web's call faces play it;
+ * as it was once the nod is over, and with reduced motion.
+ */
+export function nodded(pose: Pose, t: number, nod: { at: number; amp: number } | undefined, reduced = false): Pose {
+  if (!nod || reduced) return pose;
+  return callPose(pose, { gesture: { kind: "nod", elapsed: t - nod.at, amp: nod.amp } }).pose;
+}
+
 /** A stable seed per agent (keeps several agents out of step), from any string such as its id. */
 export function seedOf(key: string): number {
   let s = 0;
@@ -56,6 +66,15 @@ export function agentLayout(size: number, hasAccessory: boolean) {
     cells: size <= 18 ? 9 : size <= 32 ? 12 : undefined,
   };
 }
+
+/**
+ * How much wider and shorter a body is by a pose's `squash`, from its feet (the engine's `bodyFrame`): for a still that
+ * is moved, on the UI thread. Under zero it is stretched.
+ */
+export const pressed = (squash: number) => {
+  "worklet";
+  return { wide: 1 + 0.035 * squash, tall: 1 - 0.045 * squash };
+};
 
 /**
  * Inside a framed tile (the web's `drawFramed`): the agent stands centered,

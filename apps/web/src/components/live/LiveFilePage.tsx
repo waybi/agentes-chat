@@ -538,7 +538,63 @@ export function LiveFilePage({
               />
             )}
             <div className="lf-body">
-              <div className="lf-stage">{stage}</div>
+              <div className="lf-stage">
+                {previewing && artifact && (
+                  <VersionBanner
+                    fileId={fileId}
+                    version={search.v ?? 0}
+                    canRestore={!readOnlyNow}
+                    busy={restore.isPending}
+                    onRestore={() => {
+                      const v = search.v;
+                      if (!v) return;
+                      restore.mutate(v, {
+                        onSuccess: () => {
+                          toast.show(t("live.shell.versions.restored", { version: v }));
+                          onSearch({ v: undefined });
+                        },
+                        onError: (error) => toast.show(errorText(t, error, i18n.language), "error"),
+                      });
+                    }}
+                    onBack={() => onSearch({ v: undefined })}
+                  />
+                )}
+                {following && !previewing && !presenting && <FollowingIsland peer={following} onStop={stopFollowing} />}
+                {previewing && version.failed ? (
+                  <EmptyState
+                    size="panel"
+                    icon="alert"
+                    title={t("live.shell.versions.openFailed")}
+                    actions={<Button onClick={version.retry}>{t("live.shell.versions.retry")}</Button>}
+                  />
+                ) : ready && kind && !Editor ? (
+                  <EmptyState size="panel" icon="file" title={t("live.shell.notHere")} />
+                ) : ready && Editor && room && artifact ? (
+                  <div className="lf-editor" data-kind={kind}>
+                    <Editor
+                      key={editorKey}
+                      room={room}
+                      orgId={org.id}
+                      artifact={artifact}
+                      readOnly={previewing || readOnlyNow}
+                      locale={i18n.language}
+                      search={search}
+                      onSearch={onSearch}
+                      following={previewing ? null : following}
+                      onStopFollowing={stopFollowing}
+                      onSelection={onSelection}
+                      onAsk={previewing ? undefined : ask}
+                      onQuote={previewing ? undefined : quote}
+                      reveal={previewing ? null : reveal}
+                    />
+                  </div>
+                ) : (
+                  <EditorSkeleton
+                    kind={kind}
+                    label={previewing ? t("live.shell.versions.opening") : t("live.shell.loading")}
+                  />
+                )}
+              </div>
               {versionsOpen && artifact && !presenting && (
                 <VersionsPanel
                   artifact={artifact}
@@ -672,8 +728,6 @@ export function EditorSkeleton({ kind, label }: { kind: LiveKind | null; label: 
         <>
           <span className="lf-skel__bar" />
           <span className="lf-skel__page">
-            <Skeleton shape="block" width="55%" height={44} />
-            <Skeleton shape="block" width="40%" height={16} />
             <Skeleton shape="block" width="100%" height={14} />
             <Skeleton shape="block" width="92%" height={14} />
             <Skeleton shape="block" width="96%" height={14} />

@@ -1,5 +1,7 @@
 import type { TFunction } from "i18next";
+import type { ApprovalsLevel } from "../api/types";
 import type { PluginField, PluginId, PluginInstall, PluginRecipe, PluginStep } from "../plugins/types";
+import { askingCapability } from "./approvals-level";
 
 /*
  * Plugins (ADR 0280) as the web and the phone say them: each plugin's words, what agents could do with it, the store's
@@ -28,14 +30,22 @@ export const pluginKey = (id: PluginId) => `plugin:${id}`;
 /** The store's other way to a plugin's service: the official app, or the connector with its use included. */
 export const PLUGIN_OTHER: Partial<Record<PluginId, string>> = { whatsapp: "whatsapp", "x-api": "x" };
 
-/** A plugin's capability lines (`plugins.<id>.can`): "1", "2", "3", and "ask" for what always asks approval. */
-export function pluginCapabilities(t: TFunction, exists: (key: string) => boolean, id: PluginId) {
+/**
+ * A plugin's capability lines (`plugins.<id>.can`): "1", "2", "3", and "ask" for what asks approval, at the
+ * workspace's level (`askingCapability`).
+ */
+export function pluginCapabilities(
+  t: TFunction,
+  exists: (key: string) => boolean,
+  id: PluginId,
+  level: ApprovalsLevel | null | undefined,
+) {
   const tt = t as unknown as (key: string) => string;
   const base = `plugins.${WORDS[id]}.can`;
   const lines = (["1", "2", "3"] as const)
     .filter((n) => exists(`${base}.${n}`))
     .map((n) => ({ text: tt(`${base}.${n}`), asks: false }));
-  if (exists(`${base}.ask`)) lines.push({ text: tt(`${base}.ask`), asks: true });
+  if (exists(`${base}.ask`)) lines.push(askingCapability(t, tt(`${base}.ask`), level));
   return lines;
 }
 
@@ -46,14 +56,17 @@ export const PLUGIN_INPUT_STEPS: readonly PluginStep[] = ["keys", "file", "token
 export const drivenSteps = (recipe: Pick<PluginRecipe, "steps">) =>
   recipe.steps.filter((s) => !PLUGIN_INPUT_STEPS.includes(s));
 
-/** The words of an install that stopped or broke, by its code; the computer by name where the line says it. */
+/**
+ * The words of an install that stopped or broke, by its code; the computer by name where the line says it. One still
+ * waiting is a sign-in that ran out (`pluginStopped`).
+ */
 export function pluginErrorText(
   t: TFunction,
   exists: (key: string) => boolean,
-  install: Pick<PluginInstall, "error" | "machine">,
+  install: Pick<PluginInstall, "status" | "error" | "machine">,
 ) {
   const tt = t as unknown as (key: string, options?: Record<string, unknown>) => string;
-  const key = `plugins.error.${install.error ?? "failed"}`;
+  const key = `plugins.error.${install.error ?? (install.status === "waiting" ? "signin_failed" : "failed")}`;
   return tt(exists(key) ? key : "plugins.error.failed", {
     computer: install.machine?.name ?? t("plugins.flow.theComputer"),
   });

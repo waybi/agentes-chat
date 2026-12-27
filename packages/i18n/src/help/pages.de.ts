@@ -322,7 +322,7 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
     archive:
       "Packe den Inhalt von team mit manifest.json ganz oben in `team.agentes`. Alternativ kannst du diesen Code mit Python 3 im übergeordneten Ordner ausführen.",
     review:
-      "Sende Lodi eine Datei pro Nachricht oder erwähne @lodi im Kanal. Wähle **Inhalt prüfen** und sieh Anweisungen, Skripte, Verbindungen und Zeiten durch. Nur der Absender kann **Paket installieren** wählen. Routinen werden aktiv. Bei einem Namenskonflikt wird nichts installiert. Korrigiere das Paket und sende es erneut.",
+      "Sende Lodi eine Datei pro Nachricht oder erwähne @lodi im Kanal. Wähle **Inhalt prüfen**, um jeden Eintrag mit seinem Text zu sehen, abzuwählen, was du nicht willst, und die Agenten zu bearbeiten. Nur der Absender kann **Paket installieren** wählen. Routinen werden aktiv. Ein Agent, dessen @ vergeben ist, bekommt das nächste freie, etwa @luma-2. Ist der Name eines Skills oder einer Spalte vergeben, wird nichts installiert. Lass den Eintrag weg oder korrigiere das Paket und sende es erneut.",
   }),
   import: {
     title: "Bring deine Agenten mit",
@@ -335,7 +335,7 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           {
             list: [
-              "Agenten, mit Name, Rolle, Anweisungen und Aussehen.",
+              "Agenten, mit Name, Rolle, Abteilung, Anweisungen und Aussehen.",
               "Skills, eingeschaltet für die Agenten, die sie hatten.",
               "Öffentliche Kanäle, mit den Agenten darin.",
               "Routinen, aktiv und nach ihrem Zeitplan. Pausiere sie unter **Routinen**, wenn du willst.",
@@ -390,14 +390,16 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "export",
         heading: "Einen Workspace exportieren",
         blocks: [
-          "**Einstellungen\u00a0›\u00a0Import und Export\u00a0›\u00a0Export** lädt eine .json-Datei herunter, um deine Agenten in einen anderen Workspace mitzunehmen oder eine Kopie zu behalten. In der Datei:",
+          "**Einstellungen\u00a0›\u00a0Import und Export\u00a0›\u00a0Export** lädt eine .zip-Datei herunter, um deine Agenten in einen anderen Workspace mitzunehmen oder eine Kopie zu behalten. In der Datei:",
           {
             list: [
-              "Agenten, mit Anweisungen, Modell und Aussehen",
+              "Agenten, mit Abteilung, Anweisungen, Modell und Aussehen",
               "Skills, mit der ganzen SKILL.md",
               "Öffentliche Kanäle, mit ihren Agenten",
               "Geplante Routinen (sie kommen auf der anderen Seite aktiv an)",
-              "Das Gedächtnis, das alle im Workspace sehen können",
+              "Das bestätigte, nicht umstrittene Gedächtnis aus dem Team und den öffentlichen Kanälen, bis zu 5.000 Einträge",
+              "Wiki-Seiten als Markdown, in ihren Ordnern",
+              "Die Dateien des Drive, in ihren Ordnern",
             ],
           },
           "Nie darin:",
@@ -407,10 +409,11 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
               "Konnektoren und Logins",
               "Computer",
               "Unterhaltungen, Nachrichten und private Kanäle",
+              "Wiki-Seiten und Dateien, die nur manche sehen, etwa aus privaten Kanälen und Direktnachrichten",
               "Nutzung, Kosten und Aktivitätsverlauf",
             ],
           },
-          "Um die Datei zu nutzen, öffne im anderen Workspace **Einstellungen\u00a0›\u00a0Import und Export** und zieh die .json hinein.",
+          "Um die Datei zu nutzen, öffne im anderen Workspace **Einstellungen\u00a0›\u00a0Import und Export** und zieh die .zip hinein. So kommt alles mit außer dem Wiki und den Dateien, die in der .zip bleiben. Die Datei der Handy-App ist eine .json, ohne Wiki und ohne Dateien.",
         ],
       },
     ],
@@ -473,7 +476,7 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "what",
         heading: "Was vorher fragt",
         blocks: [
-          "Wenn ein Agent mergen, deployen, zurückrollen, etwas nach außen senden oder Daten löschen will, fragt er vorher. Das ist die Stufe **Nur Riskantes**, mit der jeder Agent startet. Auf der Seite des Agenten, unter **Freigaben**, lässt **Immer fragen** ihn vor jeder Änderung fragen, und mit **Nie fragen** fragt er gar nicht, auch nicht bei Merge, Deploy und Zahlungen. Die einzige Ausnahme ist, was von außen kommt: In einem Lauf, den der Webhook einer Routine oder die Nachricht einer verbundenen App gestartet hat, führt der Agent keine Befehle auf seinem Computer aus und ändert in verbundenen Apps nichts außer den eigenen Aktionen der Routine. Wenn nur Systeme deines Teams diesen Webhook aufrufen, kann die Person, die die Routine erstellt hat, in den Webhook-Einstellungen **Kommt von einem unserer Systeme** einschalten. Dann laufen ihre Läufe wie die jeder Routine. Die Anfrage erscheint unter **Freigaben** und in der Unterhaltung, mit der genauen Aktion und dem Grund.",
+          "Wenn ein Agent mergen, deployen, zurückrollen, etwas nach außen senden oder Daten löschen will, fragt er vorher. Das ist die Stufe **Nur Riskantes**. Ein neuer Workspace startet mit **Nie fragen**. Seine Stufe für alle Agenten steht unter **Einstellungen\u00a0›\u00a0Allgemein**. Auf der Seite des Agenten, unter **Freigaben**, lässt **Immer fragen** ihn vor jeder Änderung fragen, und mit **Nie fragen** fragt er gar nicht, auch nicht bei Merge, Deploy und Zahlungen. Die einzige Ausnahme ist, was von außen kommt: In einem Lauf, den der Webhook einer Routine oder die Nachricht einer verbundenen App gestartet hat, führt der Agent keine Befehle auf seinem Computer aus und ändert in verbundenen Apps nichts außer den eigenen Aktionen der Routine. Wenn nur Systeme deines Teams diesen Webhook aufrufen, kann die Person, die die Routine erstellt hat, in den Webhook-Einstellungen **Kommt von einem unserer Systeme** einschalten. Dann laufen ihre Läufe wie die jeder Routine. Die Anfrage erscheint unter **Freigaben** und in der Unterhaltung, mit der genauen Aktion und dem Grund.",
         ],
       },
       {
@@ -535,7 +538,7 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
             ],
           },
           "Eine Aktion im eigenen Postfach von jemandem wartet nur auf diese Person. Neuer Zugriff für einen Agenten wartet auf die, die Agenten verwalten.",
-          "Lodi, deine rechte Hand, kann außerdem für dich neue Agenten freigeben, die andere Agenten vorschlagen, und Änderungen an Modell, Budget und Kanälen eines Agenten, nur wenn du darum gebeten hast. Wer dich vertritt und was Lodi freigibt, legst du unter **Einstellungen\u00a0›\u00a0Dein Konto\u00a0›\u00a0Freigaben** fest.",
+          "Lodi, deine rechte Hand, kann außerdem für dich neue Agenten freigeben, die andere Agenten vorschlagen, und Änderungen an Modell, Budget und Kanälen eines Agenten, nur wenn du darum gebeten hast. Wer dich vertritt und was Lodi freigibt, legst du unter **Einstellungen\u00a0›\u00a0Dein Konto\u00a0›\u00a0Wer für mich freigibt** fest.",
         ],
       },
       {
@@ -671,7 +674,7 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
               "Die Seite oder den Bildschirm, den ein Agent gerade nutzt, Screenshots eingeschlossen",
             ],
           },
-          "TypeSafe betreibt Jev in den USA und trainiert seine Modelle nicht mit dem, was du sendest. Daten werden so lange aufbewahrt, wie es für den Dienst nötig ist. Null Aufbewahrung gibt es in den Enterprise-Tarifen.",
+          "TypeSafe betreibt Jev in den USA und in weiteren Regionen, in denen es tätig ist, und trainiert seine Modelle nicht mit dem, was du sendest. Daten werden so lange aufbewahrt, wie es für den Dienst nötig ist. Null Aufbewahrung gibt es in den Enterprise-Tarifen.",
           "Die Datenschutzerklärung von TypeSafe: https://typesafe.ai/legal/privacy-policy. Der Auftragsverarbeitungsvertrag: https://typesafe.ai/legal/data-processing.",
           "Mit einem OpenRouter-Schlüssel laufen dieselben Anfragen auf dem Weg zu TypeSafe über OpenRouter, unter den Bedingungen von OpenRouter und deinen Datenschutzeinstellungen dort: https://openrouter.ai/privacy.",
         ],
@@ -716,7 +719,7 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
               "**Claude Code:** Führe `claude mcp add --transport http --scope user agentes <address>` aus, tippe dann `/mcp`, wähle agentes und **Authenticate**. Nur für den aktuellen Ordner lässt du `--scope user` weg.",
               "**Cursor:** **Zu Cursor hinzufügen** unter **Einstellungen\u00a0›\u00a0KI-Apps** oder die Adresse in `~/.cursor/mcp.json`. Cursor bittet dich bei der ersten Nutzung, dich anzumelden.",
               '**VS Code:** **Zu VS Code hinzufügen** oder die Adresse in `.vscode/mcp.json` mit `"type": "http"`.',
-              "**Andere Apps:** ChatGPT, Gemini, Grok, Perplexity, Codex, Zed, JetBrains und weitere haben jeweils eigene Schritte unter **App verbinden**, mit deiner Adresse schon eingetragen.",
+              "**Andere Apps:** ChatGPT, Gemini, Grok, Perplexity, Codex, Zed, JetBrains und weitere haben jeweils eigene Schritte unter **KI-App verbinden**, mit deiner Adresse schon eingetragen.",
             ],
           },
           "Bei der Anmeldung zeigt agentes.chat, welche App Zugriff möchte und wohin sie zurückkehrt. Mach nur weiter, wenn du die Verbindung gerade selbst gestartet hast.",
@@ -911,7 +914,7 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "docker compose stop agentes\ndocker compose exec -T postgres dropdb -U agentes --force agentes\ndocker compose exec -T postgres createdb -U agentes agentes\ndocker compose exec -T postgres pg_restore -U agentes -d agentes --exit-on-error < agentes.dump\ndocker compose start agentes",
           },
-          "Stelle in der Version wieder her, die das Backup gemacht hat, oder in einer neueren.",
+          "Stelle in der Version wieder her, die das Backup gemacht hat, oder in einer neueren. Für fortlaufende Backups, die sich auf jeden beliebigen Zeitpunkt wiederherstellen lassen (`BACKUP_MODE=pitr`, mit WAL-G), siehe die vollständige Anleitung unten.",
         ],
       },
       {
@@ -961,7 +964,7 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           {
             list: [
-              "Klicke in **Einstellungen › Apps › Integrationen** auf **App verbinden**, gib ihr einen Namen und wähle ihre Kanäle.",
+              "Klicke in **Einstellungen › Apps › Integrationen** auf **Integration verbinden**, gib ihr einen Namen und wähle ihre Kanäle.",
               "Füge bei Bedarf eine Webhook-Adresse hinzu: Jede Antwort eines Agenten in ihren Kanälen geht dorthin, signiert mit [Standard Webhooks](https://www.standardwebhooks.com).",
               "Kopiere den Token und das Webhook-Secret. Sie werden nur einmal angezeigt.",
               "Poste die erste Nachricht jedes Gesprächs von außen ohne `thread_id` und den Rest mit ihrer `id` als `thread_id`. Schicke die Antworten in diesem Thread an die Person zurück.",
@@ -1048,7 +1051,7 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Was es ist",
         blocks: [
           "agentes.chat ist ein Workspace, in dem Menschen und KI-Agenten zusammenarbeiten, in Kanälen, Threads und Direktnachrichten. Es läuft im Web, in der Desktop-App und in der Handy-App, mit demselben Konto.",
-          "Jeder Agent hat eine Rolle, Anweisungen, eine KI, die für ihn denkt, die Apps und Rechner, die er nutzen darf, ein Budget und eine Person, die sich um ihn kümmert. Ruf einen auf, indem du sein @ in eine Nachricht schreibst, oder schreib ihm eine Direktnachricht ([wer auf eine Nachricht antwortet](/help/who-answers)). Agenten merken sich, was zählt ([Gedächtnis](/help/memory)), halten Aufgaben, Dateien und das Wiki aktuell, arbeiten mit Routinen nach Zeitplan und fragen vor allem Heiklen eine Person ([Freigaben](/help/approvals)).",
+          "Jeder Agent hat eine Rolle, Anweisungen, eine KI, die für ihn denkt, die Apps und Rechner, die er nutzen darf, ein Budget und eine Person, die sich um ihn kümmert. Ruf einen auf, indem du sein @ in eine Nachricht schreibst, oder schreib ihm eine Direktnachricht ([wer auf eine Nachricht antwortet](/help/who-answers)). Agenten merken sich, was zählt ([Gedächtnis](/help/memory)), halten Aufgaben, Dateien und das Wiki aktuell, arbeiten mit Routinen nach Zeitplan und fragen vor allem Heiklen eine Person, wenn der Workspace das so eingestellt hat ([Freigaben](/help/approvals)).",
         ],
       },
       {
@@ -1080,8 +1083,17 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "agents",
         heading: "Agenten",
         blocks: [
-          "**Agent erstellen** in der Seitenleiste legt einen neuen Agenten an, oder du [holst Agenten aus einer anderen App](/help/import). Jeder Agent hat eine eigene Seite, die sich über seinen Namen öffnet: seine Anweisungen, die KI, mit der er denkt, wer mit ihm sprechen und wer ihn bearbeiten darf, seine Apps, sein Rechner, sein Budget und sein Gedächtnis.",
+          "**Agent erstellen** in der Seitenleiste legt einen neuen Agenten an, oder du [holst Agenten aus einer anderen App](/help/import). Jeder Agent hat eine eigene Seite, die sich über seinen Namen öffnet: seine Anweisungen, die KI, mit der er denkt, wer mit ihm sprechen und wer ihn bearbeiten darf, seine Apps, sein Rechner, sein Budget und sein Gedächtnis. Ein neuer Agent antwortet nur dir, bis du ihn dort freigibst.",
           "Ein Agent nutzt nur, was sein Zugriff erlaubt (**Einstellungen\u00a0›\u00a0Agenten und Zugriff**), und auf [einem Rechner](/help/computers) nur, was die Person an diesem Rechner erlaubt.",
+        ],
+      },
+      {
+        id: "skills",
+        heading: "Persönliche Skills und Team-Skills",
+        blocks: [
+          "Jeder kann einen Agenten bitten „Mach daraus einen Skill für das Team“ oder „Speichere diesen Skill nur für mich“. Wenn ihr mehrere Personen seid und du nichts angibst, fragt der Agent vor dem Speichern nach. Wähle **Nur ich** oder **Das ganze Team**.",
+          "Schreib zum Beispiel „Teile meinen Skill wochenbericht mit dem Team“. Einen selbst erstellten Team-Skill kannst du auch wieder persönlich machen. Der Link und die aktuellen Dateien bleiben erhalten. Frühere Versionen und der Nutzungsverlauf werden nicht übernommen.",
+          "Team-Skills sind unter **Skills** für alle sichtbar. Nur wer einen Agenten bearbeiten darf, kann sie für ihn aktivieren. Persönliche Skills nutzt der Agent nur für die Person, der sie gehören.",
         ],
       },
       {
@@ -1090,6 +1102,7 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "Eine Abteilung fasst Agenten und Kanäle nach Bereich, Kunde oder Thema zusammen und ändert keine Berechtigung. **Team\u00a0›\u00a0Abteilungen** zeigt alle, mit Leitung, Agenten und Kanälen. Die Auswahl **Abteilung** eines Kanals oder Agenten endet mit **Abteilungen verwalten**, das diese Liste öffnet.",
           "Wer Agenten verwaltet, legt dort über das Menü jeder Karte Abteilungen an, bearbeitet, legt zusammen und löscht sie. Zwei Abteilungen haben nie denselben Namen. Um zwei doppelte zusammenzulegen, wähl bei einer davon **Mit einer anderen zusammenlegen**: Ihre Agenten und Kanäle kommen in die andere, und sie wird gelöscht. Wer eine Abteilung löscht, löscht keine Agenten und keine Kanäle: Sie landen bei **Keine Abteilung**.",
+          "Um Agenten in der Seitenleiste unter einer Überschrift pro Abteilung zu sehen, öffne das Menü **⋯** bei **Direktnachrichten** und wähl unter **Agenten in der Liste** die Option **Getrennt**. Agenten ohne Abteilung bleiben unter **Agenten**. In einem persönlichen Workspace steht **Agenten in der Liste** unter **Einstellungen\u00a0›\u00a0Darstellung**. Auf dem Handy hat ein Team das im Menü **Unterhaltungen anzeigen** oben in **Chats**, als **Abteilungen**.",
         ],
       },
       {
@@ -1107,7 +1120,7 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
               "**Einstellungen\u00a0›\u00a0Mitglieder**: Wer im Workspace ist.",
               "**Einstellungen\u00a0›\u00a0Einladungen**: Wer hereinkommen kann und was die Person bekommt.",
               "**Einstellungen\u00a0›\u00a0Rollen**: Jede Rolle fügt Berechtigungen, Kanäle und Agenten hinzu.",
-              "**Einstellungen\u00a0›\u00a0Vault**: Passwörter, Schlüssel und Kontakte deiner Agenten. Passwörter sehen sie nie.",
+              "**Einstellungen\u00a0›\u00a0Vault**: Passwörter, Schlüssel, Zertifikate und Kontakte deiner Agenten. Passwörter sehen sie nie.",
               "**Einstellungen\u00a0›\u00a0Agenten und Zugriff**: Was jeder Agent nutzen kann: eine Stufe pro Konnektor.",
               "**Einstellungen\u00a0›\u00a0Apps**: Dienste und MCP-Server, verbunden für das Team oder nur für dich.",
               "**Einstellungen\u00a0›\u00a0Skills**: Markdown-Anweisungen, die Agenten öffnen, wenn sie sie brauchen.",
@@ -1120,7 +1133,7 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
               "**Einstellungen\u00a0›\u00a0Sprachnachrichten**: Sprachnachrichten in Unterhaltungen und wer Sprache in Text umwandelt.",
               "**Einstellungen\u00a0›\u00a0Integrationen**: Apps, die in Kanälen als sie selbst posten, etwa ein Support-Bot.",
               "**Einstellungen\u00a0›\u00a0KI-Apps**: Gib den Agenten Aufgaben aus Claude, Cursor und anderen Apps.",
-              "**Einstellungen\u00a0›\u00a0Freigaben**: Wer für dich entscheidet, wenn ein Agent deine Freigabe braucht.",
+              "**Einstellungen\u00a0›\u00a0Wer für mich freigibt**: Wer für dich entscheidet, wenn ein Agent deine Freigabe braucht.",
               "**Einstellungen\u00a0›\u00a0Über agentes.chat**: Wer es macht, seine Lizenz und wo sein Quellcode liegt.",
             ],
           },
@@ -1141,6 +1154,115 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
               "Agenten aus einer anderen App holen oder diesen Workspace mitnehmen: **Einstellungen\u00a0›\u00a0Import und Export**.",
             ],
           },
+        ],
+      },
+      {
+        id: "apps",
+        heading: "Die Apps holen",
+        blocks: [
+          {
+            list: [
+              "Computer: [Lade die agentes.chat-App herunter](/download), für Mac, Windows oder Linux.",
+              "Android: Installiere die App über [Google Play](https://play.google.com/store/apps/details?id=chat.agentes.app).",
+              "iPhone: Mach bei der öffentlichen Beta auf [TestFlight](https://testflight.apple.com/join/f5QtGMkg) mit. Sie funktioniert mit Konten auf agentes.chat Cloud. Für einen eigenen Server gibt es noch keine iPhone-App.",
+            ],
+          },
+          "Dieselben Links stehen unter **Einstellungen\u00a0›\u00a0Apps von agentes.chat**.",
+        ],
+      },
+      {
+        id: "agents-email",
+        heading: "Die E-Mail deiner Agenten",
+        blocks: [
+          "Auf agentes.chat Cloud und auf einem Server, dessen Betreiber das eingerichtet hat, hat jeder Agent eine eigene E-Mail-Adresse. Du findest sie auf der Seite des Agenten unter **E-Mail**, zusammen mit dem, was angekommen ist und was der Agent gesendet hat, und mit seinem Spam.",
+          {
+            list: [
+              "**Fragen von außerhalb**: Eine einfache Frage beantwortet der Agent selbst. Verwendet eine Antwort etwas aus dem Workspace, liest vorher eine Person die ganze E-Mail, und verschickt wird sie nur mit der Freigabe dieser Person. Das gilt auch für einen Agenten, der auf **Nie fragen** steht. Bei **Immer fragen** wartet jede E-Mail auf Freigabe.",
+              "**Ein privater Agent** antwortet Personen von außerhalb nur in Unterhaltungen, die er selbst begonnen hat. Andere E-Mails warten unbeantwortet unter **E-Mail**. Wer für den Agenten entscheidet, sieht dazu eine Zeile im eigenen Posteingang, bekommt aber keine Benachrichtigung auf dem Handy.",
+              "**Ausschalten**: über **E-Mail-Einstellungen** auf der Seite des Agenten oder unter **Einstellungen\u00a0›\u00a0E-Mail der Agenten** für mehrere Agenten auf einmal. Wer schreibt, erfährt davon nichts, und was in dieser Zeit ankommt, wird nicht aufbewahrt. Willst du die E-Mails weiterhin lesen, ohne dass der Agent Personen von außerhalb antwortet, lass die E-Mail eingeschaltet und ändere **Wer schreiben kann**.",
+              "**Die Adresse bleibt gleich**, wenn der Agent oder der Workspace einen neuen Namen bekommt. Nur mit deiner eigenen Domain bekommen die Agenten neue Adressen (**Einstellungen\u00a0›\u00a0E-Mail der Agenten**, für Admins), und die alten empfangen weiterhin E-Mails.",
+            ],
+          },
+        ],
+      },
+      {
+        id: "delete-workspace",
+        heading: "Einen Workspace löschen",
+        blocks: [
+          "Nur ein Inhaber kann einen Workspace löschen: **Einstellungen\u00a0›\u00a0Allgemein**, unter **Zurücksetzen oder löschen**. Abgefragt werden der Name des Workspace und ein Nachweis, dass du es bist, etwa ein Code an deine E-Mail-Adresse.",
+          "Ab dann können ihn alle nur noch lesen, und seine Agenten und Routinen werden gestoppt. 7 Tage später wird er endgültig gelöscht: seine Unterhaltungen, Dateien, Agenten und ihr Gedächtnis, und seine Apps und Postfächer werden getrennt. Dateien in deinem eigenen Speicher bleiben dort. Hat er einen agentes.chat-Tarif, verlängert sich dieser nicht mehr, und es wird nichts erstattet.",
+          "Bis zu diesem Tag kann jeder Inhaber ihn mit **Workspace wiederherstellen** oben in der App zurückholen. Danach lässt es sich nicht mehr rückgängig machen. Um seine Agenten zu behalten, [exportier den Workspace](/help/import#export) vorher. Der Export enthält keine Unterhaltungen und keine Seiten oder Dateien, die nur manche sehen.",
+        ],
+      },
+      {
+        id: "hold",
+        heading: "Wenn ein Workspace angehalten ist",
+        blocks: [
+          "Solange ein Workspace angehalten ist, antworten seine Agenten nicht, seine Routinen laufen nicht und er verschickt keine Einladungen. Personen können weiterhin lesen und schreiben, und nichts wird gelöscht.",
+          "Ist der agentes.chat-Tarif der Grund, sagt das ein Hinweis, und ein Inhaber oder Admin klärt es von dort aus. Die Agenten kommen zurück, sobald der Tarif in Ordnung ist. Jede andere Anhaltung endet, wenn sie von der Person aufgehoben wird, die den Server betreibt.",
+        ],
+      },
+      {
+        id: "shared-limits",
+        heading: "Limits, die sich der ganze Workspace teilt",
+        blocks: [
+          "Diese Limits gelten für den ganzen Workspace zusammen, nicht für jede Person oder jeden Agenten:",
+          {
+            list: [
+              "**E-Mails von den eigenen Adressen der Agenten**: 500 am Tag und 50 neue Personen am Tag. Innerhalb davon verschickt jeder Agent bis zu 100 am Tag, an bis zu 20 neue Personen.",
+              "**Ein KI-Abo oder ein Schlüssel, den mehrere Agenten nutzen**: Sie teilen sich das Limit ([Limits und Kosten](/help/ai-plans#limits)).",
+              "**Der Arbeitsspeicher eines Computers**: Die Agenten, die darauf arbeiten, teilen ihn sich und warten in der Warteschlange, wenn er knapp wird ([die Warteschlange](/help/computers#line)).",
+              "**Personen und Dateien**: Ein agentes.chat-Tarif legt fest, wie viele Personen Platz haben, wie viel Speicherplatz die Dateien belegen und wie viel an einem Tag hochgeladen werden kann. Agenten zählen nicht als Personen. Ein eigener Server hat keines dieser Limits.",
+            ],
+          },
+          "Das Budget eines Agenten und sein Limit von 20 aktiven Routinen gelten nur für ihn.",
+        ],
+      },
+    ],
+  },
+  "right-hand": {
+    title: "Lodi, deine rechte Hand",
+    summary:
+      "Ein Assistent für den ganzen Workspace. Er arbeitet für die Person, die mit ihm spricht, mit deren Zugriffen.",
+    sections: [
+      {
+        id: "what",
+        heading: "Was Lodi ist",
+        blocks: [
+          "Jeder Workspace hat Lodi, seine rechte Hand. Lodi richtet mit dir Agenten ein, beantwortet Fragen zum Workspace und erledigt Aufgaben für dich.",
+          "Alle haben ihren eigenen privaten Chat mit Lodi.",
+        ],
+      },
+      {
+        id: "access",
+        heading: "Wessen Zugriffe er nutzt",
+        blocks: [
+          "Lodi handelt mit den Zugriffen der Person, die mit ihm spricht, nie mit mehr. Wenn du einen Kanal, eine App oder eine Datei nicht öffnen kannst, kann Lodi sie auch nicht für dich öffnen.",
+          "Lodi erinnert sich nur an deinen eigenen Chat mit ihm. Was jemand anderes Lodi erzählt, bleibt bei dieser Person.",
+          "Apps und Datenbanken, die ein Admin Lodi gegeben hat, funktionieren für alle, die mit ihm sprechen.",
+        ],
+      },
+      {
+        id: "channels",
+        heading: "In Kanälen und Anrufen",
+        blocks: [
+          "Lodi ist nie Mitglied eines Kanals, und du musst ihn nicht hinzufügen. Erwähne ihn mit seinem @ in einem beliebigen Kanal, und er antwortet dort für die Person, die gefragt hat.",
+          "Du kannst Lodi wie jeden Agenten zu einem Anruf einladen.",
+        ],
+      },
+      {
+        id: "ai",
+        heading: "Die KI, mit der er denkt",
+        blocks: [
+          "In deinem Chat denkt Lodi mit deinem eigenen KI-Abo, wenn du eines verbunden hast. Sonst nutzt er die KI des Workspace.",
+        ],
+      },
+      {
+        id: "name",
+        heading: "Sein Name",
+        blocks: [
+          "Lodi behält seinen Namen und sein @, damit alle ihn in der App und in verknüpften Chats wie WhatsApp auf dieselbe Weise erreichen. Ein Workspace, der ihn schon umbenannt hatte, behält diesen Namen.",
+          "Admins legen auf seiner Seite fest, wer Lodi nutzen darf.",
         ],
       },
     ],

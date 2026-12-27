@@ -15,6 +15,8 @@ export type ChipTone =
   | "quiet";
 
 export interface ChipProps extends HTMLAttributes<HTMLSpanElement> {
+  /** A short category beside the subject of a dense list row. */
+  size?: "sm";
   /** A state is said with an icon and a word, never a colored dot; a value ("Issue: ACME-177") goes without. */
   icon?: IconName;
   /** In place of the icon: e.g. a `PixelSpinner` in the working agent's color. */

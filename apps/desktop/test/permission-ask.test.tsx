@@ -4,12 +4,14 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 setupDom();
 
 import type { PermissionNeed } from "@agenteschat/adapters/machine-protocol";
+import type { ControlOut } from "@agenteschat/adapters/runner-control";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
 import { AppProvider } from "../src/app";
 import { allowSteps } from "../src/control/permissions";
 import { DesktopStore, pairedHomes } from "../src/control/store";
+import { acmeSeed, FakeRunner } from "../src/dev/fake-runner";
 import { createFakeHost, type FakeHost } from "../src/host/fake";
 import { createDesktopI18n } from "../src/i18n";
 import { ToastProvider } from "../src/ui/Toast";
@@ -66,6 +68,27 @@ const button = (el: HTMLElement, text: string) =>
 const buttons = (el: HTMLElement) => [...el.querySelectorAll("button")].map((b) => b.textContent);
 const firstRunner = (host: FakeHost) => [...host.runners.values()][0];
 
+test("a permission event in the simulator is newer than a status reply still in flight", async () => {
+  const lines: ControlOut[] = [];
+  const runner = new FakeRunner(
+    "home",
+    acmeSeed(),
+    (line) => lines.push(JSON.parse(line)),
+    () => 0,
+  );
+  try {
+    runner.handle(JSON.stringify({ type: "status", id: "initial" }));
+    runner.setPermissions([need("disk", "ls ~/Desktop")]);
+    await until(() => lines.length === 2);
+    expect(lines.find((line) => line.type === "reply")).toMatchObject({ data: { seq: 1, permissions: [] } });
+    expect(lines.find((line) => line.type === "event")).toMatchObject({
+      event: { status: { seq: 2, permissions: [{ permission: "disk" }] } },
+    });
+  } finally {
+    runner.stop();
+  }
+});
+
 test("Full Disk Access an agent's command waits on: what, why, who asked, one button; on when back, the wait ends", () =>
   sheet(async (el, host) => {
     const runner = firstRunner(host);
@@ -112,11 +135,29 @@ test("Automation, which macOS never tells: its pane, and I allowed it ends the w
     expect(el.querySelector(".dk-sh__help")).toBeNull();
     expect(el.querySelector(".dk-sh__code")?.textContent).toBe("osascript -e 'tell app \"Finder\" to quit'");
     expect(button(el, "I allowed it")).toBeUndefined();
+    // Its pane didn't open: the sheet says so, and Open Settings is there to press again.
+    const open = host.openPrivacy;
+    host.openPrivacy = async () => {
+      throw new Error("no pane");
+    };
+    await act(async () => button(el, "Open Settings")?.click());
+    await until(() => document.querySelector(".dk-toast")?.textContent === "Something went wrong. Try again.");
+    expect(button(el, "I allowed it")).toBeUndefined();
+    host.openPrivacy = open;
     await act(async () => button(el, "Open Settings")?.click());
     expect(host.mac.panes).toEqual(["automation"]);
     // Only the person knows: the one button is now I allowed it, and nothing is kept for a reopening.
     expect(button(el, "Open Settings")).toBeUndefined();
     expect(host.mac.setup).toBeNull();
+    // The answer couldn't be recorded: the sheet says so, and the button is there to press again.
+    const send = host.send;
+    host.send = async () => {
+      throw new Error("Offline");
+    };
+    await act(async () => button(el, "I allowed it")?.click());
+    await until(() => document.querySelector(".dk-toast")?.textContent === "Something went wrong. Try again.");
+    host.send = send;
+    await until(() => button(el, "I allowed it")?.disabled === false);
     await act(async () => button(el, "I allowed it")?.click());
     await until(() => runner?.permissions.length === 0);
   }));

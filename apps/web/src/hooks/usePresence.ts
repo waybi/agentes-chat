@@ -8,7 +8,7 @@ import type {
   MemberStatus,
   Person,
 } from "@agenteschat/client";
-import { agentWorkingIn, keys, useApi } from "@agenteschat/client";
+import { agentStatusQuery, agentWorkingIn, keys, useApi, useCallPresence } from "@agenteschat/client";
 import { agentWork } from "@agenteschat/client/lib/agent-work";
 import { type AgentFace, agentFaceOf, agentStatusText, isAgentOff, liveLine } from "@agenteschat/client/lib/presence";
 import { useQuery } from "@tanstack/react-query";
@@ -104,8 +104,9 @@ export function useAgentPresence(agentId: string | null | undefined): AgentShown
   const ai = usePresenceEntry(queries.ai, id);
   // A run of its this tab hears: at work before the list's next read says so.
   const workingIn = useStreams((s) => (id ? agentWorkingIn(s, id) : null));
+  const inCall = useCallPresence(org.id).has(`agent:${id}`);
   if (!id || status === undefined) return null;
-  const { presence, noAi } = agentFaceOf(status ?? undefined, ai, workingIn !== null);
+  const { presence, noAi } = agentFaceOf(status ?? undefined, ai, workingIn !== null, inCall);
   return {
     presence,
     line: noAi ? null : liveLine(status?.status),
@@ -128,10 +129,8 @@ export function useAgentsWorking(): ReadonlySet<string> {
   const api = useApi();
   const key =
     useQuery({
-      queryKey: keys.agentStatus(org.id),
-      queryFn: () => api.agents.statuses(org.id),
-      staleTime: 15_000,
-      enabled: org.id.length > 0,
+      ...agentStatusQuery(api, org.id),
+      refetchInterval: false,
       select: workingIdsOf,
     }).data ?? "";
   return useMemo(() => new Set(key ? key.split(",") : []), [key]);
@@ -153,10 +152,8 @@ export function useAgentOff(): (agentId: string, working: boolean) => boolean {
   const api = useApi();
   const on = org.id.length > 0;
   const statuses = useQuery({
-    queryKey: keys.agentStatus(org.id),
-    queryFn: () => api.agents.statuses(org.id),
-    staleTime: 15_000,
-    enabled: on,
+    ...agentStatusQuery(api, org.id),
+    refetchInterval: false,
     select: facesById,
   }).data;
   const ais = useQuery({
@@ -166,8 +163,10 @@ export function useAgentOff(): (agentId: string, working: boolean) => boolean {
     enabled: on,
     select: aisById,
   }).data;
+  const inCalls = useCallPresence(org.id);
   return (agentId, working) =>
-    statuses !== undefined && isAgentOff(agentFaceOf(statuses[agentId], ais?.[agentId], working).presence);
+    statuses !== undefined &&
+    isAgentOff(agentFaceOf(statuses[agentId], ais?.[agentId], working, inCalls.has(`agent:${agentId}`)).presence);
 }
 
 const linesOf = (list: AgentStatus[]) => new Map(list.map((s) => [s.agentId, liveLine(s.status)]));
@@ -179,10 +178,8 @@ export function useAgentLines(): ReadonlyMap<string, AgentStatusLine | null> {
   const api = useApi();
   return (
     useQuery({
-      queryKey: keys.agentStatus(org.id),
-      queryFn: () => api.agents.statuses(org.id),
-      staleTime: 15_000,
-      enabled: org.id.length > 0,
+      ...agentStatusQuery(api, org.id),
+      refetchInterval: false,
       select: linesOf,
     }).data ?? NO_LINES
   );

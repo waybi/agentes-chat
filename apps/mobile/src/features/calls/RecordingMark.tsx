@@ -20,6 +20,7 @@ import { useRealtime } from "@/providers/realtime";
 import { Text, useReducedMotion, useTheme, useToast } from "@/ui";
 import { SPACE } from "@/ui/rhythm";
 import { confirmAction } from "../settings/parts";
+import { Face } from "../shared/Face";
 import { useDirectory, useMeId, useOrgId } from "../shared/hooks";
 import { callClock } from "./logic";
 import { callKeys, useCalls } from "./queries";
@@ -75,7 +76,13 @@ export function RecordingDot({ size = DOT }: { size?: number }) {
  * "● Recording 2:03" while a call records: on the call's stage, on its clock's line, so the stage never moves as it
  * starts, and on the call's sheet before joining. Tabular figures keep its width as its clock counts.
  */
-export function RecordingMark({ startedAt }: { startedAt: string }) {
+export function RecordingMark({
+  startedAt,
+  maxFontSizeMultiplier,
+}: {
+  startedAt: string;
+  maxFontSizeMultiplier?: number | undefined;
+}) {
   const { t } = useTranslation();
   const [, tick] = useState(0);
   useEffect(() => {
@@ -86,17 +93,23 @@ export function RecordingMark({ startedAt }: { startedAt: string }) {
   return (
     <View accessible accessibilityLabel={t("mobile.phoneCall.recording.markSaid", { time })} style={styles.mark}>
       <RecordingDot />
-      <Text variant="footnote" numberOfLines={1}>
+      <Text variant="footnote" numberOfLines={1} maxFontSizeMultiplier={maxFontSizeMultiplier}>
         {t("mobile.phoneCall.recording.mark")}
       </Text>
-      <Text variant="footnote" tone="muted" numberOfLines={1} style={styles.clock}>
+      <Text
+        variant="footnote"
+        tone="muted"
+        numberOfLines={1}
+        maxFontSizeMultiplier={maxFontSizeMultiplier}
+        style={styles.clock}
+      >
         {time}
       </Text>
     </View>
   );
 }
 
-/** The dot alone, where a line has no room for the word (the call's line over the tabs, the strip in the chat). */
+/** The dot alone, where a line has no room for the word (the call's bar, the strip in the chat). */
 export function RecordingDotSaid() {
   const { t } = useTranslation();
   return (
@@ -135,10 +148,13 @@ export function useCallRecordingSignals() {
       const { t, dir, meId, toast } = now.current;
       const notice = recordingNotice(e, meId);
       if (e.change === "started") announced.add(e.recording.id);
-      const name = e.by ? dir.nameOf({ type: "person", id: e.by }) : "";
+      const name = e.by ? dir.nameOf({ type: e.by.kind, id: e.by.id }) : "";
+      // Someone else named in it: their face leads it, as the web's toast has it.
+      const by = notice.named ? e.by : null;
       toast({
         title: t(`mobile.phoneCall.recording.toast.${notice.key}`, { name }),
         icon: notice.failed ? "x" : "record",
+        ...(by ? { face: <Face who={{ type: by.kind, id: by.id }} size={24} live={false} /> } : {}),
         ...(notice.failed ? {} : { tone: e.change === "started" ? ("danger" as const) : ("neutral" as const) }),
       });
       if (notice.sound) playSound(notice.sound);
@@ -230,7 +246,8 @@ export function useRecordingControl(session: CallSession, call: CallView | undef
   };
   const starting = live?.state === "starting";
   return {
-    shown: records === true || live !== null,
+    // Never a guest's to press: what is recorded stays in the direct conversation.
+    shown: !session.guest && (records === true || live !== null),
     label: t(
       starting
         ? "mobile.phoneCall.recording.starting"

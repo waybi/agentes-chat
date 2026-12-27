@@ -11,6 +11,8 @@
     "./runner-control": "./src/runner-control.ts",
     "./proxy-dial": "./src/proxy-dial.ts",
     "./command-policy": "./src/command-policy.ts",
+    "./call-time": "./src/call-time.ts",
+    "./argument-limit": "./src/argument-limit.ts",
     "./secret-box": "./src/secret-box.ts",
     "./redact": "./src/redact.ts",
     "./error-scrub": "./src/error-scrub.ts",
@@ -22,7 +24,8 @@
     "./browser-device": "./src/browser-device.ts",
     "./page-layout": "./src/page-layout.ts",
     "./vault/site": "./src/vault/site.ts",
-    "./site-domain": "./src/site-domain.ts"
+    "./site-domain": "./src/site-domain.ts",
+    "./ip-address": "./src/ip-address.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

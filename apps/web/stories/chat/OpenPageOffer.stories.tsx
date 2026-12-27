@@ -19,10 +19,15 @@ export const WithReason: StoryObj = {
   tags: ["long-text"],
 };
 
-/** No reason given: it still reads as Lodi's offer. */
+/** A step of a few words: the button ends its line. */
+export const ShortStep: StoryObj = screen(DM, {
+  state: offer({ page: "appearance", why: OPEN_PAGE_WHY.appearance }),
+});
+
+/** No reason given: the card is as wide as its button, which fills it on a phone. */
 export const NoReason: StoryObj = screen(DM, { state: offer({ page: "vault" }) });
 
-/** A member who may not change roles: why, beside the button, which stays off. */
+/** A member who may not change roles: who can open it, in the place of the button. */
 export const NotAllowed: StoryObj = screen(DM, {
   state: (s) => {
     lodiOffers(s, { page: "roles", why: OPEN_PAGE_WHY.roles });

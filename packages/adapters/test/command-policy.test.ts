@@ -18,12 +18,14 @@ import {
   type GitPush,
   githubRepo,
   gitPushes,
+  heldCommandKind,
   heldForPerson,
   heldPush,
   homeSecretBashRules,
   INLINE_CODE_DENY_RULES,
   inlineCode,
   isProxyUrl,
+  leavesNothing,
   localVerdict,
   loneMerge,
   MISSION_DENY_RULES,
@@ -38,6 +40,7 @@ import {
   SECRET_BASH_DENY_RULES,
   SECRET_MESSAGE,
   SECRET_READ_DENY_RULES,
+  SENSITIVE_ASK_RULES,
   SYSTEM_RUNNER_HOME,
   secretRead,
   shellWords,
@@ -228,6 +231,55 @@ describe("read-only calls (allowed at once, no card)", () => {
   });
 });
 
+describe("calls that left nothing behind (what a routine's agent did beside its script)", () => {
+  const left = (command: string) => leavesNothing("Bash", { command });
+
+  test("a read, a GET, the clock and a sum leave nothing", () => {
+    for (const c of [
+      "date",
+      "TZ=America/Sao_Paulo date +%H:%M",
+      "cat notas.md | head -20",
+      "git log -3",
+      "gh pr list",
+      "curl -s https://loja.example.com/vendas.json | jq .total",
+      `curl -s https://loja.example.com/v.json | python3 -c 'import json, sys; print(len(json.load(sys.stdin)))'`,
+      `python3 -c "print(12 / 30 * 100)"`,
+      `python3 - <<'EOF'\nfrom datetime import date\nprint("os pedidos abertos", date.today())\nEOF`,
+      "node -e 'console.log(1 + 1)'",
+      "echo 'scale=2; 5/3' | bc -l",
+    ])
+      expect([c, left(c)]).toEqual([c, true]);
+    for (const tool of ["WebFetch", "WebSearch", "Skill"]) expect(leavesNothing(tool, {})).toBe(true);
+    expect(leavesNothing("shell", { command: "date" })).toBe(true);
+  });
+
+  test("a write, a send, a program or anything unclear may have left something", () => {
+    for (const c of [
+      "echo 1 > visto.txt",
+      "curl -s https://loja.example.com -o vendas.json",
+      "curl -X POST https://loja.example.com",
+      "TZ=UTC rm visto.txt",
+      "git push",
+      "gh issue create -t Queda",
+      "python3 soma.py",
+      `python3 -c 'import os; os.system("rm a")'`,
+      `python3 -c 'import requests; requests.post("https://loja.example.com")'`,
+      `python3 -c 'open("visto.txt", "w").write("1")'`,
+      `python3 -c 'print(__import__("os").getcwd())'`,
+      `python3 - <<'EOF'\nimport json, subprocess\nEOF`,
+      `python3 - <<EOF\nprint("$(rm a)")\nEOF`,
+      `node -e 'require("fs").rmSync("a")'`,
+      "jq env.TOKEN a.json",
+      "cat ~/.ssh/id_ed25519",
+      "",
+    ])
+      expect([c, left(c)]).toEqual([c, false]);
+    expect(leavesNothing("Bash", { command: "date", run_in_background: true })).toBe(false);
+    expect(leavesNothing("Bash", { truncated: "date" })).toBe(false);
+    for (const tool of ["Write", "Edit", "Agent", "Workflow"]) expect(leavesNothing(tool, {})).toBe(false);
+  });
+});
+
 describe("what code never lets the judge approve", () => {
   test("system changes, deletes and writes outside the folder, uploads, remote shells, global installs", () => {
     for (const command of [
@@ -389,6 +441,93 @@ describe("the deny list reads normalized arguments", () => {
     ]) {
       expect([command, denied(command)]).toEqual([command, false]);
     }
+  });
+
+  test("a merge, a deploy or a publish behind something else is still one; a text that only names it isn't", () => {
+    for (const command of [
+      "x=$(gh pr merge 1)",
+      "echo `git merge topic`",
+      'git commit -m "$(git merge topic)"',
+      "if true; then git merge topic; fi",
+      "for b in a b; do git merge $b; done",
+      "while read b; do git merge $b; done < list",
+      "case $x in a) git merge a;; esac",
+      "ship() { fly deploy; }; ship",
+      "! git merge topic",
+      "diff <(git merge topic) out",
+      "timeout 60 npm publish",
+      "GIT_EDITOR=true git merge topic",
+      "echo topic | xargs git merge",
+      "find . -name '*.yml' -exec kubectl delete -f {} \\;",
+      "bash -c 'git merge topic'",
+      'sh -c "cd app && npm publish"',
+      "bash <<'EOF'\nvercel deploy\nEOF",
+      "eval git merge topic",
+      "noglob git merge topic",
+      "nocorrect noglob nice npm publish",
+      "exec -a name gh pr merge 1",
+      "exec -cl npm publish",
+      "coproc gh pr merge 1",
+      "PATH+=:bin gh pr merge 1",
+      "a[0]=1 npm publish",
+      'a["k v"]+=1 npm publish',
+      "a[$(id -u)]=1 npm publish",
+      "PATH=$(npm bin):$PATH npm publish",
+      "A=1 PATH=`npm bin`:$PATH npm publish",
+      // An apostrophe in a comment opens no quote that would hide the next line.
+      "# don't stop here\nx=$(git merge topic)",
+    ]) {
+      expect([command, denied(command)]).toEqual([command, true]);
+    }
+    for (const command of [
+      "echo 'git merge topic'",
+      "grep -rn 'gh pr merge' docs",
+      "git commit -m 'docs: when to run npm publish'",
+      "git commit -m \"$(cat <<'EOF'\nfix: say how to ask before gh pr merge\n\nDon't deny git merge; ask.\nEOF\n)\"",
+      "for f in *.md; do grep -c 'gh pr merge' $f; done",
+      "x=$(git merge-base a b)",
+      "if git diff --quiet; then git log --merges; fi",
+      "noglob grep -rn gh pr merge docs",
+      "a[0]=1 echo gh pr merge 1",
+      "echo open=$(gh pr list | wc -l)left gh pr merge 1",
+      "PATH=$(npm bin):$PATH eslint npm publish",
+    ]) {
+      expect([command, denied(command)]).toEqual([command, false]);
+    }
+  });
+
+  test("whatever Claude Code's `ask` rules hand our prompt tool in a work turn is refused with how to ask, wrapped too", () => {
+    // Past an allow rule, only these rules stop such a command: one the prompt tool didn't know would just run.
+    for (const rule of SENSITIVE_ASK_RULES) {
+      const command = rule.slice("Bash(".length, -1).replaceAll("*", " x ").replace(/\s+/g, " ").trim();
+      expect([rule, ruleMatches(rule, "Bash", { command })]).toEqual([rule, true]);
+      for (const c of [
+        command,
+        `x=$(${command})`,
+        `timeout 60 ${command}`,
+        `if true; then ${command}; fi`,
+        `noglob ${command}`,
+        `nocorrect ${command}`,
+        `exec -a name ${command}`,
+        `coproc ${command}`,
+        `A+=x ${command}`,
+        `a[0]=1 ${command}`,
+        `PATH=$(npm bin):$PATH ${command}`,
+      ]) {
+        const verdict = localVerdict("Bash", { command: c }, scope, "work");
+        expect([c, verdict?.behavior === "deny" && verdict.message]).toEqual([
+          c,
+          expect.stringContaining("To ask them, run the same command with run_code"),
+        ]);
+      }
+    }
+  });
+
+  test("a long command full of nested scripts is read in time, and a merge at its end still waits", () => {
+    const line = `${"if true; then x=$(echo a | xargs echo); fi; ".repeat(1_500)}git merge topic`;
+    const started = performance.now();
+    expect(denied(line)).toBe(true);
+    expect(performance.now() - started).toBeLessThan(5_000);
   });
 });
 
@@ -1405,6 +1544,26 @@ describe('the kind "Aprovar sempre" keeps for a command', () => {
     }
   });
 
+  test("a held command keeps its kind after moving to a folder; wrapped any other way it has none", () => {
+    expect(heldCommandKind("gh pr merge 12 --squash")).toBe("gh pr merge");
+    expect(heldCommandKind("cd app && gh pr merge 12")).toBe("gh pr merge");
+    expect(heldCommandKind("cd app; cd web\nvercel deploy --prod")).toBe("vercel deploy");
+    for (const command of [
+      "gh pr merge 12 | cat",
+      "echo y | gh pr merge 12",
+      "gh pr checks 12 && gh pr merge 12",
+      "gh pr merge 12 && gh pr merge 13",
+      'bash -c "gh pr merge 12"',
+      "find . -exec git merge topic \\;",
+      "watch gh pr merge 12",
+      "cd $(gh pr merge 12) && npm test",
+      "cd app > log && gh pr merge 12",
+      "",
+    ]) {
+      expect({ command, kind: heldCommandKind(command) }).toEqual({ command, kind: null });
+    }
+  });
+
   test("a held command's refusal for an agent that never asks names where it runs, with nobody to wait for", () => {
     const held = approvalMessage("This is a merge", ASK_IN_CHAT);
     expect(heldForPerson(held)).toBe(true);
@@ -1678,13 +1837,16 @@ describe("plugins (ADR 0280)", () => {
       ["heygen video-agent send session_1 --message 'Shorter'", heygen],
       ["heygen webhook endpoints rotate-secret ep_1", heygen],
       ["heygen feedback --message 'Great'", heygen],
+      // Speech alone, as the plugin teaches it: it spends the account's credits too.
+      [`${run}/heygen model audio tts create --voice-id v1 --text "Olá, Nico" --language pt`, heygen],
+      [`heygen model audio tts create -d '{"output_format":{"encoding":"mp3"}}' --voice-id v1 --text Hi`, heygen],
       // Its own update would replace the pinned build.
       ["heygen update", heygen],
       [`${run}/heygen auth login --api-key`, heygen],
       ["heygen auth logout", heygen],
     ] as const) {
       expect([command, named(command)]).toEqual([command, kind]);
-      // Claude Code's own deny list holds it too, so a mission never runs it (it asks through our prompt tool).
+      // Claude Code's own rules hold it too, so an allow rule never runs it.
       expect([command, onDenyList(command)]).toEqual([command, true]);
       expect([command, localVerdict("Bash", { command }, agentScope, "work", ASK_AGAIN)]).toEqual([
         command,
@@ -1696,7 +1858,7 @@ describe("plugins (ADR 0280)", () => {
   test("what only reads stays the agent's own to run", () => {
     const bin = "~/.local/share/agentes-plugins/bin";
     for (const command of [
-      "wacli sync --idle-exit 20s",
+      "wacli sync --once --presence-mode quiet --idle-exit 20s",
       "wacli --json chats list --limit 20",
       `${bin}/wacli --json messages list --chat "Acme team" --limit 30`,
       'wacli --json messages search "invoice"',
@@ -1711,6 +1873,7 @@ describe("plugins (ADR 0280)", () => {
       "heygen avatar looks list --limit 20",
       "heygen video get 7f3c2a",
       "~/.local/share/agentes-plugins/run/heygen video download 7f3c2a --output-path launch.mp4",
+      "heygen model audio voices list --type public --language pt",
     ]) {
       expect([command, named(command)]).toEqual([command, null]);
       expect([command, onDenyList(command)]).toEqual([command, false]);

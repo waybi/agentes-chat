@@ -46,6 +46,26 @@ const row = (id: string) => {
   return event;
 };
 
+test("a merge keeps the disclosure in its card's summary and opens the pull request link below it", async () => {
+  const url = "https://github.com/acme/app/pull/12";
+  const state = seedState({ messages: [notice("merged", { event: "merged", url }, 1, "")] });
+  await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
+  await settle(6);
+
+  const card = row("merged").querySelector(".cn-github") as HTMLElement;
+  const inside = within(card);
+  const label = inside.getByText("drive-by fez o merge do PR #12 (acme/app) no GitHub");
+  const show = inside.getByRole("button", { name: "Ver", expanded: false });
+  // A quiet word and its chevron, as every event's, never a plated button.
+  expect(show.classList.contains("ac-eventpill__more")).toBe(true);
+  expect(show.closest(".cn-github__main")).toBe(label);
+  expect(inside.queryByRole("link")).toBeNull();
+  await act(async () => fireEvent.click(show));
+  expect(inside.getByRole("link").getAttribute("href")).toBe(url);
+  await act(async () => fireEvent.click(inside.getByRole("button", { name: "Ocultar", expanded: true })));
+  expect(inside.queryByRole("link")).toBeNull();
+});
+
 test("a GitHub comment opens and closes inside its card, with one way to request a reply", async () => {
   const state = seedState();
   // The worst case the line must wrap, never cut: a long name and repository, and both of its actions.
@@ -101,7 +121,7 @@ test("a GitHub comment opens and closes inside its card, with one way to request
   expect(state.calls.filter((c) => c.method === "chat.answerGitHub").map((c) => c.args)).toEqual([[ORG_ID, "m-new"]]);
 });
 
-test("a failed check can open its details, a reply can stand alone and an event without controls stays a line", async () => {
+test("a failed check can open its details, a reply can stand alone and an event without controls is the same card without them", async () => {
   const state = seedState({
     messages: [
       notice("check", { check: "Build" }, 3, "Build failed", "github_check"),
@@ -122,18 +142,23 @@ test("a failed check can open its details, a reply can stand alone and an event 
       .getAllByRole("button")
       .map((b) => b.textContent),
   ).toEqual(["Pedir resposta"]);
-  expect(row("plain").querySelector(".cn-github")).toBeNull();
-  expect(row("plain").querySelector(".ac-eventpill__time")).toBeTruthy();
+  expect(row("plain").querySelector(".cn-github__main .cn-github__time")).toBeTruthy();
+  expect(within(row("plain")).queryByRole("button")).toBeNull();
 });
 
 test("Compact keeps the GitHub mark and clock in its event columns and the controls in the card", async () => {
-  const state = withChatPrefs(seedState({ messages: [notice("compact", { outside: "1" }, 1)] }), {
-    channelStyle: "compact",
-  });
+  const state = withChatPrefs(
+    seedState({ messages: [notice("compact", { outside: "1" }, 2), notice("merge", { event: "merged" }, 1, "")] }),
+    { channelStyle: "compact" },
+  );
   await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
   await settle(6);
-  const event = row("compact");
-  expect(event.querySelector(".ac-eventpill__mark [data-mark=github]")).toBeTruthy();
-  expect(event.querySelector(".ac-eventpill__time")?.textContent).toBeTruthy();
-  expect(event.querySelectorAll(".cn-github__actions button")).toHaveLength(2);
+  for (const event of [row("compact"), row("merge")]) {
+    expect(event.querySelector(".ac-eventpill__mark [data-mark=github]")).toBeTruthy();
+    expect(event.querySelector(".ac-eventpill__time")?.textContent).toBeTruthy();
+  }
+  expect(row("compact").querySelectorAll(".cn-github__actions button")).toHaveLength(2);
+  const merge = row("merge");
+  expect(merge.querySelector(".cn-github__actions")).toBeNull();
+  expect(within(merge).getByRole("button", { name: "Ver", expanded: false })).toBeTruthy();
 });

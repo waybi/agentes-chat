@@ -36,7 +36,7 @@
   "apps/web/src/components/skills/skills.css": 3,
   "apps/web/src/components/tasks/tasks.css": 2,
   "apps/web/src/components/threads/threads.css": 5,
-  "apps/web/src/components/vault/vault.css": 4,
+  "apps/web/src/components/vault/vault.css": 2,
   "apps/web/src/components/wiki/vault.css": 1,
   "apps/web/src/layout.css": 41,
   "apps/web/src/over-pages.css": 3,
@@ -50,5 +50,5 @@
   "apps/web/src/pages/wiki.css": 4,
   "apps/web/src/responsive.css": 1,
   "packages/ui/src/styles/components.css": 22,
-  "packages/ui/src/styles/widgets.css": 10
+  "packages/ui/src/styles/widgets.css": 8
 }

@@ -13,16 +13,16 @@ import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { BrainIcon, Button, cx, EventPill, EventPillAction, Icon, ProviderLogo } from "@agenteschat/ui";
 import type { TFunction } from "i18next";
 
-import { type ReactElement, type ReactNode, useState } from "react";
+import { type ReactElement, type ReactNode, type RefObject, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useOpenAgentPanel } from "@/components/agent-panel-context";
 import { usePlanHold } from "@/components/ai/plan-hold";
+import { useConnectAi } from "@/components/connect-ai-context";
 
 import { useOrg } from "@/components/org-context";
 import { useAgentThinks } from "@/hooks/useAgentThinks";
 
-import { AiChoiceDialog } from "./AiChoiceDialog";
 import { UseOnAgentsDialog } from "./UseOnAgents";
+import { WhoThinksDialog } from "./WhoThinksDialog";
 import "./model-picker.css";
 
 /** Compact reasoning-effort label for a brain view (e.g. "高", "自动"), or null when the model takes no effort. */
@@ -46,6 +46,22 @@ interface ModelPickerButtonProps {
   className?: string;
   /** In it after the model, on a `status` line. */
   after?: ReactNode;
+  form?: ModelPickerForm;
+}
+
+/**
+ * The words in the button for its `form`: the model alone where it has a shorter name than its line (`short`), else
+ * the line, and none for the mark. Saying less than the whole line, the product's tip says it whole (`data-tip-whole`,
+ * `data-tip-cut`), on the button and on the read-only label.
+ */
+function FormWords({ text, short, form }: { text: string; short?: string | null; form: ModelPickerForm }) {
+  const shown = form === "model" && short ? short : text;
+  const cut = form === "mark" || shown !== text;
+  return (
+    <span className="mp-label__text" {...(cut ? { "data-tip-whole": text, "data-tip-cut": "" } : {})}>
+      {shown}
+    </span>
+  );
 }
 
 /**
@@ -58,7 +74,8 @@ export function ModelPickerButton(
   props: ModelPickerButtonProps & {
     /**
      * "No AI" in place of the model while the agent has none (a DM's header, over the line that says so): a model it
-     * can't think with would contradict that line. Off where a "No AI" chip already stands by the agent's name.
+     * can't think with would contradict that line, and pressing it opens Connect. Off where a "No AI" chip already
+     * stands by the agent's name.
      */
     saysNoAi?: boolean;
     /** Append the configured reasoning effort in compact form (e.g. ` · 高`), when the model supports effort. */
@@ -95,14 +112,30 @@ export function ModelPickerButton(
         title={isRightHand(agent) ? text : `${text} · ${t("brain.picker.readOnly")}`}
       >
         {mark}
-        <span className="mp-label__text">{text}</span>
+        <FormWords text={text} short={short} form={form} />
         {size === "status" && after}
       </span>
+    );
+  if (none && connect)
+    return (
+      <ModelPickerTrigger
+        {...props}
+        open={false}
+        onOpen={() => connect.open({ agentId: agent.id, chat: true })}
+        label={t("connectAi.title.any")}
+        mark={mark}
+        text={text}
+      />
     );
   return (
     <ModelPickerPopover
       agent={agent}
-      trigger={(open, onOpen) => <ModelPickerTrigger {...props} open={open} onOpen={onOpen} mark={mark} text={text} />}
+      trigger={(open, onOpen) => {
+        if (opener) opener.current = onOpen;
+        return opener ? null : (
+          <ModelPickerTrigger {...button} open={open} onOpen={onOpen} mark={mark} text={text} short={short} />
+        );
+      }}
     />
   );
 }
@@ -112,14 +145,21 @@ export function ModelPickerTrigger({
   agent,
   mark,
   text,
+  short,
   open,
   onOpen,
+  label,
   size = "sm",
   className,
   after,
+  form = "full",
 }: ModelPickerButtonProps & {
+  /** What it does, where that isn't changing the agent's model. */
+  label?: string;
   mark: ReactNode;
   text: string;
+  /** The model alone, where the line says more (`form` "model"). */
+  short?: string | null;
   open: boolean;
   onOpen: () => void;
 }) {
@@ -136,7 +176,7 @@ export function ModelPickerTrigger({
       onClick={onOpen}
     >
       {mark}
-      <span className="mp-label__text">{text}</span>
+      <FormWords text={text} short={short} form={form} />
       {size === "status" && after}
       <Icon name="chevronDown" size={14} className="mp-trigger__chevron" />
     </Button>
@@ -144,45 +184,20 @@ export function ModelPickerTrigger({
 }
 
 /**
- * The picker, opened from `trigger` (the header's button, a reply's "Escolher modelo"): the one "Quem pensa" dialog, the
- * agent's sky at its top, "Mais opções" leading to its page's settings.
+ * The picker, opened from `trigger` (the header's button, a reply's "Escolher modelo"): the one "Quem pensa" dialog.
  */
 function ModelPickerPopover({
   agent,
   trigger,
 }: {
   agent: Agent;
-  trigger: (open: boolean, onOpen: () => void) => ReactElement;
+  trigger: (open: boolean, onOpen: () => void) => ReactElement | null;
 }) {
-  const { t } = useTranslation();
-  const openPanel = useOpenAgentPanel();
   const [open, setOpen] = useState(false);
   return (
     <>
       {trigger(open, () => setOpen(true))}
-      <AiChoiceDialog
-        open={open}
-        onClose={() => setOpen(false)}
-        agent={agent}
-        target={{ kind: "agent", agentId: agent.id }}
-        title={t("brain.picker.open", { agent: agent.name })}
-        note={t("brain.picker.applies")}
-        // "Adicionar conta" is "Quem pensa"'s own screen, on the agent's page.
-        {...(openPanel ? { onAdd: () => openPanel(agent.id, "settings", "brain:add") } : {})}
-        links={
-          openPanel
-            ? [
-                {
-                  label: t("brain.picker.more"),
-                  onOpen: () => {
-                    setOpen(false);
-                    openPanel(agent.id, "settings", "brain:more");
-                  },
-                },
-              ]
-            : []
-        }
-      />
+      <WhoThinksDialog open={open} onClose={() => setOpen(false)} onReopen={() => setOpen(true)} agent={agent} />
     </>
   );
 }

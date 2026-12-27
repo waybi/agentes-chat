@@ -29,14 +29,23 @@ import {
 import { helpingDevices, withHelping } from "@agenteschat/client/lib/devices";
 import { clockAt } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
-import { computerKind, isPaused } from "@agenteschat/client/lib/machines";
+import { computerKind, computerShape, isPaused } from "@agenteschat/client/lib/machines";
 import { can } from "@agenteschat/client/lib/permissions";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { useSeat } from "@agenteschat/client/lib/seat-context";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { Button, ComputerPortrait, cx, Dialog, gradientOf, Icon, NightGround, SkyStrip } from "@agenteschat/ui";
 import { useNavigate } from "@tanstack/react-router";
-import { type CSSProperties, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { type EntrySignal, QueueButton, useAgentMachineId } from "@/components/ComputerQueue";
@@ -44,7 +53,7 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { useNow } from "@/hooks/useNow";
 import { lookOf } from "@/lib/look";
 import { useSaid, useToast } from "@/lib/toast";
-import { BrowserCard, Cover, stepText } from "../browser/BrowserCard";
+import { BrowserCard, CaptchaStatus, Cover, stepText, useRunCaptcha } from "../browser/BrowserCard";
 import { DesktopView } from "../desktop/DesktopView";
 import { useDevices } from "../devices/queries";
 import { MachineToolButton, useToolOneClick } from "../devices/ToolOneClick";
@@ -299,6 +308,8 @@ export function ComputerStage({
   const waitingFor = f?.handoff && isWaitingHandoff(f.handoff) ? f.handoff : null;
   const now = useNow(waitingFor ? 15_000 : false);
   const flashing = useReadyFlash(surface);
+  // The agent's automatic verification: the page's card says it, the screen's line does here.
+  const captcha = useRunCaptcha({ agentId: agent.id });
   const reader = useWaitReader();
   const machine = view.machine;
   const oneClick = useToolOneClick(machine);
@@ -342,6 +353,8 @@ export function ComputerStage({
     void navigate({ to: "/org/$orgId/agents/$agentId", params: { orgId: org.id, agentId: agent.id }, search });
   };
   const openTools = () => goTo({ tab: "access" });
+  // The right hand's computer is the workspace's own, never chosen (the server refuses it).
+  const chooses = manages && !isRightHand(agent);
   const choose = () => goTo({ tab: "settings", sec: "computer" });
 
   // Under a cover the screen opens from by itself, the screen's line, its words already there (where its internet goes
@@ -484,13 +497,22 @@ export function ComputerStage({
         )}
       </>
     );
-    steps = f.working && !mine && view.steps.length > 0 && (
-      <ol className="cmp-steps" aria-label={t("browser.watch.title")}>
-        {view.steps.slice(-3).map((s) => (
-          <li key={s.id}>{stepText(t, s, s.screen)}</li>
-        ))}
-      </ol>
-    );
+    steps =
+      surface === "screen" && captcha ? (
+        <div className="cmp-steps">
+          <CaptchaStatus captcha={captcha} color={color} />
+        </div>
+      ) : (
+        f.working &&
+        !mine &&
+        view.steps.length > 0 && (
+          <ol className="cmp-steps" aria-label={t("browser.watch.title")}>
+            {view.steps.slice(-3).map((s) => (
+              <li key={s.id}>{stepText(t, s, s.screen)}</li>
+            ))}
+          </ol>
+        )
+      );
   } else if (machine && !machine.online && !machine.standby) {
     const since = machine.lastSeenAt ? clockAt(i18n.language, machine.lastSeenAt) : null;
     const outage = outages.data?.outages.find((o) => o.machineId === machine.id);
@@ -503,7 +525,7 @@ export function ComputerStage({
             color={color}
             art={<ComputerPortrait kind={WORKSPACE_COMPUTER_KIND} state="paused" size={96} />}
             text={maintenanceLine(t, away)}
-            help={maintenanceDetails(t, i18n.language, away).join(" ")}
+            help={maintenanceDetails(t, away)[0]}
           />
         </Stage>
         {notice}
@@ -527,7 +549,7 @@ export function ComputerStage({
         <Stage>
           <Cover
             color={color}
-            art={<ComputerPortrait kind={computerKind(machine.os)} state="offline" size={96} />}
+            art={<ComputerPortrait kind={computerShape(machine)} state="offline" size={96} />}
             text={t("agentComputer.state.offline", { computer })}
             // The head already says since when.
             help={withHelping(t, t("agentComputer.state.offlineHelpPlain", g), helping)}
@@ -566,17 +588,15 @@ export function ComputerStage({
         <Stage>
           <Cover
             color={color}
-            icon="computer"
-            text={t("agentComputer.state.noComputer", g)}
-            action={
-              // The right hand's computer is the workspace's own, never chosen (the server refuses it).
-              manages &&
-              !isRightHand(agent) && (
-                <Button size="sm" variant="primary" onClick={choose}>
-                  {t("agentComputer.choose")}
-                </Button>
-              )
-            }
+            {...(chooses
+              ? {
+                  action: (
+                    <Button size="sm" icon="computer" onClick={choose}>
+                      {t("agentComputer.choose")}
+                    </Button>
+                  ),
+                }
+              : { icon: "computer", text: t("agentComputer.state.noComputer", g) })}
           />
         </Stage>
       </>
@@ -677,18 +697,27 @@ function Banner({
  * The computer in the agent's DM header: while turns wait for its computer, "Computador · 4 aguardando" opening the
  * line (with a way on to the computer for whoever may watch it), else, for whoever may watch it, the computer's icon
  * opening the same dialog in place, with a dot while the agent needs someone (amber) or works on it (its color).
- * `queueOnly`: just that line.
+ * `queueOnly`: just that line. `opener`: just that line too, and how the computer opens for a phone header's ⋯.
  */
-export function ComputerButton({ agent, queueOnly }: { agent: Agent; queueOnly?: boolean }) {
+export function ComputerButton({
+  agent,
+  queueOnly,
+  opener,
+}: {
+  agent: Agent;
+  queueOnly?: boolean;
+  opener?: RefObject<(() => void) | null> | undefined;
+}) {
   const view = useAgentComputer(agent);
   const openComputer = useOpenComputer();
   const signal = useEntrySignal(agent, view);
   const watch = view.ready && !view.forbidden && view.facts;
+  if (opener) opener.current = watch ? () => openComputer(agent.id) : null;
   return (
     <QueueButton
       machineId={useAgentMachineId(agent.id)}
       signal={watch ? signal : undefined}
-      idle={watch && !queueOnly ? <WatchButton agent={agent} signal={signal} /> : null}
+      idle={watch && !queueOnly && !opener ? <WatchButton agent={agent} signal={signal} /> : null}
       onOpenComputer={watch ? () => openComputer(agent.id) : undefined}
     />
   );

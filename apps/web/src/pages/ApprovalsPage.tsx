@@ -1,14 +1,13 @@
 import type { Agent, Approval, ConnectorDef } from "@agenteschat/client";
 import {
-  sendHelpers,
   useApprovals,
   useApprovalsDeciding,
   useCatalog,
   useChannels,
+  useChatApproval,
   useCustomServers,
   useDecideApproval,
   useDecideApprovals,
-  usePostMessage,
   useRoutineZone,
   useRun,
   useRunApprovalNow,
@@ -28,6 +27,7 @@ import {
   type ApprovalEffect,
   type ApprovalUndo,
   approvalCommand,
+  approvalDetail,
   approvalEffects,
   approvalTarget,
   approvalText,
@@ -39,6 +39,7 @@ import {
   approvalOwnerOf,
   approvalWaitsFor,
   ownRequestWords,
+  refuseHelp,
   requesterDecidesLine,
 } from "@agenteschat/client/lib/approval-words";
 import { fromServer, itemName } from "@agenteschat/client/lib/connected";
@@ -79,9 +80,15 @@ import {
   useRef,
   useState,
 } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { ApprovalTriggerQuote, ApprovalWarningLine, useApprovalGlance } from "@/components/ApprovalAsk";
+import {
+  ApprovalTriggerQuote,
+  ApprovalWarningLine,
+  AskAgentButton,
+  MayHoldInside,
+  useApprovalGlance,
+} from "@/components/ApprovalAsk";
 import {
   AheadLine,
   ApprovalMore,
@@ -104,6 +111,7 @@ import { useOverflows } from "@/hooks/useOverflows";
 import { useReveal } from "@/hooks/useReveal";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { TYPED_VALUES } from "@/i18n";
+import { Trans } from "@/i18n/Trans";
 import { inlineWords, Markdown } from "@/lib/markdown";
 import { useToast } from "@/lib/toast";
 import "./approvals.css";
@@ -279,7 +287,8 @@ export function ExactAction({
   const command = full ? approvalCommand(approval) : null;
   const skip = new Set([without, command?.keys].flat());
   const params = Object.fromEntries(Object.entries(approval.params ?? {}).filter(([key]) => !skip.has(key)));
-  const values = approvalValues({ ...approval, params }, full ? { long: true } : { max });
+  const files = t("issues.files.title");
+  const values = approvalValues({ ...approval, params }, full ? { long: true, files } : { max, files });
   const reads = approvalReadsOnly(approval);
   return (
     <div className="ap-exact">
@@ -328,14 +337,38 @@ export function ExactAction({
   );
 }
 
-/** Approve: one click, or a hold for high risk (let go early and nothing happens). */
-export function ApproveButton({ approval, block, tip }: { approval: Approval; block?: boolean; tip?: string }) {
+/**
+ * Approve: one click, or a hold for high risk (let go early and nothing happens). `whole`: all of the request is on
+ * screen with the button, which approving one to read first (`Approval.readFirst`) takes. Anywhere else its button only
+ * opens it in its details, where the decision is.
+ */
+export function ApproveButton({
+  approval,
+  block,
+  tip,
+  whole = false,
+}: {
+  approval: Approval;
+  block?: boolean;
+  tip?: string;
+  whole?: boolean;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const decide = useDecideApproval(org.id);
+  if (approval.readFirst && !whole)
+    return (
+      <Button asChild variant="primary" size="sm" block={block}>
+        <DetailsLink item={{ kind: "approval", id: approval.id }} aria-haspopup="dialog">
+          {t("approval.readIt")}
+        </DetailsLink>
+      </Button>
+    );
   return (
     <HoldToApprove
-      label={t(`approval.approve.${approvalAction(approval)}`)}
+      label={
+        approval.tool === "request_permission" ? t("approval.allow") : t(`approval.approve.${approvalAction(approval)}`)
+      }
       high={approvalRisk(approval) === "high"}
       block={block}
       id={approval.id}
@@ -344,7 +377,10 @@ export function ApproveButton({ approval, block, tip }: { approval: Approval; bl
       onGo={(el) => {
         // Approved: a burst of the agent's pixels from its avatar.
         const burst = prepareBurst(el);
-        decide.mutate({ id: approval.id, decision: "approve" }, { onSuccess: burst });
+        decide.mutate(
+          { id: approval.id, decision: "approve", ...(approval.readFirst ? { read: true } : {}) },
+          { onSuccess: burst },
+        );
       }}
     />
   );
@@ -603,18 +639,53 @@ export function ApproveAllByAgent({ list }: { list: readonly Approval[] }) {
 
 /** Said when this person may decide only some of a card's requests: "Aprovar tudo" covers only those. */
 export function approveAllPartial(t: TFunction, items: Approval[], who: string | undefined) {
-  const { ids, waiting, blocked } = approveAllScope(items);
+  const { ids, blocked } = approveAllScope(items);
   if (blocked === 0 || ids.length === 0) return null;
   return t("approval.all.partial", {
     mine: ids.length,
-    count: waiting,
+    // Not one of mine to read first, which no one else decides.
+    count: ids.length + blocked,
     who: who ?? t("approval.all.partialAdmin"),
   });
 }
 
 const SUGGESTIONS = ["later", "review", "tests", "smaller"] as const;
 
-/** Refuse with a reason the agent reads (and keeps as a lesson). */
+/**
+ * Refuse, beside Approve: opens the reason box (`onRefusing`). A switch the agent asks to have turned on
+ * (`request_permission`) says Not now instead and leaves it off at once, with nothing to explain.
+ */
+export function RefuseButton({
+  approval,
+  onRefusing,
+  kbd,
+}: {
+  approval: Approval;
+  onRefusing: () => void;
+  kbd?: string[];
+}) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const decide = useDecideApproval(org.id);
+  if (approval.tool !== "request_permission")
+    return (
+      <Button size="sm" kbd={kbd} onClick={onRefusing}>
+        {t("approval.refuse")}
+      </Button>
+    );
+  return (
+    <Button
+      size="sm"
+      kbd={kbd}
+      loading={decide.isPending}
+      onClick={() => decide.mutate({ id: approval.id, decision: "refuse" })}
+    >
+      {t("approval.notNow")}
+    </Button>
+  );
+}
+
+/** Refuse with a reason the agent reads, and keeps as a lesson where a refusal teaches (`Approval.learns`). */
 export function RefuseBox({ approval, agent, onCancel }: { approval: Approval; agent?: Agent; onCancel: () => void }) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -622,6 +693,7 @@ export function RefuseBox({ approval, agent, onCancel }: { approval: Approval; a
   const decide = useDecideApproval(org.id);
   const [reason, setReason] = useState("");
   const g = agentGrammar(agent?.name ?? "");
+  const help = refuseHelp(t, approval, agent?.name ?? "");
   const id = `ap-reason-${approval.id}`;
   const ref = useRef<HTMLTextAreaElement>(null);
   const limit = useTextLimit(APPROVAL_REASON_MAX);
@@ -652,15 +724,17 @@ export function RefuseBox({ approval, agent, onCancel }: { approval: Approval; a
           }}
         />
         <LimitLine id={`${id}-limit`} value={reason} limit={limit} />
-        <div className="ap-refuse__suggest">
-          {SUGGESTIONS.map((s) => (
-            <button key={s} type="button" onClick={() => setReason(t(`approvals.suggest.${s}`))}>
-              {t(`approvals.suggest.${s}`)}
-            </button>
-          ))}
-        </div>
+        {approval.learns !== false && (
+          <div className="ap-refuse__suggest">
+            {SUGGESTIONS.map((s) => (
+              <button key={s} type="button" onClick={() => setReason(t(`approvals.suggest.${s}`))}>
+                {t(`approvals.suggest.${s}`)}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="ap-refuse__row">
-          <span className="ap-refuse__learn">{t("approvals.refuseLearn", { context: g.context, name: g.name })}</span>
+          {help && <span className="ap-refuse__learn">{help}</span>}
           <span className="ap-refuse__acts">
             <Button variant="ghost" size="sm" onClick={onCancel}>
               {t("approvals.back")}
@@ -799,7 +873,7 @@ function UndoChip({ approval: a }: { approval: Approval }) {
  * place), its one warning, how it ended once decided, the agent's why folded to two lines, what it will write (an email
  * as the email, a long text as it will read) and the PR to open. Everything technical (the deadline and who decides,
  * the values it runs with, what came back, the message that led to it and the run's steps) is folded under one
- * "Detalhes".
+ * "Detalhes". One to read first (`Approval.readFirst`) has the message that led to it and its values in sight.
  */
 function ReviewBody({ approval: a, channel }: { approval: Approval; channel: string }) {
   const { t, i18n } = useTranslation();
@@ -818,8 +892,9 @@ function ReviewBody({ approval: a, channel }: { approval: Approval; channel: str
   const [steps, setSteps] = useState(false);
   const [whyOpen, setWhyOpen] = useState(false);
   const whyBox = useRef<HTMLParagraphElement>(null);
-  // "Ver mais" only where this width really cuts the two lines.
-  const whyCut = useOverflows(whyBox, !whyOpen);
+  // Pending approvals show the whole reason before the decision. Only a past request's reason folds.
+  const foldWhy = p !== "waiting" && !whyOpen;
+  const whyCut = useOverflows(whyBox, foldWhy);
   const { effect } = approvalEffects(a);
   const target = approvalTarget(a);
   const text = approvalText(a);
@@ -938,16 +1013,17 @@ function ReviewBody({ approval: a, channel }: { approval: Approval; channel: str
           <span>{where}</span>
         </p>
       )}
+      {p === "waiting" && a.tool === "request_permission" && <p className="ap-review__where">{glance.where}</p>}
       {p === "waiting" && <ApprovalWarningLine warning={glance.warning} className="ap-review__warning" />}
       <AheadLine approval={a} className="ap-card__ahead" />
       <Outcome approval={a} agent={agent} />
 
       {why && (
         <div className="ap-review__sect">
-          <p ref={whyBox} className={cx("ap-review__why", !whyOpen && "is-folded")}>
+          <p ref={whyBox} className={cx("ap-review__why", foldWhy && "is-folded")}>
             {inlineWords(why)}
           </p>
-          {!whyOpen && whyCut && (
+          {foldWhy && whyCut && (
             <Button variant="link" className="folded-body__more" onClick={() => setWhyOpen(true)}>
               {t("channel.long.more")}
             </Button>
@@ -964,6 +1040,9 @@ function ReviewBody({ approval: a, channel }: { approval: Approval; channel: str
         </div>
       )}
 
+      {a.readFirst && <ApprovalTriggerQuote approval={a} members={dir.memberById} />}
+      <MayHoldInside approval={a} className="ap-review__warning" />
+      {a.readFirst && !a.email && <ExactAction approval={a} bare tech={false} without={text?.key} />}
       {(a.email || text) && (
         <section className="ap-review__sect">
           <h3 className="ac-grouphead">
@@ -1008,9 +1087,9 @@ function ReviewBody({ approval: a, channel }: { approval: Approval; channel: str
 
       <Disclosure className="ap-review__more" summary={t("common.details")}>
         {facts.length > 0 && <FactStrip facts={facts} className="ap-review__facts" />}
-        <ApprovalTriggerQuote approval={a} members={dir.memberById} />
+        {!a.readFirst && <ApprovalTriggerQuote approval={a} members={dir.memberById} />}
         {/* Every value it runs with, under the text it writes (that one said above). */}
-        {!a.email && <ExactAction approval={a} bare tech={false} without={text?.key} />}
+        {!a.readFirst && !a.email && <ExactAction approval={a} bare tech={false} without={text?.key} />}
         {returned && (
           <section className="ap-review__sect" aria-label={t("approvals.panel.returned")}>
             <h3 className="ac-grouphead">{t("approvals.panel.returned")}</h3>
@@ -1065,7 +1144,8 @@ function ReviewBody({ approval: a, channel }: { approval: Approval; channel: str
 /**
  * The decision, in one bar of buttons: Refuse and Approve ("Aprovar sempre" before them where its kind offers it), what
  * each lets the agent do in its tip (Approve: once, with these values); refusing opens the reason in its place. Pinned
- * to the bottom of the page's pane; the details dialog's footer elsewhere. Nothing while it isn't yours to decide.
+ * to the bottom of the page's pane; the details dialog's footer elsewhere, or its end for one to read first. Nothing
+ * while it isn't yours to decide.
  */
 function DecisionBar({
   approval: a,
@@ -1102,6 +1182,12 @@ function DecisionBar({
         </p>
       </div>
     );
+  if (p === "queued" && a.agentsPaused)
+    return (
+      <div className={cx("ap-bar", floating && "ap-bar--float")}>
+        <p className="ap-bar__text">{t("standing.agentsPaused")}</p>
+      </div>
+    );
   if (p === "running")
     return (
       <div className={cx("ap-bar", floating && "ap-bar--float")}>
@@ -1129,20 +1215,20 @@ function DecisionBar({
       </div>
     );
   const note =
-    approvalRisk(a) === "high"
-      ? t("approvals.holdNote")
-      : a.runAt
-        ? t("approvals.clickNoteAhead", { when: nextLabel(i18n.language, a.runAt, zone) })
-        : t("approvals.review.grants", { name, doing: approvalDoing(t, a, i18n.language) });
+    a.tool === "request_permission"
+      ? approvalDetail(a, { t })
+      : approvalRisk(a) === "high"
+        ? t("approvals.holdNote")
+        : a.runAt
+          ? t("approvals.clickNoteAhead", { when: nextLabel(i18n.language, a.runAt, zone) })
+          : t("approvals.review.grants", { name, doing: approvalDoing(t, a, i18n.language) });
   return (
     <div className={cx("ap-bar ap-bar--acts ac-tailrow", floating && "ap-bar--float")}>
       <div className="ap-bar__acts ac-tail">
         <Locked when={deciding}>
           <ApprovalMore approval={a} agent={agent} also={also} />
-          <Button size="sm" kbd={["R"]} onClick={onRefuse}>
-            {t("approval.refuse")}
-          </Button>
-          <ApproveButton approval={a} tip={note} />
+          <RefuseButton approval={a} kbd={["R"]} onRefusing={onRefuse} />
+          <ApproveButton approval={a} tip={note} whole />
         </Locked>
       </div>
     </div>
@@ -1182,45 +1268,29 @@ function PhaseMark({ approval }: { approval: Approval }) {
 /** Expired: ask the agent, in the same conversation, to ask again if it still makes sense. */
 function AskAgain({ approval, agent }: { approval: Approval; agent: Agent | undefined }) {
   const { t } = useTranslation();
-  const { org, me } = useOrg();
-  const toast = useToast();
-  const post = usePostMessage(org.id, approval.channelId, {
-    me: { id: me.user.id },
-    mentioned: () => [approval.agentId],
-    onSent: () => toast.show(t("approvals.againSent"), "info"),
-  });
   if (!agent) return null;
   return (
-    <Button
-      size="sm"
+    <AskAgentButton
+      request={approval}
       icon="repeat"
-      loading={post.isPending}
-      disabled={post.isPending || post.isSuccess}
-      onClick={(e) => {
-        e.stopPropagation();
-        sendHelpers(post).send(
-          t("approvals.againBody", { handle: agent.handle, title: approvalTitle(t, approval) }),
-          approval.threadId,
-        );
-      }}
+      body={t("approvals.againBody", { handle: agent.handle, title: approvalTitle(t, approval) })}
     >
       {t("approvals.again")}
-    </Button>
+    </AskAgentButton>
   );
 }
 
 /** A request's details over whatever page is open (`DetailsHost`): a routine's run, an audit row. */
 export function ApprovalDetailsDialog({ approvalId, onClose }: { approvalId: string; onClose: () => void }) {
   const { org } = useOrg();
-  const approvals = useApprovals(org.id);
+  // One the list no longer reaches is read by its id, as its card does.
+  const { approval, list, gone } = useChatApproval(org.id, approvalId);
   const channels = useChannels(org.id);
   const [refusing, setRefusing] = useState(false);
-  const all = useMemo(() => approvals.data ?? [], [approvals.data]);
-  const lines = useMemo(() => approvalLines(all), [all]);
-  const approval = all.find((a) => a.id === approvalId);
+  const lines = useMemo(() => approvalLines(list ?? []), [list]);
   useEffect(() => {
-    if (approvals.isSuccess && !approval) onClose();
-  }, [approvals.isSuccess, approval, onClose]);
+    if (gone) onClose();
+  }, [gone, onClose]);
   if (!approval) return null;
   return (
     <LinesContext.Provider value={lines}>
@@ -1258,6 +1328,9 @@ function ApprovalDetails({
   const agent = dir.agentById.get(a.agentId);
   const name = agent?.name ?? t("channel.unknownAgent");
   const p = usePhase(a);
+  const decision = <DecisionBar approval={a} refusing={refusing} onRefuse={onRefuse} onCancelRefuse={onCancelRefuse} />;
+  // One to read first is decided after all of it: held at the dialog's foot, Approve would show before the words do.
+  const atEnd = a.readFirst && p === "waiting" && a.canDecide;
   return (
     <DetailsDialog
       open
@@ -1296,9 +1369,10 @@ function ApprovalDetails({
             .join(" · ")}
         </span>
       }
-      footer={<DecisionBar approval={a} refusing={refusing} onRefuse={onRefuse} onCancelRefuse={onCancelRefuse} />}
+      footer={atEnd ? undefined : decision}
     >
       <ReviewBody approval={a} channel={channel} />
+      {atEnd && <div className="ac-details__section">{decision}</div>}
     </DetailsDialog>
   );
 }
@@ -1378,7 +1452,11 @@ function Outcome({ approval: a, agent }: { approval: Approval; agent: Agent | un
         </span>
       </p>
       {p === "refused" && a.reason && (
-        <p className="ap-ended__lesson">{t("approvals.lesson", { name, reason: a.reason })}</p>
+        <p className="ap-ended__lesson">
+          {a.learns === false
+            ? t("approval.reasonLine", { reason: a.reason })
+            : t("approvals.lesson", { name, reason: a.reason })}
+        </p>
       )}
       {action}
     </div>

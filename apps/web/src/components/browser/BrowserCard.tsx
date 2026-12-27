@@ -14,6 +14,10 @@ import {
   browserFrameDataUrl,
   browserSiteUrl,
   browserSteps,
+  type CaptchaPlace,
+  captchaEndUnheard,
+  captchaPhaseKey,
+  captchaSolvingSince,
   controlledBy,
   copiesSelection,
   createTouchInput,
@@ -25,6 +29,7 @@ import {
   isOpenHandoff,
   keyboardEvents,
   keyEvents,
+  liveDrawsBrowser,
   modifiersOf,
   pagePoint,
   pasteEvents,
@@ -41,6 +46,8 @@ import {
   useBrowserProfiles,
   useBrowserScreen,
   useBrowserStuck,
+  useCancelCaptcha,
+  useCaptchaFor,
   useMachines,
   wheelEvent,
 } from "@agenteschat/client";
@@ -49,14 +56,20 @@ import { computerName } from "@agenteschat/client/lib/computer";
 import { maintenanceNamed } from "@agenteschat/client/lib/computer-maintenance";
 import { formatTime, lowerFirst } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
-import { browserNoAnswerMessage, browserOffMessage, profileRefusalLine } from "@agenteschat/client/lib/machines";
+import {
+  browserNoAnswerMessage,
+  browserOffMessage,
+  profileRefusalLine,
+  toolOneClick,
+} from "@agenteschat/client/lib/machines";
 import { MAX_MESSAGE_LENGTH } from "@agenteschat/client/lib/message-length";
 import { can as canDo } from "@agenteschat/client/lib/permissions";
 import { quoteExcerpt } from "@agenteschat/client/lib/reply";
 import { useSeat } from "@agenteschat/client/lib/seat-context";
-import { isBlankPage, siteName } from "@agenteschat/client/lib/sites";
+import { browserBlockedKey, isBlankPage, siteName } from "@agenteschat/client/lib/sites";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import {
+  type AgentColor,
   agentGradient,
   Button,
   Chip,
@@ -88,18 +101,19 @@ import {
   useRef,
   useState,
 } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { withAgentFace } from "@/components/AgentAvatar";
 import { useDirectory } from "@/hooks/useDirectory";
 import { TOUCH, useMatchMedia } from "@/hooks/useMatchMedia";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { usePageVisible } from "@/hooks/useWindowActive";
+import { Trans } from "@/i18n/Trans";
 import { copyBack } from "@/lib/copy-back";
 import { pastes } from "@/lib/keys";
 import { useToast } from "@/lib/toast";
 import { useBrowserLive, useConnectionStatus, useStreams } from "@/realtime/context";
 import { AgentWho } from "../AgentAvatar";
-import { AskActions, HandBackFoot, TakeOnPicture, useAskControl } from "../computer/control";
+import { AskActions, HandBackFoot, useAskControl } from "../computer/control";
 import { useOpensComputer } from "../computer/facts";
 import { DialogFoot, DialogHead, FullButton, FullScreenButton, useDialogHead, useSayFailed } from "../computer/head";
 import { markFrom, morph } from "../computer/morph";
@@ -190,6 +204,7 @@ export function stepText(t: TFunction, s: BrowserStep, screen: ScreenKind = "bro
         : t("desktop.watch.step.desktop_open_plain");
     return isDesktopStep(s.tool) ? t(`desktop.watch.step.${s.tool}`) : t("desktop.watch.step.other");
   }
+  if (s.tool === "browser_solve") return t("browser.watch.step.browser_solve");
   if (s.tool === "browser_open")
     return s.detail
       ? t("browser.watch.step.browser_open", { detail: s.detail })
@@ -228,10 +243,12 @@ export function RunBrowserCard({ run, name }: { run: LiveRun; name: string }) {
 function RunScreenLine({ run, panel }: { run: LiveRun; panel: { show: () => void } }) {
   const { t } = useTranslation();
   const last = browserSteps(run.work).at(-1);
+  const captcha = useRunCaptcha({ runId: run.runId, agentId: run.agentId });
   const started = last !== undefined;
   useEffect(() => {
     if (started) panel.show();
   }, [started, panel]);
+  if (captcha) return <ScreenLine icon="shield" text={t(captchaPhaseKey(captcha))} onShow={panel.show} />;
   if (!last) return null;
   return <ScreenLine icon={iconOf(last.tool)} text={stepText(t, last)} detail={last.detail} onShow={panel.show} />;
 }
@@ -247,7 +264,9 @@ function RunBrowser({ run, name }: { run: LiveRun; name: string }) {
   const ask = !run.provisional && (ended || steps.length === 0);
   const open = useAgentBrowserHandoff(org.id, run.agentId, ask, HELD_STALE_MS);
   const held = isHeldTakeover(open.data, run.runId);
-  if (ended ? !(held && controlledBy(open.data, me.user.id)) : steps.length === 0 && !held) return null;
+  // Back from its verification with no browser step yet: the card stays to say how it ended.
+  const captcha = useRunCaptcha({ runId: run.runId, agentId: run.agentId });
+  if (ended ? !(held && controlledBy(open.data, me.user.id)) : steps.length === 0 && !held && !captcha) return null;
   return (
     <BrowserCard
       agentId={run.agentId}
@@ -291,10 +310,40 @@ export function HeldBrowserCard({
 }) {
   const panel = useContext(ScreenPanelContext);
   const held = useHeldTakeover(agentId, runId, enabled);
+  const captcha = useHeldCaptcha(agentId, runId);
   const { t } = useTranslation();
-  if (!held) return null;
-  if (panel) return <ScreenLine icon="computer" text={t("codeSessions.screenLine.held")} onShow={panel.show} />;
+  if (!held && !captcha) return null;
+  if (panel)
+    return held ? (
+      <ScreenLine icon="computer" text={t("codeSessions.screenLine.held")} onShow={panel.show} />
+    ) : (
+      <ScreenLine icon="shield" text={t(captchaPhaseKey(captcha ?? { phase: "solving" }))} onShow={panel.show} />
+    );
   return <BrowserCard agentId={agentId} name={name} runId={runId} handoff={held} />;
+}
+
+/**
+ * The run's automatic verification while the run has no live block here: the run waits on it, and its card stays in
+ * the conversation until it ends, then says how (`HeldBrowserCard`).
+ */
+export function useHeldCaptcha(agentId: string, runId: string): CaptchaPlace | null {
+  const captcha = useCaptchaFor({ runId, agentId });
+  // Its live block takes the card only once it draws one (`liveDrawsBrowser`).
+  const liveDraws = useStreams((s) => {
+    const live = s.runs[runId];
+    return Boolean(live && liveDrawsBrowser(live.work, captcha));
+  });
+  return liveDraws ? null : captcha;
+}
+
+/**
+ * The attempt a card shows (`useCaptchaFor`), but never "solving" for a run back at browser work here: a run resumes
+ * only once its attempt ended (a fallback starts while it still waits), so that end went unheard (a reconnect).
+ */
+export function useRunCaptcha(at: { runId?: string | null; agentId: string }): CaptchaPlace | null {
+  const captcha = useCaptchaFor(at);
+  const resumed = useStreams((s) => Boolean(captcha && captchaEndUnheard(s.runs[captcha.runId]?.work, captcha)));
+  return resumed ? null : captcha;
 }
 
 /** The agent's open take over bound to this run, while the run has no live block here (`HeldBrowserCard`). */
@@ -474,6 +523,18 @@ export function BrowserCard({
   const control = useAgentScreenControl(org.id, agentId, !given && !profile);
   const mayDrive = canTakeOver && (profile ? profile.canDrive : given !== null || control.data !== false);
   const actions = useBrowserHandoffMutations(org.id);
+  const cancelCaptcha = useCancelCaptcha(org.id);
+  // The dialog's card has no run: the agent's latest attempt.
+  const captcha = useRunCaptcha({ runId, agentId });
+  const solving = captchaSolvingSince(captcha);
+  const cancelAttempt = async (attemptId: string) => {
+    try {
+      const result = await cancelCaptcha.mutateAsync(attemptId);
+      if (!result.cancellationRequested) toast.show(t("browser.watch.captchaCancelRefused"), "error");
+    } catch {
+      toast.show(t("browser.watch.captchaCancelFailed"), "error");
+    }
+  };
   const machines = useMachines(org.id);
   const imgRef = useRef<HTMLImageElement>(null);
   // The agent's desktop runs (its Chrome shows there): "Ver a tela inteira" opens it in the computer dialog.
@@ -491,9 +552,10 @@ export function BrowserCard({
     if (problem) sayFailed(t(problem));
   }, [live.errors]);
   const controllerName = controller ? (dir.memberById.get(controller)?.name ?? t("channel.unknownPerson")) : "";
-  // The computer the browser runs on: the request's, else the one this agent works on.
+  // The computer the browser runs on: the one that was asked, else the request's, else the one this agent works on.
+  const machineId = (profile ? undefined : live.refusal?.machineId) ?? handoff?.machineId;
   const machine = (machines.data ?? []).find((m) =>
-    handoff?.machineId ? m.id === handoff.machineId : m.agents.some((a) => a.id === agentId),
+    machineId ? m.id === machineId : m.agents.some((a) => a.id === agentId),
   );
   const remoteIsMac = machine?.os === "darwin";
 
@@ -937,10 +999,13 @@ export function BrowserCard({
   const unavailable = shows ? null : live.unavailable;
   const reconnecting = unavailable?.reason === "reconnecting";
   // A profile's Chrome the computer refused to start (`unavailable`) waits for nothing: said at once, with its way out
-  // (the switch when the browser is off there). An agent's own browser retries by itself, as before.
+  // (the switch when the browser is off there). An agent's own browser retries by itself, and says at once only what
+  // someone has to act on at its computer (`blocked`), through the retries.
   const refusedHere = unavailable?.reason === "unavailable" && Boolean(profile);
   const offHere = refusedHere && browserOffMessage(unavailable?.message);
   const noAnswer = refusedHere && browserNoAnswerMessage(unavailable?.message);
+  const blockedKey = shows || profile ? null : browserBlockedKey(live.refusal, cloud && machine?.kind !== "connected");
+  const blocked = blockedKey && t(blockedKey, { ...g, computer: computerName(t, org.name, machine, isPersonal(org)) });
   // What can't change by waiting is said plainly; everything else is "opening" while it retries.
   const blocker = shows
     ? null
@@ -960,7 +1025,13 @@ export function BrowserCard({
                 : noAnswer
                   ? t("browser.inCard.noAnswer", g)
                   : t("browser.live.unavailable")
-              : null;
+              : blocked;
+  // Where the browser is off, for who can turn it on (or ask) from here.
+  const offAt = offHere
+    ? profile?.machine
+    : browserOffMessage(live.refusal?.message) && toolOneClick(machine, me.user.id)
+      ? machine
+      : undefined;
   const starting = !shows && !frame && !blocker && !reconnecting && !closed && !opening && !hidden;
   // Opening or reconnecting for too long says so, with Try again: who may drive it restarts the browser, the
   // others watch again. Only while this view watches on an open socket: off screen or offline no page can come.
@@ -1001,14 +1072,11 @@ export function BrowserCard({
           : null;
   // Watching in the dialog, a click, a key or a paste on the page asks before control (`useAskControl`).
   const offer = surface && canTakeOver && !inControl && !otherInControl && Boolean(frame) && !blocker && !switchingTo;
-  // Idle: Take control is on the picture, and a click there takes it.
-  const onPicture = offer && mayDrive && !atWork;
-  const asking = useAskControl(offer, onPicture && takeover);
+  // Idle: a click on the page takes it at once; at work it asks first.
+  const asking = useAskControl(offer, offer && mayDrive && !atWork && takeover);
 
   // The agent's own request is open and mine: its card (under the request) is the control, not this one.
   if (!given && handoff?.kind === "ask" && inControl) return null;
-
-  const handBackLabel = handoff?.kind === "takeover" ? t("browser.inCard.handBack") : t("browser.inCard.done");
 
   if (profile && handedProfile && !inControl) {
     return (
@@ -1056,7 +1124,7 @@ export function BrowserCard({
             <span className="brw-ac__acts">
               {inControl && handoff && (
                 <Button size="sm" variant="primary" icon="check" loading={actions.done.isPending} onClick={finish}>
-                  {handBackLabel}
+                  {t("browser.inCard.handBack")}
                 </Button>
               )}
               {onFold && (
@@ -1110,13 +1178,20 @@ export function BrowserCard({
     controllerName,
     hidden,
     closed,
-    stuck,
+    stuck: stuck || Boolean(blocked),
     reconnecting,
-    starting: starting || (!lastStep && !pic && !shows),
+    // Solving runs on a page the agent has open, even before its frame shows here.
+    starting: captcha?.phase !== "solving" && (starting || (!lastStep && !pic && !shows)),
     ask,
     host,
     profile: profile ? { machineName: profile.machine?.name ?? null } : null,
-    now: lastStep ? lowerFirst(stepText(t, lastStep), i18n.language) : null,
+    // While its verification runs the run makes no steps: the card's line says it is solving.
+    now:
+      captcha?.phase === "solving"
+        ? t(captchaPhaseKey(captcha))
+        : lastStep
+          ? lowerFirst(stepText(t, lastStep), i18n.language)
+          : null,
   });
   const live_ = working && !blocker && !closed && !stuck;
   // The dialog's sub-line: the same, but live and watching is what the dialog knows (a request, a hold). Over a cover
@@ -1138,12 +1213,11 @@ export function BrowserCard({
   // Watching: Assumir (a labelled, tactile button) and Parar (quiet, with a confirmation), never a lone red square.
   // A closed browser has nothing to stop: the button that opens it, into the person's control, is on its sky.
   const watchActs = surface ? (
-    // The dialog's page: Assumir alone (the dialog holds full screen), once there is a page; while the agent is idle it
-    // is on the page, and a stopped browser has it on its sky.
+    // The dialog's page: Assumir alone (the dialog holds full screen), once there is a page; a stopped browser has it on
+    // its sky.
     Boolean(frame) &&
     !otherInControl &&
     !blocker &&
-    !onPicture &&
     mayDrive && (
       <Button size="sm" icon="person" className="cmp-take" loading={actions.takeover.isPending} onClick={takeover}>
         <span className="cmp-act-label">{t("desktop.takeover")}</span>
@@ -1239,15 +1313,15 @@ export function BrowserCard({
       />
     ) : profileWait ? (
       <ProfileWaitCover wait={profileWait} waiter={{ agentId, name }} />
-    ) : blocker && refusedHere ? (
+    ) : blocker && (refusedHere || blocker === blocked) ? (
       <Cover
         color={color}
         icon="alert"
         text={blocker}
         help={noAnswer && mayDrive ? t("browser.inCard.stuckHelp") : undefined}
         action={
-          profile?.machine && offHere ? (
-            <MachineToolButton machine={profile.machine} tool="browser" onAllowed={retry} />
+          offAt ? (
+            <MachineToolButton machine={offAt} tool="browser" onAllowed={retry} />
           ) : (
             <span className="ac-acts">
               <Button
@@ -1501,7 +1575,9 @@ export function BrowserCard({
               {inControl && <textarea ref={pasteRef} className="brw-paste" tabIndex={-1} aria-hidden="true" />}
               <LivePicture frame={frame} alt={t("browser.live.page", g)} imgRef={imgRef} />
               {/* Nobody in control: the agent works, and its cursor shows where (ADR 0040 §7.2). */}
-              {!controller && <AgentCursor agentId={agentId} name={name} color={color} pointer={live.pointer} />}
+              {!controller && (
+                <AgentCursor agentId={agentId} name={name} color={color} pointer={live.pointer} solving={solving} />
+              )}
               {mark && <span key={mark.key} className="brw-mark" style={{ left: mark.x, top: mark.y }} />}
               {(sliding || scrolling) && (
                 <span className="brw-ac__capture" role="status" data-esc-layer="">
@@ -1543,8 +1619,7 @@ export function BrowserCard({
               )}
             </span>
           )}
-          {!shows &&
-            (cover ?? (onPicture && <TakeOnPicture label={t("desktop.takeover")} pending={false} onTake={takeover} />))}
+          {!shows && cover}
           {framed && !inControl && !otherInControl && (!shows || screenState === "live") && (
             <span className={confirmStop ? "brw-mf__over is-pinned" : "brw-mf__over"}>
               {watchActs}
@@ -1553,6 +1628,20 @@ export function BrowserCard({
             </span>
           )}
         </div>
+        {captcha && (
+          <CaptchaStatus
+            captcha={captcha}
+            color={color}
+            cancelling={cancelCaptcha.isPending}
+            // While a person drives, the page is theirs: no actions (as on the phone).
+            {...(!inControl && !otherInControl
+              ? {
+                  onCancel: () => void cancelAttempt(captcha.attemptId),
+                  ...(mayDrive ? { onTakeover: takeover, takingOver: actions.takeover.isPending } : {}),
+                }
+              : {})}
+          />
+        )}
         {showLog && (
           <ol className="brw-log">
             {steps.slice(-5).map((s, i, all) => {
@@ -1696,9 +1785,9 @@ export function BrowserCard({
                 ? profile.agentIds.length > 0
                   ? t("browser.profiles.backWhen", { count: profile.agentIds.length })
                   : t("browser.profiles.backWhenNone")
-                : t("browser.inCard.backTitle", g)
+                : undefined
             }
-            label={profile ? t("browser.profiles.handBack") : handBackLabel}
+            label={t(profile ? "browser.profiles.handBack" : "browser.inCard.handBack")}
             grammar={g}
             {...(profile
               ? {}
@@ -1753,6 +1842,74 @@ function FacesList({ agentIds }: { agentIds: string[] }) {
         );
       })}
     </>
+  );
+}
+
+const CAPTCHA_TONE = { passed: "ok", needs_person: "muted", cancelled: "muted", failed: "warn" } as const;
+const CAPTCHA_ICON = {
+  passed: "check",
+  needs_person: "person",
+  cancelled: "close",
+  failed: "alert",
+} as const satisfies Record<Exclude<CaptchaPlace["phase"], "solving">, IconName>;
+
+/**
+ * An agent's automatic verification under its page: solving (with Cancel and Take over), then how it ended. Read from
+ * the server's events, never from the run's steps (the run waits meanwhile).
+ */
+export function CaptchaStatus({
+  captcha,
+  color,
+  cancelling = false,
+  onCancel,
+  onTakeover,
+  takingOver = false,
+}: {
+  captcha: Pick<CaptchaPlace, "phase" | "sent">;
+  color: AgentColor;
+  cancelling?: boolean;
+  onCancel?: () => void;
+  onTakeover?: () => void;
+  takingOver?: boolean;
+}) {
+  const { t } = useTranslation();
+  const solving = captcha.phase === "solving";
+  return (
+    <div className="brw-captcha" data-phase={captcha.phase}>
+      <div
+        className={solving ? "ac-iconline brw-captcha__line is-now" : "ac-iconline brw-captcha__line"}
+        role="status"
+        aria-live="polite"
+      >
+        {captcha.phase === "solving" ? (
+          <PixelSpinner size={14} color={color} />
+        ) : (
+          <Icon name={CAPTCHA_ICON[captcha.phase]} size={14} tone={CAPTCHA_TONE[captcha.phase]} />
+        )}
+        <span>{t(captchaPhaseKey(captcha))}</span>
+      </div>
+      {/* Once its form went there is nothing left to cancel or take: the site's answer comes by itself. */}
+      {solving && !captcha.sent && (onCancel || onTakeover) && (
+        <div className="brw-captcha__actions">
+          {onCancel && (
+            <Button
+              size="sm"
+              variant="ghost"
+              loading={cancelling}
+              disabled={cancelling || takingOver}
+              onClick={onCancel}
+            >
+              {t("common.cancel")}
+            </Button>
+          )}
+          {onTakeover && (
+            <Button size="sm" variant="ghost" disabled={takingOver || cancelling} onClick={onTakeover}>
+              {t("browser.watch.takeover")}
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 

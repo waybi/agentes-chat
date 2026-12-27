@@ -5,6 +5,7 @@ import { desc, eq, inArray, schema, sql } from "@agenteschat/db";
 import {
   countComposio,
   countToolCall,
+  createJevKey,
   enableOperatorEvents,
   purgeWorkspace,
   setRestrictionNotices,
@@ -305,6 +306,31 @@ test("health, with the bot check: off without its keys, else its state, since wh
   });
 });
 
+test("Jev check: off without a key; else a real call says out of credit or working again, and the key is used again", async () => {
+  const check = (app: ReturnType<typeof createOperatorApp>, authorization = BEARER) =>
+    app.request("/api/operator/v1/jev/check", { method: "POST", headers: { authorization } });
+  expect(await body(await check(createOperatorApp(deps, TOKEN)))).toEqual({ state: "off", via: null });
+
+  let status = 402;
+  const jev = createJevKey({
+    db: t.db,
+    keyWrapper: t.adapters.keyWrapper,
+    keyWrappers: [t.adapters.keyWrapper],
+    envKey: "test-typesafe-key",
+    fetch: (async () => Response.json(status === 200 ? { answers: {} } : {}, { status })) as unknown as typeof fetch,
+  });
+  const app = createOperatorApp({ ...deps, jev }, TOKEN);
+  expect(await body(await check(app))).toEqual({ state: "no_credit", via: "typesafe" });
+  expect(jev.usable()).toBe(false);
+  status = 200;
+  expect(await body(await check(app))).toEqual({ state: "ok", via: "typesafe" });
+  expect(jev.usable()).toBe(true);
+  // A limit says nothing about the key.
+  status = 429;
+  expect(await body(await check(app))).toEqual({ state: "ok", via: "typesafe" });
+  expect((await check(app, "Bearer nope")).status).toBe(401);
+});
+
 test("org search: by id, part of the name or of a member's email, any case; no wildcards", async () => {
   const names = async (q: string) =>
     (await body<Page>(await op(`/orgs?q=${encodeURIComponent(q)}`))).orgs.map((o) => o.name).sort();
@@ -403,6 +429,7 @@ test("org detail: owners and admins, and counts of what is in it", async () => {
       },
     ],
     counts: { members: 2, agents: 1, channels: 1, machines: 1, invitations: 1 },
+    agentMail: null,
     limits: {
       members: null,
       membersMax: null,
@@ -413,6 +440,7 @@ test("org detail: owners and admins, and counts of what is in it", async () => {
       connectorUsdPerMonth: null,
       biggerComputer: null,
       biggerDisk: null,
+      mcpCallsPer10Min: null,
       updatedAt: null,
     },
     meters: {
@@ -997,6 +1025,7 @@ test("limits: set them all, read back with what the workspace uses; any standing
     connectorUsdPerMonth: 4.35,
     biggerComputer: { cpus: 16, memoryGb: 32 },
     biggerDisk: { gb: 1000 },
+    mcpCallsPer10Min: 1000,
   };
   for (const bad of [
     {},
@@ -1011,6 +1040,7 @@ test("limits: set them all, read back with what the workspace uses; any standing
     { ...limits, connectorUsdPerMonth: -1 },
     { ...limits, biggerComputer: { cpus: 0, memoryGb: 32 } },
     { ...limits, biggerDisk: { gb: 0 } },
+    { ...limits, mcpCallsPer10Min: 0 },
   ]) {
     expect({ bad, status: (await put(`/orgs/${orgId}/limits`, bad)).status }).toEqual({ bad, status: 400 });
   }
@@ -1049,6 +1079,7 @@ test("limits: set them all, read back with what the workspace uses; any standing
     connectorUsdPerMonth: null,
     biggerComputer: null,
     biggerDisk: null,
+    mcpCallsPer10Min: null,
     updatedAt: expect.any(String),
   });
   expect(heard).toEqual([{ type: "org.limits", orgId }]);

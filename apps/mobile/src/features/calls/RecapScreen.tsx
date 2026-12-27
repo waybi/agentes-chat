@@ -1,10 +1,16 @@
-import { recapStateOf, transcriptCsv, transcriptFileName, transcriptText } from "@agenteschat/client/lib/call-card";
+import {
+  recapStateOf,
+  transcriptCsv,
+  transcriptFileName,
+  transcriptShown,
+  transcriptText,
+} from "@agenteschat/client/lib/call-card";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Share, StyleSheet, View } from "react-native";
-import { Button, EmptyState, GroupedHeader, Segmented, SkeletonList, Text, useTheme } from "@/ui";
+import { Button, EmptyState, GroupedHeader, ItemRows, Segmented, SkeletonList, Text, useTheme } from "@/ui";
 import { SCREEN_X, SPACE } from "@/ui/rhythm";
-import { shareMadeText } from "../files/source";
+import { shareMade } from "../files/source";
 import { LoadFailed } from "../shared/FirstUse";
 import { useDirectory } from "../shared/hooks";
 import { PushedHeader } from "../shared/parts";
@@ -34,15 +40,18 @@ export function RecapScreen({ callId }: { callId: string }) {
       </>
     );
   const title = card.title || t("mobile.phoneCall.recap.title");
-  const turns = transcriptParagraphs(transcript.data?.items ?? []);
-  const nameOf = (speaker: string) => {
-    const who = identityOf(speaker);
-    return who ? dir.nameOf({ type: who.kind, id: who.id }) : "";
+  const turns = transcriptParagraphs(
+    transcriptShown(transcript.data?.items ?? [], { handUp: t("callRecap.handUp"), handDown: t("callRecap.handDown") }),
+  );
+  const nameOf = (line: { speaker: string; name?: string }) => {
+    if (line.name) return line.name;
+    const who = identityOf(line.speaker);
+    return (who && dir.nameOf({ type: who.kind, id: who.id })) || (card.outside ? t("threads.someone") : "");
   };
   // The transcript to keep, made here from what the tab shows: text through the share sheet, or a CSV file.
   const shareText = () => void Share.share({ title, message: transcriptText(title, turns, nameOf) }).catch(() => {});
   const shareCsv = () =>
-    void shareMadeText(
+    void shareMade(
       transcriptFileName(title, card.startedAt, "csv"),
       `\uFEFF${transcriptCsv([t("callRecap.csvTime"), t("callRecap.csvSpeaker"), t("callRecap.csvText")], turns, nameOf)}`,
       "text/csv",
@@ -62,6 +71,11 @@ export function RecapScreen({ callId }: { callId: string }) {
             .join(" · ")}
         </Text>
         <RecapFaces card={card} ground={colors.bg} size={28} max={card.participants.length} />
+        {card.outsiders?.length ? (
+          <Text variant="footnote" tone="muted">
+            {t("callRecap.outsiders", { names: card.outsiders.map((p) => p.name).join(", ") })}
+          </Text>
+        ) : null}
         <Segmented
           items={[
             { key: "recap", label: t("mobile.phoneCall.recap.tabRecap") },
@@ -76,35 +90,43 @@ export function RecapScreen({ callId }: { callId: string }) {
             {card.actionItems.length > 0 ? (
               <View style={styles.block}>
                 <GroupedHeader>{t("mobile.phoneCall.recap.actionItems")}</GroupedHeader>
-                {card.actionItems.map((item) => (
-                  <ActionItemRow key={item.id} card={card} item={item} big />
-                ))}
+                <ItemRows>
+                  {card.actionItems.map((item) => (
+                    <ActionItemRow key={item.id} card={card} item={item} big />
+                  ))}
+                </ItemRows>
               </View>
             ) : null}
             {card.decisions.length > 0 ? (
               <View style={styles.block}>
                 <GroupedHeader>{t("mobile.phoneCall.recap.decisions")}</GroupedHeader>
-                {card.decisions.map((d, i) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: the recap's decisions, fixed once posted
-                  <Text key={i} variant="body">
-                    {d}
-                  </Text>
-                ))}
+                <ItemRows>
+                  {card.decisions.map((d, i) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: the recap's decisions, fixed once posted
+                    <Text key={i} variant="subhead">
+                      {d}
+                    </Text>
+                  ))}
+                </ItemRows>
               </View>
             ) : null}
             {card.sections.length > 0 ? (
               <View style={styles.block}>
                 <GroupedHeader>{t("mobile.phoneCall.recap.summary")}</GroupedHeader>
-                {card.sections.map((s, i) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: the recap's sections, fixed once posted
-                  <View key={i} style={styles.section}>
-                    <Text variant="title">
-                      {s.title}
-                      {s.atMs !== null ? <Text variant="footnote" tone="muted">{`  ${callClock(s.atMs)}`}</Text> : null}
-                    </Text>
-                    <Text variant="body">{s.text}</Text>
-                  </View>
-                ))}
+                <ItemRows>
+                  {card.sections.map((s, i) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: the recap's sections, fixed once posted
+                    <View key={i} style={styles.section}>
+                      <Text variant="title">
+                        {s.title}
+                        {s.atMs !== null ? (
+                          <Text variant="footnote" tone="muted">{`  ${callClock(s.atMs)}`}</Text>
+                        ) : null}
+                      </Text>
+                      <Text variant="subhead">{s.text}</Text>
+                    </View>
+                  ))}
+                </ItemRows>
               </View>
             ) : null}
           </>
@@ -135,7 +157,7 @@ export function RecapScreen({ callId }: { callId: string }) {
             {turns.map((p) => (
               <View key={`${p.speaker}:${p.startMs}`} style={styles.paragraph}>
                 <Text variant="label">
-                  {nameOf(p.speaker)}
+                  {nameOf(p)}
                   <Text variant="footnote" tone="muted">{`  ${callClock(p.startMs)}`}</Text>
                 </Text>
                 <Text variant="body">{p.text}</Text>
@@ -150,7 +172,7 @@ export function RecapScreen({ callId }: { callId: string }) {
 
 const styles = StyleSheet.create({
   page: { paddingHorizontal: SCREEN_X, paddingVertical: SPACE[4], gap: SPACE[4] },
-  block: { gap: SPACE[3] },
+  block: { gap: SPACE[2] },
   section: { gap: SPACE[1] },
   paragraph: { gap: SPACE[1] },
   shares: { flexDirection: "row", flexWrap: "wrap", gap: SPACE[2] },

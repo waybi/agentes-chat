@@ -18,22 +18,23 @@ import {
   Dialog,
   DialogBody,
   DialogFooter,
+  Disclosure,
   Icon,
   type IconName,
-  Input,
   MenuItem,
   MoreMenu,
   PixelSpinner,
+  SearchField,
   Section,
   Select,
   SettingRow,
   Switch,
 } from "@agenteschat/ui";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost, useStore } from "../../app";
 import { androidStepsUrl, deviceServer, isSignedOut, siteApi, thisComputer } from "../../control/devices";
-import { serverPlace } from "../../control/local-server";
+import { type LocalServerStatus, serverPlace } from "../../control/local-server";
 import { type PairTarget, pairWithSession, targetKey } from "../../control/pair";
 import { homeServer, serverName } from "../../control/server";
 import { type Home, orgName } from "../../control/store";
@@ -41,8 +42,8 @@ import { visibleInterval } from "../../control/visible-interval";
 import { agentOf, useLocalServer, usePending, useWifiIphones } from "../../hooks";
 import type { Host } from "../../host/types";
 import { AgentFace, OrgTile } from "../../ui/bits";
-import { hintFor } from "../../ui/settings";
-import { useToast } from "../../ui/Toast";
+import { hintFor, SettingsSummary } from "../../ui/settings";
+import { useFailed, useToast } from "../../ui/Toast";
 import { InternetRow } from "../../windows/InternetRow";
 
 /**
@@ -110,7 +111,7 @@ const AUDIENCE_ICON: Record<DeviceAudience["mode"], IconName> = {
   people: "audiencePeople",
 };
 
-/** How a workspace's link with this computer reads when it isn't simply connected: words in its colour (no pill). */
+/** Show a connection state only when the workspace is not online. */
 function connectionWords(t: (key: string) => string, home: Home): { text: string; tone: "muted" | "warn" } | null {
   const s = home.status;
   if (!home.running || !s) return { text: t("desktop.status.starting"), tone: "muted" };
@@ -129,11 +130,23 @@ function connectionWords(t: (key: string) => string, home: Home): { text: string
   }
 }
 
+/** Stable targets for search, including identically named workspaces on different servers. */
+export const workspaceAccessId = (workspace: Home | PairTarget) =>
+  "homeId" in workspace ? `mac-agents-${workspace.homeId}` : `mac-allow-${encodeURIComponent(targetKey(workspace))}`;
+
+/** Show the same server in the list and its search results, including the local server's friendly name. */
+export function workspacePlace(t: (key: string) => string, local: LocalServerStatus, server: string | null) {
+  const where = serverPlace(local, server);
+  if (where === "here") return t("desktop.prefs.thisMac.placeHere");
+  if (where === "cloud") return t("desktop.prefs.thisMac.placeCloud");
+  return server ? serverName(server) : "";
+}
+
 /**
- * The Overview's "Who uses this computer": one row per workspace the person is signed in to. A paired one pauses and
+ * Workspace access in the Overview. Paired workspaces come first. Each one pauses and
  * resumes with its switch, and its ⋯ opens it, says who can use this computer there (a dialog) and disconnects it; one
  * this computer doesn't work for yet shows Allow, which pairs it after the system's dialog (filled on the first one
- * when `primary`: nothing above needs the person). Who can use it is the server's, as the web sets it.
+ * when `primary`). Show offers right away for a new computer, otherwise behind their own disclosure.
  */
 export function WhoUses({
   homes,
@@ -146,6 +159,7 @@ export function WhoUses({
 }) {
   const { t, i18n } = useTranslation();
   const host = useHost();
+  const failed = useFailed();
   const store = useStore();
   const toast = useToast();
   const local = useLocalServer();
@@ -191,24 +205,41 @@ export function WhoUses({
       setBusy(false);
     }
   };
-  const place = (server: string | null) => {
-    const where = serverPlace(local, server);
-    if (where === "here") return t("desktop.prefs.thisMac.placeHere");
-    if (where === "cloud") return t("desktop.prefs.thisMac.placeCloud");
-    return server ? serverName(server) : "";
-  };
-  const hint = (org: string) => hintFor(t, org, t("desktop.prefs.thisMac.letAgentsDesc"));
-
   const whoHome = homes.find((h) => h.homeId === who);
   const whoTarget = whoHome ? targets[homes.indexOf(whoHome)] : undefined;
   const whoComputer = whoHome ? thisComputer(answers[whoHome.homeId]?.list, whoHome) : null;
+
+  const available = offers.map((o, i) => {
+    const key = targetKey(o);
+    return (
+      <SettingRow
+        key={key}
+        fit
+        lead={<OrgTile logo={o.logo} size="md" />}
+        title={o.name}
+        status={workspacePlace(t, local, o.server)}
+      >
+        <Button
+          id={workspaceAccessId(o)}
+          size="sm"
+          aria-label={`${t("desktop.pair.allow")} ${o.name}`}
+          variant={primary && i === 0 ? "primary" : "default"}
+          loading={pending === key}
+          disabled={pending !== null && pending !== key}
+          onClick={() => void pair(o)}
+        >
+          {t("desktop.pair.allow")}
+        </Button>
+      </SettingRow>
+    );
+  });
 
   return (
     <>
       <Section>
         {homes.map((h, i) => {
           const org = orgName(h);
-          const id = `mac-agents-${h.homeId}`;
+          const id = workspaceAccessId(h);
           const agents = h.status?.agents ?? [];
           const server = homeServer(h);
           const orgId = h.status?.org?.id;
@@ -220,11 +251,13 @@ export function WhoUses({
               lead={<OrgTile logo={h.logo} size="md" />}
               htmlFor={id}
               title={org}
-              hint={hint(org)}
               status={
                 <>
                   <span>
-                    {[place(server), agents.length ? null : t("desktop.prefs.general.noAgents")]
+                    {[
+                      workspacePlace(t, local, server),
+                      agents.length || state ? null : t("desktop.prefs.general.noAgents"),
+                    ]
                       .filter(Boolean)
                       .join(" · ")}
                     {state && (
@@ -256,7 +289,7 @@ export function WhoUses({
                 {server && orgId && (
                   <MenuItem
                     icon="external"
-                    onSelect={() => void host.openExternal(`${server}/org/${encodeURIComponent(orgId)}`)}
+                    onSelect={() => void host.openExternal(`${server}/org/${encodeURIComponent(orgId)}`).catch(failed)}
                   >
                     {t("desktop.common.open")}
                   </MenuItem>
@@ -276,28 +309,22 @@ export function WhoUses({
             </SettingRow>
           );
         })}
-        {offers.map((o, i) => {
-          const key = targetKey(o);
-          return (
-            <SettingRow
-              key={key}
-              lead={<OrgTile logo={o.logo} size="md" />}
-              title={o.name}
-              hint={hint(o.name)}
-              status={place(o.server)}
+        {offers.length > 0 &&
+          (homes.length ? (
+            <Disclosure
+              summary={
+                <SettingsSummary
+                  icon="lock"
+                  label={t("desktop.settings.overview.withoutAccess")}
+                  count={offers.length}
+                />
+              }
             >
-              <Button
-                size="sm"
-                variant={primary && i === 0 ? "primary" : "default"}
-                loading={pending === key}
-                disabled={pending !== null && pending !== key}
-                onClick={() => void pair(o)}
-              >
-                {t("desktop.pair.allow")}
-              </Button>
-            </SettingRow>
-          );
-        })}
+              {available}
+            </Disclosure>
+          ) : (
+            available
+          ))}
       </Section>
 
       {whoHome && whoTarget?.server && whoTarget.orgId && (
@@ -358,6 +385,7 @@ export function WhoUses({
 export function Phones({ homes }: { homes: Home[] }) {
   const { t } = useTranslation();
   const host = useHost();
+  const failed = useFailed();
   const { answers, load, targets } = useDevices(homes);
   const multi = homes.length > 1;
   const phoneHomes = homes.flatMap((h, i) => {
@@ -369,11 +397,27 @@ export function Phones({ homes }: { homes: Home[] }) {
   });
   // One line for the phones, with the first workspace's Android steps: the phone plugs into this computer either way.
   const stepsAt = phoneHomes[0];
-  const phonesShown = homes.some((h, i) => targets[i]?.server && targets[i]?.orgId && !answers[h.homeId]?.error);
+  const phonesShown = targets.some((target) => target.server && target.orgId);
   if (!phonesShown) return null;
   return (
     <div className="dk-group" data-focus="phone">
       <Section title={t("desktop.prefs.thisMac.phones")}>
+        {homes.map((h, i) => {
+          const { server, orgId } = targets[i] ?? {};
+          const error = answers[h.homeId]?.error;
+          return server && orgId && error ? (
+            <ServerErrorRow
+              key={h.homeId}
+              lead={<OrgTile logo={h.logo} size="md" />}
+              title={orgName(h)}
+              server={server}
+              orgId={orgId}
+              error={error}
+              signIn={t("desktop.prefs.thisMac.phonesSignedOut", { server: serverName(server) })}
+              onRetry={load}
+            />
+          ) : null;
+        })}
         {phoneHomes.flatMap(({ home, server, orgId, computer }) =>
           computer.phones.map((p) => (
             <PhoneRow
@@ -406,7 +450,9 @@ export function Phones({ homes }: { homes: Home[] }) {
               type="button"
               className="ac-link dk-link"
               onClick={() =>
-                void host.openExternal(androidStepsUrl(stepsAt.server, stepsAt.orgId, stepsAt.computer.id))
+                void host
+                  .openExternal(androidStepsUrl(stepsAt.server, stepsAt.orgId, stepsAt.computer.id))
+                  .catch(failed)
               }
             >
               {t("desktop.prefs.thisMac.androidSteps")}
@@ -423,6 +469,52 @@ export function Phones({ homes }: { homes: Home[] }) {
         </p>
       </Section>
     </div>
+  );
+}
+
+/** A workspace whose server didn't answer, or where the person isn't signed in: what happened and its one way out. */
+function ServerErrorRow({
+  lead,
+  title,
+  server,
+  orgId,
+  error,
+  signIn,
+  onRetry,
+}: {
+  lead: ReactNode;
+  title: string;
+  server: string;
+  orgId: string;
+  error: unknown;
+  /** What signing in there would show. */
+  signIn: string;
+  onRetry: () => Promise<void>;
+}) {
+  const { t } = useTranslation();
+  const host = useHost();
+  const failed = useFailed();
+  const [pending, run] = usePending<"retry">();
+  const signedOut = isSignedOut(error);
+  return (
+    <SettingRow
+      lead={lead}
+      title={title}
+      status={signedOut ? signIn : t("desktop.prefs.thisMac.unreachable", { server: serverName(server) })}
+    >
+      {signedOut ? (
+        <Button
+          size="sm"
+          onClick={() => void host.openExternal(`${server}/org/${encodeURIComponent(orgId)}`).catch(failed)}
+        >
+          {t("desktop.common.open")}
+        </Button>
+      ) : (
+        <Button size="sm" icon="refresh" loading={pending !== null} onClick={() => void run("retry", onRetry)}>
+          {t("desktop.common.retry")}
+        </Button>
+      )}
+    </SettingRow>
   );
 }
 
@@ -455,27 +547,16 @@ function WhoRow({
   const id = `who-${home.homeId}`;
 
   if (error) {
-    const signedOut = isSignedOut(error);
     return (
-      <SettingRow
+      <ServerErrorRow
         lead={lead}
         title={title}
-        status={
-          signedOut
-            ? t("desktop.prefs.thisMac.signedOut", { server: serverName(server) })
-            : t("desktop.prefs.thisMac.unreachable", { server: serverName(server) })
-        }
-      >
-        {signedOut ? (
-          <Button size="sm" onClick={() => void host.openExternal(`${server}/org/${encodeURIComponent(orgId)}`)}>
-            {t("desktop.common.open")}
-          </Button>
-        ) : (
-          <Button size="sm" icon="refresh" onClick={() => void onChanged()}>
-            {t("desktop.common.retry")}
-          </Button>
-        )}
-      </SettingRow>
+        server={server}
+        orgId={orgId}
+        error={error}
+        signIn={t("desktop.prefs.thisMac.signedOut", { server: serverName(server) })}
+        onRetry={onChanged}
+      />
     );
   }
   if (!computer) {
@@ -596,12 +677,15 @@ export function PeoplePicker({
   const [people, setPeople] = useState<Member[] | null>(null);
   const [roles, setRoles] = useState<OrgRole[]>([]);
   const [failed, setFailed] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [query, setQuery] = useState("");
   const [userIds, setUserIds] = useState(() => new Set(value.userIds));
   const [roleIds, setRoleIds] = useState(() => new Set(value.roleIds));
   const api = useMemo(() => siteApi(host, server), [host, server]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` is Try again
   useEffect(() => {
     let live = true;
+    setFailed(null);
     Promise.all([api.orgs.members(orgId), api.roles.list(orgId)])
       .then(([members, list]) => {
         if (!live) return;
@@ -612,7 +696,7 @@ export function PeoplePicker({
     return () => {
       live = false;
     };
-  }, [api, orgId, ownerUserId, t, i18n.language]);
+  }, [api, orgId, ownerUserId, t, i18n.language, attempt]);
   const q = fold(query.trim());
   const shown = (people ?? []).filter((m) => !q || fold(m.name).includes(q) || fold(m.email).includes(q));
   const toggle = (set: Set<string>, id: string, on: boolean) => {
@@ -631,20 +715,27 @@ export function PeoplePicker({
     >
       <DialogBody className="dk-pick">
         {failed ? (
-          <p className="dk-honest">{failed}</p>
+          <p className="dk-honest" role="alert">
+            {failed}{" "}
+            <button type="button" className="ac-link dk-link" onClick={() => setAttempt((n) => n + 1)}>
+              {t("desktop.common.retry")}
+            </button>
+          </p>
         ) : !people ? (
           <PixelSpinner size={16} />
         ) : (
           <>
-            <Input
+            <SearchField
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              onClear={() => setQuery("")}
+              clearLabel={t("filters.clearSearch")}
               placeholder={t("desktop.prefs.thisMac.search")}
               aria-label={t("desktop.prefs.thisMac.search")}
             />
             <h4 className="dk-ctitle">{t("audience.people")}</h4>
             <div className="dk-pick__list">
-              {shown.length === 0 && <p className="dk-help">{t("desktop.prefs.thisMac.noMatch")}</p>}
+              {shown.length === 0 && <p className="dk-help">{t("common.noMatch", { q: query.trim() })}</p>}
               {shown.map((m) => (
                 <div key={m.userId} className="dk-pick__row ac-iconline">
                   <Checkbox
@@ -761,6 +852,7 @@ function PhoneRow({
 }) {
   const { t, i18n } = useTranslation();
   const host = useHost();
+  const failed = useFailed();
   const toast = useToast();
   const [stopping, setStopping] = useState(false);
   const s = phone.status;
@@ -849,7 +941,7 @@ function PhoneRow({
       }
       status={
         <>
-          {/* Its state in words first, in the waiting colour when it needs someone (never a pill). */}
+          {/* Its state in words first. */}
           <span className="dk-sx__state" data-tone={look === "needs" ? "warn" : undefined}>
             {lead ?? (icon && <Icon name={icon} size={14} />)}
             {statusPill(t, s)}
@@ -877,7 +969,7 @@ function PhoneRow({
           onClick={() =>
             phone.platform === "ios"
               ? openIphoneSetup(host)
-              : void host.openExternal(androidStepsUrl(server, orgId, computer.id))
+              : void host.openExternal(androidStepsUrl(server, orgId, computer.id)).catch(failed)
           }
         >
           {t("devices.showMe")}

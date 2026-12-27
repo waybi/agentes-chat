@@ -15,7 +15,7 @@ import {
   schema,
   sql,
 } from "@agenteschat/db";
-import { plainLine } from "@agenteschat/ui/markdown";
+import { headingOf, plainLine } from "@agenteschat/ui/markdown";
 import { getAgent } from "./agents";
 import { ARTIFACT_TRASH_DAYS } from "./artifacts";
 import { recordAudit } from "./audit";
@@ -23,9 +23,10 @@ import { caches } from "./cache";
 import { requireChannelAccess } from "./channels";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishOrgEvent } from "./events";
-import { cutText } from "./format";
+import { cutText, withoutEmbedded } from "./format";
 import { getMessage } from "./messages";
-import { can, type Membership, requireActiveMembership } from "./organizations";
+import { fold } from "./names-in";
+import { can, getMembership, type Membership, requireActiveMembership } from "./organizations";
 import { maySql } from "./permissions";
 import {
   enqueueIndex,
@@ -632,11 +633,13 @@ async function summaries(db: Executor, rows: PageRow[]): Promise<WikiPageSummary
   }));
 }
 
+/** What of a page's words an excerpt is taken from: its patterns read a long run of "[" again from each one. */
+const EXCERPT_FROM = 8_000;
+
 /** About 220 characters of plain text from the start of a page (a leading `# Title` is skipped). */
 export function plainExcerpt(body: string, title = "", max = 220) {
-  const text = body
-    .replace(/^---\n[\s\S]*?\n---\n?/, "")
-    .replace(/```[\s\S]*?```/g, " ")
+  const text = withoutEmbedded(body.replace(/^---\n[\s\S]*?\n---\n?/, "").replace(/```[\s\S]*?```/g, " "))
+    .slice(0, EXCERPT_FROM)
     .replace(new RegExp(`^#\\s+${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`, "m"), "")
     .replace(/!\[\[[^\]\n]*\]\]/g, " ")
     .replace(/\[\[([^\]|\n]+)\|([^\]\n]+)\]\]/g, "$2")
@@ -1053,7 +1056,7 @@ export async function createWikiPage(
   actor: WikiActor,
   orgId: string,
   input: WikiPageInput,
-  options: { allowDuplicate?: boolean } = {},
+  options: { allowDuplicate?: boolean; requireOpen?: boolean } = {},
 ): Promise<WikiPageView> {
   const { db } = deps;
   await requireWriter(db, actor, orgId);
@@ -1101,6 +1104,10 @@ export async function createWikiPage(
       })
       .returning();
     if (!page) throw new Error("wiki insert returned nothing");
+    // A repository import must respect the folder's inherited audience, even for an administrator.
+    if (options.requireOpen && isLimited(page)) {
+      throw new ForbiddenError("This folder is limited to part of the workspace", "wiki.git_folder_limited");
+    }
     await requireStaysVisible(tx, actor, page);
     await addVersion(tx, page, actor, input.note ?? (await defaultNote(tx, actor, "created the page")));
     await syncWikiLinks(tx, orgId, { type: "page", id: page.id }, body);
@@ -1452,11 +1459,11 @@ function findSection(body: string, section: string) {
   let level = 0;
   let contentStart = 0;
   for (const line of lines) {
-    const h = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line);
+    const h = headingOf(line);
     if (h) {
-      const hl = (h[1] as string).length;
+      const hl = h.level;
       if (start >= 0 && hl <= level) return { start, contentStart, end: offset };
-      if (start < 0 && (h[2] as string).trim().toLowerCase() === want) {
+      if (start < 0 && h.title.toLowerCase() === want) {
         start = offset;
         level = hl;
         contentStart = offset + line.length;
@@ -1852,6 +1859,30 @@ export async function restoreWikiPages(deps: WikiDeps, userId: string, orgId: st
   return { restored, kept, failed };
 }
 
+/** The page FK becomes null on permanent deletion. Keep the Git path reserved to prevent a later reimport,
+ * but purge its common text and any outstanding comparison in the same transaction as the page's history. */
+async function clearPurgedGitBodies(tx: Executor, orgIds: string[]) {
+  if (!orgIds.length) return;
+  const files = schema.wikiGitSyncFiles;
+  await tx
+    .update(files)
+    .set({
+      commonBody: "",
+      blobSha: null,
+      conflictAt: null,
+      conflictKind: null,
+      conflictBase: null,
+      conflictRemote: null,
+    })
+    .where(
+      and(
+        inArray(files.orgId, orgIds),
+        isNull(files.pageId),
+        sql`(${files.commonBody} <> '' or ${files.blobSha} is not null or ${files.conflictKind} is not null)`,
+      ),
+    );
+}
+
 /**
  * "Apagar para sempre" (`ids`) or "Esvaziar lixeira" (none): pages in the trash are removed with their history now,
  * as the purge would after `WIKI_TRASH_DAYS`. Only the pages this person could restore.
@@ -1863,6 +1894,7 @@ export async function purgeWikiPages(deps: WikiDeps, userId: string, orgId: stri
   await db.transaction(async (tx) => {
     await tx.delete(wikiPages).where(
       and(
+        eq(wikiPages.orgId, orgId),
         inArray(
           wikiPages.id,
           mine.map((p) => p.id),
@@ -1870,6 +1902,7 @@ export async function purgeWikiPages(deps: WikiDeps, userId: string, orgId: stri
         sql`${wikiPages.deletedAt} is not null`,
       ),
     );
+    await clearPurgedGitBodies(tx, [orgId]);
     await recordAudit(tx, {
       orgId,
       actor: { type: "person", id: userId },
@@ -1884,20 +1917,17 @@ export async function purgeWikiPages(deps: WikiDeps, userId: string, orgId: stri
 /** Job: pages in the trash longer than `WIKI_TRASH_DAYS` are removed with their history. */
 export async function purgeDeletedWikiPages(db: Database, now = new Date()) {
   const cutoff = new Date(now.getTime() - ARTIFACT_TRASH_DAYS * 86_400_000).toISOString();
-  const gone = await db
-    .delete(wikiPages)
-    .where(
-      inArray(
-        wikiPages.id,
-        db
-          .select({ id: wikiPages.id })
-          .from(wikiPages)
-          .where(sql`${wikiPages.deletedAt} is not null and ${wikiPages.deletedAt} < ${cutoff}::timestamptz`)
-          .limit(500),
-      ),
-    )
-    .returning({ id: wikiPages.id });
-  return gone.length;
+  return db.transaction(async (tx) => {
+    const expired = sql`${wikiPages.deletedAt} is not null and ${wikiPages.deletedAt} < ${cutoff}::timestamptz`;
+    const gone = await tx
+      .delete(wikiPages)
+      .where(
+        and(expired, inArray(wikiPages.id, tx.select({ id: wikiPages.id }).from(wikiPages).where(expired).limit(500))),
+      )
+      .returning({ orgId: wikiPages.orgId });
+    await clearPurgedGitBodies(tx, [...new Set(gone.map((page) => page.orgId))]);
+    return gone.length;
+  });
 }
 
 /**
@@ -2201,6 +2231,34 @@ export async function setWikiPageAudience(
   const view = await detail(db, actor, row);
   await announce(deps, orgId, view, "audience");
   return view;
+}
+
+/**
+ * The active agent that wrote text in more than half of the live pages `userId` sees in `folder` and its subfolders, if
+ * there is one. A rename, a move, new tags and the links another page's rename rewrites are versions too, but not text.
+ */
+export async function getWikiFolderWriter(db: Database, userId: string, orgId: string, folder: string) {
+  const live = and(
+    eq(wikiPages.orgId, orgId),
+    isNull(wikiPages.deletedAt),
+    inFolder(cleanFolder(folder)),
+    visibleTo({ type: "person", userId }),
+  );
+  const v = wikiPageVersions;
+  const wroteText = sql`${v.note} not like 'link updated: "%' and ${v.body} is distinct from (
+    select prev.body from wiki_page_versions prev where prev.page_id = ${v.pageId} and prev.version = ${v.version} - 1)`;
+  const pages = sql<number>`count(distinct ${v.pageId})`;
+  const [row] = await db
+    .select({ id: agents.id })
+    .from(v)
+    .innerJoin(wikiPages, eq(wikiPages.id, v.pageId))
+    .innerJoin(agents, eq(sql`${agents.id}::text`, v.authorId))
+    .where(and(live, eq(v.authorType, "agent"), eq(agents.orgId, orgId), isNull(agents.archivedAt), wroteText))
+    .groupBy(agents.id)
+    .having(sql`${pages} * 2 > (${db.select({ n: sql`count(*)` }).from(wikiPages).where(live)})`)
+    .orderBy(desc(pages), agents.id)
+    .limit(1);
+  return row?.id ?? null;
 }
 
 /** The audience set on `folder` itself, and the closest one above it (for the dialog). */
@@ -2719,10 +2777,23 @@ async function searchPages(
   const q = text.trim();
   if (!q) return [];
   if (deps.search) {
+    // Hidden pages, and trashed ones the index still has, stay out of the search itself: dropped only afterwards, they
+    // would take a visible one's place. A run's context (`minTextRank`) does without: it would be one wait more on the
+    // database before every model call.
+    const hidden =
+      minTextRank === undefined
+        ? await deps.db
+            .select({ id: wikiPages.id })
+            .from(wikiPages)
+            .where(
+              and(eq(wikiPages.orgId, orgId), sql`(${wikiPages.deletedAt} is not null or not (${visibleTo(actor)}))`),
+            )
+        : [];
     const hits = await searchVisible(deps.search, {
       orgId,
       text: q.slice(0, 500),
       visibleChannelIds: [],
+      hiddenSourceIds: hidden.map((p) => p.id),
       kinds: ["wiki"],
       limit,
       match: "any",
@@ -2957,17 +3028,19 @@ export async function retrieveWikiForRun(
         .where(and(inArray(wikiPages.id, named), isNull(wikiPages.deletedAt), visibleTo(wide)))
     : [];
   const [hits, index] = await Promise.all([
-    searchPages(deps, wide, input.orgId, input.text, 5, MIN_TEXT_RANK, input.queryEmbedding).catch(
+    searchPages(deps, actor, input.orgId, input.text, 5, MIN_TEXT_RANK, input.queryEmbedding).catch(
       () => [] as PageRow[],
     ),
     input.withIndex ? wikiIndex(db, actor, input.orgId, { prompt: true }) : "",
   ]);
-  const seen = await visibleIds(db, actor, [...new Set([...namedRows, ...hits].map((p) => p.id))]);
-  // What the message names, or the best match, kept from this conversation only: it goes to the person's DM. A page
-  // named only by the topic or always in context that this conversation may not read just stays out.
-  const held = [...namedRows.filter((p) => namedLinks.includes(p.id)), ...hits.slice(0, 1)].some(
-    (p) => !seen.has(p.id),
+  const seen = await visibleIds(
+    db,
+    actor,
+    namedRows.map((p) => p.id),
   );
+  // Only a page the message names, kept from this conversation only, sends the question to the person's DM. One the
+  // topic names, one always in context or a search match this conversation may not read just stays out (ADR 0023).
+  const held = namedRows.some((p) => namedLinks.includes(p.id) && !seen.has(p.id));
   const order = new Map(named.map((id, i) => [id, i]));
   const namedSeen = namedRows
     .filter((p) => seen.has(p.id))
@@ -3020,6 +3093,40 @@ export async function wikiPageHeld(db: Database, actor: WikiActor, orgId: string
     !(await visibleIds(db, actor, [row.id])).has(row.id) &&
     (await visibleIds(db, withoutConversation(actor), [row.id])).has(row.id)
   );
+}
+
+/** How alike two titles are for one to be suggested for the other (pg_trgm's own default), and at most how many are. */
+const CLOSE_TITLE = 0.3;
+const CLOSE_TITLES = 5;
+
+/** A title's words in runs of three letters, as pg_trgm cuts them (it is optional, so the database can't be asked). */
+function trigrams(title: string) {
+  const words = fold(title.split("/").pop() || title).match(/[\p{L}\p{N}]+/gu) ?? [];
+  return new Set(words.flatMap((w) => Array.from({ length: w.length + 1 }, (_, i) => `  ${w} `.slice(i, i + 3))));
+}
+
+/**
+ * The pages with a title close to one that isn't there, the closest first. Only pages the run reads are compared, so
+ * neither the list nor its order tells of a hidden one. A run with no member of the workspace behind it gets none.
+ */
+export async function similarWikiPages(db: Database, actor: WikiActor, orgId: string, title: string) {
+  const userId = actor.type === "person" ? actor.userId : actor.requestedByUserId;
+  if (!userId || !(await getMembership(db, userId, orgId))) return [];
+  const pages = await db
+    .select({ title: wikiPages.title, slug: wikiPages.slug })
+    .from(wikiPages)
+    .where(and(eq(wikiPages.orgId, orgId), isNull(wikiPages.deletedAt), visibleTo(actor)))
+    .orderBy(asc(wikiPages.slug));
+  const asked = trigrams(title);
+  return pages
+    .map((page) => {
+      const own = trigrams(page.title);
+      const shared = [...own].filter((t) => asked.has(t)).length;
+      return { ...page, closeness: shared / (own.size + asked.size - shared || 1) };
+    })
+    .filter((page) => page.closeness >= CLOSE_TITLE)
+    .sort((a, b) => b.closeness - a.closeness)
+    .slice(0, CLOSE_TITLES);
 }
 
 /**
@@ -3101,6 +3208,7 @@ export function searchKindsForWikiAccess(
 }
 
 /** What a search over everything hands an agent: wiki hits only when it may read the wiki and each matching page. */
+/** What a search over everything hands an agent: wiki hits only for pages this run may read, none deleted since. */
 export async function wikiHitsForAgent<T extends { kind: string; sourceId: string }>(
   db: Executor,
   actor: WikiActor,
@@ -3117,7 +3225,11 @@ export async function wikiHitsForAgent<T extends { kind: string; sourceId: strin
       return hits.filter((h) => h.kind !== "wiki");
     }
   }
-  const seen = await visibleIds(db, actor, ids);
+  const rows = await db
+    .select({ id: wikiPages.id })
+    .from(wikiPages)
+    .where(and(inArray(wikiPages.id, ids), isNull(wikiPages.deletedAt), visibleTo(actor)));
+  const seen = new Set(rows.map((r) => r.id));
   return hits.filter((h) => h.kind !== "wiki" || seen.has(h.sourceId));
 }
 

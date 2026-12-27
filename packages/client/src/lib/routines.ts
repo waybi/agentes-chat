@@ -1,5 +1,48 @@
-import type { AgentMailbox, Routine, RoutineHookOutcome, ScopeGrant } from "../api/types";
+import type { TFunction } from "i18next";
+import type { AgentMailbox, Routine, RoutineEvent, RoutineHookOutcome, ScopeGrant } from "../api/types";
 import { clockHour, dateFormat } from "./format";
+
+/** A row keeps a short title. In Details, show the chosen name in full, unless it repeats the instructions. */
+export function routineTitle(
+  r: Pick<Routine, "name" | "prompt"> & Partial<Pick<Routine, "widget">>,
+  view: "row" | "details" = "row",
+): string {
+  if (r.widget?.title) return r.widget.title;
+  const name = r.name.trim();
+  const full = view === "details" && r.prompt !== null;
+  if (name !== (r.prompt ?? "").trim() && (full || name.length <= 80)) return name;
+  const first = (name.split("\n")[0] ?? name).trim();
+  if (first.length <= 60) return first;
+  const cut = first.slice(0, 60);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), 40)).trimEnd()}…`;
+}
+
+export const TELEGRAM_EVENT = "telegram.message" satisfies RoutineEvent;
+
+/** `telegram` is saved as the event `TELEGRAM_EVENT`. */
+export type RoutineTriggerKind = Exclude<Routine["trigger"]["type"], "once"> | "telegram";
+
+/**
+ * Both editors put one-off reminders under the schedule, and only offer connected mail sources. `telegram`: for a form
+ * that leaves `TELEGRAM_EVENT` out of its event list.
+ */
+export function routineTriggerOptions(t: TFunction, mail: boolean, millionSend: boolean, telegram = false) {
+  const kinds: RoutineTriggerKind[] = ["schedule", "event"];
+  if (mail) kinds.push("email");
+  if (telegram) kinds.push("telegram");
+  if (millionSend) kinds.push("connector");
+  kinds.push("webhook");
+  return kinds.map((value) => ({
+    value,
+    label:
+      value === "webhook"
+        ? t("routines.webhook.when")
+        : value === "connector"
+          ? t("mail.routine.whenMillionSend")
+          : t(`routines.form.start.${value}`),
+    description: t(`routines.form.example.${value}`),
+  }));
+}
 
 /** A plain reminder the agent posted (`meta.reminder`): shown as the agent's message with a "Reminder" label. */
 export const isReminderMessage = (meta: Record<string, unknown> | undefined) => meta?.reminder === true;
@@ -56,6 +99,34 @@ export function routineReplyOf(m: { author: { type: string }; meta?: Record<stri
   if (!r || typeof r.id !== "string" || typeof r.name !== "string") return null;
   const text = (v: unknown) => (typeof v === "string" && v ? v : null);
   return { id: r.id, name: r.name, runId: text(r.runId) ?? text(r.routineRunId), noticeId: text(r.noticeId) };
+}
+
+/** What a routine said again the same day, added to its first post (ADR 0053): when, and where in the words it starts. */
+export interface RoutineAdd {
+  /** ISO. */
+  at: string;
+  /** Its first letter in the message's body, right after the blank line that parts it from what came before. */
+  from: number;
+}
+
+/**
+ * The reports added to a routine's post of the day (`meta.routineAdds`, written by the server's `hand_off`), oldest
+ * first; none when the post was said once, or when its words changed since and the places no longer hold.
+ */
+export function routineAddsOf(meta: Record<string, unknown> | undefined, body: string): RoutineAdd[] {
+  const listed = meta?.routineAdds;
+  if (!Array.isArray(listed)) return [];
+  const adds: RoutineAdd[] = [];
+  let before = 0;
+  for (const entry of listed as unknown[]) {
+    const { at, from } = (entry ?? {}) as { at?: unknown; from?: unknown };
+    if (typeof at !== "string" || !Number.isInteger(from)) return [];
+    const start = from as number;
+    if (start <= before + 1 || start >= body.length || body.slice(start - 2, start) !== "\n\n") return [];
+    adds.push({ at, from: start });
+    before = start;
+  }
+  return adds;
 }
 
 /**

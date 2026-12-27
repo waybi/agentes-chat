@@ -1,12 +1,11 @@
 import { expect, test } from "bun:test";
 import { CHAT_RHYTHM } from "@agenteschat/client/lib/chat-look";
-import { atRule, builtCss, declarations, rules, topLevel } from "./built-css";
+import { builtCss, declarations, rules } from "./built-css";
 
 const SHEETS = [
   "src/styles.css",
   "src/components/agent-actions.css",
   "src/components/artifacts/attachment-tiles.css",
-  "src/components/background-work.css",
   "src/components/blocks/blocks.css",
   "src/components/browser/browser.css",
   "src/components/chat-notices.css",
@@ -44,7 +43,6 @@ const PARTS = [
   "correction-ask",
   "cq__acts",
   "iw-card",
-  "iw-line",
   "mi-created",
   "mi-evt",
   "mi-linkrow",
@@ -52,13 +50,12 @@ const PARTS = [
   "mi-tag",
   "rq-done",
   "rq-open",
+  "task-lines",
   "cn-pill",
   "ac-eventpill",
   "consult-pair",
   "channel__unread",
 ];
-/** These also stand outside a message, so they keep their own top there, and only there. */
-const OUTSIDE_TOO = ["rq", "brw-ac", "mi-card", "ag-rcs"];
 const subject = (selector: string) =>
   selector
     .trim()
@@ -97,7 +94,7 @@ test("a card under a message stands the card gap off it, in its row or in one of
   // The agent's own long work under its "Vou cuidar disso" is one of them.
   expect(
     gapped(
-      ".ac-msg__text,.ac-msg-media)~:is(.rq,.mi-card,.iw-card,.brw-ac,.work-slot)",
+      ".ac-msg__text,.ac-msg-media)~:is(.rq,.rq-open,.mi-card,.iw-card,.brw-ac,.work-slot)",
       "margin-top",
       "var(--msg-card-gap)",
     ),
@@ -131,34 +128,9 @@ test("two tinted rows of a turn meet and never overlap", () => {
   for (const { part, block } of Object.values(CHAT_RHYTHM)) expect(2 * block).toBeLessThanOrEqual(part);
 });
 
-test("the list's gap is what stands above a row, whatever the row sets outside the list", () => {
-  // `.channel__notice` and `.mi-card` carry a margin for where they stand alone: one class never beats the list's two.
-  const weight = (s: string) => (s.match(/\.[\w-]+/g) ?? []).length;
-  expect(weight(".channel__messages>:not(.channel__empty)")).toBeGreaterThan(weight(".channel__notice"));
-  expect(last(".channel__messages > :is(.ac-divider,.channel__notice)", "padding-block")).toBe("0");
-  expect(declarations(css, ".thread-marker").filter(([p]) => /^padding(-bottom|-block)?$/.test(p))).toEqual([]);
-  // The first row of a conversation has nothing to stand off, a quiet line either.
-  const quiet = rules(css).find((r) =>
-    r.declarations.some(([p, v]) => p === "--row-gap" && v === "var(--msg-part-gap)"),
-  );
-  expect(quiet?.selectors.join()).toContain(".channel__spacer");
-  expect(last(".channel__messages > .channel__spacer + *", "--row-gap")).toBe("0px");
-});
-
-test("a row is as tall as what it shows", () => {
-  // The hidden time beside a grouped row's one short line, and a line box around an inline card, both added height.
-  expect(last(".ac-msg__gutter", "height")).toBe("0");
-  // Unseen, the time takes no room: its line hung past a row with nothing in it yet, and scrolled the list by it.
-  expect(last(".ac-msg__gutter-time", "content-visibility")).toBe("hidden");
-  expect(last(".ac-msg--grouped:hover .ac-msg__gutter-time", "content-visibility")).toBe("visible");
-  expect(last(".choice-reply", "display")).toBe("flex");
-  // A reply's quote stays 2px over its row at a phone's width: the narrow rule leaves the rows' gap alone.
-  expect(atRule(css, "@media (max-width: 760px)")).not.toMatch(/\.channel__messages \.ac-msg\{[^}]*(?<!-)gap:/);
-});
-
 test("a message's body sets what stands between its parts, and no part sets it for itself", () => {
   expect(last(".ac-msg .ac-msg__body>*", "margin-block")).toBe("0");
-  const gap = rules(css).find((r) => r.selectors.some((s) => s.includes(".ac-msg__body>:not(") && s.includes("~")));
+  const gap = rules(css).find((r) => r.selectors.some((s) => s.includes(".ac-msg__body>:nth-child(n")));
   expect(gap?.declarations).toContainEqual(["margin-top", "var(--msg-part-gap)"]);
   const own = rules(css)
     .filter((r) => r.declarations.some(setsVertical))

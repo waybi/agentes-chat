@@ -62,7 +62,7 @@ export interface Route {
 }
 
 /** How the follow-through (or continuation) judgment reads a turn's end, in the controller's words. */
-export type Verdict = "done" | "continue" | "ask" | "untried" | "secret";
+export type Verdict = "done" | "continue" | "ask" | "untried" | "secret" | "unbacked" | "unposted";
 
 export interface JudgeTable {
   /**
@@ -70,6 +70,8 @@ export interface JudgeTable {
    * `{ main, controller }` when the two questions read the same turn differently (main counts an offer as done).
    */
   followThrough?: (state: Record<string, unknown>) => Verdict | { main: Verdict; controller: Verdict };
+  /** Beside the end-of-turn judgment, for a run that may ring a person: probability it owes a call (default 0). */
+  owesCall?: (state: Record<string, unknown>) => number;
   /**
    * An agent's @mention of `handle`: main asks "is it a hand-off?" (`handoff`), wake-by-default asks "does it need
    * nothing?" (`needsNothing`). Default: a plain hand-off (0.9 / 0.05). `"fail"`: the judge errors.
@@ -79,6 +81,8 @@ export interface JudgeTable {
   stuck?: number;
   /** `return_pause`: probability the returns a turn ended with only pause work it could do now (default 0: a wait). */
   returnPause?: (state: Record<string, unknown>) => number;
+  /** `return_pause`'s `meanwhile`: probability part of the request is left that needs nothing from the wait (default 0). */
+  meanwhile?: (state: Record<string, unknown>) => number;
   /** `note_reply`: whether a note's reply matters to its sender (default 0.9). */
   noteReply?: number;
   /**
@@ -87,11 +91,13 @@ export interface JudgeTable {
    */
   handedBack?: number;
   /** `ask_check`: what an `ask_user` question asks for (default: something only a person can give); "fail" errors. */
-  ask?: (state: Record<string, unknown>) => "findable" | "secret" | "person" | "none" | "fail";
+  ask?: (state: Record<string, unknown>) => "findable" | "secret" | "person" | "none" | "unposted" | "fail";
   /** `alert_triage` (ADR 0131 §5): whether an unrequested item is work now or noise for the digest (default work). */
   triage?: (state: Record<string, unknown>) => "work" | "noise";
   /** `held_reply`: what goes out after a reply held back as untried (default: the new words alone). */
   heldReply?: (state: Record<string, unknown>) => "reply" | "both" | "held";
+  /** `no_news`: whether a reply back on its own follow-up is news next to its chain's last reply (default news). */
+  noNews?: (state: Record<string, unknown>) => "news" | "same_wait";
   /**
    * `hand_off_next` (ADR 0095): whether an agent whose hand-offs all posted their results to the people still has a
    * step of its own (default 0: a plain delegation wakes nobody).
@@ -179,7 +185,7 @@ export async function world(options: WorldOptions) {
 
   const judge = (
     kind: string,
-    _id: string,
+    id: string,
     state: Record<string, unknown>,
     q: JudgeQuestion,
     request: object,
@@ -190,6 +196,7 @@ export async function world(options: WorldOptions) {
     const handleOf = () => (q.instructions as { agent?: { handle?: string } } | undefined)?.agent?.handle?.slice(1);
     switch (kind) {
       case "follow_through": {
+        if (id === "call") return table.owesCall?.(state) ?? 0;
         const choices = Object.keys((q as { criteria?: Record<string, string> }).criteria ?? {});
         const v = table.followThrough?.(state) ?? "done";
         const mainQuestion = choices.includes("unkept");
@@ -206,7 +213,7 @@ export async function world(options: WorldOptions) {
       case "stuck_run":
         return table.stuck ?? 0;
       case "return_pause":
-        return table.returnPause?.(state) ?? 0;
+        return id === "meanwhile" ? (table.meanwhile?.(state) ?? 0) : (table.returnPause?.(state) ?? 0);
       case "ask_check": {
         const v = table.ask?.(state) ?? "person";
         if (v === "fail") throw new Error("judge unavailable");
@@ -216,6 +223,8 @@ export async function world(options: WorldOptions) {
         return table.triage?.(state) ?? "work";
       case "held_reply":
         return table.heldReply?.(state) ?? "reply";
+      case "no_news":
+        return table.noNews?.(state) ?? "news";
       case "note_reply":
       case "note_reply_matters":
         return table.noteReply ?? 0.9;
@@ -252,7 +261,14 @@ export async function world(options: WorldOptions) {
       f.db,
       f.owner.id,
       f.org.id,
-      { name: capitalized(handle), handle, role: "", instructions: "", credentialId: f.credential.id },
+      {
+        name: capitalized(handle),
+        handle,
+        role: "",
+        instructions: "",
+        credentialId: f.credential.id,
+        audienceMode: "everyone",
+      },
       { model: "claude-sonnet-5-5" },
     );
     agents[handle] = agent;

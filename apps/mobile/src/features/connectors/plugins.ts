@@ -6,7 +6,10 @@ import {
   type PluginInstall,
   type PluginRecipe,
   pluginBusy,
+  pluginStopped,
+  resumesPlugin,
 } from "@agenteschat/client";
+import type { CodingTile } from "@agenteschat/client/lib/coding-store";
 import { pairingCode, pluginKey } from "@agenteschat/client/lib/plugins";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 
@@ -26,8 +29,9 @@ export interface PluginTile {
   on: ReadonlySet<string>;
 }
 
-/** One row of the store: a catalog service, or a plugin. */
-export type StoreDef = ConnectorDef | PluginTile;
+export type { CodingTile };
+
+export type StoreDef = ConnectorDef | PluginTile | CodingTile;
 
 export const isPluginTile = (d: StoreDef): d is PluginTile => "recipe" in d;
 
@@ -66,12 +70,6 @@ export function pluginTiles(
 /** The plugin a store key names (`plugin:<id>`), when it is one. */
 export const pluginOfKey = (tiles: readonly PluginTile[], key: string) => tiles.find((p) => p.id === key);
 
-/** Search over a plugin's name, id and what it does (in the app's language). */
-export function searchPlugins(tiles: readonly PluginTile[], query: string, shown: (p: PluginTile) => string) {
-  const q = query.trim().toLowerCase();
-  return q ? tiles.filter((p) => `${p.recipe.id} ${shown(p)}`.toLowerCase().includes(q)) : [...tiles];
-}
-
 /** The agents a plugin goes on: the team's that this person manages; a right hand is someone's own. */
 export const pluginAgents = <T extends Pick<Agent, "canManage" | "builtin">>(agents: readonly T[]) =>
   agents.filter((a) => a.canManage === true && !isRightHand(a));
@@ -86,22 +84,29 @@ export function defaultPluginAgent<T extends { id: string }>(
 }
 
 /**
- * Where an installed plugin's row goes: one the server is still at or that waits on the person (`flow`, its install
- * picked up again) or that stopped (`again`, installed from the start), else its own screen (`page`).
+ * Where an installed plugin's row goes: one of this person's under way (`flow`, its install picked up again), one that
+ * stopped (`again`, installed from the start), else its own screen (`page`), someone else's under way too.
  */
-export function installOpens(install: Pick<PluginInstall, "status">): "flow" | "again" | "page" {
-  if (install.status === "failed" || install.status === "broken") return "again";
-  return pluginBusy(install) ? "flow" : "page";
+export function installOpens(
+  install: Pick<PluginInstall, "status" | "detail" | "installedByUserId">,
+  userId: string,
+): "flow" | "again" | "page" {
+  if (pluginStopped(install, userId)) return "again";
+  return resumesPlugin(install, userId) ? "flow" : "page";
 }
 
-/** What an installed plugin's row says under its name, by its state: in amber when it needs the person. */
+/**
+ * What an installed plugin's row says under its name, by its state: in amber when it needs the person. A sign-in waits
+ * for who started it: to anyone else, the install is under way until its code runs out, and stopped then.
+ */
 export function installLine(
-  install: Pick<PluginInstall, "status" | "account">,
+  install: Pick<PluginInstall, "status" | "account" | "detail" | "installedByUserId">,
+  userId: string,
   words: { ready: string; installing: string; waiting: string; stopped: string },
 ): { text: string; amber: boolean } {
-  if (install.status === "failed" || install.status === "broken") return { text: words.stopped, amber: true };
-  if (install.status === "waiting") return { text: words.waiting, amber: true };
-  if (install.status === "installing") return { text: words.installing, amber: false };
+  if (pluginStopped(install, userId)) return { text: words.stopped, amber: true };
+  if (install.status === "waiting" && resumesPlugin(install, userId)) return { text: words.waiting, amber: true };
+  if (pluginBusy(install)) return { text: words.installing, amber: false };
   return { text: [install.account, words.ready].filter(Boolean).join(" · "), amber: false };
 }
 

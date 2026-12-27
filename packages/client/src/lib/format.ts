@@ -1,6 +1,8 @@
-import { dayMonthOrder, formatMoneyUsd } from "@agenteschat/i18n/format";
+import { clockHour, dayMonthOrder, formatMoneyUsd, uses12h } from "@agenteschat/i18n/format";
 import { type AppLocale, appLocale } from "@agenteschat/i18n/locale";
 import type { TFunction } from "i18next";
+
+export { clockHour, uses12h };
 
 /**
  * Machine numbers, precise and spelled out (design README: "sonnet 5.5 ·
@@ -67,6 +69,10 @@ export function formatPercent(locale: string, value: number) {
   return fmt(value, value < 10 ? 1 : 0);
 }
 
+/** A share (0.05 is 5%) where small ones matter: one decimal, two under 1% ("4.3%", "0.06%"). */
+export const formatShare = (locale: string, share: number) =>
+  numberFormat(locale, { style: "percent", maximumFractionDigits: share < 0.01 ? 2 : 1 }).format(share);
+
 /** "1.240" */
 export const formatInt = (locale: string, value: number) => numberFormat(locale).format(Math.round(value));
 
@@ -83,28 +89,6 @@ export function formatTokensShort(t: TFunction, locale: string, value: number) {
   return formatInt(locale, value);
 }
 
-const twelveHour = new Map<string, boolean>();
-
-/** Whether the locale writes 12-hour times ("1 PM") rather than 24-hour ("13:00"). Asked twice per time drawn: kept. */
-export function uses12h(locale: string) {
-  let found = twelveHour.get(locale);
-  if (found === undefined) {
-    try {
-      found = new Intl.DateTimeFormat(locale, { hour: "numeric" }).resolvedOptions().hour12 === true;
-    } catch {
-      found = false;
-    }
-    twelveHour.set(locale, found);
-  }
-  return found;
-}
-
-/**
- * The `hour` option for a clock time: "8:39 PM" in 12-hour locales (no leading zero), "08:39" / "20:39" in 24-hour
- * ones. Not plain "numeric" everywhere: some ICU builds then drop the 24-hour zero too ("8:39").
- */
-export const clockHour = (locale: string): "numeric" | "2-digit" => (uses12h(locale) ? "numeric" : "2-digit");
-
 /** The options that put a time in `timeZone`, or none for this device's clock. */
 const inZone = (timeZone?: string) => (timeZone ? { timeZone } : {});
 
@@ -120,35 +104,20 @@ export function formatWallTime(locale: string, hhmm: string) {
   );
 }
 
-/**
- * The clock alone, without its day period: "8:39" for "8:39 PM", "1:32" for "오후 1:32", "10:42" in 24-hour
- * locales. For a column too narrow for "PM" on the same line (a grouped message's gutter, under a turn whose header
- * says the whole time).
- */
-export function formatClock(locale: string, iso: string) {
-  const parts = dateFormat(locale, { hour: clockHour(locale), minute: "2-digit" }).formatToParts(new Date(iso));
-  const digits = parts.flatMap((p, i) => (p.type === "hour" || p.type === "minute" ? [i] : []));
-  return parts
-    .slice(digits[0], (digits.at(-1) ?? parts.length - 1) + 1)
-    .map((p) => p.value)
-    .join("");
-}
-
 /** "14:05" today, "24 out 14:05" another day (a pause's end, when a computer went offline). */
 export const clockAt = (locale: string, iso: string, now = new Date()) =>
   daysBetween(iso, now) === 0 ? formatTime(locale, iso) : `${formatShortDate(locale, iso)} ${formatTime(locale, iso)}`;
 
 /**
  * "12 out", "Oct 12", "10月12日", with the year when asked ("12 out 2025", "Oct 12, 2025"): each language's own order,
- * the short month without its period and without the "de" Portuguese and Spanish put around it.
+ * the short month without its period and without the "de" Portuguese and Spanish put around it. Read from the whole
+ * date: Hermes on iOS cuts `formatToParts` at every space, which left "31 de dez." there.
  */
 export const formatShortDate = (locale: string, iso: string, year = false, timeZone?: string) =>
   dateFormat(locale, { day: "numeric", month: "short", ...(year ? { year: "numeric" } : {}), ...inZone(timeZone) })
-    .formatToParts(new Date(iso))
-    .map((p) =>
-      p.type === "month" ? p.value.replace(/\.$/, "") : p.type === "literal" ? p.value.replace(/^ de $/, " ") : p.value,
-    )
-    .join("");
+    .format(new Date(iso))
+    .replace(/([^\d\s]{2})\./, "$1")
+    .replace(/ de /g, " ");
 
 /**
  * When a conversation last moved, as a list of conversations says it (the phone's home and the web's sidebar): the
@@ -237,6 +206,10 @@ export const lowerFirst = (s: string, locale?: string) =>
 export const formatWeekday = (locale: string, iso: string) =>
   capitalize(dateFormat(locale, { weekday: "long" }).format(new Date(iso)));
 
+/** A moment in the days ahead, by its weekday and time ("Friday 9:00 PM"). */
+export const formatWeekdayTime = (locale: string, iso: string) =>
+  dateFormat(locale, { weekday: "long", hour: clockHour(locale), minute: "2-digit" }).format(new Date(iso));
+
 /** Day divider label: "Hoje", "Ontem", a weekday within the week ("Segunda-feira"), "12 out", "12 out 2025". */
 export function dayLabel(t: TFunction, locale: string, iso: string, now = new Date()) {
   const days = daysBetween(iso, now);
@@ -245,6 +218,10 @@ export function dayLabel(t: TFunction, locale: string, iso: string, now = new Da
   if (days > 1 && days < 7) return formatWeekday(locale, iso);
   return formatShortDate(locale, iso, new Date(iso).getFullYear() !== now.getFullYear());
 }
+
+/** A moment past, its day and its time: "Today · 9:50 PM", "12 out · 21:50". */
+export const dayAndTime = (t: TFunction, locale: string, iso: string, now = new Date()) =>
+  `${dayLabel(t, locale, iso, now)} · ${formatTime(locale, iso)}`;
 
 /** Intl.RelativeTimeFormat's own words, for engines without it (the phone's Hermes has only Collator, DateTimeFormat and NumberFormat). */
 const RELATIVE_DAYS: Record<AppLocale, readonly [string, string, string]> = {
@@ -382,6 +359,12 @@ export function upcomingAt(t: TFunction, locale: string, iso: string, now = new 
       .format(new Date(iso))
       .replace(/\.$/, "")} ${time}`;
   return formatShortDate(locale, iso, false, timeZone);
+}
+
+/** When something is set for, whether it is still coming or went by: "today 18:30", "tomorrow 09:00", else its day. */
+export function setFor(t: TFunction, locale: string, iso: string, now = new Date()) {
+  const days = -daysBetween(iso, now);
+  return days === 0 || days === 1 ? upcomingAt(t, locale, iso, now) : nextLabel(locale, iso);
 }
 
 /** Time left: "24 h", "5 dias", "45 min", to the nearest unit shown, so a fresh day reads "24 h" (at least 1 min). */

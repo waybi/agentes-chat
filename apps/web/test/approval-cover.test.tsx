@@ -31,19 +31,19 @@ const pick = async (select: string, option: string) => {
 const last = (state: FakeState, method: string) => state.calls.findLast((c) => c.method === method)?.args;
 const joao = (state: FakeState) => state.members.find((m) => m.userId === "u-joao")?.name ?? "";
 
-describe("Configurações › Você › Aprovações (ADR 0139)", () => {
+describe("Configurações › Avançado › Aprovações (ADR 0139)", () => {
   test("Quem aprova por mim: one person, then when, until and risky actions, each saved at once", async () => {
     const { state } = await go();
     const nav = screen().getByRole("navigation", { name: "Seções das configurações" });
-    // A tab of Sua conta: the list marks the entry, the strip the section.
-    expect(within(nav).getByRole("link", { name: "Sua conta" }).getAttribute("aria-current")).toBe("page");
-    expect(screen().getByRole("tab", { name: "Aprovações" }).getAttribute("aria-selected")).toBe("true");
+    // The first line of Advanced, open by its address: the list marks it, and Sua conta has no tab for it.
+    expect(within(nav).getByRole("link", { name: "Quem aprova por mim" }).getAttribute("aria-current")).toBe("page");
+    expect(screen().queryByRole("tab", { name: "Quem aprova por mim" })).toBeNull();
     expect(section().getByRole("region", { name: "Quem aprova por mim" })).toBeTruthy();
     // No one yet: only the person to pick, and what never leaves you.
     expect(section().queryByRole("switch", { name: "Merge, deploy e outras ações de risco" })).toBeNull();
     expect(section().getByText(/Sempre com você: dinheiro/)).toBeTruthy();
 
-    await pick("Pessoa", joao(state));
+    await pick("Aprova por mim", joao(state));
     expect(last(state, "approvals.setCover")).toEqual([
       ORG_ID,
       { userId: "u-joao", mode: "while_out", risky: false, endsAt: null },
@@ -54,7 +54,7 @@ describe("Configurações › Você › Aprovações (ADR 0139)", () => {
     await pick("Quando", "Sempre");
     expect(last(state, "approvals.setCover")?.[1]).toMatchObject({ mode: "always", risky: true });
 
-    await pick("Pessoa", "Ninguém");
+    await pick("Aprova por mim", "Ninguém");
     expect(last(state, "approvals.endCover")).toEqual([ORG_ID, state.me?.user.id]);
   });
 

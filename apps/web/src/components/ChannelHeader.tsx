@@ -137,7 +137,7 @@ export function ChannelHeader({
             <h1 className="channel__title">
               <ConversationNameMenu build={entries} title={`#${channel.name}`}>
                 <Icon name={channel.visibility === "private" ? "lock" : "channel"} className="channel__title-hash" />
-                <span>{channel.name}</span>
+                <span data-tip-whole="">{channel.name}</span>
               </ConversationNameMenu>
             </h1>
             {channel.topic && (

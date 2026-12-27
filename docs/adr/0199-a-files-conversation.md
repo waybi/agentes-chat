@@ -177,7 +177,8 @@ blocks between lines of text is a later step.
   most 20, 1,000 characters each (the apps say so past 20 instead of failing on send).
 - The server checks each source and writes `meta.quotes` ({ text, source: { kind: "message", messageId, threadId,
   author, authorName } | { kind: "file", artifactId, title } }): a message one may quote here (as `replyTo`) whose
-  words hold the passage (marks and links read as the apps show them), or this conversation's own file. A source that
+  words hold the passage (marks and links read as the apps show them), this conversation's own file, or a live file of
+  this channel (a panel an agent drew in a message here: its words are the panel's, not the message's). A source that
   doesn't check out is left out, never refused: the passage stays in the words, with no source.
 - The agent and the router read one line before the text: each passage's start and where it came from, in order
   (`quotesLine`). A message quoting only one agent's words is for that agent, as a quote reply is.
@@ -209,3 +210,23 @@ comments alone.
   page opens by its link, the channel's Details → Threads lists it on the web, and the message's menu opens it on the
   phone ("Abrir thread").
 - Messages with two or more files, or with a live file or any other kind, keep their thread.
+
+## Addendum (2026-12-26): a quote in the message box is the card it is once sent
+
+The draft no longer shows the `>` lines of a quoted passage. Over the field, the web, the desktop app and the phone
+draw each passage as the card a sent message has for it: the author's face and name, when it was written, two lines of
+it, and what is said about it (the last one's is what the field holds). A card opens the passage whole, with its
+comment to change, the way to its message, and Remove quote; on the web Delete on a focused card takes it out.
+
+- **The draft is the same Markdown**, kept, counted and sent as before. `quotedDraft` (`packages/client/src/lib/quotes.ts`)
+  reads it as cards and field each time, and only remembered passages on lines of their own are cards.
+- **A card says only what is known.** The author and the date are the message's, read as it is quoted
+  (`messageSource`). A passage from a file has none. A draft found when the app starts has its quote blocks as cards of
+  their words alone (`openDraftQuotes`): the sources go with the app, as before. Lines typed by hand stay text until then.
+  The same words quoted from two messages in one draft are nobody's: the lines don't say whose, so neither card names
+  anyone and neither source is sent.
+- **It follows its message** (`requoteDrafts`): deleted, the card says only that; edited past the passage, it says
+  Edited. What happened while its conversation was closed is read when it opens again (`catchUpChannel`). The phone now
+  applies a message's edit and delete live, as the web does. The post still carries the words, and
+  the server still leaves out the source of a deleted message.
+- On the phone a passage in a sent message is that card too (`PassageCard`).

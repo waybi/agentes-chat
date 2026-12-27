@@ -15,7 +15,7 @@ import { modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, TextInput, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -28,11 +28,13 @@ import {
   GroupedHeader,
   GroupedList,
   Locked,
+  ProviderLogo,
   Segmented,
   Text,
   useTheme,
 } from "@/ui";
 import { CoverBarBackdrop, CoverParallax, useCoverScroll } from "@/ui/cover";
+import { codingAddress } from "../coding/logic";
 import { NEXT_FIELD } from "../settings/parts";
 import { useOrgId } from "../shared/hooks";
 import { BottomBar, errorHaptic, goBack, PushedHeader } from "../shared/parts";
@@ -67,7 +69,15 @@ const hostOf = (url: string) => url.replace(/^https?:\/\//i, "").split("/")[0] ?
  * and the request headers sent with it (ADR 0186). A server that answers it needs a key turns the screen into its key:
  * its host as the title, saying so.
  */
-export function AddressScreen({ initialUrl, personal }: { initialUrl: string; personal: boolean }) {
+export function AddressScreen({
+  initialUrl,
+  personal,
+  codingApp,
+}: {
+  initialUrl: string;
+  personal: boolean;
+  codingApp?: string | undefined;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const { colors: c, scheme } = useTheme();
@@ -78,6 +88,7 @@ export function AddressScreen({ initialUrl, personal }: { initialUrl: string; pe
   const members = useMembers(orgId).data?.length ?? 0;
   const actions = useConnectActions();
   const admin = can(org, "manage_connectors");
+  const app = codingAddress(codingApp, initialUrl, admin && !personal);
   const [url, setUrl] = useState(initialUrl);
   const [label, setLabel] = useState("");
   const [mine, setMine] = useState(personal || !admin);
@@ -93,9 +104,9 @@ export function AddressScreen({ initialUrl, personal }: { initialUrl: string; pe
   const [closed, setClosed] = useState(false);
   const address = url.trim();
   const host = hostOf(address);
-  // Only who may add the team's has a choice: anyone else's is their own.
-  const forWhom = admin && members > 1;
-  const own = mine || !admin;
+  // Coding uses a team connection. The generic address form also offers a personal one.
+  const forWhom = !app && admin && members > 1;
+  const own = !app && (mine || !admin);
   const headers = headersToSend(headerRows, false);
   const sendsHeaders = (headers?.length ?? 0) > 0;
   // Asked for a key, the server's page is no way in any more.
@@ -171,7 +182,7 @@ export function AddressScreen({ initialUrl, personal }: { initialUrl: string; pe
     <View style={[styles.fill, { backgroundColor: c.grouped }]}>
       {/* The clear bar over the art: the system's back alone. */}
       <PushedHeader title="" plate solid={false} grouped />
-      <KeyboardAvoidingView behavior="padding" automaticOffset={Platform.OS === "android"} style={styles.fill}>
+      <KeyboardAvoidingView behavior="padding" automaticOffset style={styles.fill}>
         <Animated.ScrollView
           style={styles.fill}
           onScroll={onScroll}
@@ -192,14 +203,22 @@ export function AddressScreen({ initialUrl, personal }: { initialUrl: string; pe
               />
             </CoverParallax>
             <View style={[styles.hero, { paddingTop: insets.top + 56 }]}>
-              <View style={[styles.mark, { boxShadow: MARK_SHADOW }]}>
-                <ConnectorIcon def={PLUG} label={host || "+"} size={MARK} />
+              <View style={[styles.mark, !app && { boxShadow: MARK_SHADOW }]}>
+                {app ? (
+                  <ProviderLogo id={app.id} size="hero" />
+                ) : (
+                  <ConnectorIcon def={PLUG} label={host || "+"} size={MARK} />
+                )}
               </View>
               <Text variant="display2" style={styles.center} numberOfLines={2}>
-                {asksKey && host ? host : t("connectorUse.byAddress.title")}
+                {asksKey && host
+                  ? host
+                  : app
+                    ? t("connectFlow.connectTitle", { name: app.label })
+                    : t("connectorUse.byAddress.title")}
               </Text>
-              <Text variant="small" tone="muted" style={styles.center} numberOfLines={3}>
-                {asksKey ? t("connectorUse.asksKey", { host }) : t("connectorUse.byAddress.text")}
+              <Text variant="small" tone="muted" style={styles.center} numberOfLines={app ? 0 : 3}>
+                {asksKey ? t("connectorUse.asksKey", { host }) : t(app?.setup ?? "connectorUse.byAddress.text")}
               </Text>
             </View>
           </View>
@@ -238,6 +257,7 @@ export function AddressScreen({ initialUrl, personal }: { initialUrl: string; pe
                 />
               </GroupedField>
             </GroupedList>
+            {app ? <GroupedFooter>{t(app.access)}</GroupedFooter> : null}
             {/* Asked for a key (or refused its page to whoever can't bring the workspace's own app), the key is in
                 sight at once, under the address. */}
             {needs && way === "key" && !advanced ? keyRows : null}

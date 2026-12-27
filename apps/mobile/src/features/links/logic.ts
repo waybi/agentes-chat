@@ -1,6 +1,7 @@
 import type { AiStatus, AppNotification, NotificationKind, NotificationSource, RecentPlace } from "@agenteschat/client";
 import { APP_PAGES } from "@agenteschat/client/lib/app-pages";
 import { openTarget, ROUTINE_TROUBLE, targetPath } from "@agenteschat/client/lib/notifications";
+import { STILL_HERE_KIND } from "../calls/logic";
 import { deviceHref, deviceNoticeOf } from "../devices/logic";
 import { isSafeId } from "../shared/logic";
 
@@ -20,11 +21,14 @@ export type AppHref =
   | `/chat/${string}?end=1`
   | `/chat/${string}?thread=${string}&end=1`
   | `/approval/${string}`
+  | `/question/${string}`
   | `/mission/${string}`
   | `/chat/${string}?handoff=${string}`
   | `/chat/${string}?thread=${string}&handoff=${string}`
   | `/agent/${string}`
   | `/agent-model/${string}`
+  | `/agent-email/${string}`
+  | `/agent-email-thread/${string}?thread=${string}`
   | `/computer/${string}`
   | `/handoff/${string}`
   | `/issues/${number}`
@@ -32,6 +36,7 @@ export type AppHref =
   | `/file/${string}`
   | `/file/${string}?m=${string}`
   | `/coding/${string}`
+  | `/session/${string}`
   | `/routines/${string}`
   | `/settings/computers/${string}`
   | `/settings/devices/${string}`
@@ -47,6 +52,7 @@ export type AppHref =
   | "/me/account"
   | "/settings/right-hand"
   | "/settings/storage"
+  | "/settings/email"
   | "/settings/computers"
   | "/settings/devices"
   | "/settings/skills"
@@ -56,6 +62,7 @@ export type AppHref =
   | "/computer-setup"
   | "/connect-ai?ready=1"
   | "/usage"
+  | "/usage?view=people"
   | typeof IMPROVEMENTS_HREF
   | "/dashboards"
   | "/ai-accounts"
@@ -205,8 +212,9 @@ export const computerReadyHref = (ai: Pick<AiStatus, "any" | "agents"> | undefin
  */
 export function hrefForPush(p: PushPayload, ai?: Pick<AiStatus, "any" | "agents">): AppHref | null {
   if (isSafeId(p.approvalId)) return `/approval/${p.approvalId}`;
-  // A ringing call opens its screen, which answers or declines; a missed one, the conversation it rang in.
-  if (p.kind === "call_incoming" && isSafeId(p.callId)) return `/call/${p.callId}`;
+  // A ringing call opens its screen, which answers or declines, and one that asks "Still here?" its own; a missed one,
+  // the conversation it rang in.
+  if (isSafeId(p.callId) && (p.kind === "call_incoming" || p.kind === STILL_HERE_KIND)) return `/call/${p.callId}`;
   if (p.kind === "call_missed" && isSafeId(p.channelId)) return chatEndHref(p.channelId);
   const n = pushAsNotification(p);
   const href = notificationHref(n, ai, "end");
@@ -299,10 +307,20 @@ export function notificationHref(
 ): AppHref | null {
   const s = n.source;
   if (n.kind === "computer_ready") return computerReadyHref(ai);
-  if (ROUTINE_TROUBLE.has(n.kind) || (n.kind === "routine_finished" && !s.messageId && !s.threadId))
+  // A routine that now runs as a script (ADR 0317) opens too, where its screen says it with "Voltar ao agente".
+  if (
+    ROUTINE_TROUBLE.has(n.kind) ||
+    n.kind === "routine_script" ||
+    (n.kind === "routine_finished" && !s.messageId && !s.threadId)
+  )
     return routineHref(s.routineId);
   // Asking for one more browser profile: the agent's page, where its browsers are.
-  if (n.kind === "agent_unreached" || n.kind === "browser_profile_request" || n.kind === "desktop_taken")
+  if (
+    n.kind === "agent_unreached" ||
+    n.kind === "browser_profile_request" ||
+    n.kind === "desktop_taken" ||
+    n.kind === "audience_narrowed"
+  )
     return isSafeId(s.agentId) ? `/agent/${s.agentId}` : null;
   if (n.kind === "approval") return isSafeId(s.approvalId) ? `/approval/${s.approvalId}` : null;
   // A sign-in on another device: Conta, where a new password on the web ends every other session.
@@ -337,7 +355,7 @@ export function notificationHref(
   if (n.kind === "proposal_waiting" || n.kind === "proposal_applied") return IMPROVEMENTS_HREF;
   // Someone who joined: Membros, where they now are (the app has no "say hi" of its own for them).
   if (n.kind === "invitation_accepted") return "/me/members";
-  // Who approves for whom (ADR 0139): Perfil › Aprovações, where it is set and declined.
+  // Who approves for whom (ADR 0139): Configurações › Avançado › Aprovações, where it is set and declined.
   if (n.kind === "approval_cover") return "/me/approvals";
   // What the right hand does without asking: its own settings.
   if (n.kind === "right_hand_paused") return "/settings/right-hand";
@@ -352,10 +370,17 @@ export function notificationHref(
   if (n.kind === "org_standing") return isSafeId(s.agentId) ? `/agent/${s.agentId}` : null;
   // The month's Composio calls are counted in Uso.
   if (n.kind === "composio_limit") return "/usage";
+  // Sending email stopped for the whole workspace, or its own domain went (ADR 0333).
+  if (n.kind === "mail_paused" || n.kind === "mail_domain") return "/settings/email";
+  // Email from outside that an agent left without an answer: that conversation, or its email with several.
+  if (n.kind === "mail_unanswered" && isSafeId(s.agentId))
+    return isSafeId(s.mailThreadId)
+      ? `/agent-email-thread/${s.agentId}?thread=${s.mailThreadId}`
+      : `/agent-email/${s.agentId}`;
   // Small decisions refused past the platform AI (ADR 0079): Uso, where the month's AI is (no purchase on the phone).
   if (n.kind === "platform_ai_refused") return "/usage";
-  // A person's monthly limit (ADR 0141): Uso, where the people's months and one's own are.
-  if (n.kind === "usage_limit") return "/usage";
+  // A person's monthly limit (ADR 0141): IA e uso › Pessoas, where the people's months and one's own are.
+  if (n.kind === "usage_limit") return "/usage?view=people";
   // A widget's alert or failure opens the widget; an agent asking to publish a dashboard, the dashboard (ADR 0135).
   if (n.kind === "widget_alert" || n.kind === "widget_failed") return widgetHref(s.widgetId, s.dashboardId);
   if (n.kind === "dashboard_proposal") return boardHref(s.dashboardId);
@@ -394,6 +419,13 @@ export function notificationHref(
   }
   if (isSafeId(s.missionId)) return `/mission/${s.missionId}`;
   return null;
+}
+
+/** From the inbox list or summary, a pending question opens its answer screen by notification id.
+ * A push and the question's own conversation link still use notificationHref. */
+export function waitingHref(n: AppNotification, ai?: Pick<AiStatus, "any" | "agents">): AppHref | null {
+  if (n.kind === "agent_question" && n.source.questionId && isSafeId(n.id)) return `/question/${n.id}`;
+  return notificationHref(n, ai);
 }
 
 /**

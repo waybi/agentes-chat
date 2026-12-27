@@ -61,7 +61,7 @@ const meta = {
   },
   decorators: [
     (Story) => (
-      <div style={{ width: 280 }}>
+      <div style={{ width: 280, maxWidth: "100%" }}>
         <Story />
       </div>
     ),
@@ -86,15 +86,26 @@ export const BuildingNoStep: Story = {
   args: { status: "building", spec: null, working: { building: "Building the widget", updating: "Updating" } },
 };
 export const Updating: Story = { args: { status: "updating", step: "reading the Acme billing export" } };
+// The way out as the app draws it (`wg__resolve`): underlined words on the balloon's words' baseline.
+const resolve = (
+  <button type="button" className="wg__resolve" onClick={fn()}>
+    Resolve
+  </button>
+);
 export const Failed: Story = {
   args: {
     status: "failed",
     failure: {
       line: "I couldn't update this",
       detail: "GitHub refused the token: it expired.",
-      action: <Button size="sm">Connect</Button>,
+      action: resolve,
     },
   },
+};
+/** A number with no trend: its balloon's row takes the card's free height, the way out stays on its words. */
+export const FailedNoTrend: Story = {
+  name: "Failed, no trend",
+  args: { ...Failed.args, spec: { kind: "kpi", value: 18420, prefix: "$", delta: { text: "+12%", up: true } } },
 };
 export const Clickable: Story = { args: { onOpen: fn() } };
 export const WithActions: Story = {
@@ -150,7 +161,7 @@ export const WorstCase: Story = {
 };
 export const Bleed: Story = {
   render: (args) => (
-    <div style={{ position: "relative", height: 120, width: 280 }}>
+    <div style={{ position: "relative", height: 120, width: 280, maxWidth: "100%" }}>
       <WidgetBleed spec={args.spec} color="sky" size={{ w: 2, h: 2 }} locale="en" label="Revenue today" />
     </div>
   ),

@@ -187,9 +187,9 @@ describe("the button", () => {
   test("at the tool column's foot, over the collapse: a line of activity at rest, its tip says nobody works", async () => {
     await go(seedState());
     const column = nav().querySelector(".sidebar__col") as HTMLElement;
-    expect([...column.children].slice(-3).map((c) => c.getAttribute("aria-label"))).toEqual([
+    // Under the collapse, a line, then Help and my face.
+    expect([...column.children].slice(-5, -3).map((c) => c.getAttribute("aria-label"))).toEqual([
       "Agora",
-      "Configurações",
       "Minimizar barra lateral",
     ]);
     expect(agora().dataset.mark).toBe("idle");
@@ -343,6 +343,45 @@ describe("the list", () => {
     await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: "Ver passos" }));
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/task-manager`);
     expect(router.state.location.search).toMatchObject({ task: "r-pr" });
+  });
+
+  test("a routine's run: Parar asks in the routines' own question, over the list", async () => {
+    const view = busy();
+    view.tasks = view.tasks.map((x) => (x.background ? { ...x, canStop: true } : x));
+    const state = seedState({ taskManager: view });
+    await go(state);
+    await click(agora());
+    await openMenu(rowOf("Ada esperando o plano"));
+    await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: "Parar" }));
+    await settle(2);
+    expect(screen().queryByRole("alertdialog")).toBeNull();
+    // It waits on its plan: stopping it is not running it.
+    await click(
+      within(screen().getByRole("dialog", { name: "Parar “Backups”?" })).getByRole("button", { name: "Não rodar" }),
+    );
+    await settle(4);
+    expect(state.calls.some((c) => c.method === "agents.cancelRun" && c.args[1] === "r-backup")).toBe(true);
+    expect(list()).toBeTruthy();
+  });
+
+  test("a routine's run that asked other agents: its question counts them and takes a reason", async () => {
+    const view = busy();
+    view.tasks = view.tasks.map((x) => (x.background ? { ...x, canStop: true, helpers: 2 } : x));
+    const state = seedState({ taskManager: view });
+    await go(state);
+    await click(agora());
+    await openMenu(rowOf("Ada esperando o plano"));
+    await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: "Parar" }));
+    await settle(2);
+    const ask = screen().getByRole("dialog", { name: "Parar Ada e 2 ajudantes?" });
+    fireEvent.change(within(ask).getByRole("textbox"), { target: { value: "já resolvido" } });
+    await click(within(ask).getByRole("button", { name: "Parar 3" }));
+    await settle(4);
+    expect(state.calls.find((c) => c.method === "agents.cancelRun")?.args.slice(1)).toEqual([
+      "r-backup",
+      "já resolvido",
+      "chain",
+    ]);
   });
 
   test("nothing on: it says so, and the task manager is one click away", async () => {
@@ -517,28 +556,14 @@ describe("the list", () => {
 });
 
 describe("the rail and the Mac app", () => {
-  test("its box is the collapse's: 32 beside ⌘K, the rail's 40px tile, 40 under a finger; the Mac app hides only the collapse", () => {
-    const css = readFileSync(join(import.meta.dir, "../src/layout.css"), "utf8");
-    expect(css).toContain(":is(.sidebar__collapse, .sidebar__agora).ac-btn {");
-    expect(css).toContain('.sidebar[data-rail="true"] :is(.sidebar__collapse, .sidebar__agora).ac-btn {');
-    expect(css).toContain('.sidebar:not([data-rail="true"]) :is(.sidebar__collapse, .sidebar__agora).ac-btn {');
-    const desktop = readFileSync(join(import.meta.dir, "../src/desktop.css"), "utf8");
-    expect(desktop).toContain(
-      "html[data-desktop] :is(.sidebar__collapse, .sidebar__head-collapse) {\n  display: none;",
-    );
-    expect(desktop).not.toContain(".sidebar__jump-row");
-    expect(desktop).not.toContain(".sidebar__agora");
-  });
-
   test("collapsed, the column stays: Agora a tile at its foot, the toggle under it", async () => {
     await go(seedState());
     await click(within(nav()).getByRole("button", { name: "Minimizar barra lateral" }));
     try {
       expect(nav().dataset.rail).toBe("true");
       const column = nav().querySelector(".sidebar__col") as HTMLElement;
-      expect([...column.children].slice(-3).map((c) => c.getAttribute("aria-label"))).toEqual([
+      expect([...column.children].slice(-5, -3).map((c) => c.getAttribute("aria-label"))).toEqual([
         "Agora",
-        "Configurações",
         "Expandir barra lateral",
       ]);
     } finally {

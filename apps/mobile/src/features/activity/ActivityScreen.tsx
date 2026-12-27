@@ -12,13 +12,13 @@ import {
   useProposals,
   useRoutines,
 } from "@agenteschat/client";
-import { stretchPauseMessageOf } from "@agenteschat/client/lib/action-cards";
 import { approvalLines } from "@agenteschat/client/lib/approval-card";
 import { approvalOriginWords } from "@agenteschat/client/lib/approval-origin";
 import { approvalDoing, approvalTitle } from "@agenteschat/client/lib/approval-words";
 import { computerOutageLine, isComputerOutage } from "@agenteschat/client/lib/computer-outage";
 import { errorText, restrictionLine } from "@agenteschat/client/lib/errors";
 import { dateFormat, formatTime, upperFirst } from "@agenteschat/client/lib/format";
+import { inboxBrief } from "@agenteschat/client/lib/inbox-brief";
 import { mediaWord } from "@agenteschat/client/lib/media";
 import { latestText } from "@agenteschat/client/lib/message-body";
 import {
@@ -27,6 +27,7 @@ import {
   inboxListFilter,
   isHistoryFilter,
   teamWatchOf,
+  workspaceHeadline,
 } from "@agenteschat/client/lib/notifications";
 import { usageLimitLine } from "@agenteschat/client/lib/person-usage";
 import { zoneOf } from "@agenteschat/client/lib/routines";
@@ -45,6 +46,7 @@ import Animated, {
 import { useOrg } from "@/providers/org";
 import {
   Button,
+  Chip,
   FacePile,
   type HeaderAction,
   type HeaderMenuItem,
@@ -69,7 +71,14 @@ import { latestFirst } from "../chats/logic";
 import { dashboardWaitingCard } from "../dashboards/logic";
 import { deviceNoticeOf, isDeviceNotice } from "../devices/logic";
 import { DeviceNoticeActions, DeviceNoticeCard } from "../devices/notices";
-import { type AppHref, IMPROVEMENTS_HREF, notificationHref, notificationWebPath, routineHref } from "../links/logic";
+import {
+  type AppHref,
+  IMPROVEMENTS_HREF,
+  notificationHref,
+  notificationWebPath,
+  routineHref,
+  waitingHref,
+} from "../links/logic";
 import { openWebPath } from "../links/open-web";
 import { useWarm } from "../links/warm";
 import { ChangeRequestCard } from "../right-hand/SettingsCard";
@@ -78,12 +87,13 @@ import { AdminAskAdd } from "../shared/AdminAsk";
 import { AgentFace, Face } from "../shared/Face";
 import { LoadFailed, NoResults } from "../shared/FirstUse";
 import { GroupFace } from "../shared/GroupFace";
-import { useColors, useDirectory, useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
+import { useColors, useDirectory, useNow, useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
 import { Tile } from "../shared/parts";
 import { useWaitingApprovals } from "../shared/queries";
 import { RetryLine, TeamSkyEmpty } from "../shared/TeamSkyEmpty";
 import { useTabHeader } from "../shared/tabHeader";
 import { UsageLimitActions } from "../usage/people";
+import { ActivitySummary } from "./ActivitySummary";
 import { InboxImprovements } from "./InboxImprovements";
 import {
   ACTIVITY_FILTERS,
@@ -95,14 +105,15 @@ import {
   emojisOf,
   joinRequestLine,
   nextRoutine,
+  noticeIcon,
   placeOf,
   type SayWords,
   subtitleOf,
   upcomingDay,
   waitingCardOf,
+  waitingRowWords,
 } from "./logic";
 import { useNoticeTitle } from "./noticeTitle";
-import { StretchContinueNotice } from "./StretchContinue";
 
 /**
  * The inbox: what waits on you on top as rows of the list (who asks, how long is left, what it is about; a request
@@ -129,9 +140,13 @@ export function ActivityScreen() {
   const approvals = useApprovals(orgId);
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
   const counts = list.data?.pages[0]?.counts;
-  const { waiting, days } = activitySections(items, filter);
+  const { waiting, days } = activitySections(items, filter, new Date(useNow(60_000)));
   const toast = useToast();
   const waitingCount = Math.max(waiting.length, counts?.waiting ?? waiting.length);
+  const brief =
+    filter === "all" && !list.isPlaceholderData && (waiting.length || days.length)
+      ? inboxBrief(waiting, days, waitingCount, list.hasNextPage)
+      : null;
   const pull = usePullRefresh(
     filter === "proposals" ? proposals.refetch : filter === "requests" ? approvals.refetch : list.refetch,
   );
@@ -190,7 +205,8 @@ export function ActivityScreen() {
   const header = { ...tabHeader, actions: [filters, ...tabHeader.actions] };
   const reduced = useReducedMotion();
   // A card decided while the page shows leaves and the rest close up; a new one fades in. Rows and the days under
-  // them likewise, so nothing on the page jumps.
+  // them likewise, so nothing on the page jumps. Each list in one view: `LayoutAnimationConfig` wraps several
+  // children one by one, and then none leaves with its own animation, the last one left drawn all over.
   const cardMotion = reduced ? {} : { entering: CARD_IN, exiting: LEAVE, layout: MOVE };
   const rowMotion = reduced ? {} : { exiting: LEAVE, layout: MOVE };
   // The clear page cheers only when the person saw something waiting here and it is gone now, not when the tab
@@ -223,23 +239,45 @@ export function ActivityScreen() {
       {/* Which filter the list is on, when it isn't everything: the menu's own word, once, over the list. */}
       {filter !== "all" && filter !== "waiting" ? <SectionHeader title={t(`notifications.filter.${filter}`)} /> : null}
       <Refreshing busy={list.isPlaceholderData} label={t("common.loading")}>
+        {brief ? (
+          <ActivitySummary
+            brief={brief}
+            approvals={approvalById}
+            onWaiting={() => setFilter("waiting")}
+            onSelect={(n) => {
+              const href = n.waiting ? waitingHref(n, ai) : notificationHref(n, ai);
+              const web = href ? null : notificationWebPath(n, orgId);
+              if (!href && !web) {
+                if (n.waiting) setFilter("waiting");
+                return;
+              }
+              if (!n.readAt) act({ type: "read", item: n, read: true });
+              openActivityLink(href, web);
+            }}
+          />
+        ) : null}
         {waiting.length > 0 ? (
           <>
-            <SectionHeader title={t("mobile.home.waiting")} count={waitingCount} />
+            <SectionHeader
+              title={t(brief ? "notifications.brief.attention" : "mobile.home.waiting")}
+              count={waitingCount}
+            />
             <ApproveAllByAgent />
             <LayoutAnimationConfig skipEntering skipExiting>
-              {waiting.map((n, i) => (
-                <Animated.View key={n.id} {...cardMotion}>
-                  {isDeviceNotice(n.kind) ? (
-                    // A device's notice is decided on its own card (allow once, always, no): it keeps it.
-                    <View style={styles.cards}>
-                      <DeviceNoticeCard item={n} first={i === 0} />
-                    </View>
-                  ) : (
-                    <WaitingRow item={n} divider={i > 0 && !isDeviceNotice(waiting[i - 1]?.kind ?? "")} />
-                  )}
-                </Animated.View>
-              ))}
+              <View collapsable={false}>
+                {waiting.map((n, i) => (
+                  <Animated.View key={n.id} {...cardMotion}>
+                    {isDeviceNotice(n.kind) ? (
+                      // A device's notice is decided on its own card (allow once, always, no): it keeps it.
+                      <View style={styles.cards}>
+                        <DeviceNoticeCard item={n} first={i === 0} />
+                      </View>
+                    ) : (
+                      <WaitingRow item={n} divider={i > 0 && !isDeviceNotice(waiting[i - 1]?.kind ?? "")} />
+                    )}
+                  </Animated.View>
+                ))}
+              </View>
             </LayoutAnimationConfig>
           </>
         ) : list.isLoading ? (
@@ -267,28 +305,36 @@ export function ActivityScreen() {
         {list.isError && list.data && !list.isLoading ? <RetryLine onRetry={() => void list.refetch()} /> : null}
         {/* Another filter is another list: it comes whole, with no row of the last one leaving through it. */}
         <LayoutAnimationConfig key={filter} skipEntering skipExiting>
-          {days.map(([group, groupItems]) => (
-            <Animated.View key={group} {...rowMotion}>
-              <SectionHeader title={t(`mobile.activity.day.${group satisfies DayGroup}`)} />
-              {/* Loose rows on the page, as Conversas' (no card around them). */}
-              {groupItems.map((n, i) => (
-                <Animated.View key={n.id} {...rowMotion}>
-                  <ActivityRow
-                    item={n}
-                    approval={
-                      n.kind === "approval" && n.source.approvalId ? approvalById.get(n.source.approvalId) : undefined
-                    }
-                    divider={i > 0}
-                    href={notificationHref(n, ai)}
-                    busy={busy}
-                    act={act}
-                    warm={warm}
-                    clock={group === "yesterday"}
-                  />
-                </Animated.View>
-              ))}
-            </Animated.View>
-          ))}
+          <View collapsable={false}>
+            {days.map(([group, groupItems]) => (
+              <Animated.View key={group} {...rowMotion}>
+                <SectionHeader
+                  title={
+                    brief && group === "today"
+                      ? t("notifications.brief.follow")
+                      : t(`mobile.activity.day.${group satisfies DayGroup}`)
+                  }
+                />
+                {/* Loose rows on the page, as Conversas' (no card around them). */}
+                {groupItems.map((n, i) => (
+                  <Animated.View key={n.id} {...rowMotion}>
+                    <ActivityRow
+                      item={n}
+                      approval={
+                        n.kind === "approval" && n.source.approvalId ? approvalById.get(n.source.approvalId) : undefined
+                      }
+                      divider={i > 0}
+                      href={notificationHref(n, ai)}
+                      busy={busy}
+                      act={act}
+                      warm={warm}
+                      clock={group === "yesterday"}
+                    />
+                  </Animated.View>
+                ))}
+              </Animated.View>
+            ))}
+          </View>
         </LayoutAnimationConfig>
       </Refreshing>
       {/* The next page, as Drive's "Mostrar mais": the kit's button, centered, its wheel while the page comes. */}
@@ -297,6 +343,7 @@ export function ActivityScreen() {
           <Button
             variant="secondary"
             size="sm"
+            centered
             label={t("mobile.activity.more")}
             loading={list.isFetchingNextPage}
             onPress={() => {
@@ -308,8 +355,6 @@ export function ActivityScreen() {
     </LargeTitleScreen>
   );
 }
-
-const ANDROID = Platform.OS === "android";
 
 /**
  * The filters' button in the bar: Material's filter mark on Android (the bulleted list read as "show as a list"), the
@@ -369,6 +414,16 @@ function WaitingRow({ item: n, divider }: { item: AppNotification; divider: bool
     card.kind === "approval" && request
       ? approvalDoingLine(t, name, approvalDoing(t, request, i18n.language), i18n.language)
       : null;
+  const selfProposal =
+    n.kind === "change_request" &&
+    Boolean(n.source.proposalId) &&
+    actor?.type === "agent" &&
+    (!n.source.agentId || actor.id === n.source.agentId);
+  const selfProposalText = selfProposal
+    ? notice.parts[0]?.trim()
+      ? notice.title
+      : upperFirst((notice.parts[1] ?? "").trim(), i18n.language)
+    : null;
   const title =
     card.kind === "approval" && request
       ? [wants?.action, onCard > 1 ? t("approval.all.waitingCount", { count: onCard }) : null]
@@ -378,19 +433,20 @@ function WaitingRow({ item: n, divider }: { item: AppNotification; divider: bool
         ? join.text
         : card.kind === "limit" || found
           ? notice.title
-          : (dash?.title ?? card.title);
+          : card.kind === "approval"
+            ? t("notifications.source.approval")
+            : (dash?.title ?? (card.title || selfProposalText || ""));
   // A routine's trouble opens the routine; the computer being ready, Connect an AI while no agent has one.
   const ai = useAiStatus(orgId, n.kind === "computer_ready").data;
   // A question is answered on its own screen; a card of several requests opens where they are.
-  const href: AppHref | null =
-    card.kind === "question" && n.source.questionId ? (`/question/${n.id}` as AppHref) : notificationHref(n, ai);
+  const href = waitingHref(n, ai);
   // No screen of its own in the app (the workspace's billing hold): its page on the web, so a tap is never a dead end.
   const web = href ? null : notificationWebPath(n, orgId);
   const warm = useWarm();
   // When it was asked (an approval: when the agent asked), never the time left.
   const asked = card.kind === "approval" ? (request?.createdAt ?? n.createdAt) : n.updatedAt;
   const unread = n.readAt === null;
-  const sub = [title, placeOf(n)].filter(Boolean).join(" · ");
+  const words = waitingRowWords(t, n, i18n.language, name, title, wants);
   const open = () => {
     if (unread) act.mutate({ type: "read", item: n, read: true });
     openActivityLink(href, web);
@@ -405,7 +461,7 @@ function WaitingRow({ item: n, divider }: { item: AppNotification; divider: bool
       ))}
     </FacePile>
   ) : (
-    <Tile icon="bell" size={LIST_AVATAR} />
+    <Tile icon={noticeIcon(n)} size={LIST_AVATAR} />
   );
   return (
     <View>
@@ -413,14 +469,16 @@ function WaitingRow({ item: n, divider }: { item: AppNotification; divider: bool
         onPress={href || web ? open : undefined}
         onTouchStart={href ? () => warm(href) : undefined}
         accessibilityRole="button"
-        accessibilityLabel={[wants?.whole ?? name, wants ? placeOf(n) : sub].filter(Boolean).join(", ")}
+        accessibilityLabel={words.label}
         unread={unread}
         leading={leading}
         {...(!who && join ? { leadingSize: JOIN_FACE } : {})}
-        title={wants?.title || name || title}
+        title={words.title}
         titleLines={2}
         time={when.short(asked)}
-        sub={name ? sub || null : placeOf(n) || null}
+        trailing={<Chip size="sm" label={words.badge} />}
+        sub={words.sub || null}
+        divider={divider}
       />
       {/* A person asks for more (ADR 0141): raised or refused right here, under the row. */}
       {card.kind === "limit" ? (
@@ -428,8 +486,6 @@ function WaitingRow({ item: n, divider }: { item: AppNotification; divider: bool
           <UsageLimitActions n={n} />
         </View>
       ) : null}
-      {/* The list's hairline on iOS; Material's full-width lists draw none (as `ListRow`). */}
-      {divider && !ANDROID ? <View style={[styles.divider, { backgroundColor: c.separator }]} /> : null}
     </View>
   );
 }
@@ -718,7 +774,7 @@ export const ActivityRow = memo(function ActivityRow({
   const faces = n.actors.slice(0, n.count > 1 ? 2 : 1);
   const leading =
     faces.length === 0 ? (
-      <Tile icon="bell" size={LIST_AVATAR} />
+      <Tile icon={noticeIcon(n)} size={LIST_AVATAR} />
     ) : faces.length === 1 ? (
       <Face who={faceOf(faces[0])} size={LIST_AVATAR} live={false} />
     ) : (
@@ -741,17 +797,20 @@ export const ActivityRow = memo(function ActivityRow({
             ? undefined
             : {
                 label: unread ? t("mobile.activity.markRead") : t("mobile.activity.markUnread"),
-                icon: unread ? "check" : "bell",
-                color: c.agent,
-                ink: c.onAgent,
+                word: unread ? t("mobile.chats.swipe.read") : t("mobile.chats.swipe.unread"),
+                icon: unread ? "read" : "unread",
                 onAction: toggleRead,
               }
         }
-        // On the green, the page's color reads in both themes (white in light, near black on dark's light green).
         right={
           busy
             ? undefined
-            : { label: doneLabel, icon: isDone ? "undo" : "archive", color: c.ok, ink: c.bg, onAction: done }
+            : {
+                label: doneLabel,
+                ...(isDone ? { word: t("mobile.chats.swipe.restore") } : {}),
+                icon: isDone ? "undo" : "archive",
+                onAction: done,
+              }
         }
       >
         <View style={{ backgroundColor: c.bg }}>
@@ -769,10 +828,12 @@ export const ActivityRow = memo(function ActivityRow({
             unread={unread}
             leading={leading}
             title={byNames ? names : (wants?.title ?? title)}
-            titleLines={2}
+            // What the workspace itself tells has only its title, whose end says why.
+            titleLines={workspaceHeadline(n) ? 0 : 2}
             time={time}
             sub={second || null}
             subLines={restriction ? 0 : undefined}
+            divider={divider}
           />
         </View>
       </SwipeRow>
@@ -807,20 +868,12 @@ export const ActivityRow = memo(function ActivityRow({
           <TalkRequestActions n={n} />
         </View>
       ) : null}
-      {/* Agents paused to check with the person: they go on from here. */}
-      {stretchPauseMessageOf(n) ? (
-        <View style={styles.change}>
-          <StretchContinueNotice n={n} />
-        </View>
-      ) : null}
       {/* A person asks for more (ADR 0141): raised or refused right here. */}
       {n.kind === "usage_limit" && n.latest.statusTo === "request" && !n.doneAt ? (
         <View style={styles.change}>
           <UsageLimitActions n={n} />
         </View>
       ) : null}
-      {/* The list's hairline on iOS; Material's full-width lists draw none (as `ListRow`). */}
-      {divider && !ANDROID ? <View style={[styles.divider, { backgroundColor: c.separator }]} /> : null}
     </View>
   );
 });
@@ -848,7 +901,6 @@ const styles = StyleSheet.create({
   cards: { paddingHorizontal: 16, paddingVertical: 6 },
   // What is decided right under a row starts at the row's words (the text column at 80), not under its face.
   change: { paddingLeft: LIST_INSET, paddingRight: 16, paddingBottom: 12 },
-  divider: { position: "absolute", top: 0, left: LIST_INSET, right: 0, height: StyleSheet.hairlineWidth },
   more: { alignItems: "center", paddingTop: 20, paddingBottom: 8 },
 });
 

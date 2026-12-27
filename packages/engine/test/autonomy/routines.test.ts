@@ -22,7 +22,7 @@ async function fireRoutine(w: World, handle: string, prompt: string, access: "re
     trigger: { type: "schedule", phrase: "a cada hora" },
     access,
   });
-  const queued = await queueRoutineRun({ db: w.db }, await routineRow(w.f, routine.id), new Date(), "manual");
+  const queued = await queueRoutineRun({ db: w.db }, await routineRow(w.f, routine.id), new Date(), "schedule");
   if (!queued) throw new Error("not queued");
   await executeRoutineRun(routineDeps(w.f), queued.id);
   await w.settle();
@@ -127,6 +127,36 @@ scenario(
     // It is for a person: nobody is routed to it.
     await w.settle();
     expect((await w.runs()).filter((r) => r.triggerMessageId === digest?.id)).toEqual([]);
+    await assertInvariants(w);
+  },
+);
+
+scenario(
+  "S75",
+  "a routine's post naming the agent who acts wakes it, even when its item looks like noise",
+  async () => {
+    const w = await world({
+      agents: ["sentinela", "lia"],
+      judge: { triage: () => "noise" },
+      script: {
+        sentinela: ({ n }) =>
+          n === 1
+            ? {
+                calls: [
+                  {
+                    name: "hand_off",
+                    input: { message: "Fila de e-mails atrasada 20 min.\n• @lia: reinicie o worker da fila." },
+                  },
+                ],
+              }
+            : { text: "Feito." },
+        lia: () => ({ text: "Reiniciei o worker." }),
+      },
+    });
+    await fireRoutine(w, "sentinela", "Em cada alerta, marque quem resolve.", "act");
+    expect((await w.runs()).filter((r) => r.agentId === w.agents.lia?.id)).toHaveLength(1);
+    const signals = await w.db.select().from(schema.autonomySignals);
+    expect(signals.filter((x) => x.kind === "digest")).toEqual([]);
     await assertInvariants(w);
   },
 );

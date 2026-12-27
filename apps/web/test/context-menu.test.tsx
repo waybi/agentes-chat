@@ -5,7 +5,7 @@ setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { messageLink } from "@/components/MessageMore";
-import { copyText, type MenuEntry, setMenuLook, tidy, toSystem } from "@/lib/context-menu";
+import { copyText, keepsSystemMenu, type MenuEntry, setMenuLook, tidy, toSystem } from "@/lib/context-menu";
 import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
@@ -155,10 +155,13 @@ describe("right click on a message", () => {
       "❤️",
       "Adicionar reação",
       "Responder",
+      "Encaminhar",
       "Copiar texto",
       "Copiar link da mensagem",
       "Fixar mensagem",
       "Salvar na wiki",
+      // The viewer is an administrator.
+      "Apagar mensagem",
     ]);
 
     await act(async () => fireEvent.click(within(menu).getByRole("menuitem", { name: "Copiar link da mensagem" })));
@@ -211,6 +214,18 @@ describe("right click on a message", () => {
     expect(copied.length).toBe(before);
   });
 
+  test("in the app: empty space has no menu, neither ours nor the web view's Back and Reload", async () => {
+    const drawn = inTheApp();
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(seedState()) });
+    await settle(8);
+    const page = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 60 });
+    await act(async () => void document.body.dispatchEvent(page));
+    await settle(2);
+    expect(page.defaultPrevented).toBe(true);
+    expect(screen().queryByRole("menu")).toBeNull();
+    expect(drawn).toEqual([]);
+  });
+
   test("in the browser: a message gets our menu too; empty space keeps the browser's", async () => {
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(seedState()) });
     await settle(8);
@@ -235,5 +250,19 @@ describe("the Mac's menu bar", () => {
     await act(async () => win().__agentesMenu?.("goTasks"));
     await settle(4);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/issues`);
+  });
+});
+
+describe("where the browser keeps its own menu", () => {
+  test("a picture or a video inside something with its own menu (a call's tile) gets that menu; elsewhere the browser's", () => {
+    document.body.innerHTML =
+      '<div data-own-menu><img alt="" id="face"><video id="camera"></video><input id="field"></div><img alt="" id="photo">';
+    const at = (id: string) => document.getElementById(id);
+    expect(keepsSystemMenu(at("face"))).toBe(false);
+    expect(keepsSystemMenu(at("camera"))).toBe(false);
+    // Typing keeps spelling and paste wherever it is.
+    expect(keepsSystemMenu(at("field"))).toBe(true);
+    expect(keepsSystemMenu(at("photo"))).toBe(true);
+    document.body.innerHTML = "";
   });
 });

@@ -150,9 +150,18 @@ const size = (r: ModelRequest) =>
  * `go_on` doesn't end the turn add 143 (56,227 on the Cloud); the browser kept for pages that need one (web search and
  * `web_fetch` first, files through the file tools) and planning asks ending at the plan add 559 (56,786 on the Cloud);
  * `ask_user` saying a text to approve goes in the question or whole before the call adds 230 (57,016 on the Cloud); the
- * ceiling leaves a little room above them.
+ * colleague line letting a reply read at a glance (its points as bold sentences, never labels, things of a kind in a
+ * list, what to type in code) adds 248 (57,264 on the Cloud); the language line putting the agent's instructions first
+ * and a turn no person started in the language people write in where it posts adds 230 (57,585 on the Cloud);
+ * `ask_choices` and `ask_user` saying a plan, text or file to approve is posted whole or sent before the ask adds 131
+ * (57,716 on the Cloud); a person's @handle being for what needs them, and their name for the rest (the reply line, and
+ * who else can do a thing), adds 618 (58,334 on the Cloud); text written between tool calls never being posted, a text
+ * to send going alone in a code block, nobody hearing a command that ends after the turn, a key typed in the chat never
+ * being repeated and long skills read page by page add about 360 (about 58,700 on the Cloud); where the sidebar
+ * lists agents by department (`PRODUCT_TOUR`) adds 93, and where roles, the Vault, the language and the theme are adds
+ * about 50; the ceiling leaves a little room above them.
  */
-const OI_CEILING_CHARS = 57_200;
+const OI_CEILING_CHARS = 59_000;
 
 test("a DM 'oi' stays under the size ceiling", async () => {
   const [request] = await play(TURNS.find((t) => t.id === "greet-dm") as ScriptedTurn);

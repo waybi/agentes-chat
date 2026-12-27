@@ -18,7 +18,7 @@
     "social": {
       "failed": "Die Anmeldung klappt gerade nicht. Versuch es noch einmal.",
       "unfinished": "Die Anmeldung wurde nicht abgeschlossen. Versuch es noch einmal oder nutze deine E-Mail.",
-      "scanLead": "Öffne auf einem Computer, auf dem du angemeldet bist, Dein Konto › Auf einem anderen Gerät öffnen › Handy."
+      "scanLead": "Klicke auf einem Computer, auf dem du angemeldet bist, auf deinen Namen und wähle Auf einem anderen Gerät öffnen › Handy."
     },
     "errors": {
       "network": "Keine Verbindung. Prüf dein Internet und versuch es noch einmal.",
@@ -27,8 +27,8 @@
     },
     "flow": {
       "email": "Wie lautet deine E-Mail?",
-      "ownerElsewhere": "Hast du diesen Server auf deinem Computer eingerichtet? Öffne dort agentes.chat, geh zu Dein Konto › Auf einem anderen Gerät öffnen › Handy und scanne den Code.",
-      "noPasswordScan": "Öffne auf einem Gerät, auf dem du angemeldet bist, Dein Konto › Auf einem anderen Gerät öffnen › Handy und scanne den Code.",
+      "ownerElsewhere": "Hast du diesen Server auf deinem Computer eingerichtet? Klicke dort auf deinen Namen, wähle Auf einem anderen Gerät öffnen › Handy und scanne den Code.",
+      "noPasswordScan": "Klicke auf einem Computer, auf dem du angemeldet bist, auf deinen Namen, wähle Auf einem anderen Gerät öffnen › Handy und scanne den Code.",
       "emailUp": "Erstelle dein Konto",
       "emailUpLead": "Beginne mit deiner E-Mail.",
       "signUp": "Wie nennt dich das Team?"
@@ -60,6 +60,8 @@
       "menuGetSub": "Auf deinem Computer oder einem Server",
       "now": "Jetzt auf {{host}}",
       "invalid": "Prüf die Adresse, etwa agentes.example.com.",
+      "needsHttps": "Die App verbindet sich nur über https, und {{host}} läuft auf http. Schalte HTTPS auf dem Server ein (die Einrichtung macht das mit Tailscale) und gib die https://-Adresse ein, die sie zeigt, oder scanne ihren QR-Code.",
+      "localNoHttps": "Wir erreichen {{host}} nicht über https. Die App verbindet sich nur über https: Schalte HTTPS auf dem Server ein (die Einrichtung macht das mit Tailscale) und nutze die https://-Adresse, die sie zeigt.",
       "unreachable": "Wir erreichen {{host}} nicht. Prüf die Adresse und deine Verbindung und versuch es noch einmal.",
       "unreachableTailscale": "Wir erreichen {{host}} nicht. Der Server läuft über Tailscale: Öffne die Tailscale-App, verbinde dich und versuch es noch einmal. Schon verbunden? Der Computer, auf dem er läuft, schläft vielleicht oder seine App ist geschlossen.",
       "certificate": "Das Zertifikat von {{host}} ist ungültig. Sprich mit der Person, die den Server betreibt.",
@@ -91,6 +93,7 @@
       "hint": "Richte die Kamera auf den QR-Code am Computer",
       "typeAddress": "Adresse eingeben",
       "notOurs": "Dieser QR-Code stammt nicht von einem agentes.chat-Server.",
+      "needsHttps": "Dieser Code öffnet {{host}} über http. Die App verbindet sich nur über https: Schalte HTTPS auf dem Server ein und scanne seinen neuen Code.",
       "cameraTitle": "Kamera nutzen",
       "cameraText": "Sie wird nur zum Lesen des QR-Codes verwendet.",
       "allow": "Kamera erlauben",
@@ -164,8 +167,5 @@
   },
   "search": {
     "placeholder": "Suchen"
-  },
-  "picker": {
-    "none": "Nichts passt zu „{{text}}“."
   }
 }

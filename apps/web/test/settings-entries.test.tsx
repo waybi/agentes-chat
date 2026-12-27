@@ -45,6 +45,7 @@ describe("the list", () => {
     expect(advanced.getAttribute("aria-expanded")).toBe("false");
     await act(async () => fireEvent.click(advanced));
     expect(rows().slice(9)).toEqual([
+      "Quem aprova por mim",
       "Dispositivos",
       "Armazenamento",
       "Importar e exportar",
@@ -68,14 +69,23 @@ describe("the list", () => {
       "Avançado",
     ]);
     await act(async () => fireEvent.click(within(nav()).getByRole("button", { name: "Avançado" })));
-    expect(rows().slice(10)).toEqual(["Armazenamento", "Importar e exportar", "Auditoria"]);
+    expect(rows().slice(10)).toEqual(["Quem aprova por mim", "Armazenamento", "Importar e exportar", "Auditoria"]);
   });
 
   test("a member keeps the entries they open, each with only their tabs", async () => {
     const state = seedState({ authConfig: { cloud: true } });
     if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
     await go("settings/connectors", state);
-    expect(rows()).toEqual(["Sua conta", "Aparência", "Pessoas", "IA e uso", "Aplicativos", "Cofre", "Dispositivos"]);
+    expect(rows()).toEqual([
+      "Sua conta",
+      "Aparência",
+      "Pessoas",
+      "IA e uso",
+      "Aplicativos",
+      "Cofre",
+      "Dispositivos",
+      "Avançado",
+    ]);
     expect(tabs()).toEqual([]);
   });
 
@@ -89,19 +99,27 @@ describe("the list", () => {
       expect({ word, found: found.some((o) => o.textContent?.includes("Cofre")) }).toEqual({ word, found: true });
     }
   });
+});
 
-  test("the tile grid is gone from Geral", async () => {
-    await go("settings/general");
-    expect(document.querySelector(".settings-tiles, .settings-tile")).toBeNull();
-    expect(screen().queryByText("Tudo do workspace")).toBeNull();
-  });
+test("⌘K finds the Wiki, Threads and Unreads pages", async () => {
+  await go("home");
+  await act(async () => fireEvent.keyDown(window, { key: "k", metaKey: true }));
+  const palette = screen().getByRole("combobox", { name: "Ir para, ou pedir a um agente" });
+  for (const page of ["Wiki", "Threads", "Não lidas"]) {
+    await act(async () => fireEvent.change(palette, { target: { value: page } }));
+    const found = within(screen().getByRole("listbox", { name: "Resultados" })).getAllByRole("option");
+    expect({ page, found: found.some((o) => o.textContent?.startsWith(`${page}página`)) }).toEqual({
+      page,
+      found: true,
+    });
+  }
 });
 
 describe("every old address opens its new home", () => {
   const homes: [section: string, entry: string, tab: string | undefined][] = [
     ["account", "Sua conta", "Perfil"],
     ["notifications", "Sua conta", "Notificações"],
-    ["approvals", "Sua conta", "Aprovações"],
+    ["approvals", "Quem aprova por mim", undefined],
     ["apps", "Sua conta", "Apps de IA"],
     ["appearance", "Aparência", undefined],
     ["general", "Workspace", "Geral"],
@@ -130,7 +148,7 @@ describe("every old address opens its new home", () => {
 
   test("the tabs of an entry are its sections, and a tab opens that section's address", async () => {
     const { router } = await go("settings/account");
-    expect(tabs()).toEqual(["Perfil", "Notificações", "Apps do agentes.chat", "Aprovações", "Apps de IA"]);
+    expect(tabs()).toEqual(["Perfil", "Notificações", "Apps do agentes.chat", "Apps de IA"]);
     await act(async () => fireEvent.mouseDown(screen().getByRole("tab", { name: "Notificações" }), { button: 0 }));
     await settle(6);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/notifications`);

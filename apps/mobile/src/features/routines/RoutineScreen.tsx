@@ -2,6 +2,8 @@ import {
   type Routine,
   type RoutineAhead,
   type RoutineRun,
+  useModels,
+  useRoutineModel,
   useRoutineRunCalls,
   useRoutineRuns,
   useRoutines,
@@ -15,6 +17,13 @@ import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { can } from "@agenteschat/client/lib/permissions";
 import { isGitHubPrEvent } from "@agenteschat/client/lib/routine-github";
 import {
+  AGENTS_MODEL,
+  pickedRoutineModel,
+  routineModelRows,
+  routineModelSeen,
+  routineModelText,
+} from "@agenteschat/client/lib/routine-model";
+import {
   busyOnComputer,
   eventWebhook,
   healthWords,
@@ -24,6 +33,7 @@ import {
   routineStateTime,
   routineStateWords,
   runMessageLink,
+  runModels,
   runOutcome,
   runPixelStatus,
   runsPerDay,
@@ -37,11 +47,12 @@ import { runCallText } from "@agenteschat/client/lib/routine-webhooks";
 import { hookAccessKey } from "@agenteschat/client/lib/routines";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useOrg } from "@/providers/org";
 import {
+  CodeWords,
   GROUPED_ROW,
   GroupedFooter,
   GroupedHeader,
@@ -50,6 +61,7 @@ import {
   Icon,
   type IconName,
   LineIcon,
+  Pressable,
   RefreshControl,
   SCREEN_X,
   SkeletonList,
@@ -75,6 +87,7 @@ import {
   useOrgId,
   usePullRefresh,
 } from "../shared/hooks";
+import { pickOne } from "../shared/PickerSheet";
 import { FocusLive, goBack, PushedHeader } from "../shared/parts";
 import { EventWebhookSetup } from "./EventWebhookSetup";
 import {
@@ -100,6 +113,7 @@ import {
   zoneOf,
 } from "./logic";
 import { RoutineRunBars } from "./parts";
+import { RoutineHabitPermission, RoutineScriptRecord, RunScriptLine } from "./RoutineScript";
 import { nextLabel } from "./rule";
 import { WebhookCard } from "./WebhookCard";
 
@@ -112,7 +126,7 @@ const SUBHEAD_LINE = 20;
 /**
  * One routine (`/routines/<id>`), the web's details on a screen of its own: the agent, the title and its state;
  * Rodar agora or Parar (and the one-tap fix, "Trocar computador" while its run waits for an offline computer on a
- * self-host) for whoever may change it; then the week, what it does, when, where it
+ * self-host) for whoever may change it; then the week, what it does and its script (ADR 0317), when, where it
  * delivers, where it runs (only where the workspace has more than one computer, by its name), what it may do on its
  * own, when it posts, and its runs, each opening the agent's message
  * (or the approval it waits for); a webhook routine's address card for who manages it. Retomar while it is paused.
@@ -160,7 +174,7 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
   const outages = useMachineOutages();
   const pull = usePullRefresh(() => Promise.all([refetch(), runs.refetch()]));
   const agentName = dir.nameOf({ type: "agent", id: r.agentId });
-  const title = routineTitle(r);
+  const title = routineTitle(r, "details");
   const own = splitOwnActions(r.ownActions ?? []);
   const done = isDoneOnce(r);
   const fired = hasFired(r);
@@ -172,7 +186,12 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
     orgId,
     r.active && r.trigger.type === "schedule" && r.trigger.rule ? r.trigger.rule : null,
   );
-  const nexts = described.data?.ok ? described.data.nextRuns.slice(0, 4) : r.nextRunAt ? [r.nextRunAt] : [];
+  const nexts =
+    r.active && !described.isPlaceholderData && described.data?.ok
+      ? described.data.nextRuns.slice(0, 4)
+      : r.nextRunAt
+        ? [r.nextRunAt]
+        : [];
   // Its one-tap fix, "Take over" only for who may make a routine for its agent (`fixFor`).
   const fix = fixFor(r, dir.agentById.get(r.agentId));
   // "Trocar computador": the outage its run waits on, for whoever manages its agent (the server's `canManage`), where
@@ -239,7 +258,11 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
         >
           {/* Whose it is and how it stands: the agent's face, the routine's name, the agent and its state. */}
           <View style={styles.head}>
-            <AgentFace agentId={r.agentId} size={36} mode={running ? "run" : isPaused(r) ? "rest" : "idle"} />
+            <AgentFace
+              agentId={r.agentId}
+              size={GROUPED_ROW.lead}
+              mode={running ? "run" : isPaused(r) ? "rest" : "idle"}
+            />
             <View style={styles.grow}>
               <Text variant="title" accessibilityRole="header">
                 {title}
@@ -341,25 +364,6 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
             )
           ) : null}
 
-          <Section title={t("routines.panel.week")}>
-            <Block>
-              {/* No run this week: the last run's line below says it, no "none" line over it. */}
-              {health ? <Text variant="body">{health.map(say).join(" · ")}</Text> : null}
-              {usageText ? (
-                <Text variant="footnote" tone="muted">
-                  {`${t("routines.panel.usage")}: ${usageText}`}
-                </Text>
-              ) : null}
-              <View style={styles.strip}>
-                {/* With no run this week its runs were older ones: the line beside it says the last. */}
-                {health || running ? <RoutineRunBars routine={r} running={running} /> : null}
-                <Text variant="caption" tone="faint" style={styles.shrink}>
-                  {words.caption(r, at)}
-                </Text>
-              </View>
-            </Block>
-          </Section>
-
           <Section title={t("routines.panel.what", agentGrammar(agentName))}>
             {r.canSeeDetails && r.prompt !== null ? (
               <Block>
@@ -371,9 +375,19 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
           </Section>
           {r.canSeeDetails && r.prompt !== null ? null : <GroupedFooter>{t("routines.detailsHidden")}</GroupedFooter>}
 
+          {/* Its habit (ADR 0317), right under what it does. */}
+          <RoutineHabitPermission
+            routine={r}
+            agent={agentName}
+            disabled={controls.action.isPending}
+            onChange={controls.allowHabits}
+          />
+
           <Section title={t("routines.panel.when")}>
             <Block>
-              <Text variant="body">{whenText(r)}</Text>
+              <Text variant="body">
+                <CodeWords text={whenText(r)} />
+              </Text>
               {trouble ? (
                 <Text variant="footnote" style={{ color: c.amberInk }}>
                   {trouble === "error" ? t("mail.routine.error") : t("mail.routine.needsReconnect")}
@@ -394,9 +408,9 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
                 <Text variant="footnote" tone="muted">
                   {t("routines.panel.eventEvery")}
                 </Text>
-              ) : nexts.length > 0 && !done ? (
+              ) : !next && nexts[0] && !done ? (
                 <Text variant="footnote" tone="ink2">
-                  {`${t("routines.form.next")}: ${nextLabel(i18n.language, nexts[0] ?? "", zoneOf(r))}`}
+                  {`${t("routines.form.next")}: ${nextLabel(i18n.language, nexts[0], zoneOf(r))}`}
                 </Text>
               ) : null}
               {next ? (
@@ -536,15 +550,44 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
             </Section>
           ) : null}
 
-          <Section title={t("routines.panel.report")}>
-            <GroupedRow
-              label={t(`routines.report.${r.report}`)}
-              labelLines={2}
-              hint={{ name: t("common.about", { label: t("routines.panel.report") }), text: t("routines.report.hint") }}
-            />
+          {!widget ? (
+            <Section title={t("routines.panel.report")}>
+              <GroupedRow
+                label={t(`routines.report.${r.report}`)}
+                labelLines={2}
+                hint={{
+                  name: t("common.about", { label: t("routines.panel.report") }),
+                  text: t("routines.report.hint"),
+                }}
+              />
+            </Section>
+          ) : null}
+
+          {routineModelSeen(r) ? <ModelSection routine={r} agent={agentName} controls={controls} /> : null}
+
+          <Section title={t("routines.panel.week")}>
+            <Block>
+              {/* No run this week: the last run's line below says it, no "none" line over it. */}
+              {health ? <Text variant="body">{health.map(say).join(" · ")}</Text> : null}
+              {usageText ? (
+                <Text variant="footnote" tone="muted">
+                  {`${t("routines.panel.usage")}: ${usageText}`}
+                </Text>
+              ) : null}
+              <View style={styles.strip}>
+                {/* With no run this week its runs were older ones: the line beside it says the last. */}
+                {health || running ? <RoutineRunBars routine={r} running={running} /> : null}
+                <Text variant="caption" tone="faint" style={styles.shrink}>
+                  {words.caption(r, at)}
+                </Text>
+              </View>
+            </Block>
           </Section>
 
           <Section title={t("routines.panel.runs")}>
+            {r.scriptsAllowed && r.script ? (
+              <RoutineScriptRecord routine={r} title={title} agent={agentName} controls={controls} />
+            ) : null}
             {runs.isLoading && list.length === 0 ? (
               // Loading: the rows' own shape, never a spinner.
               <SkeletonList rows={2} />
@@ -595,6 +638,54 @@ function Section({
   );
 }
 
+/**
+ * The model its runs think with (ADR 0331), a widget's routine's too: its agent's, or one its agent's AI offers. Who may
+ * change the routine picks it in the app's sheet, saved at once; anyone else reads it while it has one of its own.
+ */
+function ModelSection({
+  routine: r,
+  agent,
+  controls,
+}: {
+  routine: Routine;
+  agent: string;
+  controls: ReturnType<typeof useRoutineControls>;
+}) {
+  const { t } = useTranslation();
+  const offered = useRoutineModel(useOrgId(), r.id, r.canManage);
+  const catalog = useModels();
+  const label = t("routines.panel.model");
+  const pick = async () => {
+    const rows = routineModelRows(t, r, agent, offered.data, catalog.data?.models ?? []);
+    const value = rows.find((m) => m.checked)?.value ?? AGENTS_MODEL;
+    const picked = await pickOne({
+      title: label,
+      options: rows.map((m) => ({
+        key: m.value,
+        label: m.label,
+        ...(m.sub ? { sub: m.sub } : {}),
+        ...(m.maker ? { keywords: m.maker } : {}),
+      })),
+      value,
+      search: rows.length > 6,
+      lit: true,
+    });
+    if (picked !== null && picked !== value) controls.setModel(pickedRoutineModel(picked));
+  };
+  return (
+    <Section title={label} hint={{ name: t("common.about", { label }), text: t("routines.model.hint") }}>
+      <GroupedRow
+        icon="brain"
+        label={routineModelText(t, r, agent)}
+        labelLines={2}
+        {...(r.canManage
+          ? { menu: true, disabled: controls.action.isPending || !offered.data, onPress: () => void pick() }
+          : {})}
+      />
+    </Section>
+  );
+}
+
 /** Text inside a section's card, on a grouped row's sides. */
 function Block({ children }: { children: ReactNode }) {
   return <View style={styles.block}>{children}</View>;
@@ -632,14 +723,14 @@ function useNode(run: RoutineRun): { bg: string; ink: string; icon: IconName | n
   // Each fill's own ink: white stood on dark's light red, amber and blue with too little contrast.
   if (pixel === "failed") return { bg: c.danger, ink: c.bg, icon: "x" };
   if (pixel === "skipped") return { bg: c.warn, ink: c.onWarn, icon: "pause" };
-  if (pixel === null && isRunAtWork(run.status)) return { bg: c.agent, ink: c.onAgent, icon: "play" };
+  if (pixel === null && isRunAtWork(run.status, run.code)) return { bg: c.agent, ink: c.onAgent, icon: "play" };
   return { bg: c.sunken, ink: c.ink2, icon: null };
 }
 
 /**
  * One run: its outcome in plain words ("Contou o que achou", "Pulada: a anterior ainda estava rodando", "Parada
- * por Ana"), the agent's words when the viewer may read them, and where it goes: the approval it waits for, or
- * the agent's message ("Abrir na conversa").
+ * por Ana"), what its script did when it had one (ADR 0317), the agent's words when the viewer may read them, and
+ * where it goes: the approval it waits for, or the agent's message ("Abrir na conversa").
  */
 function RunItem({ run: x, routine: r, last }: { run: RoutineRun; routine: Routine; last: boolean }) {
   const { t, i18n } = useTranslation();
@@ -647,6 +738,8 @@ function RunItem({ run: x, routine: r, last }: { run: RoutineRun; routine: Routi
   const dir = useDirectory();
   const say = useSay();
   const node = useNode(x);
+  const [open, setOpen] = useState(false);
+  const models = r.canSeeDetails ? runModels(x) : "";
   const outcome = say(runOutcome(x, (id) => dir.memberById.get(id)?.name ?? null));
   const link = runMessageLink(x);
   const words = r.canSeeDetails && (x.status === "reported" || x.status === "silent") ? x.summary.trim() : "";
@@ -679,6 +772,12 @@ function RunItem({ run: x, routine: r, last }: { run: RoutineRun; routine: Routi
             {outcome}
           </Text>
         </Pressable>
+        {open && models ? (
+          <Text variant="footnote" tone="muted">
+            {models}
+          </Text>
+        ) : null}
+        <RunScriptLine mark={x.script} />
         {words ? <FoldedBody body={words} muted /> : null}
         {link && !approval ? (
           // Nothing added above: that is where its words' "Mostrar mais" is.
@@ -695,9 +794,25 @@ function RunItem({ run: x, routine: r, last }: { run: RoutineRun; routine: Routi
         ) : null}
         {r.canManage && x.calls ? <RunCalls routine={r} run={x} count={x.calls} /> : null}
       </View>
-      <Text variant="caption" tone="faint" style={styles.when}>
-        {when}
-      </Text>
+      {models ? (
+        <Pressable
+          onPress={() => setOpen(!open)}
+          accessibilityRole="button"
+          accessibilityLabel={`${t("common.details")}, ${when}`}
+          accessibilityState={{ expanded: open }}
+          hitSlop={12}
+          style={({ pressed }) => [styles.when, styles.runTime, pressed ? styles.pressed : null]}
+        >
+          <Icon name={open ? "chev" : "right"} size={12} color={c.faint} />
+          <Text variant="caption" tone="faint">
+            {when}
+          </Text>
+        </Pressable>
+      ) : (
+        <Text variant="caption" tone="faint" style={styles.when}>
+          {when}
+        </Text>
+      )}
     </View>
   );
 }
@@ -787,4 +902,5 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.6 },
   open: { marginTop: 2 },
   when: { paddingTop: 2 },
+  runTime: { flexDirection: "row", alignItems: "center", gap: 4 },
 });

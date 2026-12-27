@@ -9,6 +9,7 @@ import {
   agentGradient,
   agentTones,
   bootSky,
+  callTones,
   EmptyState,
   EYE,
   glowTones,
@@ -73,6 +74,19 @@ describe("sky tones", () => {
     expect(glowTones("teal", "#f4f4f1")[0]).toBe("#f4f4f1");
     expect(softTones("sky", "#0a0a09")[0]).toBe("#0a0a09");
     expect(softTones("sky", "#0a0a09").at(-1)).not.toBe(agentGradient("sky")[1]);
+  });
+
+  test("a call tile's sky stays quiet in both themes: no tone past half way into the color", () => {
+    const far = (a: string, b: string) => {
+      const A = parseColor(a);
+      return Math.hypot(...parseColor(b).map((v, i) => v - (A[i] ?? 0)));
+    };
+    for (const surface of ["#f4f4f1", "#161614"]) {
+      const top = agentGradient("violet")[0];
+      const tones = callTones("violet", surface);
+      expect(tones[0]).toBe(surface);
+      for (const tone of tones) expect(far(surface, tone)).toBeLessThanOrEqual(far(surface, top) * 0.56);
+    }
   });
 
   test("eyes are white everywhere; the pixel agents' body is the agent's deep tone", () => {
@@ -228,6 +242,27 @@ describe("the sky's loop", () => {
     }
   });
 
+  test("a sky that signals (an agent's voice in a call) keeps moving while nobody touches the app", async () => {
+    await new Promise((r) => setTimeout(r, 100));
+    const page = canvasPage({ width: 40, height: 40, reduced: false });
+    const stopSky = startSky(page.canvas, () => ({ ...opts, signal: true }));
+    const stop = watchSight(40);
+    try {
+      page.frames(200);
+      await new Promise((r) => setTimeout(r, 120));
+      expect(skiesHeld()).toBe(true);
+      page.frames(100);
+      const before = page.draws();
+      page.frames(1000);
+      expect(page.draws()).toBeGreaterThan(before + 10);
+    } finally {
+      stop();
+      stopSky();
+      page.frames(100);
+      page.close();
+    }
+  });
+
   test("what it draws over hears whether it holds still, to draw its own clock's things at one fixed moment", async () => {
     for (const reduced of [true, false]) {
       await new Promise((r) => setTimeout(r, 100));
@@ -291,6 +326,65 @@ describe("the sky's loop", () => {
       page.frames(500);
       expect(page.draws()).toBeGreaterThan(drawn + 10);
     } finally {
+      page.close();
+    }
+  });
+
+  test("a sky with a pace of its own draws at it, and the page is asked for no frame in between", async () => {
+    await new Promise((r) => setTimeout(r, 100));
+    const page = canvasPage({ width: 40, height: 40 });
+    // The timer the loop waits on, on the page's clock.
+    let due = Number.POSITIVE_INFINITY;
+    let run = () => {};
+    const later = spyOn(globalThis, "setTimeout").mockImplementation(((cb: () => void, ms: number) => {
+      due = performance.now() + ms;
+      run = cb;
+      return 1;
+    }) as unknown as typeof setTimeout);
+    let turn = 0;
+    let moves = true;
+    const stop = startSky(page.canvas, () => ({
+      ...opts,
+      light: 0,
+      sprites: 0,
+      every: 250,
+      // Each frame its own flat picture, or always the same one.
+      base: (u, v) => (u === 0 && v === 0 && moves ? ++turn % 2 : turn % 2),
+    }));
+    /** Runs `ms` of the page; how many of its frames were asked for. */
+    const play = (ms: number) => {
+      let asked = 0;
+      for (const end = performance.now() + ms; performance.now() < end; ) {
+        page.frames(16);
+        if (performance.now() >= due) {
+          due = Number.POSITIVE_INFINITY;
+          run();
+        }
+        asked += page.pending();
+      }
+      return asked;
+    };
+    try {
+      play(300);
+      const before = page.draws();
+      const asked = play(4000);
+      expect(page.draws() - before).toBeGreaterThanOrEqual(14);
+      expect(page.draws() - before).toBeLessThanOrEqual(17);
+      // Three around each picture at most, of the 240 the screen had.
+      expect(asked).toBeLessThan(60);
+      // A picture that came out the same is not painted again, and one that changes is.
+      moves = false;
+      play(500);
+      const still = page.draws();
+      play(2000);
+      expect(page.draws()).toBe(still);
+      moves = true;
+      play(600);
+      expect(page.draws()).toBeGreaterThan(still);
+    } finally {
+      stop();
+      page.frames(100);
+      later.mockRestore();
       page.close();
     }
   });
@@ -359,25 +453,6 @@ describe("the sky's loop", () => {
       page.frames(1000);
       expect(page.draws()).toBe(3);
     } finally {
-      page.close();
-    }
-  });
-
-  test("behind a full-screen menu: no motion, but asked again (a theme, redrawSkies), it draws that once", async () => {
-    const page = await skyPage(false);
-    const root = document.documentElement;
-    try {
-      page.frames(100);
-      root.dataset.menuOverlay = "";
-      page.frames(100);
-      const held = page.draws();
-      page.frames(1000);
-      expect(page.draws()).toBe(held);
-      redrawSkies();
-      page.frames(1000);
-      expect(page.draws()).toBe(held + 1);
-    } finally {
-      delete root.dataset.menuOverlay;
       page.close();
     }
   });

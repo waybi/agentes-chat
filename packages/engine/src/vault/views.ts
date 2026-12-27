@@ -2,7 +2,7 @@
  * Vault rows as people and agents see them (ADR 0144). Never a value: a contact's fields are the only thing opened
  * here, since they are meant to be read (by the people who see the item and by the agents who may use it).
  */
-import { VAULT_READ_ONLY_CONFIG, type VaultSources } from "@agenteschat/adapters";
+import { VAULT_LEFT_OUT_CONFIG, VAULT_READ_ONLY_CONFIG, type VaultSources } from "@agenteschat/adapters";
 import { asc, type Executor, eq, schema } from "@agenteschat/db";
 import {
   accessView,
@@ -27,6 +27,7 @@ import {
   type VaultPlace,
   type VaultSourceInfo,
 } from "./service";
+import { serverKeyEnding, serverKeyLine } from "./ssh-key";
 
 const { vaultConnections, vaultItems } = schema;
 
@@ -59,7 +60,7 @@ export function hostOf(origin: string): string {
   }
 }
 
-/** A login or a key has a value to use: a built-in one sealed here, an external one in its source. */
+/** A login, a key, a certificate or a server key has a value to use: a built-in one sealed here, an external one in its source. */
 export const hasValue = (item: ItemRow) =>
   item.kind !== "contact" && (item.connectionId !== null || item.secretCiphertext !== null);
 
@@ -167,6 +168,10 @@ export async function itemView(
     username: item.username,
     keyName: item.keyName,
     keyHint: item.keyHint,
+    serverLine:
+      item.kind === "server_key" && item.keyHint
+        ? { paste: serverKeyLine(item.keyHint), ending: serverKeyEnding(item.keyHint) }
+        : null,
     hasSecret: value,
     contact: options.contact === false ? null : await contactOf(deps, item),
     connectionId: item.connectionId,
@@ -203,10 +208,18 @@ export function agentView(
     match: item.match as VaultMatch,
     username: item.username,
     keyName: item.keyName,
+    ...(item.kind === "certificate" && item.keyHint ? { fileName: item.keyHint } : {}),
     contact: item.kind === "contact" ? (contact ?? {}) : null,
     place,
     ...(item.previousSecrets.length > 0 ? { earlier: item.previousSecrets.length } : {}),
   };
+}
+
+/** What the connection's last sync left out (`VAULT_LEFT_OUT_CONFIG`), or null. */
+function leftOutOf(row: Pick<ConnectionRow, "config">): VaultConnection["leftOut"] {
+  const count = Number(row.config[VAULT_LEFT_OUT_CONFIG.count] ?? 0);
+  if (!Number.isInteger(count) || count <= 0) return null;
+  return { count, reason: row.config[VAULT_LEFT_OUT_CONFIG.reason] === "organization" ? "organization" : "unreadable" };
 }
 
 /** A connection for a person: its settings safe to show, never its secret. */
@@ -229,6 +242,7 @@ export function connectionView(
     status: row.status as VaultConnectionStatus,
     errorCode: row.status === "error" ? row.errorCode : null,
     itemCount,
+    leftOut: leftOutOf(row),
     syncedAt: iso(row.syncedAt),
     can: { edit: viewer !== null && viewerManages(row.ownerUserId, viewer) },
   };

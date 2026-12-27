@@ -1,12 +1,9 @@
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import { Icon, type IconName } from "./Icon";
 import { SPACE } from "./rhythm";
 import { type TextVariant, variantStyle } from "./Text";
-import { useFontScale } from "./text-scale";
-import { CHROME_MAX_SCALE } from "./type-scale";
-
-/** How far over the baseline the capitals' middle stands, of the font's size (SF Pro and Roboto: 0.70–0.71 caps). */
-const CAPS_MIDDLE = 0.355;
+import { useFontScale, useTextCap } from "./text-scale";
+import { CAPS_MIDDLE, CHROME_MAX_SCALE } from "./type-scale";
 
 /**
  * Our icon inside a line of words, as the web's `Icon inline` (an agent's status, ADR 0084 addendum of 2026-12-13):
@@ -17,21 +14,32 @@ const CAPS_MIDDLE = 0.355;
 export function InlineIcon({
   name,
   variant,
+  text,
   color,
   cap = CHROME_MAX_SCALE,
+  after = false,
 }: {
   name: IconName;
   variant: TextVariant;
+  /** The words' own size over the variant's (a conversation's words), which already carries the app's text size. */
+  text?: { fontSize: number };
   color?: string;
   /** The text's own cap on the text size (its `maxFontSizeMultiplier`). */
   cap?: number;
+  /** It ends its words instead of leading them: a space that never breaks before it, so it goes with the last one. */
+  after?: boolean;
 }) {
-  const scale = Math.min(useFontScale(), cap);
-  const size = Math.round((variantStyle(variant).fontSize ?? 15) * scale);
+  const { fontScale } = useWindowDimensions();
+  const grown = useFontScale();
+  const scale = Math.min(text ? fontScale : grown, cap, useTextCap() ?? cap);
+  const size = Math.round((text?.fontSize ?? variantStyle(variant).fontSize ?? 15) * scale);
   const drop = size / 2 - CAPS_MIDDLE * size;
   return (
-    <View style={{ width: size + SPACE[1], height: size, transform: [{ translateY: drop }] }}>
-      <Icon name={name} size={size} own {...(color ? { color } : {})} />
-    </View>
+    <>
+      {after ? "\u00a0" : null}
+      <View style={{ width: after ? size : size + SPACE[1], height: size, transform: [{ translateY: drop }] }}>
+        <Icon name={name} size={size} own {...(color ? { color } : {})} />
+      </View>
+    </>
   );
 }

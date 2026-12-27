@@ -13,6 +13,7 @@ import { errorText } from "@agenteschat/client/lib/errors";
 import { fileIcon, formatBytes, isPreviewImage, mediaKindOfArtifact, previewKind } from "@agenteschat/client/lib/files";
 import { formatPercent, keepWhole, relativeTime } from "@agenteschat/client/lib/format";
 import type { OpenTarget } from "@agenteschat/client/lib/notifications";
+import { can } from "@agenteschat/client/lib/permissions";
 import {
   Alert,
   Button,
@@ -27,19 +28,23 @@ import {
   Locked,
   Menu,
   MenuItem,
+  MoreMenu,
 } from "@agenteschat/ui";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { MenuEntries } from "@/components/DesktopMenus";
+import { UploadProgress } from "@/components/drive/DriveUploads";
+import { ErrorState, LoadingList } from "@/components/Loading";
 import { ViewerCommentsButton } from "@/components/live/media/ViewerBits";
 import { ViewerComments } from "@/components/live/media/ViewerComments";
 import { FilePanelContext, openLivePage } from "@/components/live/open";
 import { useOrg } from "@/components/org-context";
 import { PlaceLink } from "@/components/PlaceLink";
 import { useMatchMedia } from "@/hooks/useMatchMedia";
+import { Trans } from "@/i18n/Trans";
 import { copyText, type MenuEntry } from "@/lib/context-menu";
 import { lazyDialog } from "@/lib/lazy-dialog";
 import type { FilePanelPlace } from "@/lib/open-param";
@@ -123,10 +128,12 @@ export function ArtifactViewer({
     toast.show(t("artifacts.saved", { version: saved.version }));
     onVersion(undefined);
   });
+  const [uploadHidden, setUploadHidden] = useState(false);
   const downloads = useArtifactDownload();
   const picker = useFilePicker({
     label: t("files.uploadVersion"),
     onFiles: (files) => {
+      setUploadHidden(false);
       if (a) void uploader.upload(files.slice(0, 1), { artifactId: a.id });
     },
   });
@@ -137,8 +144,9 @@ export function ArtifactViewer({
   const formats = a ? downloads.formats(a.kind) : [];
   // The whole text of what's shown (a text or code file, a document, a page's source), copied in one click.
   const text = a && !editing ? artifactText(a.content) : undefined;
-  // A table is saved whole as a new version; a document is a live file edited on its own page (ADR 0200).
-  const canEditNow = Boolean(a?.canEdit && !old && !editing && a?.kind === "table");
+  // "Edit as spreadsheet" over a table is its one Edit; here only for who may not make files. A document is a live file
+  // edited on its own page (ADR 0200).
+  const canEditNow = Boolean(a?.canEdit && !old && !editing && a?.kind === "table" && !can(org, "upload_files"));
   // A snapshot (a screenshot, a photo) has no versions: no history beside it, no "Enviar nova versão" (ADR 0019).
   const versioned = a?.versioned !== false;
   const canUploadVersion = Boolean(a?.canEdit && !old && a?.kind === "file" && versioned);
@@ -265,15 +273,19 @@ export function ArtifactViewer({
           : []),
       ]
     : [];
-  // The name's menu, as a channel's name opens the channel's: Compartilhar, Copiar link, where it was posted, what
-  // this view adds (before Versões and the trash), Versões, Lixeira.
+  // The ⋯, as a live file's: Copiar link, where it was posted, what this view adds (before Versões and the trash),
+  // Versões, Lixeira. Share is the head's own button, in the menu too on a phone, where the head has no room for it.
   const fileMenu = (file: ArtifactDetail) => {
-    const list = fileEntries(file, { onVersions: openVersions, onDelete: () => remover.ask(file) });
+    const list = fileEntries(file, {
+      onVersions: openVersions,
+      onDelete: () => remover.ask(file),
+      share: sheet,
+    });
     const cut = list.findIndex((e) => e.kind === "separator" || (e.kind === "item" && e.id === "versions"));
     list.splice(cut < 0 ? list.length : cut, 0, ...extras);
     return list;
   };
-  // On the head's right only what is used while looking: the comments and Baixar. The rest is the name's menu.
+  // On the head's right what is used while looking, the comments and Baixar, then Share and the ⋯, as a live file's.
   const actions = a && (
     <>
       {/* A phone's full-screen sheet keeps its own slide and has no room for the zoom group. */}
@@ -355,6 +367,14 @@ export function ArtifactViewer({
           ))}
         </Menu>
       )}
+      {!sheet && a.inDrive !== false && (
+        <Button size="sm" icon="personAdd" onClick={() => fileEntries.share(a)}>
+          {t("share.button")}
+        </Button>
+      )}
+      <MoreMenu label={t("artifacts.more", { title: a.title })} title={t("artifacts.moreShort")}>
+        <MenuEntries entries={fileMenu(a)} />
+      </MoreMenu>
     </>
   );
   /** The viewer's body: the file (with its pins, for a picture, a video or a PDF) and the column beside it. */
@@ -438,11 +458,10 @@ export function ArtifactViewer({
           : undefined
       }
       closeLabel={t("artifacts.close")}
-      className={cx("artifact-sheet", filled && !htmlPage && "artifact-sheet--image")}
+      className="artifact-sheet artifact-sheet--image"
+      // A conversation's head (ADR 0208 amendment): the kind's mark where a channel has its # and a DM its face, who
+      // sent it and where on the line under.
       title={a ? a.title : t("artifacts.loading")}
-      titleMenu={
-        a ? { label: t("artifacts.more", { title: a.title }), items: <MenuEntries entries={fileMenu(a)} /> } : undefined
-      }
       icon={kindIcon ? <KindMark color={markColor(kindIcon)} icon={kindIcon} size={32} /> : undefined}
       subtitle={
         a ? (
@@ -533,6 +552,14 @@ export function ArtifactViewer({
         {remover.dialog}
         {fileEntries.dialog}
         {picker.input}
+        {uploader.queue.length > 0 && !(uploadHidden && uploader.busy) && (
+          <UploadProgress
+            queue={uploader.queue}
+            onHide={() => (uploader.busy ? setUploadHidden(true) : uploader.dismiss())}
+            onCancel={uploader.cancel}
+            onRetry={uploader.retry}
+          />
+        )}
         {over && (
           <Suspense fallback={null}>
             <FilePanel key={over.place.fileId} place={over.place} over={over.box} onClose={() => setOver(null)} />
@@ -604,6 +631,10 @@ function Versions({
         <h3 className="ac-eyebrow">{t("artifacts.history")}</h3>
         <CloseButton label={t("artifacts.closeVersions")} onClick={onClose} />
       </div>
+      {versions.isLoading && <LoadingList count={3} avatar={false} />}
+      {versions.isError && !versions.data && (
+        <ErrorState error={versions.error} onRetry={() => void versions.refetch()} />
+      )}
       <ol>
         {(versions.data ?? []).map((v) => {
           const current = v.version === artifact.shownVersion;

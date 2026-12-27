@@ -7,7 +7,9 @@
   (`listApprovals`'s `ids`); client `api/queries.ts` (`readBoot`, `useBoot`, `unlessBooting`, `seedBoot`,
   `catchUpWorkspace`, `keptLive`, `messagesQuery`, `conversationKept`, `seedCards`, `notifyOncePerFrame`), phone
   `providers/query.ts`; tests `apps/server/test/boot.test.ts`, `compress.test.ts`, `message-cards.test.ts`,
-  `packages/client/test/boot.test.ts`, `freshness.test.ts`
+  `packages/client/test/boot.test.ts`, `freshness.test.ts`; read ahead: `packages/client/src/api/read-ahead.ts`,
+  `readNews` in `api/queries.ts`, phone `app/(app)/_layout.tsx`, test `packages/client/test/read-ahead.test.ts`; web:
+  `apps/web/src/realtime/catch-up.ts` (`createCatchUp`), test `apps/web/test/web-catch-up.test.tsx`
 
 ## Context
 
@@ -51,3 +53,53 @@ changed, then one request per picture's details and per approval card. And no JS
 - A screen kept mounted under another and not refreshed by its own events shows what it had until it shows again;
   screens that must be current when they come back on top read on focus themselves.
 - A message changed in a conversation no screen kept open is read with the whole page when it opens, as before.
+
+## Addendum (2026-12-23): the phone reads what came before the tap
+
+- The phone loaded five conversations once, as the workspace opened. Something said after that in any of them left its
+  copy without the newest words, and a tap on its row slid in an empty page whose words came all at once, in the middle
+  of the slide. A pointer rests on a row before it clicks, which is when the web reads; a finger doesn't.
+- **The likeliest conversations stay ready** (`useReadAhead`): the twelve unread or latest ones. When a row names a
+  message its copy lacks, that conversation is read in an idle moment, with no list under the finger and no screen
+  sliding. Lines said in a row are one read, two reads go at once, and one conversation is read at most every eight
+  seconds, however much is said in it.
+- **It reads only what is new** (`readNews`), as an open conversation does on a return: the messages `after` its newest
+  one less a minute, added to the page kept here. That page stays marked, because an edit or a reaction on a message it
+  already had isn't among them: the opening shows it at once and reads it whole behind. A conversation with nothing kept,
+  or with more news than a page holds, is read whole. A copy on the device comes first and costs no read.
+- Its words are parsed ahead too, for the first five, so the tap finds them drawn.
+
+## Amendment (2026-12-23): a list with nothing kept waits for the read too
+
+On a first visit nothing is kept, so every list was asked for on its own while the boot read brought it. Such a list's
+read now is its part of the boot read on its way (`bootFirst`), and it asks for itself only when that part, or the
+whole read, failed, or when the read left over three seconds ago: a server that doesn't answer is asked again the moment
+the person asks. A list that is read again because something changed asks at once, as before. The boot read leaves
+after what the page opening in the same turn asks for, so a conversation's messages go first.
+
+## Amendment (2026-12-26): the web catches up in order
+
+Every restart of the server ends everyone's socket, and each browser tab, hidden ones too, then read again all it had on
+screen in one moment, ahead of whatever the person opened. A tab's panels are in sight all along, so they can't wait to
+be shown again as the phone's screens do. The web still reads every query on screen, each by its own rules and not
+through the boot read; only when, and how many at once, changes (`createCatchUp`):
+
+1. **First**, six at a time: the open conversation (its messages, members, follow-ups, thread lines and cards; its news
+   wait for its reads under way, so none is left for later, when a second gap may fall), what may wait on the person
+   (the inbox, missions to decide, asks to talk, an agent asking for help on its screen, requests to join, a live call,
+   the open task's comments, a computer being set up), the sidebar's lists and `me`.
+2. **The rest** from a random moment 5 to 30 seconds later, three at a time. A read out for three seconds gives its place
+   to the next one. Within a minute of the tab being shown, or of its network coming back, there is no such wait: few
+   tabs share that moment.
+3. At its turn a query still on screen is read whatever its mark says, because an event's change clears the mark without
+   a read; one no longer on screen stays marked, whatever events change, until it shows and reads. One asked for since
+   the catch-up began and answered isn't read again. A new gap starts over. What a change of the person's writes or
+   stops while it is on its way is read once that change is over, and whole: refused, it puts back what was there, which
+   may be older than the gap.
+4. After a short gap only what is on screen is marked, and not the conversation's page of a tab in sight, which asks
+   only for what is new (`keptLive`). An edit, a reaction or a deletion further up made during a short gap stays unseen
+   until that page is read whole. After a long gap everything is marked, and stays so until it is read.
+5. **A hidden tab** marks (its conversation's page too, or messages heard until it shows would hide the hole the gap
+   left before them), and reads only the lists its title and the app's badge count (channels, direct messages, the
+   inbox's count), late as in 2; its open conversation, confirmed again, reads its news when the tab shows, so they come
+   one request later than if the hidden tab had read them. Then the rest is read as in 1 and 2, with no wait.

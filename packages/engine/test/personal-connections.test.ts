@@ -42,6 +42,7 @@ import {
   getAgentAccess,
   getAgentMail,
   getRun,
+  grantScopes,
   insertMessage,
   insertMessageWithRuns,
   listAgentScopes,
@@ -78,6 +79,7 @@ import {
   type ToolContext,
   takeConnectionOffAgent,
   takeOverRoutine,
+  type UnlistedWhy,
   updateAgent,
   updateOrgSettings,
   updateRoutine,
@@ -85,7 +87,7 @@ import {
 } from "../src";
 import { dispatchMentions } from "../src/dispatch";
 import { operatorReveal } from "../src/operator-reveal";
-import { creatorMayUse } from "../src/personal-use";
+import { creatorMayUse, personalLostNote } from "../src/personal-use";
 import { addMember, type Fixture, SECRET, setup } from "./fixtures";
 import { routineDeps } from "./routine-fixtures";
 
@@ -309,6 +311,26 @@ describe("a personal connection serves only its own person, as a personal Vault 
     expect(await names(source, await runOf(f.agent.id, null))).toEqual([]);
   });
 
+  test("in its person's run, a sign-in that stopped working says so and who fixes it; in anyone else's, nothing", async () => {
+    const { walter, bia, mine, source } = await walterWithLinear();
+    await f.db.update(schema.agents).set({ audienceMode: "everyone" }).where(eq(schema.agents.id, f.agent.id));
+    await f.db
+      .update(schema.connectorConnections)
+      .set({ status: "needs_reconnect" })
+      .where(eq(schema.connectorConnections.id, mine.id));
+    const said = async (author: string) => {
+      const unlisted = new Map<string, UnlistedWhy>();
+      const ctx = await runOf(f.agent.id, author);
+      await source.tools({ ...ctx, unlistedConnection: (id, why) => unlisted.set(id, why) });
+      return pendingConnectors(f.db, f.org.id, new Set(), { agentId: f.agent.id, unlisted });
+    };
+    const [linear, ...rest] = await said(walter.id);
+    expect(rest).toEqual([]);
+    expect(linear?.reason).toContain("the connection of the person you work for here");
+    expect(linear?.reason).toContain("its sign-in stopped working; ask them to reconnect it");
+    expect(await said(bia.id)).toEqual([]);
+  });
+
   test("a teammate the agent answers directly gets nothing of it, nor does an admin", async () => {
     const { walter, bia, mine, source } = await walterWithLinear();
     // Walter opens `@dev` to everyone: Bia and the owner talk to it, and still nothing of his Linear reaches them.
@@ -402,6 +424,21 @@ describe("a personal connection serves only its own person, as a personal Vault 
       output: { isError: true, content: expect.stringContaining("stopped being available in this run") },
     });
     expect(linear.calls).toEqual(["list_issues"]);
+    // A connector of ours whose id has a hyphen: its tools' names have none.
+    const [ads] = await f.db
+      .insert(schema.connectorConnections)
+      .values({
+        orgId: f.org.id,
+        connector: "meta-ads",
+        toolPrefix: "meta-ads",
+        label: "Meta Ads",
+        serverUrl: "https://graph.facebook.com",
+        authType: "oauth",
+        ownerUserId: walter.id,
+      })
+      .returning();
+    await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: ads?.id ?? "", scope: "connector:*" }]);
+    expect(await personalLostNote(ctx, "meta_ads_list_campaigns")).toStartWith("Meta Ads is the own connection");
   });
 
   /** Walter asks `@dev` in #general, which answers everyone; Bia is there too. */
@@ -888,6 +925,14 @@ describe("routines that wait on a person's connection", () => {
       trigger: { type: "connector", connectionId: ms.id, event },
     });
     expect(made).toBe(1);
+    // Nor does anyone else say where it reports what it hears there.
+    await f.db
+      .insert(schema.channelMembers)
+      .values({ orgId: f.org.id, channelId: f.general.id, userId: walter.id })
+      .onConflictDoNothing();
+    await expect(
+      updateRoutine(deps, f.owner.id, f.org.id, routine.id, { target: { type: "channel", channelId: f.general.id } }),
+    ).rejects.toMatchObject({ code: "routine.act_take_over" });
     const copy = await duplicateRoutine(deps, f.owner.id, f.org.id, routine.id);
     expect(copy.active).toBe(false);
     await expect(updateRoutine(deps, f.owner.id, f.org.id, copy.id, { active: true })).rejects.toMatchObject({
@@ -1218,7 +1263,7 @@ describe("what the team's paths never name nor hand out", () => {
     expect(byWalter.personal).toEqual(["Walter Linear", `connector:${mine.id}`]);
     expect(byWalter.choices.join()).not.toContain(mine.id);
     expect((await resolveApps(f.db, f.org.id, ["Walter Linear"], f.owner.id)).personal).toEqual([]);
-    expect(await pendingConnectors(f.db, f.org.id, new Set())).toEqual([]);
+    expect(await pendingConnectors(f.db, f.org.id, new Set(), { agentId: ops.id })).toEqual([]);
     const missing = await missingPermissions({ db: f.db, orgId: f.org.id, agentId: ops.id });
     expect(missing.map((m) => m.connectionId)).not.toContain(mine.id);
     // propose_agent tells the agent what it may name; an unknown channel makes it say all of it.

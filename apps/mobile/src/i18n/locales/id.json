@@ -18,7 +18,7 @@
     "social": {
       "failed": "Belum bisa memasukkanmu sekarang. Coba lagi.",
       "unfinished": "Proses masuk tidak selesai. Coba lagi atau pakai emailmu.",
-      "scanLead": "Di komputer tempat kamu sudah masuk, buka Akunmu › Buka di perangkat lain › Ponsel."
+      "scanLead": "Di komputer tempat kamu sudah masuk, klik namamu lalu pilih Buka di perangkat lain › Ponsel."
     },
     "errors": {
       "network": "Tidak ada koneksi. Periksa internet lalu coba lagi.",
@@ -27,8 +27,8 @@
     },
     "flow": {
       "email": "Apa alamat emailmu?",
-      "ownerElsewhere": "Kamu memasang server ini di komputermu? Buka agentes.chat di sana, masuk ke Akunmu › Buka di perangkat lain › Ponsel, lalu pindai kodenya.",
-      "noPasswordScan": "Di perangkat tempat kamu sudah masuk, buka Akunmu › Buka di perangkat lain › Ponsel, lalu pindai kodenya.",
+      "ownerElsewhere": "Kamu memasang server ini di komputermu? Di sana, klik namamu, pilih Buka di perangkat lain › Ponsel, lalu pindai kodenya.",
+      "noPasswordScan": "Di komputer tempat kamu sudah masuk, klik namamu, pilih Buka di perangkat lain › Ponsel, lalu pindai kodenya.",
       "emailUp": "Buat akunmu",
       "emailUpLead": "Mulai dengan emailmu.",
       "signUp": "Tim memanggilmu apa?"
@@ -60,6 +60,8 @@
       "menuGetSub": "Di komputermu atau di server",
       "now": "Sekarang di {{host}}",
       "invalid": "Periksa alamatnya, misalnya agentes.example.com.",
+      "needsHttps": "Aplikasi hanya terhubung lewat https, sedangkan {{host}} memakai http. Aktifkan HTTPS di server (penyiapan melakukannya dengan Tailscale), lalu ketik alamat https:// yang ditampilkannya atau pindai kode QR-nya.",
+      "localNoHttps": "Kami tidak bisa menjangkau {{host}} lewat https. Aplikasi hanya terhubung lewat https: aktifkan HTTPS di server (penyiapan melakukannya dengan Tailscale), lalu gunakan alamat https:// yang ditampilkannya.",
       "unreachable": "Kami tidak bisa menjangkau {{host}}. Periksa alamat dan koneksimu, lalu coba lagi.",
       "unreachableTailscale": "Kami tidak bisa menjangkau {{host}}. Server ini ada di Tailscale: buka aplikasi Tailscale, hubungkan, lalu coba lagi. Sudah terhubung? Komputer servernya mungkin sedang tidur atau aplikasinya ditutup.",
       "certificate": "Sertifikat {{host}} tidak valid. Hubungi orang yang mengelola server.",
@@ -90,6 +92,7 @@
       "hint": "Arahkan ke kode QR di komputer",
       "typeAddress": "Ketik alamatnya",
       "notOurs": "Kode QR ini bukan dari server agentes.chat.",
+      "needsHttps": "Kode ini membuka {{host}} lewat http. Aplikasi hanya terhubung lewat https: aktifkan HTTPS di server dan pindai kode barunya.",
       "cameraTitle": "Pakai kamera",
       "cameraText": "Kamera hanya dipakai untuk membaca kode QR.",
       "allow": "Izinkan kamera",
@@ -163,8 +166,5 @@
   },
   "search": {
     "placeholder": "Cari"
-  },
-  "picker": {
-    "none": "Tidak ada yang cocok dengan “{{text}}”."
   }
 }

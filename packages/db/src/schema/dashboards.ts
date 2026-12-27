@@ -147,6 +147,13 @@ export const dashboardWidgets = pgTable(
     alertCondition: text().notNull().default(""),
     /** Who hears its alerts: whoever turned them on or last changed the condition. */
     alertUserId: text().references(() => users.id, { onDelete: "set null" }),
+    /**
+     * Who wrote `prompt`: one person, or more once a change someone else asked was folded in (ADR 0135, addendum).
+     * Empty: words nobody can be named for alone, which count as someone else's.
+     */
+    promptBy: text().array(),
+    /** Who wrote `alertCondition`; null with a condition: as an empty `promptBy`. */
+    alertBy: text(),
     routineId: uuid().references(() => routines.id, { onDelete: "set null" }),
     /** `building` | `ok` | `updating` | `failed`. */
     status: text().notNull().default("building"),
@@ -162,6 +169,13 @@ export const dashboardWidgets = pgTable(
     lastAlertAt: timestamp({ withTimezone: true }),
     /** A person named it (on create, on confirm or with Rename): its agent never renames it (ADR 0135 §17). */
     titleSetByUser: boolean().notNull().default(false),
+    /**
+     * How it is drawn (ADR 0324): `{ ground, voice, texture }` from the closed lists of `@agenteschat/ui/widgets/look`;
+     * null for the standard look.
+     */
+    look: jsonb().$type<Record<string, unknown>>(),
+    /** A person set or cleared its look: its agent never changes it again (ADR 0324 §2). */
+    lookSetByUser: boolean().notNull().default(false),
     /**
      * A test of a widget not made yet ("Test" in New widget, ADR 0135 §16): on no board's list, seen only by its
      * creator, its routine never scheduled; confirmed (moved onto a board) or deleted within a day.
@@ -207,6 +221,10 @@ export const dashboardWidgetUpdates = pgTable(
     failureCode: text(),
     /** A person's change request this update answered. */
     change: text(),
+    /** Who pressed a custom widget's button or ticked its checklist (ADR 0324 §5); null for an agent's update. */
+    pressedByUserId: text().references(() => users.id, { onDelete: "set null" }),
+    /** What they pressed: a button (its label), or a checklist's item (its text) and whether it is ticked now. */
+    press: jsonb().$type<{ button: string } | { check: string; done: boolean }>(),
     costNanoUsd: bigint({ mode: "number" }).notNull().default(0),
     tokens: integer().notNull().default(0),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),

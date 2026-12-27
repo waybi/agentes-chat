@@ -1,7 +1,7 @@
 import { and, asc, type Executor, eq, gt, isNull, ne, schema, sql } from "@agenteschat/db";
-import { cutText } from "./format";
+import { cutText, trimEdges } from "./format";
 import type { Message } from "./messages";
-import { runState } from "./run-state";
+import { runColumns, runState } from "./run-state";
 import type { AgentRun } from "./runs";
 import type { ToolDefinition, ToolSource } from "./tools/types";
 
@@ -112,19 +112,40 @@ export const wokenToGoOn = (
 export const WHY_GOING_ON =
   "# Why you were called\nWork came back (the current message), and the agent that did it already posted it to the people here. Nobody asked you anything new: do the step of your own it leaves, with your tools (check it, pass it on to the agent whose part needs it, the next stage you lead). Call pass when it leaves none.";
 
+/** A person's 👍 on a question of its own woke the run (`go-ahead.ts`). */
+export const wokenByThumbsUp = (trigger: Pick<Message, "meta"> | null | undefined) =>
+  (trigger?.meta?.notice as { kind?: unknown } | undefined)?.kind === "thumbs_up";
+
+/** The prompt block of a run a 👍 woke (`wokenByThumbsUp`). */
+export const WHY_THUMBS_UP =
+  "# Why you were called\nA person reacted 👍 to a question you asked them. When you had proposed something, it is their go: do it and tell them. Call pass only when you had proposed nothing.";
+
 export interface ReplyPolicy {
   /** Nobody called it by name: it may end without a message (`pass`, an empty or sentinel-only answer). */
   mayPass: boolean;
   /** Background work (`agent_runs.background`): its final answer is never posted (`closeRoutineRun`). */
   background: boolean;
+  /** Messages passed on to a background work that ended (`passedOnAsks`): it may pass only once each has an answer. */
+  asks?: string[];
+}
+
+/** The prompt block of a run woken to answer what was passed on to its ended background work (`passedOnAsks`). */
+export const WHY_PASSED_ON =
+  "# Why you were called\nYour background work ended, and people's messages were passed on to it while it ran: the current message quotes each one with its id. Address what is still open in one reply here. Do not repeat the report. For each request, do what it asks and say what came of it, start the work it needs, or say you won't and why. pass is refused until each has your answer.";
+
+/** The ids of the messages a `work_follow_up` notice quotes (`followUpWork`); none for any other trigger. */
+export function passedOnAsks(trigger: Pick<Message, "meta"> | null | undefined): string[] {
+  const notice = trigger?.meta?.notice as { kind?: unknown; refs?: { asks?: unknown } } | undefined;
+  if (notice?.kind !== "work_follow_up" || typeof notice.refs?.asks !== "string") return [];
+  return notice.refs.asks.split(",").filter(Boolean);
 }
 
 /**
  * Notices that only inform the agent (ADR 0053 §10): another agent's note, the late result of a wait it
  * stopped waiting on, its own fast reply, its own follow-up coming due, what happened on GitHub (it answers there),
  * a check that failed on its code session's branch (a push since may have fixed it, ADR 0215), the asks its ended
- * background work took on (the work may have done them), a newcomer it may welcome (`member_joined`). The run one of
- * them wakes may stay quiet.
+ * background work took on (the work may have done them), a newcomer it may welcome (`member_joined`), a 👍 on its
+ * question, which may be only a thanks (`thumbs_up`). The run one of them wakes may stay quiet.
  */
 const INFORMING_NOTICES: ReadonlySet<string> = new Set([
   "channel_work",
@@ -136,6 +157,7 @@ const INFORMING_NOTICES: ReadonlySet<string> = new Set([
   "github_check",
   "work_follow_up",
   "member_joined",
+  "thumbs_up",
 ]);
 
 /**
@@ -155,6 +177,18 @@ export function replyPolicyFor(
   run: Pick<AgentRun, "agentId" | "trigger" | "background" | "hop">,
   trigger: (Pick<Message, "authorType" | "meta"> & { authorAgentId?: string | null }) | null | undefined,
   options: { followUp?: boolean; answerOwed?: boolean; catchUp?: boolean; moot?: boolean } = {},
+): ReplyPolicy {
+  const policy = whoAnswers(run, trigger, options);
+  // A moot request (`withMootRequest`): its own newer run took the conversation over and answers the person, so owing
+  // the asks here too would answer them twice.
+  const asks = policy.mayPass && !options.moot ? passedOnAsks(trigger) : [];
+  return asks.length > 0 ? { ...policy, asks } : policy;
+}
+
+function whoAnswers(
+  run: Pick<AgentRun, "agentId" | "trigger" | "background" | "hop">,
+  trigger: (Pick<Message, "authorType" | "meta"> & { authorAgentId?: string | null }) | null | undefined,
+  options: { followUp?: boolean; answerOwed?: boolean; catchUp?: boolean; moot?: boolean },
 ): ReplyPolicy {
   if (run.background) return { mayPass: false, background: true };
   if (options.answerOwed) return { mayPass: false, background: false };
@@ -244,8 +278,8 @@ export async function routedAsFollowUp(db: Executor, run: Pick<AgentRun, "id" | 
 // ── The sentinel ─────────────────────────────────────────────────────────────
 
 /** Marks and punctuation a model wraps the word in: `NO_REPLY`, **NO_REPLY**, "NO_REPLY.", [NO_REPLY]. */
-const EDGE = /^[\s`*_~"'“”‘’()[\]{}<>.,!?:;#|-]+|[\s`*_~"'“”‘’()[\]{}<>.,!?:;#|-]+$/g;
-const core = (s: string) => s.replace(EDGE, "");
+const EDGE = /[\s`*_~"'“”‘’()[\]{}<>.,!?:;#|-]/;
+const core = (s: string) => trimEdges(s, (c) => EDGE.test(c));
 /** The word alone, in any case and spelling the models use (not "No reply.", which is a real answer). */
 const WORD = /^no[_-]?reply$/i;
 const MARKS = "`*_~\"'“”‘’()\\[\\]<>";
@@ -333,6 +367,10 @@ export function endsWithSentinel(text: string) {
  * without a message (a step keeps the reason; `agent.passed`).
  */
 export function createPassToolSource(): ToolSource {
+  const passed = (input: Record<string, unknown>) => ({
+    content: "Passed: nothing is posted. End your turn now without any text.",
+    data: { passed: { reason: typeof input.reason === "string" ? cutText(input.reason.trim(), 300) : "" } },
+  });
   const tool: ToolDefinition = {
     name: PASS_TOOL,
     description:
@@ -340,20 +378,38 @@ export function createPassToolSource(): ToolSource {
     scope: "",
     inputSchema: {
       type: "object",
-      properties: { reason: { type: "string", maxLength: 300 } },
+      properties: {
+        reason: { type: "string", maxLength: 300 },
+        answered: {
+          type: "array",
+          items: { type: "string" },
+          description:
+            "Only after a background work's end brought you messages passed on to it: the id of each one you answered in this conversation.",
+        },
+      },
       additionalProperties: false,
     },
     describe: () => ({ title: "Stay quiet" }),
     async execute(input, ctx) {
       const policy = await loadReplyPolicy(ctx.db, ctx.orgId, ctx.runId);
       if (!policy?.mayPass) {
+        // Loaded late: `run-inbox.ts` imports this module.
+        const { askTakenBack } = await import("./run-inbox");
+        const [run] = await ctx.db.select(runColumns).from(agentRuns).where(eq(agentRuns.id, ctx.runId));
+        if (run && (await askTakenBack(ctx.db, run))) return passed(input);
         return { content: "You were addressed directly: answer the person instead.", isError: true };
       }
-      const reason = typeof input.reason === "string" ? cutText(input.reason.trim(), 300) : "";
-      return {
-        content: "Passed: nothing is posted. End your turn now without any text.",
-        data: { passed: { reason } },
-      };
+      const owed = policy.asks ?? [];
+      if (owed.length > 0) {
+        const named = new Set(Array.isArray(input.answered) ? input.answered : []);
+        const open = owed.filter((id) => !named.has(id));
+        if (open.length > 0 || !(await postedInRun(ctx.db, ctx.orgId, ctx.runId)))
+          return {
+            content: `Not passed: ${open.length > 0 ? `these messages passed on to your background work have no answer from you yet: ${open.join(", ")}` : "you haven't posted an answer in this conversation yet"}. Answer each one here (do it and say what came of it, start the work it needs, or say you won't and why), then call pass naming every one of them in answered, or end with your reply.`,
+            isError: true,
+          };
+      }
+      return passed(input);
     },
   };
   return {
@@ -361,6 +417,16 @@ export function createPassToolSource(): ToolSource {
     tools: async (ctx) =>
       (await loadReplyPolicy(ctx.db, ctx.orgId, ctx.runId).catch(() => null))?.listsPass ? [tool] : [],
   };
+}
+
+/** Whether the run posted a message of its own (`post_message`, a card, a task it started). */
+async function postedInRun(db: Executor, orgId: string, runId: string) {
+  const [row] = await db
+    .select({ id: messages.id })
+    .from(messages)
+    .where(and(eq(messages.orgId, orgId), eq(messages.agentRunId, runId), isNull(messages.deletedAt)))
+    .limit(1);
+  return Boolean(row);
 }
 
 // ── Others already answered ──────────────────────────────────────────────────

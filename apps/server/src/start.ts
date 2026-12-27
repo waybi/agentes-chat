@@ -4,10 +4,13 @@ import { join, resolve } from "node:path";
 import {
   type Adapters,
   backfillFoldedSearch,
+  createAgentMail,
   createBitwardenSource,
+  createCaptchaSolverRegistry,
   createComposioClient,
   createComposioMailConnector,
   createDiskBlobStore,
+  createDomainDns,
   createErrorReporter,
   createGiphyGifs,
   createImapConnectionTester,
@@ -44,6 +47,7 @@ import {
   type WebPushSender,
 } from "@agenteschat/adapters";
 import {
+  agentMailOf,
   type Config,
   ConfigError,
   composioAuthConfigs,
@@ -57,13 +61,14 @@ import {
   type Database,
   type DatabaseHandle,
   ensureMessagePartitions,
+  eq,
   MigrationMismatchError,
+  schema,
 } from "@agenteschat/db";
 import {
   APP_JOB_KINDS,
   adoptRestoredOperatorEvents,
   allowOutbound,
-  allowPrivateOutbound,
   allowsPrivateEndpoints,
   backfillMemoryTrust,
   composioUsageHook,
@@ -87,6 +92,8 @@ import {
   isAgentesCloud,
   isBlockedAddress,
   laneLimits,
+  listHosts,
+  loadManagedCaptchaPolicy,
   memoryBudget,
   meterComposio,
   moveIssueComments,
@@ -95,6 +102,7 @@ import {
   publicHostAddress,
   publicHttpsFetch,
   queueEmbeddingBackfill,
+  recordOldForwards,
   relayCredentials,
   resolveHostDns,
   retireHostTokens,
@@ -102,6 +110,7 @@ import {
   STARTUP_RAMP_MS,
   SURFACE_PREFIX,
   serverLending,
+  setAgentMailServer,
   setApprovalWording,
   setFontsDir,
   setMessageLinkBase,
@@ -109,18 +118,24 @@ import {
   setRestrictionNotices,
   setServerLending,
   setServerStartedAt,
-  setSurface,
+  setSurfaces,
   setWakeAtRunStart,
   setWorkspaceComputers,
   shareCacheInvalidations,
-  surfaceFromConfig,
+  shareCallAgents,
   surfaceRoomFiles,
+  surfacesFromConfig,
   vapidKeys,
   vapidSubject,
   widenDmHowTos,
 } from "@agenteschat/engine";
 import { type AgentesModule, type Edition, type ModuleContext, resolveAdapters } from "@agenteschat/modules";
-import { createModelProviders, enableOpenRouterModels } from "@agenteschat/providers";
+import {
+  createModelProviders,
+  embeddingFallbackRefusal,
+  enableModelFeeds,
+  enableOpenRouterModels,
+} from "@agenteschat/providers";
 import { DRIVE_FILE_BYTES } from "@agenteschat/tokens/files";
 import { createApp } from "./app";
 import { approvalWording } from "./approval-words";
@@ -130,6 +145,7 @@ import { buildEngine } from "./engine";
 import { watchEventLoopLag } from "./event-loop-lag";
 import { startFreezeWatch } from "./freeze-watch";
 import { trustPeer } from "./http/client-ip";
+import { isContentHost } from "./http/content-host";
 import { checkHumanCheckAtBoot, createHumanCheck } from "./http/human-check";
 import { loopbackCookies, withLoopbackCookies } from "./http/loopback-cookies";
 import { nativeHostGuard } from "./http/native-hosts";
@@ -154,11 +170,16 @@ import { type BootTask, startWorkers } from "./workers";
 
 /** On SIGTERM, how long runs in progress get to finish before they are handed to the next instance. */
 const RUN_DRAIN_MS = 20_000;
+/** The same in the desktop app: no other instance serves meanwhile, and the person waits for the app to reopen. */
+const DESKTOP_RUN_DRAIN_MS = 2_000;
 /** How long the other jobs running here get at least (as long as the runs take, if longer) before they go back. */
 const JOB_DRAIN_MS = 5_000;
 
 /** How long the `agentes` tool calls of computers' tasks still running here get at least to store their answers. */
 const MCP_DRAIN_MS = 5_000;
+
+/** With links handed over (`SHUTDOWN_HANDOVER_MS`), how long a proxy's health check, one a second, gets to see the 503. */
+const PROXY_NOTICE_MS = 2_000;
 
 /** How long error reports still on their way get before the process exits. */
 const EXIT_FLUSH_MS = 2_000;
@@ -189,7 +210,7 @@ export function applyBootSwitches(config: Config) {
   setMessageLinkBase(config.PUBLIC_URL);
   // The operator API's events feed records only while that API is on (ADR 0056).
   enableOperatorEvents(Boolean(config.OPERATOR_API_TOKEN));
-  setSurface(surfaceFromConfig(config));
+  setSurfaces(surfacesFromConfig(config).map((s) => s.surface));
   // What the server itself says of an approval (a push, an outside chat surface) reads as the apps' cards do.
   setApprovalWording(approvalWording);
   // Where each workspace gets its own computer, the computers people bring are targets, never agents' homes.
@@ -314,6 +335,7 @@ async function boot(
   // The GIPHY key its owner may add in Settings (ADR 0091, amended 2026-10-31), made below once modules had their
   // say on the key wrappers; the GIF provider asks it on every call.
   let gifKey: GifKey | null = null;
+  const agentMail = agentMailOf(config);
   const defaults: Adapters = {
     search: createPostgresSearchResolver(database.db),
     // PGlite (native mode) is one process: nothing to tell other replicas. A break in delivery stops every app's live
@@ -357,9 +379,25 @@ async function boot(
       database.db,
       meterComposio({ db: database.db, cap: config.COMPOSIO_CALLS_PER_MONTH, pubsub: () => resolved?.pubsub }),
     ),
+    agentMail: agentMail && createAgentMail(agentMail),
     // People's Postgres databases for agents (ADR 0039): always on; every connection is checked and read-only.
     databases: createPostgresDatabaseDriver(),
     humanCheck: createHumanCheck(config, { log }),
+    captchaRegistry: createCaptchaSolverRegistry({
+      ninetileApiKey: config.NINETILE_API_KEY,
+      capmonsterApiKey: config.CAPMONSTER_API_KEY,
+      imagetyperzApiKey: config.IMAGETYPERZ_API_KEY,
+      ...(config.CAPTCHA_SOLVER_URL && config.CAPTCHA_SOLVER_API_KEY
+        ? {
+            custom: {
+              id: "managed",
+              url: config.CAPTCHA_SOLVER_URL,
+              apiKey: config.CAPTCHA_SOLVER_API_KEY,
+              maxChargeNanoUsd: config.CAPTCHA_SOLVER_MAX_CHARGE_NANO_USD,
+            },
+          }
+        : {}),
+    }),
     // GIFs in chat (ADR 0091), only with a key: without one nothing reaches GIPHY and the app shows no GIFs.
     gifs: gifProvider(config, () => gifKey?.key() ?? null),
     // The Vault's external sources (ADR 0144): nothing reaches them until a person connects one. A self-hosted
@@ -387,6 +425,7 @@ async function boot(
   log.info("mail for agents", {
     composio: Boolean(defaults.mail?.composio),
     imap: Boolean(defaults.mail?.imap),
+    addresses: agentMail?.domain ?? "off",
   });
   log.info("browser push", defaults.webPush ? { webPush: "on", contact: vapidSubject(config) } : { webPush: "off" });
   log.info("phone push", pushModes);
@@ -464,9 +503,6 @@ async function boot(
   }
   const ctx: ModuleContext = { ...base, adapters };
 
-  // Addresses a workspace names (custom MCP servers, its own bucket, pages agents read) are pinned to public ones at
-  // every request, except where the operator lets workspaces reach this server's network.
-  allowPrivateOutbound(allowsPrivateEndpoints(config));
   // ADR 0237: people's computers lend their internet to this server's own computer and its reads of web pages, except
   // where a provisioner makes the workspaces' computers (the Cloud), which borrow alone.
   setServerLending(config.MACHINE_PROVISIONING !== "external");
@@ -481,11 +517,20 @@ async function boot(
   setServerStartedAt();
   // A write in any process (the app, a worker) clears what every process cached of it.
   shareCacheInvalidations(adapters.pubsub);
+  shareCallAgents(adapters.pubsub);
   // OpenRouter's public model list (ADR 0087): read only while a workspace has an OpenRouter key.
   enableOpenRouterModels(fetch);
+  // Public model price lists (`MODEL_FEEDS`): a new model runs on the platform key once its prices agree.
+  enableModelFeeds(config.MODEL_FEEDS === "on" ? fetch : null);
   // Each workspace key's own model list (openai, anthropic, gemini, deepseek, moonshot), read at most hourly per key.
   enableModelListing({ keyWrappers: () => [adapters.keyWrapper], fetch, endpointFetch });
   applyBootSwitches(config);
+  const ownDomains = {
+    orgs: agentMail?.ownDomainOrgs ?? [],
+    appHost: new URL(config.PUBLIC_URL).hostname,
+    dns: createDomainDns(isBlockedAddress),
+  };
+  setAgentMailServer(adapters.agentMail ?? null, agentMail?.onlyOrgs, ownDomains, agentMail?.newAddresses);
   enableAccountContacts(config.PUBLIC_URL, adapters.email);
   // Product analytics: queued only with a collector to send it to.
   enableProductEvents(Boolean(adapters.productAnalytics));
@@ -513,8 +558,13 @@ async function boot(
   if (missing.length > 0) {
     log.warn("emails' pictures not found: they won't show", { dir: join(webDir, "email"), missing });
   }
+  if (config.DRIVE_PUBLIC_URL)
+    for (const { host } of await listHosts(database.db))
+      if (isContentHost(config, new Request(`https://${host}/`)))
+        log.warn("this registered host no longer opens: it is under DRIVE_PUBLIC_URL's address", { host });
   // Websites' icons (ADR 0278 §9): one memory for the routes, the messages and the daily look.
   const siteIcons = createSiteIcons({ db: database.db, log });
+  await loadManagedCaptchaPolicy(database.db, config.CAPTCHA_BLOCKED_DOMAINS);
   const engine = buildEngine({
     siteIcons,
     db: database.db,
@@ -524,7 +574,18 @@ async function boot(
     onTiming: (name, ms, attrs) => log.info("latency", { metric: name, ms, ...attrs }),
     onRunProfile: (p) => {
       log.debug("run profile", { ...p });
-      void reportRunProfile(errors, p, async (id) => (await engine.machineHub.status(id))?.protocol).catch(() => {});
+      void reportRunProfile(
+        errors,
+        p,
+        async (id) => (await engine.machineHub.status(id))?.protocol,
+        async (runId) =>
+          (
+            await database.db
+              .select({ cli: schema.agentRuns.cli })
+              .from(schema.agentRuns)
+              .where(eq(schema.agentRuns.id, runId))
+          )[0]?.cli,
+      ).catch(() => {});
     },
     emailArt,
     log,
@@ -542,6 +603,14 @@ async function boot(
     const missing = config.EMBEDDINGS_PROVIDER === "voyage" ? "VOYAGE_API_KEY" : "EMBEDDINGS_URL";
     log.warn("search goes on words alone", {
       because: `EMBEDDINGS_PROVIDER=${config.EMBEDDINGS_PROVIDER} needs ${missing}`,
+    });
+  }
+  if (config.EMBEDDINGS_FALLBACK_URL && !vectors?.fallback) {
+    log.warn("no second embeddings server", {
+      because:
+        (config.EMBEDDINGS_PROVIDER === "openai" &&
+          embeddingFallbackRefusal(config.EMBEDDING_MODEL, config.EMBEDDINGS_FALLBACK_MODEL)) ||
+        "EMBEDDINGS_FALLBACK_URL needs EMBEDDINGS_PROVIDER=openai and EMBEDDINGS_URL",
     });
   }
   // Off the boot path, in the process that does the database's sweeps (`BootTask`).
@@ -631,9 +700,24 @@ async function boot(
         if (renamed > 0) log.info("computers named after their model and owner", { renamed });
       },
     },
-    // Search's stored folded words for rows from before migration 0443. Last: on a big database it takes a while.
+    // Messages forwarded before `message_forwards` follow the delete of their original too (ADR 0336). By then no
+    // process from before it forwards any.
     {
-      name: "search-fold-tsv",
+      name: "message-forwards",
+      once: true,
+      run: async () => {
+        const recorded = await recordOldForwards({
+          db: database.db,
+          pubsub: adapters.pubsub,
+          artifacts: engine.artifacts,
+        });
+        if (recorded > 0) log.info("forwarded messages tied to their originals", { recorded });
+      },
+    },
+    // Search's stored folded words for rows from before migration 0443, then the index they replace dropped. Last: on a
+    // big database it takes a while. Numbered: databases that recorded an earlier one done still have the index.
+    {
+      name: "search-fold-tsv-3",
       once: true,
       run: async () => {
         const filled = await backfillFoldedSearch(database.db);
@@ -683,6 +767,8 @@ async function boot(
   if (!(await enableSvgRasterizer())) log.warn("svg pictures", { drawn: false, because: "resvg didn't load" });
   const workers = startWorkers({
     db: database.db,
+    // By the signal a deploy sends: the same way out, with its drain and its hand-back.
+    ...(worker && { startOver: () => void process.kill(process.pid, "SIGTERM") }),
     handlers: engine.handlers,
     pubsub: adapters.pubsub,
     context: engine.context,
@@ -693,7 +779,16 @@ async function boot(
     siteIcons,
     approvalDigest: { publicUrl: config.PUBLIC_URL, afterHours: config.APPROVAL_REMINDER_HOURS },
     mail: { deps: engine.mail, pollSeconds: config.MAIL_POLL_SECONDS },
+    ...(adapters.agentMail && {
+      agentMail: { webhookUrl: `${config.PUBLIC_URL.replace(/\/$/, "")}/api/webhooks/agent-mail` },
+    }),
     connectors: engine.connectorDeps,
+    wikiGitSync: {
+      db: database.db,
+      connectors: engine.connectorDeps,
+      wiki: { db: database.db, pubsub: adapters.pubsub },
+      github: { app: () => engine.githubApp.current(), http: engine.githubAccess.http },
+    },
     github: {
       db: database.db,
       github: engine.githubAccess,
@@ -703,6 +798,7 @@ async function boot(
     browserLive: engine.browserLive,
     desktops: engine.desktops,
     machines: engine.machineHub,
+    cliReleases: config.CLI_RELEASES,
     plugins: {
       db: database.db,
       pubsub: adapters.pubsub,
@@ -742,8 +838,10 @@ async function boot(
         ping: database.ping,
         sockets: () => realtime.sockets(),
         limits: {
-          eventLoopMs: config.LOAD_SHED_EVENT_LOOP_MS,
-          dbWaitMs: config.LOAD_SHED_DB_WAIT_MS,
+          // The built-in desktop database (PGlite) runs on this same thread with a single local user: turning away
+          // reads and sockets during its own spikes only makes loading messages and switching accounts stall.
+          eventLoopMs: database.client ? config.LOAD_SHED_EVENT_LOOP_MS : 0,
+          dbWaitMs: database.client ? config.LOAD_SHED_DB_WAIT_MS : 0,
           sockets: config.LOAD_SHED_MAX_SOCKETS,
         },
         log,
@@ -787,6 +885,8 @@ async function boot(
     modules,
     draining: () => stopping,
     overloaded,
+    // One a connection: the pool stays busy, and a write, a computer's link or a job waits for a query or two at most.
+    readsAtOnce: database.client ? config.DATABASE_POOL_MAX : undefined,
     moduleContext: ctx,
     services,
     log,
@@ -823,7 +923,9 @@ async function boot(
   // Native mode (ADR 0265 §5): its own names only, the loopback origin served as itself, and that origin's sign-in
   // cookies named per port, for WebSocket upgrades and data sockets too.
   const addresses = { port: config.PORT, publicUrl: config.PUBLIC_URL };
-  const ownHostAnswer = ownHostsOnly ? nativeHostGuard(addresses) : () => null;
+  const ownHostAnswer = ownHostsOnly
+    ? nativeHostGuard({ ...addresses, contentHost: (req) => isContentHost(config, req) })
+    : () => null;
   const serveApp = (req: Request, srv: Bun.Server<SocketData>) => realtime.fetch(req, srv, (r) => app.fetch(r));
   const serveHere = ownHostsOnly ? withLoopbackCookies(loopbackCookies(addresses), serveApp) : serveApp;
   // A worker answers its health check alone: the image's check reads it, and a deploy waits for it.
@@ -915,11 +1017,12 @@ async function boot(
         sessions: engine.sessions,
         surface: services,
         calls: engine.calls,
+        jev: engine.jevKey,
       });
   if (operator && config.OPERATOR_API_TOKEN) {
     log.info("operator API listening", { url: `http://${config.HOST}:${operator.port}${OPERATOR_API_PREFIX}` });
   }
-  if (operator && config.SURFACE_BRIDGE_TOKEN) {
+  if (operator && surfacesFromConfig(config).length > 0) {
     log.info("chat surface bridge listening", { url: `http://${config.HOST}:${operator.port}${SURFACE_PREFIX}` });
   }
   if (engine.sessions) log.info("session screening on: screens are read while people are in control (ADR 0076)");
@@ -932,13 +1035,15 @@ async function boot(
     log.info("shutting down", { signal });
     // No new jobs, from now on: one started during the delay below would be cut by the drain.
     workers.stop();
-    // The switch is the process's: a server started after this one sets its own.
-    allowPrivateOutbound(false);
+    // The lists are the process's: a server started after this one sets its own.
     allowOutbound();
     setServerLending(false);
     // `/api/health` answers 503 from now on: the proxy's health check takes this instance out before it stops
     // listening, and holds new requests for the next one instead of failing them.
-    if (config.SHUTDOWN_DELAY_MS > 0) await Bun.sleep(config.SHUTDOWN_DELAY_MS);
+    const handOverMs = worker ? 0 : config.SHUTDOWN_HANDOVER_MS;
+    const delayMs = Math.max(config.SHUTDOWN_DELAY_MS, handOverMs > 0 ? PROXY_NOTICE_MS : 0);
+    engine.machineHub.askNoMoreLinks();
+    if (delayMs > 0) await Bun.sleep(delayMs);
     // HTTP stops taking requests (the new deploy serves them). Not awaited: the
     // promise resolves only once every socket is closed, and browser tabs never close theirs.
     telemetry?.stop();
@@ -948,18 +1053,31 @@ async function boot(
     processHealth.stop();
     void server?.stop();
     void operator?.stop();
+    const drainMs =
+      config.SHUTDOWN_RUN_DRAIN_MS ?? (config.INSTALL_MODE === "desktop" ? DESKTOP_RUN_DRAIN_MS : RUN_DRAIN_MS);
+    // One by one, so no computer is away for more than its own dial. The runs go on meanwhile, so this comes out of
+    // their time to finish below. People's apps go one by one too, over all of that time: each reads what is on its
+    // screen again, and all of them at once would fill the next process's database pool.
+    const handingFrom = Date.now();
+    const appsGone = handOverMs > 0 ? realtime.leaveOneByOne(drainMs) : undefined;
+    if (handOverMs > 0) {
+      await engine.machineHub.handOverLinks(handOverMs);
+      realtime.closeWatching();
+    }
+    const handedMs = Date.now() - handingFrom;
     // Runners reconnect to the next instance, and people's desktops and terminals open again there.
     await engine.machineHub.stop();
     engine.streams.stop();
     // People's live files open again on the next instance; what their apps sent that isn't stored yet goes again from
     // their state vectors there. The documents stay here for the agents' tools in the runs still finishing.
     liveSockets.stop();
-    // Runs in progress get up to 20 s to finish; the rest are checkpointed and resume on the next instance. The other
+    // Runs in progress get up to 20 s to finish (`SHUTDOWN_RUN_DRAIN_MS`); the rest are checkpointed and resume on the next instance. The other
     // jobs running here get as long, 5 s at least, then go back to the queue, due at once, instead of waiting out
     // their lease. A task's call cut by the stop is sent again to the next instance, which answers it from what is
-    // stored: the calls still running here get as long too, 5 s at least, to store their answers. All at once, so the
-    // whole stop fits the container's stop grace (40 s in docker-compose.yml).
-    const runs = drainLocalRuns(RUN_DRAIN_MS);
+    // stored: the calls still running here get as long too, 5 s at least, to store their answers. The runs that just let
+    // go get up to 2 s more for their jobs to be written back (`HAND_BACK_MS`). All at once, so the whole stop fits the
+    // container's stop grace (40 s in docker-compose.yml).
+    const runs = drainLocalRuns(Math.max(0, drainMs - handedMs));
     const [interrupted, handed] = await Promise.all([
       runs,
       workers.drain(Promise.all([runs, Bun.sleep(JOB_DRAIN_MS)])).catch((error: unknown) => {
@@ -969,6 +1087,7 @@ async function boot(
         return 0;
       }),
       engine.machineHub.drain(MCP_DRAIN_MS),
+      appsGone,
     ]);
     if (interrupted.length > 0) log.info("runs handed back for the next instance", { runs: interrupted });
     if (handed > 0) log.info("jobs handed back for the next instance", { jobs: handed });
@@ -1006,9 +1125,15 @@ async function boot(
 }
 
 /**
+ * The exit code when the database's migrations don't match this build (another build, or another app on the same
+ * data folder, migrated it): the desktop app reads it to offer a new folder instead of starting again.
+ */
+export const MIGRATION_MISMATCH_EXIT = 6;
+
+/**
  * The database steps of boot, shared with `main.ts migrate`: pending
  * migrations (unless `migrate` is false), then the upcoming `messages`
- * partitions. Exits 1 when the database's migrations don't match this build.
+ * partitions. Exits `MIGRATION_MISMATCH_EXIT` when the database's migrations don't match this build.
  */
 export async function prepareDatabase(database: DatabaseHandle, log: Logger, migrate = true) {
   if (migrate) {
@@ -1023,7 +1148,7 @@ export async function prepareDatabase(database: DatabaseHandle, log: Logger, mig
           error,
         });
         await log.flush(EXIT_FLUSH_MS);
-        process.exit(1);
+        process.exit(MIGRATION_MISMATCH_EXIT);
       }
       throw error;
     }

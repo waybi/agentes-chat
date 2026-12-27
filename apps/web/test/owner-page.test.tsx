@@ -115,7 +115,7 @@ describe("signing in", () => {
     await settle(4);
     expect(heading()).toBe("Esta conta entra pelo app do agentes.chat.");
     expect(document.querySelector(".auth__lead")?.textContent).toBe(
-      "Num dispositivo em que você já entrou, abra Sua conta\u00a0›\u00a0Abrir em outro dispositivo\u00a0›\u00a0Computador.",
+      "Num dispositivo em que você já entrou, clique no seu nome e escolha Abrir em outro dispositivo\u00a0›\u00a0Computador.",
     );
     expect(screen().getByRole("button", { name: "Usar outro e-mail" })).toBeTruthy();
     await click(screen().getByRole("button", { name: "Tem um código?" }));
@@ -152,7 +152,7 @@ describe("Adicionar uma senha (Configurações › Sua conta)", () => {
   test("an account with a password creates a new one instead (ADR 0158), and says what it ends", async () => {
     const state = seedState();
     await yourAccount(state);
-    expect(screen().getByRole("button", { name: /^Perfil/ })).toBeTruthy();
+    expect(screen().getByRole("button", { name: /^Walter/ })).toBeTruthy();
     expect(screen().queryByRole("button", { name: /^Adicionar uma senha/ })).toBeNull();
     await click(screen().getByRole("button", { name: /^Criar uma senha nova/ }));
     await settle(4);

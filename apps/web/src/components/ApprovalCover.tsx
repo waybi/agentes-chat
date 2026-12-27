@@ -31,7 +31,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { LoadingLine } from "@/components/Loading";
+import { ErrorState, LoadingLine } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { usePersonalView } from "@/hooks/usePersonalView";
@@ -42,7 +42,7 @@ import { useToast } from "@/lib/toast";
 const NOBODY = "none";
 
 /**
- * Configurações › Você › Aprovações (ADR 0139): "Quem aprova por mim" (one person, always or only while my status
+ * Configurações › Avançado › Aprovações (ADR 0139): "Quem aprova por mim" (one person, always or only while my status
  * says out, until a day, risky actions off unless turned on), each change saved at once; then the people I approve
  * for, each with "Não quero cobrir". Alone in a personal workspace there is nobody to approve for you: the card waits
  * until someone joins or while a cover is set (ADR 0159). What the right hand does for the person is on its own page,
@@ -61,7 +61,8 @@ export function ApprovalsSection() {
   const rightHand = dir.agents.find(isRightHand);
   const decline = useDeclineApprovalCover(org.id);
   const failed = () => toast.show(t("approvalCover.failed"), "error");
-  if (!covers.data) return covers.isError ? <p className="muted">{t("approvalCover.failed")}</p> : <LoadingLine />;
+  if (!covers.data)
+    return covers.isError ? <ErrorState error={covers.error} onRetry={() => void covers.refetch()} /> : <LoadingLine />;
   const cover = covers.data.cover;
   const save = (patch: Partial<ApprovalCoverInput>) => {
     const next = {
@@ -86,10 +87,9 @@ export function ApprovalsSection() {
   return (
     <>
       {(!solo || cover) && (
-        <Card aria-labelledby="cover-title">
-          <CardHeader id="cover-title" title={t("approvalCover.title")} subtitle={t("approvalCover.subtitle")} />
+        <Card aria-label={t("approvalCover.title")}>
           <SettingRows>
-            <SettingRow id="cover-person" title={t("approvalCover.person")}>
+            <SettingRow id="cover-person" title={t("approvalCover.person")} sub={t("approvalCover.subtitle")}>
               <Select
                 value={coverPerson}
                 onValueChange={(userId) => save({ userId: userId === NOBODY ? "" : userId })}

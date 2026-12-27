@@ -30,7 +30,7 @@
   color: var(--warn);
 }
 .agora-btn__count {
-  font-size: 11px;
+  font-size: var(--text-xs);
   line-height: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -94,7 +94,7 @@
 .agora__none {
   margin: 0;
   padding: var(--space-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 .agora__foot {
@@ -118,7 +118,7 @@
   gap: var(--space-2);
   padding: var(--row-py) var(--space-2);
   border-radius: var(--radius-item);
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 20px;
 }
 .agora-row:hover {
@@ -188,7 +188,7 @@ html:not([data-pointer]) .agora-row:has(.tm-hit:focus-visible, > a:focus-visible
   margin-left: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 .agora-row[data-state="you"] .agora-row__phrase {
@@ -198,7 +198,7 @@ html:not([data-pointer]) .agora-row:has(.tm-hit:focus-visible, > a:focus-visible
 .agora-row__time {
   display: flex;
   align-items: center;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   color: var(--faint);
   white-space: nowrap;
 }
@@ -244,8 +244,16 @@ html:not([data-pointer]) .agora-row:has(.tm-hit:focus-visible, > a:focus-visible
   z-index: 1;
 }
 @media (hover: hover) {
-  .agora-row:not(:hover, :focus-within) > .agora-row__more.ac-btn:not([data-state="open"]) {
+  .agora-row > .agora-row__more:not([data-state="open"]) {
     opacity: 0;
+  }
+  .agora-row:hover > .agora-row__more:not([data-state="open"]),
+  .agora-row:focus-within > .agora-row__more:not([data-state="open"]) {
+    opacity: 1;
+  }
+  .agora-row:hover > .agora-row__more:disabled:not([data-state="open"]),
+  .agora-row:focus-within > .agora-row__more:disabled:not([data-state="open"]) {
+    opacity: 0.5;
   }
 }
 /*

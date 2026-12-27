@@ -2,16 +2,25 @@ import type { ErrorReporter, PubSub, PushSender } from "@agenteschat/adapters";
 import { type Database, ensureMessagePartitions } from "@agenteschat/db";
 import {
   type ArtifactDeps,
+  analyzeDatabase,
   type BrowserLive,
+  CALENDAR_JOINS_JOB,
   CALL_SWEEP_JOB,
   type CallsEngine,
+  CLI_RELEASES_JOB,
   type ConnectorDeps,
   type ContextDeps,
   claimStuckPhoneSetups,
   claimSweep,
+  cleanAgentMail,
   clearOldOutboxPayloads,
+  createAgentMailCatchUp,
+  createAgentMailSweep,
   createOutboxPump,
   type DesktopControl,
+  drainJobs,
+  dropMissingAccounts,
+  endLatePausedRuns,
   enqueue,
   enqueueAccountContacts,
   enqueueAutonomyReport,
@@ -28,6 +37,7 @@ import {
   expireAgentProposalAsks,
   expireApprovals,
   expireBrowserHandoffs,
+  expireCardAsks,
   expireConsultations,
   expireDeviceJoinRequests,
   expireFolderRequests,
@@ -35,8 +45,10 @@ import {
   expireQuestions,
   expireSecretRequests,
   type FeedbackFileDeps,
+  finishSends,
   fireDueRoutines,
   type GitHubPollDeps,
+  heldByMemory,
   isHandback,
   type JobHandlers,
   LANE_SLOW_FOR_MS,
@@ -48,6 +60,7 @@ import {
   type MachineCaller,
   type MailDeps,
   mcpCallPruneDays,
+  MEETING_INVITES_JOB,
   type OutboxJob,
   onceOnDatabase,
   type PluginDeps,
@@ -60,9 +73,11 @@ import {
   pruneDeletionCodes,
   pruneDoneJobs,
   pruneEmailChanges,
+  pruneEndedRunTranscripts,
   pruneJoinRequests,
   pruneMessageClientIds,
   pruneOldRunTranscripts,
+  pruneMessageVersions,
   pruneOperatorEvents,
   pruneRoutineHookCalls,
   pruneSurfaceRows,
@@ -71,6 +86,7 @@ import {
   purgeDeletedWikiPages,
   purgeTelegramUpdates,
   queueApprovalDigests,
+  queueDomainChecks,
   queueSurfaceNudges,
   reapRoutineRuns,
   recheckStuckPlans,
@@ -78,6 +94,7 @@ import {
   reconcileComposioConnectors,
   reconcileWorks,
   recoverStaleRuns,
+  refreshLearnedModels,
   refreshNativeTokens,
   refreshPlanModels,
   releaseJobs,
@@ -86,15 +103,24 @@ import {
   type SiteIcons,
   sessionGcDays,
   sessionGcDryRun,
+  retryStoppedWidgets,
+  runDueWikiGitSyncs,
+  type SiteIcons,
+  settleAllUnanswered,
+  settlePlanNearLimits,
   sweepBrowserDevices,
   sweepEndedInboxes,
   sweepExpiredVoice,
   sweepFeedbackFiles,
+  sweepFileUploads,
   sweepLiveActivityChannels,
   sweepPlugins,
   sweepSupportRequests,
   sweepWidgetDrafts,
+  sweptBefore,
   type VoiceDeps,
+  type WikiGitSyncDeps,
+  wakeParkedWithRoom,
   wakeSnoozedNotifications,
   workerLive,
 } from "@agenteschat/engine";
@@ -131,7 +157,9 @@ const idOf = (value: unknown) => (typeof value === "string" ? value : undefined)
  */
 export function logJobFailure(log: Logger, job: OutboxJob, error: unknown, outcome: "retry" | "failed") {
   const transient = (error as { retryable?: unknown } | null)?.retryable === true && outcome === "retry";
-  const quiet = isHandback(error) || isExpectedError(error) || transient;
+  // `reported`: its handler already sent it to the error reports, grouped by what failed (`runCaptchaJobOrGiveUp`).
+  const reported = (error as { reported?: unknown } | null)?.reported === true;
+  const quiet = isHandback(error) || isExpectedError(error) || transient || reported;
   (quiet ? log.warn : log.error)("outbox job failed", {
     kind: job.kind,
     jobId: job.id,
@@ -165,14 +193,23 @@ export interface WorkerDeps {
   approvalDigest?: { publicUrl: string; afterHours: number };
   /** People's mailboxes (ADR 0038): IMAP polling for routines, and Composio account checks. */
   mail?: { deps: MailDeps; pollSeconds: number };
+  /** Agents have email addresses of their own (`AGENT_MAIL_*`, ADR 0333): their sweeps run only then. */
+  agentMail?: { webhookUrl: string };
   /** Connectors of our own (ADR 0170): Telegram bots without a webhook are polled. */
   connectors?: ConnectorDeps;
+  /** Connected Git repositories for wiki Markdown sync. */
+  wikiGitSync?: WikiGitSyncDeps;
   /** The server's GitHub App: polled when GitHub's webhook doesn't reach the server (ADR 0156 addendum of 2026-12-02). */
   github?: GitHubPollDeps;
   /** The agent browser's live view (ADR 0040): expired handoffs are told to its viewers. */
   browserLive?: BrowserLive;
   /** Connected computers: plans stuck at their limit are read again there (`recheckStuckPlans`). */
   machines?: Pick<MachineCaller, "call" | "status">;
+  /**
+   * Stops this process as a deploy does, for its supervisor to start it again: a worker that memory keeps from taking
+   * runs (`heldByMemory`). Absent: a process that serves people, too, never does.
+   */
+  startOver?: () => void;
   /** Plugins on agents' computers (ADR 0280): installs left mid-way, invitations, and ready ones looked at again. */
   plugins?: PluginDeps;
   /** Agents' desktops (ADR 0058): the ones with an open handoff stay up. */
@@ -196,6 +233,8 @@ export interface WorkerDeps {
   };
   /** Error reports (ADR 0104): phones whose setup stays stuck on one step go there, one each. */
   errors?: ErrorReporter;
+  /** `CLI_RELEASES`: the coding CLIs' vendor releases are read hourly (job `clis.releases`, ADR 0327). */
+  cliReleases?: boolean;
   /**
    * Live Activities' broadcast channels (ADR 0210 addendum of 2026-12-01), closed when their time comes: this server's
    * own through `push`, the ones its push relay opened for installations through `relay`.
@@ -229,6 +268,8 @@ export interface BootTask {
 export const BOOT_WORK_DELAY_MS = 10 * 60_000;
 /** How often a process that sweeps looks whether a daily sweep's turn came. */
 const SWEEP_LOOK_MS = 3600_000;
+/** How long after a start the built-in database is counted (`analyzeDatabase`): past the first screen, which waits behind it. */
+const ANALYZE_DELAY_MS = 60_000;
 /** The gap a daily sweep's turn waits for: looked at hourly, each runs every 23 to 24 hours, so no day goes without. */
 const DAILY_SWEEP_GAP_MS = 23 * 3600_000;
 
@@ -264,6 +305,9 @@ export const WAKE_TOPIC = "system:outbox-wake";
 /** Sites looked at at once by the daily look, which leaves room for the ones someone just named. */
 const SITE_ICON_SWEEP_RUNNING = 4;
 
+/** Workers that memory holds start over this far apart, and none sooner after its own start (`WorkerDeps.startOver`). */
+const WORKER_START_OVER_GAP_MS = 10 * 60_000;
+
 /** How often each background job runs. */
 export const WORKER_INTERVALS_MS = {
   outbox: 1_000,
@@ -294,6 +338,8 @@ export const WORKER_INTERVALS_MS = {
   feedbackFiles: 6 * 3600_000,
   /** Wiki pages in the trash past 30 days are removed with their history. */
   wikiPurge: 6 * 3600_000,
+  /** Connected Git repositories checked against their configured wiki sync cadence. */
+  wikiGitSync: 60_000,
   /** Pictures of agents' browsers that no longer show (ADR 0040 §22). */
   agentPictures: 3600_000,
   browserDevices: 60_000,
@@ -319,6 +365,13 @@ export const WORKER_INTERVALS_MS = {
   apps: 3600_000,
   /** People due a nudge on the outside chat surface (ADR 0234): their delay is in whole hours. */
   surfaceNudges: 15 * 60_000,
+  /**
+   * Agents with no address get one, and inboxes nobody made are asked for again, a few a turn (`createAgentMailSweep`);
+   * workspaces' own domains due a look get a job each.
+   */
+  agentMail: 60_000,
+  /** Agents' email no webhook told of (`createAgentMailCatchUp`). */
+  agentMailCatchUp: 5 * 60_000,
   /** Live Activities' broadcast channels whose time came are closed at Apple (ADR 0210 addendum of 2026-12-01). */
   liveActivityChannels: 5 * 60_000,
   /** Live calls looked at for their idle end (ADR 0298): a minute is the precision of its five. */
@@ -327,6 +380,8 @@ export const WORKER_INTERVALS_MS = {
   autonomyDigest: 10 * 60_000,
   /** Widget tests nobody confirmed within a day go, with their routines (ADR 0135 §16). */
   widgetDrafts: 3600_000,
+  /** Widgets that stopped after failing in a row get their one more try, a few a turn (`retryStoppedWidgets`). */
+  stoppedWidgets: 10 * 60_000,
   /** Skills that update by themselves: each workspace queued once a day (the date in the job's dedupe key). */
   skillUpdates: 3600_000,
   /** Vault connections last read over 10 minutes ago, queued once per 10-minute window (ADR 0144). */
@@ -338,8 +393,20 @@ export const WORKER_INTERVALS_MS = {
   rightHand: 10 * 60_000,
   /** The coding plans' public lists of models, each replica for itself: also at boot. */
   planModels: 3600_000,
-  /** Plans stuck at their limit, read again on their computers (each at most every 5 or 10 minutes). */
+  /** The public model price lists (`MODEL_FEEDS`), each replica (what they agree on is kept for all): also at boot. */
+  modelFeeds: 3600_000,
+  /** The coding CLIs' vendor releases (ADR 0327): one job an hour, whichever process queues it first. */
+  cliReleases: 3600_000,
+  /**
+   * Plans stuck at their limit, read again on their computers (each at most every 5 or 10 minutes); runs parked on one
+   * sign-in's limit while their agent has room on another go on there (`wakeParkedWithRoom`).
+   */
   planRechecks: 60_000,
+  /**
+   * AI accounts a computer's list left out past their grace, with no list since (`dropMissingAccounts`), and the
+   * near-limit notices of plans now gone or renewed (`settlePlanNearLimits`).
+   */
+  missingAccounts: 60_000,
   /** Phones whose setup sat on one step for 10 minutes, each reported once (`claimStuckPhoneSetups`). */
   phoneSetups: 60_000,
   /**
@@ -418,6 +485,9 @@ export function startWorkers(deps: WorkerDeps) {
     // How long each job waited to be claimed (ADR 0053 §10): a person's run should never queue behind routines.
     onTiming: (name, ms, attrs) => log.debug(name, { ms, ...attrs }),
   });
+  if (deps.builtInDatabase) {
+    every("analyze", SWEEP_LOOK_MS, async () => void (await analyzeDatabase(db, DAILY_SWEEP_GAP_MS)), ANALYZE_DELAY_MS);
+  }
   every("outbox", WORKER_INTERVALS_MS.outbox, async () => {
     while (!stopped && (await outboxPump.pump()) > 0) {}
   });
@@ -432,6 +502,7 @@ export function startWorkers(deps: WorkerDeps) {
       beat = now;
     }, WORKER_INTERVALS_MS.loopBeat),
   );
+  const held = heldByMemory(deps.outbox?.memoryBytes);
   every("outboxTune", WORKER_INTERVALS_MS.outboxTune, async () => {
     const t = await outboxPump.tune({ lateBeats });
     const lanes = { quick: t.quick, long: t.long, waits: t.waits, braked: t.braked, lateBeats };
@@ -443,6 +514,20 @@ export function startWorkers(deps: WorkerDeps) {
     for (const lane of t.slow) {
       const message = slowLaneMessage(lane, deps.builtInDatabase);
       log.error(message, { job: "outbox", lane, ...lanes, error: new Error(message) });
+    }
+    // One at a time across the workers, so the others take the runs meanwhile. Not one just started: its memory fills
+    // with the runs themselves, and starting over would only put them off.
+    if (
+      held(t) &&
+      deps.startOver &&
+      process.uptime() * 1000 > WORKER_START_OVER_GAP_MS &&
+      (await claimSweep(db, "worker.startOver", WORKER_START_OVER_GAP_MS))
+    ) {
+      log.warn(
+        "memory keeps this worker from taking the runs that wait: it hands its work back and starts over",
+        lanes,
+      );
+      deps.startOver();
     }
   });
 
@@ -464,11 +549,33 @@ export function startWorkers(deps: WorkerDeps) {
     });
   }
   every("planModels", WORKER_INTERVALS_MS.planModels, () => refreshPlanModels());
+  every("modelFeeds", WORKER_INTERVALS_MS.modelFeeds, () => refreshLearnedModels(deps.db));
+  if (deps.cliReleases) {
+    every(
+      "cliReleases",
+      WORKER_INTERVALS_MS.cliReleases,
+      async () => {
+        const hour = Math.floor(Date.now() / WORKER_INTERVALS_MS.cliReleases);
+        await enqueue(db, {
+          orgId: null,
+          kind: CLI_RELEASES_JOB,
+          payload: {},
+          dedupeKey: `${CLI_RELEASES_JOB}:${hour}`,
+        });
+      },
+      bootDelay,
+    );
+  }
   const machines = deps.machines;
   if (machines)
     every("planRechecks", WORKER_INTERVALS_MS.planRechecks, async () => {
       await recheckStuckPlans({ db, hub: machines });
+      await wakeParkedWithRoom(db);
     });
+  every("missingAccounts", WORKER_INTERVALS_MS.missingAccounts, async () => {
+    await dropMissingAccounts({ db, pubsub: deps.pubsub });
+    await settlePlanNearLimits({ db, pubsub: deps.pubsub });
+  });
   every("skillUpdates", WORKER_INTERVALS_MS.skillUpdates, async () => {
     if ((await enqueueSkillUpdates(db)) > 0) void ticks.get("outbox")?.();
   });
@@ -485,6 +592,60 @@ export function startWorkers(deps: WorkerDeps) {
     },
     bootDelay,
   );
+  if (deps.agentMail) {
+    const turn = createAgentMailSweep(db);
+    every(
+      "agentMail",
+      WORKER_INTERVALS_MS.agentMail,
+      async () => {
+        if (!(await sweepsHere(db, deps.role))) return;
+        // A turn is the whole database's, however many processes sweep: the provider makes only so many inboxes an hour.
+        if (!(await claimSweep(db, "agentMail", WORKER_INTERVALS_MS.agentMail - 5_000))) return;
+        await queueDomainChecks(db);
+        const asked = await turn();
+        if (asked > 0) log.info("agents' inboxes asked for", { asked });
+      },
+      bootDelay,
+    );
+    every(
+      "agentMailSends",
+      WORKER_INTERVALS_MS.agentMail,
+      async () => {
+        if (!(await sweepsHere(db, deps.role))) return;
+        if (!(await claimSweep(db, "agentMailSends", WORKER_INTERVALS_MS.agentMail - 5_000))) return;
+        const tried = await finishSends(db, new Date(), deps);
+        if (tried > 0) log.info("went on with agents' unsent email", { tried });
+      },
+      bootDelay,
+    );
+    const catchUp = createAgentMailCatchUp(db, deps.agentMail.webhookUrl);
+    every(
+      "agentMailCatchUp",
+      WORKER_INTERVALS_MS.agentMailCatchUp,
+      async () => {
+        if (!(await sweepsHere(db, deps.role))) return;
+        if (!(await claimSweep(db, "agentMailCatchUp", WORKER_INTERVALS_MS.agentMailCatchUp - 5_000))) return;
+        const { queued, webhook, waiting } = await catchUp();
+        if (queued > 0) log.info("agents' email found without its webhook", { queued });
+        if (webhook === "reenabled") log.warn("agents' email webhook was off at the provider: turned on again");
+        if (webhook === "missing") log.error("agents' email webhook isn't registered at the provider");
+        if (waiting) log.error("agents' email has been waiting at the provider", waiting);
+      },
+      bootDelay,
+    );
+  }
+  // With the feature off too: the lines it left go away.
+  every("agentMailUnanswered", WORKER_INTERVALS_MS.agentMailCatchUp, async () => {
+    if (!(await sweepsHere(db, deps.role))) return;
+    if (await claimSweep(db, "agentMailUnanswered", WORKER_INTERVALS_MS.agentMailCatchUp - 5_000))
+      await settleAllUnanswered({ db, pubsub: deps.pubsub });
+  });
+  daily("agentMailRetention", async () => {
+    // Turned off since, the email there is still goes in its time; where it was never on, nothing of it is read.
+    if (!deps.agentMail && !(await sweptBefore(db, "agentMail"))) return;
+    const deleted = await cleanAgentMail(db);
+    if (deleted > 0) log.info("deleted old agent email", { conversations: deleted });
+  });
   const icons = deps.siteIcons;
   if (icons) {
     every(
@@ -525,6 +686,12 @@ export function startWorkers(deps: WorkerDeps) {
     every("calls", WORKER_INTERVALS_MS.calls, async () => {
       const minute = Math.floor(Date.now() / WORKER_INTERVALS_MS.calls);
       await enqueue(db, { orgId: null, kind: CALL_SWEEP_JOB, payload: {}, dedupeKey: `${CALL_SWEEP_JOB}:${minute}` });
+      const joins = `${CALENDAR_JOINS_JOB}:${minute}`;
+      await enqueue(db, { orgId: null, kind: CALENDAR_JOINS_JOB, payload: {}, dedupeKey: joins });
+      if (calls.meetings?.calendar) {
+        const dedupeKey = `${MEETING_INVITES_JOB}:${minute}`;
+        await enqueue(db, { orgId: null, kind: MEETING_INVITES_JOB, payload: {}, dedupeKey });
+      }
     });
   }
   // Next months' message partitions (the boot made this one), and what the server keeps only a while.
@@ -540,6 +707,8 @@ export function startWorkers(deps: WorkerDeps) {
     if (events > 0) log.info("pruned operator events", { pruned: events });
     const doneJobs = await pruneDoneJobs(db);
     if (doneJobs.jobs + doneJobs.keys > 0) log.info("pruned done jobs", doneJobs);
+    const clearedTranscripts = await pruneEndedRunTranscripts(db);
+    if (clearedTranscripts > 0) log.info("cleared old run transcripts", { cleared: clearedTranscripts });
     const cleared = await clearOldOutboxPayloads(db);
     if (cleared > 0) log.info("cleared old job contents", { cleared });
     const calls = await pruneRoutineHookCalls(db);
@@ -582,8 +751,10 @@ export function startWorkers(deps: WorkerDeps) {
   every("consultations", WORKER_INTERVALS_MS.approvals, async () => {
     const expired = await expireConsultations({ db, pubsub: deps.pubsub, judge: deps.context?.judge });
     if (expired > 0) log.info("agent consultations expired", { expired });
-    const asks = await expireAgentProposalAsks({ db, pubsub: deps.pubsub });
-    if (asks > 0) log.info("expired agent proposals left the inbox", { asks });
+    const asks =
+      (await expireAgentProposalAsks({ db, pubsub: deps.pubsub })) +
+      (await expireCardAsks({ db, pubsub: deps.pubsub }));
+    if (asks > 0) log.info("expired cards left the inbox", { asks });
   });
 
   every("deviceJoinRequests", WORKER_INTERVALS_MS.approvals, async () => {
@@ -607,6 +778,9 @@ export function startWorkers(deps: WorkerDeps) {
       { onError: (runId, error) => log.warn("a stale run couldn't be recovered", { runId, error: String(error) }) },
     );
     if (r.resumed.length + r.failed.length + r.requeued.length > 0) log.info("stale runs recovered", r);
+    // Held too long by a pause of all agents: it never runs (ADR 0340).
+    const late = await endLatePausedRuns({ db, pubsub: deps.pubsub });
+    if (late > 0) log.info("runs paused for too long ended", { runs: late });
     // Long work whose run ended without closing it (a crash between the two) gets its end, once (ADR 0121 §7).
     const closed = await reconcileWorks({ db, pubsub: deps.pubsub });
     if (closed > 0) log.warn("background works closed by the sweep", { works: closed });
@@ -626,6 +800,17 @@ export function startWorkers(deps: WorkerDeps) {
       const purged = await purgeDeletedArtifacts(files);
       if (purged > 0) log.info("deleted files purged", { versions: purged });
     });
+    // Uploads in parts nobody finished in a day give their room and their parts back (ADR 0328).
+    every(
+      "fileUploads",
+      SWEEP_LOOK_MS,
+      async () => {
+        if (!(await sweepsHere(db, deps.role))) return;
+        const { dropped, failed } = await sweepFileUploads(files);
+        if (dropped > 0) log.info("uploads past their time dropped", { dropped, failed });
+      },
+      bootDelay,
+    );
   }
 
   const feedbackFiles = deps.feedbackFiles;
@@ -678,10 +863,30 @@ export function startWorkers(deps: WorkerDeps) {
     if (purged > 0) log.info("wiki pages past the trash purged", { pages: purged });
   });
 
+  const wikiGitSync = deps.wikiGitSync;
+  if (wikiGitSync) {
+    every("wikiGitSync", WORKER_INTERVALS_MS.wikiGitSync, async () => {
+      const synced = await runDueWikiGitSyncs(wikiGitSync);
+      if (synced > 0) log.info("wiki Git repositories synchronized", { workspaces: synced });
+    });
+  }
+
   every("widgetDrafts", WORKER_INTERVALS_MS.widgetDrafts, async () => {
     const swept = await sweepWidgetDrafts({ db, pubsub: deps.pubsub });
     if (swept > 0) log.info("unconfirmed widget tests deleted", { swept });
   });
+  every(
+    "stoppedWidgets",
+    WORKER_INTERVALS_MS.stoppedWidgets,
+    async () => {
+      if (!(await sweepsHere(db, deps.role))) return;
+      // A turn is the whole database's, however many processes sweep: what bounds how many start at once.
+      if (!(await claimSweep(db, "stoppedWidgets", WORKER_INTERVALS_MS.stoppedWidgets - 5_000))) return;
+      const tried = await retryStoppedWidgets({ db, pubsub: deps.pubsub });
+      if (tried > 0) log.info("stopped widgets tried once more", { tried });
+    },
+    bootDelay,
+  );
 
   every("autonomyDigest", WORKER_INTERVALS_MS.autonomyDigest, async () => {
     const posted = await postAutonomyDigests({ db, pubsub: deps.pubsub });
@@ -741,6 +946,10 @@ export function startWorkers(deps: WorkerDeps) {
         maxAgeDays: result.maxAgeDays,
       });
     }
+  // Deleted messages past their time for Undo lose their words (ADR 0336).
+  daily("messageVersions", async () => {
+    const erased = await pruneMessageVersions({ db, blobs: voice?.blobs });
+    if (erased > 0) log.info("deleted messages erased", { erased });
   });
 
   every("notifications", WORKER_INTERVALS_MS.notifications, async () => {
@@ -851,9 +1060,6 @@ export function startWorkers(deps: WorkerDeps) {
      * After `stop`: waits for the jobs running here to finish, until `until` settles, then hands the rest back to
      * the queue, due at once for the next instance. Returns how many went back.
      */
-    async drain(until: Promise<unknown>) {
-      await Promise.race([outboxPump.idle(), until]);
-      return releaseJobs(db, workerId);
-    },
+    drain: (until: Promise<unknown>) => drainJobs(db, outboxPump, workerId, until),
   };
 }

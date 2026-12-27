@@ -51,9 +51,10 @@ import "@/components/threads/threads.css";
  * In a DM's header (ADR 0128), while the agent has tasks the person can see: while none works, the waiting mark when
  * one waits on you, else the clock (one at work, the agent's face beside it wears its aura: ADR 0084 §26), "3 tarefas
  * · 1 espera você" (only what waits on you: someone else's ok isn't) and a chevron. It opens and closes the agent's
- * tasks in the side panel.
+ * tasks in the side panel. `counts`: the counts alone, where the header has no room for the words (`DmHeadLine`,
+ * always on a phone, as the phone app's badge: the words took the agent's name down to "O…"), its tip saying them.
  */
-export function AgentTasksPill() {
+export function AgentTasksPill({ counts = false }: { counts?: boolean }) {
   const { t } = useTranslation();
   const control = useAgentTasks();
   if (!control || control.tasks.length === 0) return null;
@@ -62,12 +63,13 @@ export function AgentTasksPill() {
   const working = tasks.find((task) => taskState(task) === "working");
   const words = t("taskManager.tasks", { count: tasks.length });
   const wait = waiting > 0 ? t("taskManager.waiting", { count: waiting }) : null;
-  // On a phone only the counts show, as the phone app's badge: the words took the agent's name down to "O…".
+  const said = wait ? `${words} · ${wait}` : words;
   return (
     <Button
       size="sm"
       className="tm-pill"
-      aria-label={wait ? `${words} · ${wait}` : words}
+      data-form={counts ? "counts" : undefined}
+      aria-label={said}
       aria-expanded={open}
       onClick={toggle}
     >
@@ -80,7 +82,7 @@ export function AgentTasksPill() {
         {words}
         {wait && <span className="tm-pill__wait">{` · ${wait}`}</span>}
       </span>
-      <span className="tm-pill__count" aria-hidden="true">
+      <span className="tm-pill__count" aria-hidden="true" data-tip-whole={said} data-tip-cut="">
         {tasks.length}
         {working && wait && (
           <>
@@ -121,7 +123,7 @@ export function AgentTasksPanel({
   const dir = useDirectory(org.id);
   const navigate = useNavigate();
   const now = useNow(30_000);
-  const { stop, stopping } = useTaskStop();
+  const { stop, stopTask, dialog, stopping } = useTaskStop();
   const [confirming, setConfirming] = useState(false);
   useEscClose(onClose);
   const name = dir.anyAgent(agentId)?.name ?? t("channel.unknownAgent");
@@ -170,7 +172,7 @@ export function AgentTasksPanel({
                   here={task.channelId === channelId}
                   now={now}
                   stopping={stopping.has(task.runId)}
-                  onStop={() => stop([task.runId], undefined, Boolean(task.helpers))}
+                  onStop={() => stopTask(task)}
                 />
               ))}
             </ul>
@@ -204,6 +206,7 @@ export function AgentTasksPanel({
           </>
         )}
       </footer>
+      {dialog}
     </SidePanel>
   );
 }

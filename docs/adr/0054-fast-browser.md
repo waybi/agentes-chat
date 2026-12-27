@@ -5,6 +5,7 @@
 - Builds on: ADR 0040 (the agent browser on `agent-browser`), ADR 0031 (computer use), ADR 0032 (one engine, the runner as a bridge), ADR 0053 (who is behind a run, the policy table)
 - Changes in ADR 0040: §5 (tools answer with what changed; targets in words) and the "later" row "Intent tools with Jev", done here in another shape
 - Desktop surface: ADR 0062, which also changes this one for the browser: boxes over half the screenshot's height or 80% of its width are refused (§2), words that can't be undone are never taken at a bare point and more words are costly (§2), and an unsure check is judged once more on the image (§4)
+- Amended by [0332](0332-browser-script-step.md): a plan takes a `script` step for the same moves over and over (§4)
 - Code: `packages/engine/src/screen/*` (the layer), `browser/surface.ts`, `browser/tools.ts`, `judge.ts` (images, Box), runner `browser.ts` (`browser.batch`, `browser.capture`), protocol 17
 
 ## Context
@@ -87,7 +88,9 @@ Then it looks once, at the whole tree (`snapshot`, not `-c`: on a page of plain 
 - **on a new page:** what can be acted on, meaning lines with a ref plus headings, dialogs and alerts (up to 6,000 characters);
 - **in both cases:** the address.
 
-Page text stays inside the untrusted `page_content` block. `browser_open` answers with the new page's controls, so the agent acts at once. `browser_read` is for reading text. With `find` it returns only the lines that answer a question ("the order total"), with three lines of context. The page goes in windows of at most 200 lines and 20,000 characters. Each window is its own request, with a Choice over its lines and a Noul for whether they answer the question, and all of them are asked at once. Jev reads at most 32k tokens per question and 64k per request, so a long page in one request fails. Past 6 windows, the 6 with the most of the question's words are asked (a word counts less the more windows have it), and the answer says how much of the page was searched.
+Page text stays inside the untrusted `page_content` block. `browser_open` answers with the new page's controls, so the agent acts at once. `browser_read` is for reading text. With `find` it returns only the lines that answer a question ("the order total"), with three lines of context. The page goes in windows of at most 200 lines and 20,000 characters. Each window is its own request, with a Choice over its lines and a Noul for whether they answer the question. On a page of several windows, the one with the most of the question's words is asked first, alone: when it answers, the others are never asked (each window costs a few thousand judge tokens); else the rest are asked at once. No window with the question's words: all of them at once. Jev reads at most 32k tokens per question and 64k per request, so a long page in one request fails. Past 6 windows, the 6 with the most of the question's words are asked (a word counts less the more windows have it), and the answer says how much of the page was searched.
+
+While it waits, the settle also counts the pictures the page draws. A page that is mostly a canvas or a frame, more than 5 s old, that draws fewer than 5 a second over at least a second, on a computer whose WebGL runs on the processor, is told to the agent in one sentence, once per document: it says so to the person instead of guessing at a cause.
 
 ### 4. Plans: `browser_do`
 
@@ -118,16 +121,20 @@ When a click fails because something covers its target, the plan looks once. The
 
 Older runners get the same commands one `browser.act` at a time, and no images. Everything else works.
 
+**Keys in a row.** Consecutive `press` steps of a plan go in one batch (at most 15 keys and 5 s of gaps), with one settle and one look after the last. A key that sends or commands (Enter, Space, Escape, Delete, any shortcut) goes by itself, since a list's options or a dialog may come later than the next key would, and a checked `expect` ends the batch. Between two steps' keys a script in the page waits the gap and fails when the page isn't the one last settled on (another document or path, or a dialog that wasn't open), which stops the batch before the next key: the plan settles, looks, and sends the rest. The plan's own checks (a person's control, a stop, a profile's turn) run before each batch. During one, the runner ends it at once when a person takes control or the run stops, and checks an agent's allowed sites after every key. Runners before protocol 67 don't end a batch when a person takes control, so they get one step at a time.
+
+A plain `wait` followed by a `read` or another `wait` leaves the look to it.
+
 ### 7. The judge sees images (`judge.ts`)
 
 `JudgeRequest.images` (placeholder → JPEG or PNG) and Box questions go to Jev's vision model, with the images header:
 
-- **Model:** `JEV_VISION_MODEL`, default `jev-preview`. The release can change without code; 1.14 takes images.
+- **Model:** `JEV_VISION_MODEL`, default the pinned `DEFAULT_JEV_MODEL` (ADR 0028). 1.14 or later takes images.
 - **Timeout:** 6 s.
 - **Size limits:** the runner's 1280×800 window fits Jev's limits (each side 280–1568 px). An image outside them isn't sent.
 - **Fallback:** the org's cheap model refuses images and boxes. A target the text lacks is then reported as not found.
 
-Text questions keep `jev-latest`, with the cheap model as fallback.
+Text questions use `JEV_MODEL` (the same pin by default), with the cheap model as fallback.
 
 ### 8. Safety
 

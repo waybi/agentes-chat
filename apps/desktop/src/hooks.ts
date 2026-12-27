@@ -13,9 +13,9 @@ import { type LocalServerStatus, NO_SERVER, type Tailnet } from "./control/local
 import type { ServerWorkspaces } from "./control/server";
 import type { Home } from "./control/store";
 import {
-  CHECK_EVERY_MS,
   type LatestRelease,
   latestUrl,
+  nextCheckIn,
   parseLatest,
   type UpdateState,
   updateStateOf,
@@ -105,8 +105,8 @@ export interface UpdateCheck {
 }
 
 /**
- * The "Versão nova" check against our server (ADR 0036 §9). `auto`: at start and every 6 hours
- * (the popover window, which owns the tray icon); otherwise only when asked (Preferences).
+ * The "Versão nova" check against our server (ADR 0036 §9): once at the start. `auto`: again every 6 hours, sooner
+ * after one that failed (the popover window, which owns the tray icon); otherwise only when asked (Preferences).
  */
 export function useUpdateCheck(auto: boolean): UpdateCheck {
   const info = useAppInfo();
@@ -117,6 +117,16 @@ export function useUpdateCheck(auto: boolean): UpdateCheck {
   const version = info?.version ?? null;
   const arch = info?.arch ?? null;
   const os = info?.os ?? null;
+  const shown = useRef(true);
+  const asking = useRef<AbortController>(undefined);
+  // A check on its way ends with what shows it.
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+      asking.current?.abort();
+    };
+  }, []);
 
   const check = useCallback(async (): Promise<UpdateState | null> => {
     if (!version || !arch || !os) return null;
@@ -124,29 +134,40 @@ export function useUpdateCheck(auto: boolean): UpdateCheck {
     setFailed(false);
     // A check that hasn't answered in 15 s failed. A timer, not `AbortSignal.timeout`, which macOS 11's WebKit lacks.
     const quit = new AbortController();
+    asking.current = quit;
     const timer = setTimeout(() => quit.abort(), 15_000);
     try {
       const res = await fetch(latestUrl(os, arch), { headers: { accept: "application/json" }, signal: quit.signal });
       // 404: no release published yet (or the server can't read them): nothing to offer.
       const found = res.ok ? parseLatest(await res.json()) : null;
       if (!res.ok && res.status !== 404) throw new Error(String(res.status));
+      if (!shown.current) return null;
       setLatest(found);
       setCheckedAt(Date.now());
       return updateStateOf(version, found);
     } catch {
-      setFailed(true);
+      if (shown.current) setFailed(true);
       return null;
     } finally {
       clearTimeout(timer);
-      setChecking(false);
+      if (shown.current) setChecking(false);
     }
   }, [version, arch, os]);
 
   useEffect(() => {
-    if (!auto || !version) return;
-    void check();
-    const timer = setInterval(() => void check(), CHECK_EVERY_MS);
-    return () => clearInterval(timer);
+    if (!version) return;
+    let live = true;
+    let failures = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const look = async () => {
+      failures = (await check()) ? 0 : failures + 1;
+      if (auto && live) timer = setTimeout(look, nextCheckIn(failures));
+    };
+    void look();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
   }, [auto, version, check]);
 
   return { state: updateStateOf(version ?? "0.0.0", latest), checkedAt, checking, failed, check, version };
@@ -203,17 +224,17 @@ export function useLocalServer(): LocalServerStatus {
   return useSyncExternalStore(store.subscribe, store.get, store.get);
 }
 
-/** Every server's workspaces as the app last read them, again whenever they change. */
-export function useWorkspaces(): ServerWorkspaces[] {
+/** Every server's workspaces, read again whenever they change. Null until the first answer. */
+export function useWorkspaces(): ServerWorkspaces[] | null {
   const host = useHost();
-  const [list, setList] = useState<ServerWorkspaces[]>([]);
+  const [list, setList] = useState<ServerWorkspaces[] | null>(null);
   useEffect(() => {
     let live = true;
     const read = () =>
       void host
         .workspaces()
         .then((l) => live && setList(l))
-        .catch(() => {});
+        .catch(() => live && setList((last) => last ?? []));
     read();
     const off = host.onWorkspaces(read);
     return () => {

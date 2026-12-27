@@ -125,7 +125,7 @@ describe("live row and Parar", () => {
     await ev({ type: "agent.run", ...ids, status: "done" });
     await settle(4);
     const reply = document.querySelector('[data-message-id="m-reply"]') as HTMLElement;
-    expect(reply.querySelector(".ac-msg__text")?.textContent).toBe("Deu 2.");
+    expect(reply.querySelector(".ac-msg__text .md")?.textContent).toBe("Deu 2.");
     // Folded into a quiet line on its name's line, which opens them.
     const via = reply.querySelector(".ac-msg__head .ac-tools__via") as HTMLElement;
     expect(via.getAttribute("aria-expanded")).toBe("false");
@@ -307,10 +307,11 @@ describe("live row and Parar", () => {
     }
   });
 
-  test("Esc with an empty composer stops the latest run I may stop, right away", async () => {
+  test("Esc with an empty composer twice stops the latest run I may stop", async () => {
     const { state, ev } = await open();
     await ev({ type: "agent.run", ...ids, status: "running" });
     await settle(2);
+    await act(async () => fireEvent.keyDown(window, { key: "Escape" }));
     await act(async () => fireEvent.keyDown(window, { key: "Escape" }));
     await settle(2);
     expect(screen().queryByRole("dialog")).toBeNull();

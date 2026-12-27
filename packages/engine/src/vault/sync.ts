@@ -14,9 +14,12 @@
  */
 import {
   isReservedSecretName,
+  listingOf,
   SECRET_NAME,
+  VAULT_LEFT_OUT_CONFIG,
   VaultSourceError,
   type VaultSourceItem,
+  type VaultSourceListing,
   vaultOrigin,
 } from "@agenteschat/adapters";
 import { and, type Database, type Executor, eq, inArray, isNull, lt, not, or, schema, sql } from "@agenteschat/db";
@@ -43,6 +46,13 @@ const { organizations, vaultConnections, vaultItems } = schema;
 export const VAULT_SYNC_JOB = "vault.sync";
 /** How often each connection is read again. */
 export const VAULT_SYNC_EVERY_MS = 10 * 60_000;
+/**
+ * How far apart one look's reads start, and the time they all start within: reading a source holds up the whole process
+ * for part of a second, which many at once would add up. Within less than the time between two looks
+ * (`WORKER_INTERVALS_MS.vaultSyncs`), so the next one finds them read instead of queueing them in a new window.
+ */
+const SYNCS_APART_MS = 20_000;
+const SYNCS_WITHIN_MS = 4 * 60_000;
 /** Refusals that wait for a person to reconnect instead of being tried again. */
 const WAITS_FOR_PERSON = ["auth_failed", "locked"];
 /**
@@ -143,9 +153,10 @@ export async function syncConnectionRow(
   }
   await db.update(vaultConnections).set({ status: "syncing" }).where(where);
   let listed: VaultSourceItem[];
+  let leftOut: VaultSourceListing["leftOut"];
   try {
     const opened = await sourceConnection(deps, connection);
-    listed = await sourceCall((signal) => source.list(opened, signal));
+    ({ items: listed, leftOut } = listingOf(await sourceCall((signal) => source.list(opened, signal))));
   } catch (error) {
     const failure = failureOf(error);
     return ended({ status: "error", errorCode: failure.code }, failure);
@@ -181,7 +192,17 @@ export async function syncConnectionRow(
   // Missing: what the source no longer lists, whatever the cap kept out.
   const gone = existing.filter((r) => !r.missing && !byRef.has(r.externalRef ?? "")).map((r) => r.id);
 
+  // Merged into the config in SQL: a read-only mark written meanwhile stays.
+  const keys = VAULT_LEFT_OUT_CONFIG;
+  const leftOutConfig =
+    leftOut && leftOut.count > 0 ? { [keys.count]: String(leftOut.count), [keys.reason]: leftOut.reason } : {};
   await db.transaction(async (tx) => {
+    await tx
+      .update(vaultConnections)
+      .set({
+        config: sql`(${vaultConnections.config} - ${keys.count}::text - ${keys.reason}::text) || ${JSON.stringify(leftOutConfig)}::jsonb`,
+      })
+      .where(where);
     for (let i = 0; i < rows.length; i += 200) {
       await tx
         .insert(vaultItems)
@@ -218,7 +239,7 @@ export async function syncConnectionRow(
 
 /**
  * Queues a read of every connection last read more than 10 minutes ago, once per connection and 10-minute window
- * (the window in its dedupe key). Left out: closed workspaces, refused sign-ins waiting for a person, and personal
+ * (the window in its dedupe key), spread out (`SYNCS_APART_MS`). Left out: closed workspaces, refused sign-ins waiting for a person, and personal
  * connections whose owner is no longer a member.
  */
 export async function enqueueVaultSyncs(db: Database, now = new Date()): Promise<number> {
@@ -244,25 +265,35 @@ export async function enqueueVaultSyncs(db: Database, now = new Date()): Promise
       ),
     );
   const window = Math.floor(now.getTime() / VAULT_SYNC_EVERY_MS);
-  for (const connection of due) {
+  const apart = Math.min(SYNCS_APART_MS, SYNCS_WITHIN_MS / due.length);
+  for (const [i, connection] of due.entries()) {
     await enqueue(db, {
       orgId: connection.orgId,
       kind: VAULT_SYNC_JOB,
       payload: { connectionId: connection.id },
       dedupeKey: `${VAULT_SYNC_JOB}:${connection.id}:${window}`,
+      runAt: new Date(now.getTime() + i * apart),
       maxAttempts: 1,
     });
   }
   return due.length;
 }
 
-/** The job: reads one connection of the workspace again, if it is still there. A refusal stays on the connection. */
-export async function runVaultSync(deps: VaultDeps, orgId: string, connectionId: string): Promise<void> {
+/**
+ * The job: reads one connection of the workspace again, if it is still there and wasn't read since `queuedAt` (a person
+ * asked, or a second window's job waited behind the first). A refusal stays on the connection.
+ */
+export async function runVaultSync(
+  deps: VaultDeps,
+  orgId: string,
+  connectionId: string,
+  queuedAt?: Date,
+): Promise<void> {
   if (!UUID.test(connectionId)) return;
   const [row] = await deps.db
     .select()
     .from(vaultConnections)
     .where(and(eq(vaultConnections.orgId, orgId), eq(vaultConnections.id, connectionId)));
-  if (!row) return;
+  if (!row || (queuedAt && row.syncedAt && row.syncedAt > queuedAt)) return;
   await syncConnectionRow(deps, row);
 }

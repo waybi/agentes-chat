@@ -1,9 +1,10 @@
-import type { BlobStore, KeyWrapper } from "@agenteschat/adapters";
+import { type BlobStore, type KeyWrapper, limitHit } from "@agenteschat/adapters";
 import { and, eq, gte, inArray, schema, sql } from "@agenteschat/db";
 import { z } from "zod";
 import type { AgentDeletionDeps } from "../agent-deletion";
 import type { AgentProxyDeps } from "../agent-proxies";
 import { getAgent, listAgents } from "../agents";
+import type { AiStatusDeps } from "../ai-status";
 import type { ArtifactDeps } from "../artifacts";
 import { recordAudit } from "../audit";
 import type { CustomDeps } from "../connectors/custom";
@@ -12,7 +13,8 @@ import type { KeyVerifier } from "../credentials";
 import { sha256 } from "../crypto";
 import type { DatabaseDeps } from "../databases/connections";
 import type { EndpointNet } from "../endpoints";
-import { TooManyError, ValidationError } from "../errors";
+import { ValidationError } from "../errors";
+import { cutMarked } from "../format";
 import type { ModelGateway } from "../gateway";
 import type { IntegrationDeps } from "../integrations/apps";
 import type { LiveDeps, LiveDocs } from "../live/docs";
@@ -42,13 +44,32 @@ const { auditLog } = schema;
 /** Creations and changes from `manage` tools, per person and workspace, across their apps. */
 const MANAGE_LIMITS = [
   { limit: 30, windowMs: 60_000 },
-  { limit: 300, windowMs: 86_400_000 },
+  { limit: 150, windowMs: 600_000 },
 ];
 /** Messages and conversation acts (`write` tools), per person and workspace, beyond the connection's own. */
 export const SEND_LIMITS = [
   { limit: 20, windowMs: 60_000 },
-  { limit: 500, windowMs: 86_400_000 },
+  { limit: 100, windowMs: 600_000 },
 ];
+
+/**
+ * Counts one take against each of `rules` (windows of minutes, never a day: past one, an app waits minutes, not
+ * hours), one key per window. Past one, refuses with which limit it was and when it resets.
+ */
+export async function takeOrRefuse(
+  limiter: AppsToolDeps["rateLimiter"],
+  key: string,
+  rules: readonly { limit: number; windowMs: number }[],
+  what: string,
+) {
+  for (const rule of rules) {
+    const r = await limiter.consume(`${key}:${rule.windowMs}`, rule);
+    if (!r.allowed) {
+      const hit = limitHit(rule, r.resetAt);
+      throw new AppToolError(`${what}: at most ${hit.words}. Try again in ${hit.retryAfter} s.`, hit.data);
+    }
+  }
+}
 /** How long an idempotency key keeps answering with what it did. */
 const KEY_MS = 7 * 86_400_000;
 
@@ -74,7 +95,11 @@ export const num = (min: number, max = Number.MAX_SAFE_INTEGER) =>
 /** At most `max` items. */
 export const list = <T extends z.ZodType>(item: T, max: number) =>
   z.array(item).refine((v) => v.length <= max, `At most ${max} items`);
-export const ID = z.string().refine((v) => z.uuid().safeParse(v).success, "Not an id");
+/** In the case the database writes one: an id is also compared as text, where capitals would be another id. */
+export const ID = z
+  .string()
+  .toLowerCase()
+  .refine((v) => z.uuid().safeParse(v).success, "Not an id");
 export const IDS = list(ID, 200);
 /** The same key on the same connection acts once within 7 days (`once`, `madeWith`). */
 export const KEY = text(64, 1).optional();
@@ -159,13 +184,18 @@ const FREE_TEXT = new Set([
 const TEXT_CHARS = 8_000;
 const STRING_CHARS = 500;
 
+const textOut = (value: string) => {
+  const { text, truncated } = cleanUntrusted(value, TEXT_CHARS);
+  return { untrusted_text: text, ...(truncated ? { truncated } : {}) };
+};
+
 /**
- * An engine view as tool data: secrets out, free text fenced as `untrusted_text`, other strings cleaned of hidden
- * characters and cut, dates as ISO text. What the app routes answer, read by the app's model instead of a person.
+ * An engine view as tool data: secrets out, free text fenced as `untrusted_text` (`truncated` when cut), other strings
+ * cleaned of hidden characters and cut with a mark, dates as ISO text. What the app routes answer, read by the app's model instead of a person.
  */
 export function asData(value: unknown, depth = 0): unknown {
   if (value instanceof Date) return value.toISOString();
-  if (typeof value === "string") return cleanUntrusted(value, STRING_CHARS).text;
+  if (typeof value === "string") return cutMarked(cleanUntrusted(value, Number.POSITIVE_INFINITY).text, STRING_CHARS);
   if (value === null || typeof value !== "object") return value;
   if (depth > 8) return null;
   if (value instanceof Uint8Array) return null;
@@ -173,8 +203,7 @@ export function asData(value: unknown, depth = 0): unknown {
   return Object.fromEntries(
     Object.entries(value).flatMap(([k, v]) => {
       if (SECRET_KEY.test(k) && (typeof v === "string" || (v !== null && typeof v === "object"))) return [];
-      if (FREE_TEXT.has(k) && typeof v === "string")
-        return [[k, v ? { untrusted_text: cleanUntrusted(v, TEXT_CHARS).text } : v]];
+      if (FREE_TEXT.has(k) && typeof v === "string") return [[k, v ? textOut(v) : v]];
       return [[k, asData(v, depth + 1)]];
     }),
   );
@@ -202,6 +231,8 @@ export interface AppsServices {
   live: () => LiveDocs;
   storage: () => StorageDeps;
   hub: MachineCaller | null;
+  /** Whether an agent can think now (`aiStatusDeps`). */
+  ai: () => AiStatusDeps;
   vault: VaultDeps;
   databases: DatabaseDeps;
   proxies: AgentProxyDeps;
@@ -294,12 +325,8 @@ export function needKey(args: { idempotency_key?: string }, action: string) {
 }
 
 export function appWrites(deps: AppsToolDeps, p: AppPrincipal) {
-  const limit = async (bucket: "manage" | "send", rules: typeof SEND_LIMITS, message: string) => {
-    for (const [i, rule] of rules.entries()) {
-      const r = await deps.rateLimiter.consume(`mcp:${bucket}:${i}:${p.userId}:${p.orgId}`, rule);
-      if (!r.allowed) throw new TooManyError(message);
-    }
-  };
+  const limit = (bucket: "manage" | "send", rules: typeof SEND_LIMITS, what: string) =>
+    takeOrRefuse(deps.rateLimiter, `mcp:${bucket}:${p.userId}:${p.orgId}`, rules, what);
 
   // ponytail: two calls with one key at the same moment can both run; a unique (grant, key) row if that shows up.
   const keyed = (key: string, ...where: ReturnType<typeof eq>[]) =>
@@ -343,9 +370,9 @@ export function appWrites(deps: AppsToolDeps, p: AppPrincipal) {
     ).catch((error) => deps.report?.(error, { tool: "notify", orgId: p.orgId }));
 
   /** Creations and changes through `manage` tools. */
-  const allow = () => limit("manage", MANAGE_LIMITS, "Too many items created from apps.");
+  const allow = () => limit("manage", MANAGE_LIMITS, "Too many items created from apps");
   /** Messages and acts through `write` tools, counted with `send_to_agent`'s. */
-  const allowSend = () => limit("send", SEND_LIMITS, "Too many messages sent from apps.");
+  const allowSend = () => limit("send", SEND_LIMITS, "Too many messages sent from apps");
 
   /**
    * `run` once per key on this connection within 7 days, audited as the person through the app: a repeat answers

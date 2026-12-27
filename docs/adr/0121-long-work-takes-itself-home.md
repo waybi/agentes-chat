@@ -36,7 +36,7 @@ The same tools everywhere (`work_in_background`, `post_update`, `steer_work`, `s
 - A work's turn end drops the check-ins it never read (agent-only `work_check_in` notices, `dropWorkNotices`): the turn's text is the report. A work still in line at a turn's end parks there (`workStartsNote` when its turn comes), never ends `done`.
 - `mayFallBack`: a work waits for its computer instead of switching brains. (Removed since: no run switches brains, ADR 0032's 2026-11-15 addendum.)
 - No runner change and no protocol bump.
-- An API-model work yields its job after `WORK_JOB_YIELD_MS` (1 h) at the loop top: it saves its transcript and queues its own `agent_run.execute` 10 s later. A single computer turn longer than the outbox's 6 h lease stays the known ceiling.
+- An API-model work yields its job after `WORK_JOB_YIELD_MS` (1 h) at the loop top: it saves its transcript and queues its own `agent_run.execute` 10 s later. A single computer turn longer than the outbox's 6 h lease stays the known ceiling. (Raised since: the addendum of 2026-12-22 on long computer turns.)
 
 ### 3. Progress updates
 
@@ -90,7 +90,7 @@ Migration `0174_background_work.sql`: `agent_works` (with `org_id`, `anchor_mess
 
 ### 9. Tests
 
-`packages/engine/test/works.test.ts` (move and freed conversation, flat DM, in-thread ask, steering and `stop_work`, the safety net by time and by calls, check-in nudge/fallback/race/redelivery, update gaps and clamps, waits, cards and their stages, the 15-minute card, caps and the queue, the workspace cap, the sweep twice, status lines, Continuar), `engine-brains.test.ts` (a steerable brain gets the check-in live and keeps its session while a conversation run gets another; a brain that reads at its turn's end gets it next turn and the server's line covers the silence), `apps/server/test/long-work.test.ts` (the anchor's view, `agent.work`, `background` in active runs, Parar refused to others and closing it home), `apps/mobile/test/features/long-work.test.ts` (every line state in both languages, status lines, badges, server bodies, `workingNow`).
+`packages/engine/test/works.test.ts` (move and freed conversation, flat DM, in-thread ask, steering and `stop_work`, the safety net by time and by calls, check-in nudge/fallback/race/redelivery, update gaps and clamps, waits, cards and their stages, the 15-minute card, caps and the queue, the workspace cap, the sweep twice, status lines, Continuar), `engine-brains-line.test.ts` (a steerable brain gets the check-in live and keeps its session while a conversation run gets another; a brain that reads at its turn's end gets it next turn and the server's line covers the silence), `apps/server/test/long-work.test.ts` (the anchor's view, `agent.work`, `background` in active runs, Parar refused to others and closing it home), `apps/mobile/test/features/long-work.test.ts` (every line state in both languages, status lines, badges, server bodies, `workingNow`).
 
 ### 10. The owner's decisions (2026-11-02, approved as recommended; ADR 0124)
 
@@ -139,7 +139,7 @@ A reply turn passed a person's next step on to a work ("then post the summary in
 - **One follow-up per person.** The job (`followUpWork`) locks the work and, for each person who wrote the asks, while they may still post there and ask the agent, writes an agent-only `work_follow_up` notice where the work reports (its channel, `home_thread_id`), or, when the work went on where they aren't (`moveRun`), where they asked, told not to pass on what it did or found there. Each notice quotes only that person's messages, each cut at 4,000 characters, with a short body nobody reads. Each notice starts or joins a run on that person's own authority (its server-set `refs.personId`, `authority.ts`, like a GitHub event's), so nobody's ask runs on another's reach and the right hand never decides a card of one person's for another. A retry finds the notices already written for that end (`refs.endRunId`).
 - **Quiet when the report covers it.** The notice is an informing one (`reply-policy.ts`): "Do now what they asked that the work didn't do and didn't say why not, then tell them what came of it. If the report says it did, says why not, or says it waits on them, pass: nothing is posted."
 - **The reply turn.** "# Your background work here" passes on a next step for after the work too, says in one line what `steer_work` answered (the work takes it on, or it runs after the work, as them), and never says the turn will do it later itself. `steeredByOthers` also looks where the runs were asked, so a run sent on elsewhere (`moveRun`) keeps another person's words as theirs.
-- Tests: `works.test.ts` (end to end with the asker: passed on, read with the note, one follow-up that passes; another person's ask that needs her reach, which never reaches the work and whose follow-up, as her, can't use the owner's; a follow-up that acts; two people: one follow-up each on their own authority, the right hand deciding only the owner's card, the job again writing nothing; the unread taken at a done end; a brain cut off and a restart's cut, both followed up, unread included; a pause on an approval keeping the work's messages; the step cap keeping the unread for Continuar; a failed work going on with Continuar, then one follow-up of both asks; at an end Continuar can go on from, another's ask followed up now and the asker's dropped for someone who can no longer post; a long message cut; none for a work nobody passed anything on to, at its end or a stop; the note only in its own work, between steps and live; another person's words still counted after a move; no other way in: a wait on help, the inbox sweeper, a catch-up, a resume, an inbox handed on, a question that names no one; a stop while waiting on an approval, followed up and told so; a moved work, followed up where she asked).
+- Tests: `works-passed-on.test.ts` (end to end with the asker: passed on, read with the note, one follow-up that passes; another person's ask that needs her reach, which never reaches the work and whose follow-up, as her, can't use the owner's; a follow-up that acts; two people: one follow-up each on their own authority, the right hand deciding only the owner's card, the job again writing nothing; the unread taken at a done end; a brain cut off and a restart's cut, both followed up, unread included; a pause on an approval keeping the work's messages; the step cap keeping the unread for Continuar; a failed work going on with Continuar, then one follow-up of both asks; at an end Continuar can go on from, another's ask followed up now and the asker's dropped for someone who can no longer post; a long message cut; none for a work nobody passed anything on to, at its end or a stop; the note only in its own work, between steps and live; another person's words still counted after a move; no other way in: a wait on help, the inbox sweeper, a catch-up, a resume, an inbox handed on, a question that names no one; a stop while waiting on an approval, followed up and told so; a moved work, followed up where she asked).
 
 ## Addendum 2026-11-14: what comes for a work after its report goes home too
 
@@ -191,6 +191,7 @@ another agent handed it) was never heard by it, and the agent went on with the o
   reaches that work's run at its next step (`deliverNoticeToRun`), not a second run beside it. A work held on a decision
   (its own merge's approval) still gets one: that run reads nothing new until the decision comes.
 
+<<<<<<< HEAD
 ## Addendum (2026-12-26): reuse existing say_now on auto move, raise say limits, and remove boilerplate prompts
 
 When the safety net (`moveToBackground` with `how === "auto"` and no `input.say`) moved a run that had already posted a `say_now` line (ADR 0207) to the background, the anchor dropped the agent's own words and asked the cheap model for a generic line (or fell back to `work_auto_moved`). The person had just read the agent's real line and then saw a second, boilerplate anchor.
@@ -198,3 +199,239 @@ When the safety net (`moveToBackground` with `how === "auto"` and no `input.say`
 - **Reuse the run's own line.** On an automatic move with no `say`, `moveToBackground` reads the lines the same run already said (`linesSaid` in `say-now.ts`, `meta.sayNow.runId`): the latest non-`progress` line with text, else the latest line with text. That text becomes the anchor's `say`: the anchor's body is that line, with no `bodyCode: "work_auto_moved"` and still `longWork: { id, auto: true }`. `workWords` is no longer asked for a `say` when such a line exists (it still names an unnamed work with `title`). After the run's row is locked in the transaction, `linesSaid` is checked again so a line posted while `workWords` ran is not lost. With no `say_now`, the move keeps the existing `nameWork` + `work_auto_moved` fallback.
 - **Room for a full restatement.** `WORK_LIMITS.sayMax` is `400` (was `280`) and `WORK_SAY_LENGTH` is `400` (was `200`), matching `SAY_NOW_MAX = 400` (ADR 0207 addendum of 2026-12-26), so a 1–3 sentence Chinese `复述：` with paths and boundaries stays whole as the anchor and is not cut by `nameWork` or the anchor.
 - **Prompts drop the filler.** `WORK_IN_BACKGROUND_LINE` (`context.ts`) and `WORK_SYSTEM` (`thread-assess.ts`) no longer ask the model to say it is "on it", that work "goes on in the background" or that it "will post updates here". They ask for a brief first-person restatement of the goal, scope and next step instead, with no time, no promised result, and no filler about background status or posting updates here (the status line under the anchor already shows the background state, when the next update comes, and when it finished). The threshold, the quick-answer exception, the `card` rule, the no-poll rule and the no-markdown / no-@mention / no-emoji constraints stay.
+=======
+## Addendum 2026-12-11: a work is its thread's (#1870)
+
+"# Your background work here" counted every work of the agent in the run's conversation as the run's own, whatever
+thread it was asked in. With the agent in two threads of one channel, a work asked in thread A showed in thread B's
+context as B's own ("You are already working on this in the background"), with no place on its line, and B answered
+about it, passed messages on to it and could stop it; `stop_work` (`workRunId`) checked neither the conversation nor the
+thread.
+
+- **A work is its thread's.** It belongs where it talks: the thread it reports to (`workHomeThreadOf`: the thread it was
+  asked in, the main timeline when it was asked there, a handed work's `handed_thread_id`) and, for a work asked in the
+  main timeline, its anchor's thread, the card's replies, which address the work without a mention (`forWork`) whether
+  its updates stay on the card or, for an older work with `ownThread`, go there (`updatesThreadOf`); a work the
+  requester moved with "Continue in a thread" (addendum of 2026-12-20) has that thread as its home. A handed work's
+  anchor is the hand-off's note in another conversation, so it talks in its `handed_thread_id` alone. `worksHereSql`
+  (`works.ts`) holds that against where the run answers (`replyThreadOf`; a run named without its trigger reads the main
+  timeline's). Nothing is stored: `agent_works` already held both threads.
+- **The person still reaches theirs, as elsewhere.** The addendum of 2026-12-10 stands: the run's person reaches the
+  works they asked for in any conversation they read, now in any thread of one too (`worksReachedSql`). A work of theirs
+  that isn't the run's own where it answers is told with where it is, like one in another conversation: "in a separate
+  thread", or "in the main conversation outside this thread" from a thread, the words of the addendum of 2026-12-20; the
+  brief says a work with a place runs there, not here, and isn't this conversation's work. Anyone else's work in another
+  thread is neither in the brief nor reached.
+- **One reach for every reader.** `liveWorksHere` (the brief, the tools listed, the follow-through judge's
+  `background_work`), `steerWork` and `workRunId` (`stop_work`) read the same works. `stop_work` takes what `steer_work`
+  takes, the run's own works here and its person's elsewhere, as the addendum of 2026-12-10 says, and nothing more; who
+  may stop one is still `cancelRun`'s. The anchor's Parar (`POST …/runs/{runId}/cancel`) is unchanged.
+- In a channel whose agents reply in threads (ADR 0214), each top-level ask is a thread of its own, so a work there is
+  the run's own in its thread only.
+- Tests: `works.test.ts` (a work asked in thread A: another person in thread B or the main timeline has no brief, no
+  tool, and `steer_work` and `stop_work` are refused while the work runs; its asker in thread B reads it "in a separate
+  thread" and steers it; thread A reads it with no place, steers and stops it; a work asked in the main timeline, with
+  or without `ownThread`, read there and in its card's thread by anyone, kept from another thread but for its asker, who
+  reads it "in the main conversation outside this thread"), `handed-work.test.ts` (a work handed for a person's thread
+  A: another person in thread B or the main timeline gets no brief, no tool, `steerWork` and `workRunId` refuse it and
+  the work and its run are unchanged; its asker in thread B reads it in another thread; thread A reads, steers and stops
+  it).
+
+## Addendum 2026-12-25: a work's tool called after it left the list answers
+
+`steer_work` and `stop_work` are listed while a live work is there, so a work that ended while the agent thought, or the
+run's own move to the background, took away tools its prompt had just named: the call came back as an unknown tool. A
+call now finds the four tools whatever is listed (`ListedFor.calling`), on every brain, and each says why it doesn't
+apply and what to do instead. `withdraw_request`, listed only while a request is open, does the same.
+
+## Addendum (2026-12-20): Continuar after a step limit is gone
+
+By ADR 0015 (addendum "no step limit"): `continuableEnd` is true only for a person's stop and for a work its AI provider cut off. A reply that carries `meta.stepLimit` from before is a plain past line and cannot be continued (`run.not_continuable`).
+
+## Addendum 2026-12-20: what agents send waits for the work, never beside it
+
+An agent's own follow-ups and notices, and another agent's mentions and asks, each started a run of their own in a
+channel's main timeline while the agent already had a turn at work there, and one beside a work asked inside a thread.
+Several turns of one agent then did the same reads and posted the same result, each unaware of the others.
+
+- **A message an agent wrote reaches the agent's turn at work as a person's does** (`startOrJoinRun`): in a channel's
+  main timeline it joins the queued or running turn that answers there, as the router's pick of a person's message does.
+  `mayJoin` still keeps principals apart: what is for someone else gets a turn of its own.
+- **In the thread of a work that leaves it to the agent's other runs** (asked inside a thread, `workKeepsThread`), it
+  waits for the work's end (`afterMessageIds`, `waitOnRun`) and then gets a run of its own that reads what the work did
+  and leaves alone what it already did. A person's message there still gets a reply turn at once, and a Continuar never
+  waits.
+- Tests: `delivery.test.ts`, `works.test.ts`.
+
+## Addendum 2026-12-20. Background work stays in the conversation
+
+A person could ask in a DM, see progress and a question move under an unfamiliar message, get the answer back
+in the DM, and click a choice there that sent the next turn back under the progress message. A correction sent
+to both places could even produce two answers. The server had coupled freeing the conversation's slot to
+opening a thread. A thread also became a second, implicit address for tools and replies.
+
+**Keep the conversation until the requester chooses a different one.** The existing reply policy selects the main timeline or a thread when a turn
+starts. Both voluntary and automatic background work keep that address. An active exchange postpones the
+automatic change until the last line, question, decision or message read from a person is four minutes old.
+Moving a conversation explicitly still works. Keep existing threads, including work already using its own
+thread and hand-offs between agents. No history is copied or rewritten.
+
+- **An optional action on the progress card.** A person who asked for a live or queued job in the main
+  conversation can choose “Continue in a thread”. Nothing waits for this decision. The progress card
+  becomes the root, opens the thread and stays in the main conversation as the way back into the work.
+  With earlier replies, “Continue in this thread” reuses their thread. Opening the replies alone changes no destination.
+  Closing the panel only changes what the person sees. “Continue in the main chat” on the thread's
+  root brings the job back. Both clients use the same choices. Only the requester can move the work
+  on the card. Lodi and connected MCP apps cannot move it on their behalf. Work that started in another thread,
+  legacy progress threads, hand-offs and confidential conversations keep their existing rules.
+- **One destination for new messages and open decisions.** The server checks the requester and their
+  current permission to post. Each action sets a destination, so duplicate clicks are safe. The run,
+  work, unanswered questions, pending approvals, secret forms and their inbox links change together.
+  The same message ids keep each decision actionable once. No new notification or agent turn is needed.
+  A card with replies or an approval shared with another run prevents the move. Answered cards, earlier
+  updates and other jobs stay where they were. A live job appears in Threads before its first reply.
+  Returning to the chat leaves no empty entry behind. Existing replies, titles and thread state survive.
+  On return the server tells every open client whether a thread remains, its reply count and whether
+  it is idle. The sidebar and the link below the card stop asking for a reply there before the list
+  refreshes. A different job can still be waiting there. Each reader's personal status stays private.
+  A discussion under the card keeps the work's title in Threads and Recents unless it has its own name.
+- **A move during generation.** The worker and the move lock the same run before posting a card or
+  report. A delayed worker reads the current destination in that transaction. A delayed notification
+  reads the card's current location. The apps remove moved messages from the old list before refreshing
+  both views, so a saved chat cannot put the question back above the wrong composer.
+- **One progress card.** In the main timeline a progress update refreshes the anchor's latest line and the
+  task board. If the anchor is gone, post the update in the conversation. Keep progress messages in real
+  threads. The card names the job and opens the pending question or approval, then the result, by its
+  actual message and thread. Missing, confidential and inaccessible messages keep their usual visibility
+  rules. On Android the native stack reserves the conversation bar's height so the list cannot cover the
+  title, Back and the menu when returning from a thread. The iPhone's floating bar stays as it was.
+- **A reply goes where it was made.** On web and phone, Reply on an inline job quotes it in the same
+  conversation. Starting a thread is a separate action. A choice or interactive block on a report replies
+  beside that report even if the channel preference changed. For older jobs, require the exact artifact on
+  the public report before redirecting an answer away from the old progress thread.
+- **Keep parallel requests apart.** In the main conversation, a decision and a report quote the original
+  request when it is safe to show it. The server resolves quotes of a work card or report from stored messages.
+  An intermediate message such as a file preview before a question carries `workReply`. Reply quotes it in
+  place and addresses its stored run's job only while the conversation matches. It never selects a question.
+  The file's own comments remain available separately.
+  A correction to a particular job cannot be forwarded to or stop another one. A new request can start while
+  the first is waiting. A background question there accepts a response on its card, a direct quote, or a
+  matching typed option when a single asking run has one visible question offering it. A bare reply with
+  two asking runs settles neither. A quote of a live progress card narrows the choice to that job. Two
+  questions on the same job offering that option still need a specific question. A removed, moved or
+  expired card cannot take an option. These rules follow a job into its card's thread and back. Another
+  request in that thread can start its own task while the first question remains open. Foreground
+  questions and jobs started inside existing threads still accept free text.
+- **One report.** A draft reopened by a correction or a turn-end check stays private until the run ends.
+  A revised report replaces it. If the agent ends silently the saved wording still goes out with the files.
+  For short requests read during the work, check whether the same visible report explicitly covers each one
+  before starting another turn. This check is limited to the requester's own plain text and a successful
+  report in the same conversation. Require a calibrated score of at least 0.95 for each request. A binary
+  yes gives no measure of confidence. Skip the check for more than eight messages, requests over 2,000
+  characters or a report over 12,000 characters. Never judge a truncated text. Recheck the messages in
+  the transaction and record the covered ids on that run. An unread request, another person's words,
+  a stop, uncertain coverage or a failed check still gets follow-up. Identical words in two deliberate
+  conversations are independent.
+- **One recovery action.** When the conversation shows a failed work with Continue, the original
+  request drops the separate retry for that exact run. An unrelated failure, a newer run and a report
+  outside the loaded history keep their own receipts. The card points to the report with its reason.
+  Key, model and support actions stay beside it. Continuing marks that report as resumed in every
+  open client so it cannot still ask the person to start over. A different job, another answer or a
+  temporary busy response cannot dismiss Continue. The requester can resume their own job even when
+  someone else owns the agent or started the thread. The server still checks every attempt.
+- **Stopping has one visible outcome.** The cancellation endpoint, the worker and recovery can all observe
+  the same stop. The work owns its final message and, for an interrupted run that can resume, its Continue
+  action. Keep drafts in the transcript. An old run cannot close an already resumed job or continue again
+  from an obsolete failure. If a run reads confidential data after it starts, its private progress and
+  action receipts must stay off the shared card and the public stop message.
+
+The DM list keeps the most recent activity, including replies in a thread. A preview from a thread carries its
+label on first load and on live updates. The next main message clears the label. This leaves unread counts and
+the content permitted in a preview unchanged. ADR 0172 covers concurrent questions in the two places.
+
+The regression suite uses two overlapping jobs, a correction arriving during a model turn, interactive
+reports, old cards and a channel that changes preferences. Run `bun run --cwd apps/web build` followed by
+`bun run check:work-conversation` for the browser flow and `bun run check:work-conversation --transfer`
+for DM and channel moves, reload, approval and final delivery. Run `bun run check:work-conversation --safety-net`
+separately to exercise the real four-minute timer.
+
+## Addendum 2026-12-20. Follow-ups in a legacy progress thread
+
+After a work reported home, its agent could keep going in the work's own thread: a timer a turn set there
+(`follow_up`), an answer a turn there waited on. Each result landed under the anchor, where nobody looks once the
+report says the work ended.
+
+- **The closing message goes home.** A run its trigger's notice woke (`meta.notice`), whose closing message would go in
+  the own thread of an ended work of its agent (`endedWorkThread`), posts that message where the report went
+  (`workThread` in the executor). What it says on the way, its cards and lines stay in the thread.
+- **A person in the thread is answered there.** A run a person's message started keeps answering where they wrote.
+- **A thread the requester chose stays the destination.** The work reports there, so a later timer's answer
+  stays there too. The rule for an automatic progress thread applies only to older work with `ownThread`.
+  If the requester moves the work while a timer or another agent's answer is arriving, the notice and the
+  turn it wakes use the destination on the locked run, even if the work finished during delivery.
+
+## Addendum 2026-12-21: the work's line says what it does now
+
+Once a run became long work, the apps dropped its live row and every later event of it (`background`), so the
+conversation showed only "in the background · N min" and the last update for as long as the job ran.
+
+- The apps keep a moved run aside (`StreamsState.aside`, `workRunOf`): no row is drawn from it, and it holds its latest
+  calls only (`ASIDE_CALLS`, without their output). A pause between its turns keeps it; its end (`run.finished`,
+  `run.canceled`) drops it. A run heard only after a reload starts there with its next event.
+- The work's card in the conversation (web `WorkCard`, phone `WorkBubble`) says what it does now in the live row's
+  words (`workNow`, the same `waitStep`), changed in place and never posted as a message, in place of the last update.
+  Between calls with nothing of its own to say it shows the last update, never "Thinking…". A tap opens its latest
+  steps under it (`WORK_RECENT_STEPS`), newest first. The phone task screen's line hears no run and keeps the last
+  update.
+- The server flags a work run's events (`background: true`), its end too: a flagged `run.finished` or `run.canceled`
+  of a run already aside still drops it.
+- The report still arrives whole, once, as a message (no streaming).
+
+## Addendum 2026-12-22: work whose card is further up still shows at the end
+
+The work's card stays where the work began. What the run posts after it (a draft, files, a question) and what people
+say push it up, so once the person answered the question the agent went on working with nothing at the end of the
+conversation saying so, while the list and the side panel said it worked.
+
+- **The conversation's last row speaks for it** (web `WorkingTail`, phone `WorkingLine`, both from `worksBelow`), as for
+  any run: the agent's face in its aura, what it does now in the live row's words (else "working…"),
+  the card's own time, and "Ver", which goes to the card. No stop there: the card has it. This narrows §6, where work
+  never drove that row.
+- **By the messages' order, not by what is on screen.** The row shows while a work at work has a message after its card,
+  and not while the card is the last message. A row that came and went as the card scrolled in and out would move the
+  conversation under the reader.
+- One per agent, its newest work. A run of the same agent answering here has the row first. A work that waits has its
+  request's card, one that is over has its report, and one that went on in a thread has the row in that thread.
+- The side panel's and the members column's "Working for 3 min" now counts on while it is open.
+
+## Addendum 2026-12-22: a turn on a computer goes on for as long as it works
+
+A turn on a computer was canceled 3 hours after it started, however busy it was, and what it was doing was lost with
+"did not answer within 10800 s". That is one more cap on work a person asked for, like the ones the latest addenda of
+ADR 0089 and ADR 0015 removed.
+
+- **Silence ends a stuck turn, not its age.** `BRAIN_IDLE_TIMEOUT_MS` (15 minutes with no event and no tool call) is
+  unchanged, and so are a person's stop, budgets, plan limits and stuck detection.
+- **The outer bound of one request for a turn is its tool token's life** (`RUN_TOOL_TOKEN_TTL_MS`, 24 h,
+  `requestTimeoutMs`): past it every tool of the turn would be refused.
+- **Two shorter limits stood behind the 3 hours and moved with it.** The run's job keeps renewing its lease past that
+  bound (`MAX_RUN_RENEWED_MS`; other jobs keep `MAX_RENEWED_MS`, 6 h), so a second job of the run still sees the first
+  at work. And a turn asked from another process keeps its `machine_rpc` row for an hour past its answer: the row was
+  deleted an hour after the ask, so that process never read the answer of a longer turn.
+- **A turn no process took is over in 15 minutes.** When the signal that hands a turn to the process holding the
+  computer is lost, nothing works on it, so the one that asked doesn't wait for the outer bound.
+- **Still shorter:** the computer's git credential lives 6 hours (ADR 0024). A turn that pushes later than that renews it
+  with `git_clone`; commits stay in the checkout meanwhile.
+
+## Addendum 2026-12-25: where a job posts its updates is a setting of its card
+
+"Continue in a thread" and "Continue in the main chat" (addendum 2026-12-20) stood on the card's face, beside "Open
+thread" and "See question", like the next thing to do. Nothing waits for them, and they start nothing: they only choose
+where the job's updates are posted, which their names don't say.
+
+- **In the card's menu, never beside the ways in.** On the web the card has a "More options" button beside its stop. On the
+  phone the choice is in the menu of the held message (ADR 0310), under More, with the message's other actions.
+- **Named for what it does**: "Post updates in a thread" and "Post updates in the chat". The first covers a card that
+  already has replies too, which used to read "Continue in this thread": the job joins their thread either way.
+- Who may use it, when it shows and what it does stay as they were.
+>>>>>>> 56710810fd5ff4abf2f4bcbe8a9e051f11968ddc

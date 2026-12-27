@@ -1,5 +1,5 @@
 /**
- * The Vault (ADR 0144): logins, keys and contacts a workspace keeps for its agents. This file holds what the rest of
+ * The Vault (ADR 0144): logins, keys, certificates and contacts a workspace keeps for its agents. This file holds what the rest of
  * the engine and the API see: the dependencies, the shapes people and agents get, and the inputs they send. The
  * shapes match `packages/client/src/vault/types.ts`, so a route hands them over as they are.
  *
@@ -7,7 +7,14 @@
  * (§2): agents get one only through `releaseVaultLogin`/`releaseVaultKeys`, on their way into a box sealed for their
  * own computer.
  */
-import type { KeyWrapper, PubSub, VaultMatch, VaultOriginRule, VaultSources } from "@agenteschat/adapters";
+import type {
+  KeyWrapper,
+  PubSub,
+  VaultLeftOutReason,
+  VaultMatch,
+  VaultOriginRule,
+  VaultSources,
+} from "@agenteschat/adapters";
 import type { Database } from "@agenteschat/db";
 
 export type { VaultMatch, VaultOriginRule } from "@agenteschat/adapters";
@@ -31,8 +38,9 @@ export interface VaultRun {
   runId: string;
 }
 
-export type VaultItemKind = "login" | "key" | "contact";
-export const VAULT_ITEM_KINDS: readonly VaultItemKind[] = ["login", "key", "contact"];
+/** `server_key`: an SSH key an agent made for a person's servers (`server-keys.ts`). Nobody types one. */
+export type VaultItemKind = "login" | "key" | "certificate" | "server_key" | "contact";
+export const VAULT_ITEM_KINDS: readonly VaultItemKind[] = ["login", "key", "certificate", "server_key", "contact"];
 export type VaultScope = "personal" | "team";
 
 /** Who has access to an item (or the default of a connection's items). */
@@ -76,6 +84,13 @@ export const CONTACT_FIELDS = [
   "country",
 ] as const satisfies readonly (keyof VaultContactFields)[];
 
+/** A certificate as a person sends it: its file (base64) and the password that opens it, if it has one. */
+export interface VaultCertificateInput {
+  fileName: string;
+  file: string;
+  password?: string;
+}
+
 /** An item as a person sees it. */
 export interface VaultItem {
   id: string;
@@ -87,8 +102,12 @@ export interface VaultItem {
   website: string | null;
   match: VaultMatch;
   username: string | null;
+  /** A key's variable, or a certificate's or a server key's. */
   keyName: string | null;
+  /** A key's last characters, a certificate's file name, or a server key's public half. */
   keyHint: string | null;
+  /** A server key: the line to paste on each server, and the words it ends with there. */
+  serverLine: { paste: string; ending: string } | null;
   hasSecret: boolean;
   /** A contact's fields on its own page (`getVaultItem`); null in the list (`listVault`), and for logins and keys. */
   contact: VaultContactFields | null;
@@ -148,6 +167,8 @@ export interface VaultConnection {
   status: VaultConnectionStatus;
   errorCode: string | null;
   itemCount: number;
+  /** How many items where it reads its last sync had to leave out, and why (null: none). */
+  leftOut: { count: number; reason: VaultLeftOutReason } | null;
   syncedAt: string | null;
   can: { edit: boolean };
 }
@@ -191,6 +212,7 @@ export interface VaultItemInput {
   /** Login password or key value. */
   secret?: string;
   keyName?: string;
+  certificate?: VaultCertificateInput;
   contact?: VaultContactFields;
   access?: VaultAccess;
 }
@@ -204,6 +226,8 @@ export interface VaultItemPatch {
   /** A new value; absent keeps the saved one. */
   secret?: string;
   keyName?: string;
+  /** A new file with its password, in place of the saved one. */
+  certificate?: VaultCertificateInput;
   contact?: VaultContactFields;
   access?: VaultAccess;
   /** External items: back to the connection's access. */
@@ -295,10 +319,14 @@ export interface VaultItemForAgent {
   match: VaultMatch;
   username: string | null;
   keyName: string | null;
+  /** A certificate's file name, as whoever saved it called it. */
+  fileName?: string;
   contact: VaultContactFields | null;
   place: VaultPlace;
   /** Values a made password replaced, kept for `undo`. */
   earlier?: number;
+  /** A team's key a command doesn't get: the person's own of the same name goes first (`keyOrder`). */
+  behindOwn?: true;
 }
 
 /**
@@ -338,6 +366,8 @@ export const VAULT_LIMITS = {
   description: 300,
   website: 2048,
   username: 200,
+  /** Shorter than a key's 64: `certificatePasswordName` of it is a variable too. */
+  certificateName: 55,
   contactField: 300,
   roles: 100,
   people: 500,

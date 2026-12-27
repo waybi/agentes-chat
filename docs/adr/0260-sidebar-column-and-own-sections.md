@@ -61,7 +61,8 @@ list.
    wait for them or arrived unread today (approvals, questions, mentions, notices; each opens where the inbox opens
    it), then every channel and DM with unread messages, mentions and DMs first, each with its unread messages, an
    Abrir and a Marcar como lida, and Marcar tudo como lido. The inbox page stays (links, pushes, "Ver tudo").
-7. **The usual marks.** An unread channel is bold with no count; a red count only for mentions and DMs. A muted
+7. **The usual marks.** An unread channel is bold with no count; a red count only for what is for the person: mentions
+   of them, a DM's messages and, since 2026-12, replies in threads they follow (`mentionCount`). Web and phone alike. A muted
    channel rests dim. An agent at work shows it in its face alone (it moves, in its aura: ADR 0084 §25): no light behind its row,
    which read as the row chosen.
 8. **The phone.** Conversas' strip of pins becomes Favoritos, reading and changing the same `view.favorites` in its
@@ -86,7 +87,9 @@ Now:
 
 1. **The inbox heads the list.** Não lidas and Threads leave the list: the inbox (`/notifications`) is its first row,
    with the count of what waits for the person, and leaves the column; Threads goes to the column like the other tools
-   (Personalizar places it, never the inbox). The Não lidas page stays, reached by its address.
+   (Personalizar places it, never the inbox). The Não lidas page stays, reached from Mensagens diretas' ⋯ (and
+   Agentes' ⋯, apart), the command menu and its address; a personal workspace, whose headers have no ⋯, has it in
+   Mensagens diretas' right click and the sidebar's own.
 2. **Two ways to list people and agents**, the person's choice on every device (`chatPrefs.listStyle`, the chat
    settings' "Lista de conversas"), in a team's list and a personal one alike:
    - `detailed`, the default, as the phone's home: a 40px face; on top the name, a tag and the time of the last message
@@ -189,16 +192,84 @@ The addendum of 2026-11-29 (§4) left the phone out of "Agentes na lista": its A
 sector. Whoever listed them apart on the web still found every agent in Mensagens diretas in the phone's Seções. Now:
 
 1. **The same choice on both.** The phone's Seções reads the person's `chatPrefs.agentList`. `dms`, the default, stays
-   as §8 says. `sections` lists it as the web does: the person's own sections, Canais, then Agentes (the DMs with
-   agents in no sector), then a part per sector, in the workspace's order of sectors, holding the DMs with its agents,
-   then Mensagens diretas with the people. Each part by latest activity, an empty one left out, no sector's mark.
-   Recentes groups nothing and stays as it was.
+   as §8 says. `sections`, while the person sees a sector (§3), lists it as the web does: the person's own sections,
+   Canais, then Agentes (the DMs with agents in no sector), then a part per sector, in the workspace's order of sectors,
+   holding the DMs with its agents, then Mensagens diretas with the people. Each part by latest activity, an empty one
+   left out, no sector's mark. Recentes groups nothing and stays as it was.
 2. **A sector's part is like a section's.** It opens and closes, remembered on the phone (`sector:<id>`); closed, it
    keeps the agents at work or that wrote to the person in sight, with one count. Agentes, like Canais and Mensagens
    diretas, keeps nothing in sight when closed.
-3. **Where the phone changes it.** Você › Personalizar Conversas, while Conversas shows Seções, has "Agentes na lista"
-   (Com as pessoas, Separados), the web's words and the web's setting: saved on the server, so it changes the web's
-   sidebar too. "Voltar ao padrão" puts back only what is kept on the phone.
+3. **Changed where the list is.** Conversas' view menu offers Setores after Recentes and Seções once the person sees a
+   sector: Seções with the agents apart. Picking Setores saves `sections`, picking Seções saves `dms`, Recentes changes
+   nothing (`homeViewChoices`, `homeViewChoiceOf`, `pickHomeView`). With no sector to show, Setores isn't offered,
+   Seções leaves the setting as it is and keeps the agents in Mensagens diretas, as its check says, even when the web
+   lists them apart: the phone has no other way to put them back (`listedSectors`). The web's sidebar has the same
+   choice in Mensagens diretas' ⋯ (and Agentes' ⋯, apart), after "Mostrar", besides Aparência. It is one setting on the
+   server, so changing it on one device changes the other's list too. It was first in Você › Personalizar Conversas,
+   two screens away and off by default, where someone looking for the sectors didn't find it.
 
-Code: phone `features/chats/logic.ts` (`sectorSections`, its `sectors`), `ChatsScreen.tsx`,
-`features/me/HomeLayoutPage.tsx`.
+Code: phone `features/chats/logic.ts` (`sectorSections`, its `sectors` from `listedSectors`; the view menu's choices),
+`ChatsScreen.tsx`, `features/me/HomeLayoutPage.tsx` (its list named as the view menu's check); web `Sidebar.tsx`
+(`listMenu`).
+
+## Addendum (2026-12-17): the foot is a voice panel across the whole sidebar
+
+1. **One foot across the column and the list.** On the full sidebar (not the rail) the foot spans the tool column and
+   the list: the column's tiles end over it. It holds the person's card and, while this tab is in a call or joining
+   one, the call's card over it. The rail keeps its foot in the list's place as before.
+2. **The person's card has the person's call audio and Settings.** After the name: the microphone and "Mute what you
+   hear" (every voice in a call silenced on this device, the microphone with them), each with a chevron that lists the
+   input or output devices, then the Settings gear. The column's gear shows only on the rail, so the sidebar has one.
+   The microphone and the sound only show where calls do. Out of a call they are what the next call starts with, kept
+   on the device (`call-audio.ts`). In a call, the line under the name says so.
+3. **The call's card.** Its state as it moves (Connecting…, Connected, Reconnecting…, Couldn't reconnect), three bars
+   from the connection's round trip (the milliseconds in their tip), the call's place (which opens the call), Leave,
+   then the camera and sharing the screen.
+4. **A personal workspace.** Its gear's line at the bottom gets the microphone and the sound before the gear, and the
+   call's card over them.
+5. **The phone.** No sidebar: the call screen's More has "Mute what you hear", and the call's bar says
+   Connecting… while the call joins.
+
+Code: `apps/web/src/calls/VoicePanel.tsx`, kit `VoicePanel.tsx` (`VoiceToggle`, `VoiceConnection`), `CallProvider.tsx`
+(`toggleDeafen`, `setDevice`, `rtt`), `media-room.ts` and `media-sfu.ts` (`setDevice`, `rtt`), phone `session.ts`
+(`setDeafened`).
+
+## Addendum (2026-12-22): the phone's strip shows the favorites a person chose
+
+§8's strip opened with day one's favorites, the agents the person made. Each of them is a row right under it, so on
+most phones the strip said the list twice. The strip now shows only once the person starred something
+(`usePins().chosen`), and the star beside a row's name follows the same rule. The favorites themselves don't change:
+starring from a row still starts from day one's list, and the web's sidebar shows it as before.
+
+The strip itself starts off (ADR 0035, addendum of the same day): the chosen favorites lead Conversas, each with its pin,
+and in Seções and Setores they are a part of their own over the others and leave the one they would sit in, as on the
+web (§3). Você › Personalizar Conversas puts them on their strip of faces instead.
+
+## Addendum (2026-12-25): agents in one's own sections, and off one's own list
+
+§4's sections held channels alone, and every agent the person can talk to stayed in their list.
+
+1. **A section takes agents.** An agent dragged onto a section or a row in it moves there, dragged onto a channel in no
+   section makes a section of both, and dragged onto Mensagens diretas (Agentes, apart) goes back. The agent's menu has
+   the same ways as a channel's (each section, Nova seção, Tirar da seção), and Alt+Shift+↑/↓ moves them inside it. In a
+   section, an agent leaves Mensagens diretas, Agentes and their sector's part; Favoritos still wins over a section. A
+   closed section keeps in sight an agent whose DM has something unread, and counts it, and one that waits on the
+   person; Canais closed hides the sections with it and counts those messages on its own header. The right hand stays
+   first in Mensagens diretas, in no section. A personal workspace still has no sections.
+2. **Stored beside the channels.** An agent is `agent:<id>` in the section's `channelIds`, the key Favoritos uses. An app
+   built before this finds no such channel, shows the rest and saves the entry back as it was. A change saves only the
+   parts of the view it touched, so a window that read the view before another device changed it doesn't undo that.
+3. **An agent off the person's own list.** "Esconder desta lista" on their row, with Desfazer, takes them out of every
+   part of this person's sidebar (`view.hiddenAgents`, at most 200, the oldest giving way), the personal workspace's too.
+   Nobody else's list changes, the agent keeps working, and they stay in Equipe and in search. Their place in Favoritos
+   or a section is kept, so they return to it. While their DM has something unread or is the open page, or they wait on
+   the person, they are back in sight. Alt+Shift+↑/↓ steps past what isn't in sight, among the favorites, in a section
+   and among the sections.
+4. **The way back.** Personalizar a barra lateral lists who is hidden, each with Mostrar, and a hidden agent's own menu
+   (their conversation's ⋯, their card, their row while in sight) has "Mostrar na minha lista". Moving one to a section
+   or to Favoritos brings them back too. The right hand can't be hidden (ADR 0137).
+5. **The phone** reads neither yet: it lists such an agent where it did before.
+
+Code: engine `sidebar-items.ts` (`hiddenAgents`, `SIDEBAR_HIDDEN_LIMIT`); server `routes/app/management.ts`; client
+`lib/sidebar-view.ts` (`hideAgent`, `showAgent`); web `Sidebar.tsx` (`useChannelSections`), `hooks/useSidebarPins.ts`
+(`hiddenEntry`), `SidebarSetup.tsx`.

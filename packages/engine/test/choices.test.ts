@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { eq, schema } from "@agenteschat/db";
+import { eq, schema, sql } from "@agenteschat/db";
 import { type ModelRequest, systemText } from "@agenteschat/providers";
 import {
   ASK_CHOICES_LINE,
@@ -14,6 +14,7 @@ import {
   getArtifact,
   getChoices,
   HOW_YOU_WORK,
+  insertMessage,
   listArtifacts,
   listMessages,
   MAX_MESSAGE_LENGTH,
@@ -25,6 +26,7 @@ import {
   ValidationError,
   validateContent,
 } from "../src";
+import { runReadOutsideById } from "../src/outside";
 import { addMember, type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
@@ -161,6 +163,25 @@ test("Outra resposta: what the person wrote reaches the agent in place of an opt
   expect(run?.agentId).toBe(f.agent.id);
 });
 
+test("the answer carries that its card was written after reading outside, whatever is still in the conversation", async () => {
+  f = await setup({ blockTools: true, reply: agent });
+  await insertMessage(f.db, {
+    orgId: f.org.id,
+    channelId: f.general.id,
+    author: { type: "agent", agentId: f.agent.id, runId: null, hop: 0, stretchId: null },
+    body: "From the inbox.",
+    meta: { readOutside: true },
+  });
+  const row = await asked();
+  const { message } = await answerChoices(deps(), f.owner.id, f.org.id, row.id, { picks: [2], others: ["Não"] });
+  await f.db.delete(schema.messages).where(sql`${schema.messages.meta} ? 'readOutside'`);
+  expect(message.meta).toMatchObject({ choiceReply: { outside: true } });
+  // Theirs all the same: only the question isn't.
+  expect(message.meta.readOutside).toBeUndefined();
+  const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, message.id));
+  expect(await runReadOutsideById(f.db, f.org.id, run?.id ?? "")).toBe(true);
+});
+
 test("a long written answer reaches the agent whole: it holds what a chat message holds", async () => {
   f = await setup({ blockTools: true, reply: agent });
   const row = await asked();
@@ -273,6 +294,49 @@ test("a card may mark the option the agent recommends, at most one per question;
   expect(() => validateContent({ kind: "choices", questions: QUESTIONS, goOn: true })).toThrow(ValidationError);
 });
 
+test("asking with a choice card after a nudge doesn't also turn the reply into a question", async () => {
+  f = await setup({
+    blockTools: true,
+    judge: (kind) => (kind === "follow_through" ? "ask" : undefined),
+    reply: (_req, call) => {
+      if (call === 1) return { chunks: ["Preciso da sua decisão sobre o horário do deploy."] };
+      if (call === 2)
+        return { chunks: [], toolUses: [{ name: "ask_choices", input: { title: "Deploy", questions: QUESTIONS } }] };
+      return { chunks: ["Qual horário você prefere?"] };
+    },
+  });
+  const row = await asked();
+  const main = await listMessages(f.db, f.owner.id, f.org.id, f.general.id);
+  expect(main.at(-1)?.meta.artifacts).toEqual([{ id: row.id, title: "Deploy", version: 1 }]);
+  expect(await f.db.select().from(schema.agentQuestions)).toEqual([]);
+  expect((await f.db.select().from(schema.agentRuns))[0]?.status).toBe("done");
+});
+
+for (const goOn of [false, true]) {
+  test(`a promised next step waits for a pick only when the card asks for one (go_on: ${goOn})`, async () => {
+    const promise = "Vou preparar a capa.";
+    f = await setup({
+      blockTools: true,
+      judge: (kind, _id, state) => (kind === "follow_through" && state.reply === promise ? "continue" : undefined),
+      reply: (_req, call) =>
+        call === 1
+          ? {
+              chunks: [],
+              toolUses: [{ name: "ask_choices", input: { title: "Capa", questions: CONCEPTS, go_on: goOn } }],
+            }
+          : { chunks: [call === 2 ? promise : "Preparei a capa clara."] },
+    });
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev faz a capa",
+    });
+    await drainOutbox(f.db, f.handlers);
+    const main = await listMessages(f.db, f.owner.id, f.org.id, f.general.id);
+    expect(main.filter((m) => m.meta.artifacts)).toHaveLength(1);
+    expect(main.at(-1)?.body).toBe(goOn ? "Preparei a capa clara." : promise);
+    expect(f.provider.calls).toHaveLength(goOn ? 3 : 2);
+  });
+}
+
 test("go_on: the card keeps the recommendation and the agent is told to build it now, not to wait", async () => {
   const results: string[] = [];
   f = await setup({
@@ -298,7 +362,7 @@ test("go_on: the card keeps the recommendation and the agent is told to build it
   const shown = await getArtifact(f.artifactDeps, person(f.owner.id), f.org.id, row.id);
   expect(shown.content).toEqual({ kind: "choices", questions: CONCEPTS, goOn: true });
   expect(results.join()).toContain("Go on with it now, in this turn");
-  expect(results.join()).not.toContain("end your turn now");
+  expect(results.join()).not.toContain("end your turn");
 });
 
 const runsFor = (messageId: string) =>

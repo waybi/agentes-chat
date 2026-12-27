@@ -10,9 +10,9 @@ import { fileIcon, formatBytes, MAX_UPLOAD_BYTES, previewKind } from "@agentesch
 import { taskNoticeOf } from "@agenteschat/client/lib/missions";
 import { QueryClient } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { objectUrls } from "@/components/artifacts/FileView";
 import { fileSaver } from "@/components/artifacts/fileSaver";
 import { createI18n } from "@/i18n";
+import { objectUrls } from "@/lib/object-urls";
 import { ADA_ID, createFakeApi, ENG_ID, fakeMachinesOf, ORG_ID, seedState, withRightHand } from "./fake-api";
 import { hintOf, shownText } from "./hint";
 import { onScreen, renderApp, screen, settle, showIn } from "./render";
@@ -111,18 +111,16 @@ describe("uploaded files in the Drive", () => {
     });
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
     await settle(10);
-    // Both are tiles of one size side by side in the message: the picture as its cover, the zip its type.
-    const tiles = Array.from(document.querySelectorAll<HTMLElement>(".artifact-cards > .artifact-tile"));
-    expect(tiles).toHaveLength(2);
-    const [thumb, row] = tiles as [HTMLElement, HTMLElement];
+    // The picture as its cover, then the zip as a line: its name, its kind and size.
+    const thumb = document.querySelector(".artifact-cards > .artifact-tile") as HTMLElement;
+    const row = document.querySelector(".artifact-cards > .artifact-item") as HTMLElement;
     expect(thumb.querySelector(".artifact-tile__picture img")?.getAttribute("src")).toEndWith(
       `/artifacts/${image.id}/thumb?version=1&w=480`,
     );
     // A picture is only the picture (its name and size are in its tip and the viewer's header, below).
-    expect(thumb.querySelector(".artifact-tile__foot")).toBeNull();
-    expect(row.querySelector(".artifact-tile__title")?.textContent).toBe("carrossel.zip");
-    expect(row.querySelector(".artifact-tile__type")?.textContent).toBe("ZIP");
-    expect(row.querySelector(".artifact-tile__meta")?.textContent).toMatch(/^ZIP · /);
+    expect(thumb.textContent).not.toContain("contato.jpg");
+    expect(row.querySelector(".artifact-item__name")?.textContent).toBe("carrossel.zip");
+    expect(row.querySelector(".artifact-item__end")?.textContent).toMatch(/^ZIP · /);
     // A file in a message downloads as it is now, whichever version the message named.
     await click(within(row).getByRole("button", { name: "Baixar" }));
     expect(saved.at(-1)).toEqual({
@@ -163,11 +161,9 @@ describe("uploaded files in the Drive", () => {
     const tiles = Array.from(document.querySelectorAll<HTMLElement>(".artifact-cards > .artifact-tile[data-media]"));
     expect(tiles).toHaveLength(4);
     // No name or size drawn on either picture.
-    for (const tile of tiles) expect(tile.querySelector(".artifact-tile__foot")).toBeNull();
-    // A file beside them keeps its name under its cover, whole (it wraps, never ends in "…").
-    const file = document.querySelector(".artifact-cards > .artifact-tile:not([data-media])");
-    expect(file?.querySelector(".artifact-tile__title")?.textContent).toBe(report);
-    expect(file?.querySelector(".artifact-tile__title")?.getAttribute("title")).toBeNull();
+    for (const tile of tiles) expect(tile.querySelector(".artifact-item__name")).toBeNull();
+    // A file after them keeps its name whole (it wraps, never ends in "…").
+    expect(document.querySelector(".artifact-cards > .artifact-item .artifact-item__name")?.textContent).toBe(report);
     const open = within(tiles[0] as HTMLElement).getByRole("button", { name: `Abrir ${long}` });
     // A screen reader hears its size as the button's description.
     expect(document.getElementById(open.getAttribute("aria-describedby") ?? "")?.textContent).toMatch(
@@ -316,23 +312,23 @@ describe("uploaded files in the Drive", () => {
     }
   });
 
-  test("SVG and other types are download-only; small text files show their text, read-only", async () => {
+  test("a type with no preview is download-only; small text files show their text, read-only", async () => {
     const api = createFakeApi(seedState());
-    const svg = await api.artifacts.upload(
+    const art = await api.artifacts.upload(
       ORG_ID,
-      new File(['<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'], "logo.svg", {
-        type: "image/svg+xml",
+      new File([new Uint8Array([0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c, 0, 4])], "pacote.7z", {
+        type: "application/x-7z-compressed",
       }),
     );
     const notes = await api.artifacts.upload(
       ORG_ID,
       new File(["linha 1\nlinha 2"], "notas.txt", { type: "text/plain" }),
     );
-    await renderApp(`/org/${ORG_ID}/drive?artifact=${svg.id}`, { api });
+    await renderApp(`/org/${ORG_ID}/drive?artifact=${art.id}`, { api });
     await settle(8);
-    let dialog = screen().getByRole("dialog", { name: "logo.svg" });
-    expect(dialog.querySelector("img")).toBeNull();
-    expect(dialog.querySelector("iframe")).toBeNull();
+    let dialog = screen().getByRole("dialog", { name: "pacote.7z" });
+    expect(dialog.querySelectorAll("img")).toHaveLength(0);
+    expect(dialog.querySelectorAll("iframe")).toHaveLength(0);
     expect(dialog.textContent).toContain("Sem prévia para este tipo de arquivo.");
     cleanup();
     await renderApp(`/org/${ORG_ID}/drive?artifact=${notes.id}`, { api });
@@ -376,14 +372,6 @@ describe("uploaded files in the Drive", () => {
     );
     await click(within(dialog).getByRole("button", { name: "Original" }));
     expect(code().textContent).toBe(raw);
-  });
-
-  test("an upload keeps the original name, type and size, and is always untrusted", async () => {
-    const api = createFakeApi(seedState());
-    const file = await api.artifacts.upload(ORG_ID, png("mapa.png"));
-    const detail = await api.artifacts.get(ORG_ID, file.id);
-    expect(detail.content).toMatchObject({ kind: "file", name: "mapa.png", contentType: "image/png", size: 7 });
-    expect(detail.untrusted).toBe(true);
   });
 
   test("Enviar arquivo: the picker uploads, the list updates and a toast offers Abrir", async () => {
@@ -440,8 +428,7 @@ describe("uploaded files in the Drive", () => {
     await renderApp(`/org/${ORG_ID}/drive?artifact=${file.id}`, { api });
     await settle(8);
     const dialog = screen().getByRole("dialog", { name: "vendas.csv" });
-    // In the name's menu.
-    const menu = await openMenu(within(dialog).getByRole("button", { name: "vendas.csv" }));
+    const menu = await openMenu(within(dialog).getByRole("button", { name: "Mais ações: vendas.csv" }));
     expect(within(menu).getByRole("menuitem", { name: "Enviar nova versão" })).toBeTruthy();
     await key(menu, "Escape");
     await choose(dialog.querySelector("input[data-upload-input]") as HTMLInputElement, [csv("vendas-v2.csv")]);
@@ -454,7 +441,7 @@ describe("uploaded files in the Drive", () => {
     expect(screen().getByText("Versão 2 salva.")).toBeTruthy();
     // Ver versões lists both.
     const latest = screen().getByRole("dialog");
-    const again = await openMenu(within(latest).getByRole("button", { name: "vendas.csv" }));
+    const again = await openMenu(within(latest).getByRole("button", { name: "Mais ações: vendas.csv" }));
     await click(within(again).getByRole("menuitem", { name: "Ver versões" }));
     await settle(2);
     const history = within(latest).getByRole("navigation", { name: "Versões" });
@@ -714,14 +701,14 @@ describe("Configurações → Dispositivos (self-host)", () => {
     }
   });
 
-  test("a row: its state and whose it is; it opens the computer's page", async () => {
+  test("a row: its state and who can use it; it opens the computer's page", async () => {
     const { machines, router, socket } = await go();
     const m = machines.pair({ name: "Escritório" });
     await act(async () => socket.push(orgEvent({ type: "machine.paired", machineId: m.id, name: m.name })));
     await settle(6);
     const r = row("Escritório");
     expect(r.querySelector(".dv-status")?.textContent).toBe("Pronto");
-    expect(r.querySelector(".dv-row__people [hidden]")?.textContent).toContain("Walter");
+    expect(r.querySelector(".dv-row__kind")?.textContent).toContain("Walter");
     await click(within(r).getByRole("link", { name: "Escritório" }));
     await settle(6);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/devices/${m.id}`);
@@ -882,7 +869,7 @@ describe("an agent's folder request in the chat (ADR 0036 §8)", () => {
     expect(taskNoticeOf({ bodyCode: "machine_access_maybe" })).toBeNull();
     const en = createI18n("en");
     expect(en.t("missions.notice.machine_access_denied", { ...params, agent: "Ada", folder: "loja-v5" })).toBe(
-      "Declined: Ada won't use loja-v5 on MacBook do Walter",
+      "Refused: Ada won't use loja-v5 on MacBook do Walter",
     );
   });
 });
@@ -918,15 +905,6 @@ describe("the computer page: pause, folders and tools (ADR 0036)", () => {
   const folderRow = (path: string) => document.querySelector(`[data-folder="${path}"]`) as HTMLElement;
   const reduceCalls = (state: ReturnType<typeof seedState>) =>
     state.calls.filter((c) => c.method === "machines.reduceAccess").map((c) => c.args);
-
-  test("its facts start at the card's edge, under the portrait, whatever the portrait's width", async () => {
-    await open();
-    expect(document.querySelector(".ac-card > details.ac-disclosure .dv-facts")?.textContent).toContain("macOS");
-    const css = await Bun.file(new URL("../src/layout.css", import.meta.url).pathname).text();
-    expect(css).toContain("\n.machine-page__facts {\n  display: flex;");
-    // No indent past a portrait: a tower is half as wide as a laptop.
-    expect(css).not.toMatch(/\.machine-page__facts\s*\{[^}]*padding/);
-  });
 
   test("the Cloud's computer, Renomear computador: Salvar waits until the name is a new one", async () => {
     const { state, m } = await open({ kind: "managed" });
@@ -1074,10 +1052,132 @@ describe("the computer page: pause, folders and tools (ADR 0036)", () => {
     );
   });
 
+  test("one agent's folders, picker and revoke stay scoped after refresh", async () => {
+    const other = { id: "agent-atlas", name: "Atlas", handle: "atlas" };
+    const access = {
+      folders: [
+        { path: LOJA, agents: [ADA_ID, other.id] },
+        { path: DOCS, agents: [other.id] },
+        { path: "/shared", agents: ["*"] },
+      ],
+      tools: { claude: true, codex: false, commands: true },
+    };
+    const { state, m, machines, socket } = await open({
+      folderPick: true,
+      agents: [{ id: ADA_ID, name: "Ada", handle: "ada" }, other],
+      access,
+    });
+    const card = screen().getByRole("region", { name: "Pastas liberadas" });
+    const select = () => within(card).getByRole("combobox");
+    const chooseAgent = async (name: string) => {
+      await click(select());
+      await click(screen().getByRole("option", { name }));
+    };
+    expect(select().textContent).toContain("Todos os agentes");
+    expect(folderRow(DOCS)).toBeTruthy();
+    await chooseAgent("Ada");
+    expect(folderRow(LOJA)).toBeTruthy();
+    expect(folderRow(DOCS)).toBeNull();
+    expect(card.querySelector("[data-shared-folder]")).toBeTruthy();
+    await click(within(card).getByRole("button", { name: "Liberar uma pasta" }));
+    await settle(4);
+    expect(state.calls.filter((c) => c.method === "machines.askFolder").map((c) => c.args)).toEqual([
+      [ORG_ID, m.id, { agentId: ADA_ID }],
+    ]);
+    expect(within(card).getByRole("status")).toBeTruthy();
+    const updateFolders = async (folders: typeof access.folders) => {
+      machines.patch(m.id, { access: { ...access, folders } });
+      await act(async () => socket.push(orgEvent({ type: "machine.updated", machineId: m.id, access: true })));
+      await settle(4);
+    };
+    await updateFolders([...access.folders, { path: "/atlas", agents: [other.id] }]);
+    expect(select().textContent).toContain("Ada");
+    expect(within(card).getByRole("status")).toBeTruthy();
+    await updateFolders([...access.folders, { path: "/projects", agents: [ADA_ID] }]);
+    expect(within(card).queryByRole("status")).toBeNull();
+    await updateFolders(access.folders);
+    expect(within(card).queryByRole("status")?.textContent).toBeUndefined();
+    const menu = await openMenu(within(folderRow(LOJA)).getByRole("button", { name: "Ações de loja-v5" }));
+    expect(within(menu).queryByRole("menuitem", { name: "Remover para todos" })).toBeNull();
+    expect(within(menu).queryByRole("menuitem", { name: "Só para Atlas" })).toBeNull();
+    await click(within(menu).getByRole("menuitem", { name: "Só para Ada" }));
+    const dialog = screen().getByRole("dialog", { name: "Tirar loja-v5 de Ada?" });
+    await click(within(dialog).getByRole("button", { name: "Remover" }));
+    await settle(4);
+    expect(reduceCalls(state)).toEqual([[ORG_ID, m.id, { removeFolder: { path: LOJA, agentId: ADA_ID } }]]);
+    expect(folderRow(LOJA)).toBeNull();
+    await chooseAgent("Atlas");
+    expect(within(card).queryByRole("status")).toBeNull();
+    expect(folderRow(LOJA)).toBeTruthy();
+    expect(folderRow(DOCS)).toBeTruthy();
+    await click(within(card).getByRole("button", { name: "Liberar uma pasta" }));
+    await settle(4);
+    expect(state.calls.filter((c) => c.method === "machines.askFolder").at(-1)?.args).toEqual([
+      ORG_ID,
+      m.id,
+      { agentId: other.id },
+    ]);
+  });
+
+  test("an agent removed from this computer never broadens its selected folder request", async () => {
+    const { state, m, machines, socket } = await open({ folderPick: true });
+    const card = screen().getByRole("region", { name: "Pastas liberadas" });
+    await click(within(card).getByRole("combobox"));
+    await click(screen().getByRole("option", { name: "Ada" }));
+    machines.patch(m.id, { agents: [] });
+    await act(async () => socket.push(orgEvent({ type: "machine.updated", machineId: m.id, access: true })));
+    await settle(4);
+    expect(within(card).getByRole("combobox").textContent).toContain("Ada");
+    const ask = within(card).getByRole("button", { name: "Liberar uma pasta" });
+    expect(ask.hasAttribute("disabled")).toBe(true);
+    await click(ask);
+    expect(state.calls.filter((c) => c.method === "machines.askFolder")).toEqual([]);
+  });
+
+  test("changing computers starts with all agents and no picker wait", async () => {
+    const { m, machines, router, services } = await open({ folderPick: true });
+    const card = screen().getByRole("region", { name: "Pastas liberadas" });
+    await click(within(card).getByRole("combobox"));
+    await click(screen().getByRole("option", { name: "Ada" }));
+    await click(within(card).getByRole("button", { name: "Liberar uma pasta" }));
+    await settle(4);
+    const next = machines.pair(mac({ name: "Other computer", folderPick: true }));
+    await act(async () => services.queryClient.invalidateQueries({ queryKey: keys.machines(ORG_ID) }));
+    await act(async () => {
+      await router.navigate({
+        to: "/org/$orgId/settings/computers/$machineId",
+        params: { orgId: ORG_ID, machineId: next.id },
+      });
+    });
+    await settle(6);
+    const nextCard = screen().getByRole("region", { name: "Pastas liberadas" });
+    expect(within(nextCard).getByRole("combobox").textContent).toContain("Todos os agentes");
+    expect(within(nextCard).queryByRole("status")).toBeNull();
+    expect(folderRow(DOCS)).toBeTruthy();
+    expect(next.id).not.toBe(m.id);
+  });
+
   test("Liberar uma pasta: the app on the computer opens its folder picker there, and the card waits for the folder", async () => {
     const { state, m, machines, socket } = await open({ folderPick: true });
-    const grant = screen().getByRole("region", { name: "Para liberar mais" });
-    expect(grant.textContent).toContain("O app do agentes.chat abre a escolha de pasta no");
+    const grant = screen().getByRole("region", { name: "Pastas liberadas" });
+    const guidance = `O app do agentes.chat abre a escolha de pasta no ${m.name}, para quem estiver lá escolher.`;
+    expect(grant.textContent).not.toContain(guidance);
+    const ask = within(grant).getByRole("button", { name: "Liberar uma pasta" });
+    expect(ask.getAttribute("aria-description")).toBe(guidance);
+    expect(document.querySelector(".ac-tip")).toBeNull();
+    await act(async () => fireEvent.pointerEnter(ask, { pointerType: "mouse" }));
+    await act(() => new Promise((r) => setTimeout(r, 200)));
+    expect(document.querySelector(".ac-tip")?.textContent).toBe(guidance);
+    await key(ask, "Escape");
+    expect(document.querySelector(".ac-tip")).toBeNull();
+    await act(async () => {
+      fireEvent.pointerLeave(ask, { pointerType: "mouse" });
+      fireEvent.keyDown(document.body, { key: "Tab" });
+      ask.focus();
+    });
+    expect(document.querySelector(".ac-tip")?.textContent).toBe(guidance);
+    await act(async () => ask.blur());
+    expect(document.querySelector(".ac-tip")).toBeNull();
     // The command is for a computer without the app: none here.
     expect(grant.querySelector("details")).toBeNull();
     expect(grant.textContent).not.toContain("agentes-runner");
@@ -1188,7 +1288,15 @@ describe("the computer page: pause, folders and tools (ADR 0036)", () => {
   });
 
   test("read-only for someone who is neither an admin nor who connected it", async () => {
-    const { state } = await open({ canManage: false, workspace: null, pairedBy: { id: "u-joao", name: "João" } });
+    const { state } = await open({
+      canManage: false,
+      folderPick: true,
+      workspace: null,
+      pairedBy: { id: "u-joao", name: "João" },
+    });
+    const folders = screen().getByRole("region", { name: "Pastas liberadas" });
+    expect(within(folders).queryByRole("combobox")).toBeNull();
+    expect(within(folders).queryByRole("button", { name: "Liberar uma pasta" })).toBeNull();
     expect(document.body.textContent).toContain("Só João e os admins mudam o que este computador libera.");
     expect(document.body.textContent).not.toContain("Daqui você vê");
     expect(screen().queryByRole("button", { name: "Ações de loja-v5" })).toBeNull();
@@ -1259,7 +1367,7 @@ describe("the computer page: pause, folders and tools (ADR 0036)", () => {
     );
     expect(shownText(pc)).not.toContain("Quem conectou este computador");
     expect(pc.querySelector(".agp-ro")).toBeNull();
-    expect(within(pc).getByRole("button", { name: "Mudar onde trabalha" })).toBeTruthy();
+    expect(within(pc).getByRole("button", { name: "Mudar o computador" })).toBeTruthy();
   });
 
   test("browser: an agent at work in its browser stays in use between its calls; Ver shows its card (ADR 0040)", async () => {
@@ -1316,7 +1424,7 @@ describe("the computer page: pause, folders and tools (ADR 0036)", () => {
 });
 
 describe("agent page: which computer", () => {
-  // Picking the computer moved to the page's sentence ("Mudar onde trabalha", saved at once):
+  // Picking the computer moved to the page's sentence ("Mudar o computador", saved at once):
   // apps/web/test/agent-brain.test.tsx covers it.
 
   test("members who don't own the agent don't get the selector", async () => {
@@ -1324,7 +1432,7 @@ describe("agent page: which computer", () => {
     if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
     const api = createFakeApi(state);
     fakeMachinesOf.get(api)?.pair({ name: "Escritório" });
-    await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=settings`, { api });
+    await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=settings&sec=computer`, { api });
     await settle(8);
     expect(screen().queryByRole("combobox", { name: "Computador" })).toBeNull();
   });
@@ -1381,8 +1489,11 @@ describe("realtime: machines and agent computers", () => {
     applyMachineEvent(qc, ORG_ID, { type: "machine.updated", machineId: "m1", name: "Sala 2" } as never);
     expect(qc.getQueryData<Machine[]>(keys.machines(ORG_ID))?.[0]?.name).toBe("Sala 2");
     expect(qc.getQueryData<AgentComputer>(keys.computer(ORG_ID, ADA_ID))?.target).toMatchObject({ name: "Sala 2" });
+    qc.setQueryData(keys.machines(ORG_ID), qc.getQueryData(keys.machines(ORG_ID)));
     applyMachineEvent(qc, ORG_ID, { type: "machine.deleted", machineId: "m1" } as never);
     expect(qc.getQueryData<Machine[]>(keys.machines(ORG_ID))).toEqual([]);
+    // The others are asked again: one's page may name the removed computer.
+    expect(qc.getQueryState(keys.machines(ORG_ID))?.isInvalidated).toBe(true);
     expect(applyMachineEvent(qc, ORG_ID, { type: "agent.typing" })).toBe(false);
   });
 

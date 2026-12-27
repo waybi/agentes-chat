@@ -20,8 +20,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
+import { lookOf } from "@/lib/look";
 import { useTheme } from "@/lib/theme";
-import { useToast } from "@/lib/toast";
+import { type ToastWho, useToast } from "@/lib/toast";
 import { useRealtimeConnection } from "@/realtime/context";
 import { useCallState, useCalls } from "./CallProvider";
 
@@ -59,20 +60,20 @@ export function recordingToastOf(
   t: TFunction,
   event: CallRecordingEvent,
   me: string,
-  nameOf: (userId: string) => string,
+  nameOf: (by: NonNullable<CallRecordingEvent["by"]>) => string,
 ): string | null {
-  const mine = event.by?.id === me;
+  const mine = event.by?.kind === "person" && event.by.id === me;
   if (event.change === "started")
     return mine
       ? t("call.recordToast.youStarted")
-      : t("call.recordToast.started", { name: nameOf(event.by?.id ?? "") });
+      : t("call.recordToast.started", { name: event.by ? nameOf(event.by) : "" });
   if (event.reason === "call_ended") return t("call.recordToast.callEnded");
   if (event.reason === "max_length") return t("call.recordToast.maxLength");
   if (event.reason === "no_start") return event.recording.startedBy === me ? t("call.recordToast.noStart") : null;
   if (event.reason === "recorder") return t("call.recordToast.recorder");
   if (event.reason === "disk") return t("call.recordToast.disk");
   if (!event.by) return t("call.recordToast.recorder");
-  return mine ? t("call.recordToast.youStopped") : t("call.recordToast.stopped", { name: nameOf(event.by.id) });
+  return mine ? t("call.recordToast.youStopped") : t("call.recordToast.stopped", { name: nameOf(event.by) });
 }
 
 /**
@@ -86,8 +87,19 @@ export function useRecordingSignals(orgId: string, store: CallStore) {
   const connection = useRealtimeConnection();
   const me = useOrg().me.user.id;
   const dir = useDirectory(orgId);
-  const nameRef = useRef((id: string) => dir.memberById.get(id)?.name ?? t("channel.unknownPerson"));
-  nameRef.current = (id: string) => dir.memberById.get(id)?.name ?? t("channel.unknownPerson");
+  const nameOf = (by: NonNullable<CallRecordingEvent["by"]>) =>
+    by.kind === "agent"
+      ? (dir.anyAgent(by.id)?.name ?? t("channel.unknownAgent"))
+      : (dir.memberById.get(by.id)?.name ?? t("channel.unknownPerson"));
+  // Their face before their name in the toast, as the call names them everywhere.
+  const whoOf = (by: NonNullable<CallRecordingEvent["by"]>): ToastWho =>
+    by.kind === "agent"
+      ? { name: nameOf(by), appearance: lookOf(dir.anyAgent(by.id)) }
+      : { name: nameOf(by), person: { image: dir.memberById.get(by.id)?.image } };
+  const nameRef = useRef(nameOf);
+  nameRef.current = nameOf;
+  const whoRef = useRef(whoOf);
+  whoRef.current = whoOf;
   /** Recordings this tab was told of: the late joiner's line never repeats a start it heard. */
   const told = useRef(new Set<string>());
 
@@ -103,7 +115,8 @@ export function useRecordingSignals(orgId: string, store: CallStore) {
       const text = recordingToastOf(t, e, me, nameRef.current);
       if (e.change === "started") playSound("recordingStart");
       else if (e.recording.startedAt) playSound("recordingStop");
-      if (text) toast.show(text, "neutral", undefined, undefined, "recordCall");
+      const by = e.by && !(e.by.kind === "person" && e.by.id === me) ? whoRef.current(e.by) : null;
+      if (text) toast.show(by ? { text, who: by } : text, "neutral", undefined, undefined, "recordCall");
     });
   }, [connection, me, orgId, qc, store, t, toast]);
 
@@ -146,23 +159,25 @@ export function useRecordControl() {
   const toast = useToast();
   const { resolved: theme } = useTheme();
   const calls = useCalls();
-  // The snapshot itself: a selector that builds an object would be new on every read.
-  const s = useCallState((x) => x);
+  // Each by value: the call's state changes many times a second, and the bar this feeds would draw again each time.
+  const callId = useCallState((x) => x.callId);
+  const channelId = useCallState((x) => x.channelId);
+  const captionsOn = useCallState((x) => x.captionsOn);
+  const guest = useCallState((x) => x.guest);
   const { org } = useOrg();
-  const orgId = s.orgId ?? org.id;
+  const orgId = useCallState((x) => x.orgId) ?? org.id;
   const recordable = useCallsRecordable(orgId);
-  const recording = useCallRecording(s.channelId);
+  const recording = useCallRecording(channelId);
   const [pending, setPending] = useState(false);
   const [asking, setAsking] = useState(false);
   const state: "off" | "starting" | "on" =
     pending || recording?.state === "starting" ? "starting" : recording?.state === "recording" ? "on" : "off";
 
   const start = useCallback(async () => {
-    const callId = s.callId;
     if (!callId) return;
     setPending(true);
     try {
-      const view = await api.calls.startRecording(orgId, callId, { captions: s.captionsOn, theme });
+      const view = await api.calls.startRecording(orgId, callId, { captions: captionsOn, theme });
       cacheRecording(qc, orgId, callId, {
         id: view.id,
         startedAt: view.startedAt,
@@ -176,10 +191,9 @@ export function useRecordControl() {
     } finally {
       setPending(false);
     }
-  }, [api, orgId, qc, s.callId, s.captionsOn, t, theme, toast]);
+  }, [api, orgId, qc, callId, captionsOn, t, theme, toast]);
 
   const stop = useCallback(async () => {
-    const callId = s.callId;
     if (!callId || !recording) return;
     setPending(true);
     try {
@@ -190,7 +204,7 @@ export function useRecordControl() {
     } finally {
       setPending(false);
     }
-  }, [api, orgId, qc, recording, s.callId, t, toast]);
+  }, [api, orgId, qc, recording, callId, t, toast]);
 
   const onRecord = () => {
     if (state === "on") return void stop();
@@ -225,7 +239,8 @@ export function useRecordControl() {
     </Dialog>
   ) : null;
 
-  // A server that doesn't record calls offers no Record; one already running can still be stopped.
-  const offered = recordable || state !== "off";
-  return { state: calls && s.callId ? state : ("off" as const), onRecord: offered ? onRecord : undefined, dialog };
+  // A server that doesn't record calls offers no Record; one already running can still be stopped. Never a guest's to
+  // press: what is recorded stays in the conversation.
+  const offered = !guest && (recordable || state !== "off");
+  return { state: calls && callId ? state : ("off" as const), onRecord: offered ? onRecord : undefined, dialog };
 }

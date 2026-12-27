@@ -11,9 +11,10 @@ import {
   useReactions,
   useSteerState,
 } from "@agenteschat/client";
-import { errorText, runFailureParts } from "@agenteschat/client/lib/errors";
+import { errorText, PLAN_NO_ACCESS, planLinkOf, runErrorText, runFailureParts } from "@agenteschat/client/lib/errors";
 import { joinNames, sentAtLine } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
+import { receiptBesideWork } from "@agenteschat/client/lib/long-work";
 import { mayConnectAi, noAiReceiptLine, plansNotYoursOf } from "@agenteschat/client/lib/no-ai";
 import { can } from "@agenteschat/client/lib/permissions";
 import { retryAnswer } from "@agenteschat/client/lib/retry-answer";
@@ -22,7 +23,6 @@ import { AvatarStack, Button, HintLine, Icon, type IconName, PixelSpinner, Popov
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar, AgentAvatar } from "@/components/AgentAvatar";
-import { brainLinkFor, useAgentBrainOpener, useAnswerOnceConnected } from "@/components/agent-brain-opener";
 import { usePlanHold } from "@/components/ai/plan-hold";
 import { useOpenBilling } from "@/components/BillingLinkButton";
 import { FanOutStrip } from "@/components/ComputerQueue";
@@ -126,7 +126,7 @@ function SteerMark({ steer, size }: { steer: SteerState; size?: 14 }) {
 
 /**
  * A person's message's receipt (and an agent's that mentions agents: whom it handed work to, and "Só mencionado"
- * with "Chamar um agente" for one it only mentioned, ADR 0089): a small muted mark at the end of its first line, or of
+ * with "Mencionar um agente" for one it only mentioned, ADR 0089): a small muted mark at the end of its first line, or of
  * the time's line under my own turn (`part="check"`), never a line of its own, so it never changes the message's
  * height or the room before the next one. Clicking or focusing it opens a popover with each agent and its status, and
  * the rule that picked them. The mark is the clock, one tick or two (`receiptTicks`). While the author's own plan
@@ -137,11 +137,22 @@ function SteerMark({ steer, size }: { steer: SteerState; size?: 14 }) {
  * failure, no AI connected) or what nobody can (the AI provider is down, it retries by itself; the plan or budget has to renew): then the whole
  * receipt is a line under the message (`part="line"`), so the text still follows the name.
  */
-export function MessageReceipts({ message, part }: { message: Message; part: "check" | "line" }) {
+export function MessageReceipts({
+  message,
+  part,
+  reportedFailures,
+}: {
+  message: Message;
+  part: "check" | "line";
+  reportedFailures?: ReadonlySet<string> | undefined;
+}) {
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const actions = useChannelActions();
-  const receipt = useLive((s) => s.receipts[message.id]);
+  const receipt = receiptBesideWork(
+    useLive((s) => s.receipts[message.id]),
+    reportedFailures,
+  );
   const steer = useSteerState(org.id, message.channelId, part === "check" ? message.id : "");
   // Waiting for the agent's next pause: no mark at all. It was sent, and a spinner or a clock beside its time reads as
   // a message that never arrived; the agent's row says when it reads it.
@@ -235,11 +246,8 @@ function NoAiReceipt({ agents, ...props }: ShownProps & { agents: string[] }) {
   const connect = useConnectAi();
   const held = usePlanHold() !== null;
   const aiStatus = useAiStatus(org.id).data;
-  // The one agent with no AI it waited on: Connect opens that agent's "Who thinks", and the message is answered once it
-  // thinks.
+  // The one agent with no AI it waited on: Connect is for it, and the message is answered once it thinks.
   const only = agents.length === 1 ? agents[0] : undefined;
-  const brainOf = useAgentBrainOpener();
-  useAnswerOnceConnected(message.id, only);
   const mayConnect = mayConnectAi(only ? dir.agentById.get(only) : null, me.user.id, org);
   // Every plan here serves only someone else: the agent's card has the way out, so the line only says whose.
   const notYours = plansNotYoursOf(aiStatus, only);
@@ -268,18 +276,16 @@ function NoAiReceipt({ agents, ...props }: ShownProps & { agents: string[] }) {
                 <Button
                   variant="bare"
                   className="ac-receipt__action"
-                  onClick={
-                    brainOf(only, brainLinkFor(receipt?.noAi?.intent, receipt?.noAi?.provider), message.id) ??
-                    (() =>
-                      connect.open({
-                        intent: receipt?.noAi?.intent,
-                        provider: receipt?.noAi?.provider,
-                        agentId: only,
-                        from: message.id,
-                      }))
+                  onClick={() =>
+                    connect.open({
+                      intent: receipt?.noAi?.intent,
+                      provider: receipt?.noAi?.provider,
+                      agentId: only,
+                      from: message.id,
+                    })
                   }
                 >
-                  {t("noAi.action")}
+                  {t("connectAi.title.any")}
                 </Button>
               </ReceiptAction>
             )}
@@ -516,21 +522,45 @@ function FailureWords({
   const failedAgent = agents.length === 1 ? agents[0] : undefined;
   const failedRun = failedAgent ? receipt?.runOf?.[failedAgent] : undefined;
   const failure = failedAgent ? receipt?.failures?.[failedAgent] : undefined;
-  const fixes = useFailedRunFix(failure?.code, failedAgent) !== null;
+  const fixes = useFailedRunFix(failure?.code, failedAgent, failure?.params) !== null;
   const reports = useProblemReports();
   if (!actions) return null;
   const failed = failedAgent
     ? runFailureParts(t, name(failedAgent), failure, i18n.language)
     : { lead: t("receipts.failed", { count: agents.length, names: joinNames(agents.map(name), t) }), why: null };
+  // A refused plan: the short reason on the line, the provider's full words behind its ⓘ, its link as a button.
+  const fullWords = failure?.code === PLAN_NO_ACCESS ? runErrorText(t, failure.code, failure.params) : null;
+  const link = planLinkOf(failure);
   return (
     <span className="ac-receipt__words">
       <span>
         <span className="ac-receipt__failed">{failed.lead}</span>
-        {failed.why && ` ${failed.why}`}
+        {failed.why && " "}
+        {failed.why && fullWords ? (
+          <HintLine name={t("common.about", { label: failed.why })} hint={fullWords}>
+            {failed.why}
+          </HintLine>
+        ) : (
+          failed.why
+        )}
       </span>
+      {link && (
+        <ReceiptAction>
+          <Button asChild variant="link" className="ac-receipt__action">
+            <a href={link} target="_blank" rel="noopener noreferrer">
+              {t("receipts.openProviderLink")}
+            </a>
+          </Button>
+        </ReceiptAction>
+      )}
       {failedAgent && fixes && (
         <ReceiptAction>
-          <FailedRunFix code={failure?.code} agentId={failedAgent} className="ac-receipt__action" />
+          <FailedRunFix
+            code={failure?.code}
+            params={failure?.params}
+            agentId={failedAgent}
+            className="ac-receipt__action"
+          />
         </ReceiptAction>
       )}
       {/* Only who asked: anyone else's click would be refused (`run.answer_forbidden`). */}

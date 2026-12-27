@@ -128,6 +128,63 @@ describe("one agent asking another is one line", () => {
     expect(groups.size).toBe(0);
   });
 
+  test("an agent's @mention in a channel is a talk row that opens where it was written, and folds with no other", () => {
+    const mention = (askerAgentId: string, agentId: string, messageId: string) => ({
+      notice: {
+        kind: "hand_off",
+        text: '"x"',
+        from: `@${askerAgentId}`,
+        refs: {
+          mention: messageId,
+          mentionIn: "general",
+          mentionThread: "root",
+          askerAgentId,
+          agentId,
+          question: "@atlas a planilha da feira",
+          status: "answered",
+        },
+      },
+    });
+    expect(talkNoticeOf(mention("theo", "atlas", "m1"))).toMatchObject({
+      askerId: "theo",
+      askedId: "atlas",
+      handed: true,
+      mention: { channelId: "general", threadId: "root", messageId: "m1" },
+      item: { id: "mention:m1", status: "answered" },
+    });
+    // A hand-off's row has none; one with neither a consultation nor a mention isn't a talk row.
+    expect(talkNoticeOf(handOff("theo", "atlas", "c1"))?.mention).toBeUndefined();
+    const bare = mention("theo", "atlas", "m1");
+    expect(talkNoticeOf({ notice: { ...bare.notice, refs: { ...bare.notice.refs, mention: "" } } })).toBeNull();
+    const { groups, folded } = talkFolds([
+      { id: "a", meta: handOff("iris", "atlas", "c1", "answered") },
+      { id: "b", meta: mention("theo", "atlas", "m1") },
+      { id: "c", meta: handOff("iris", "atlas", "c2") },
+    ]);
+    expect([groups.size, folded.size]).toEqual([0, 0]);
+    // The same run's mention and then its hand-off to the same agent: one line, the hand-off's.
+    const after = talkFolds([
+      { id: "a", meta: mention("theo", "atlas", "m1") },
+      { id: "b", meta: handOff("theo", "atlas", "c1") },
+    ]);
+    expect([[...after.folded], after.groups.size]).toEqual([["a"], 0]);
+    // Mention after mention between the same two: the newest stands for them.
+    expect([
+      ...talkFolds([
+        { id: "a", meta: mention("theo", "atlas", "m1") },
+        { id: "b", meta: mention("theo", "atlas", "m2") },
+        { id: "c", meta: mention("theo", "atlas", "m3") },
+      ]).folded,
+    ]).toEqual(["a", "b"]);
+    // Another asker's hand-off keeps its own line.
+    expect(
+      talkFolds([
+        { id: "a", meta: mention("theo", "atlas", "m1") },
+        { id: "b", meta: handOff("iris", "atlas", "c1") },
+      ]).folded.size,
+    ).toBe(0);
+  });
+
   test("its dialog offers one choice per asker when several asked one agent", () => {
     expect(consultPivot([{ agentId: "theo", consultedAgentId: "atlas" }])).toBe("theo");
     expect(
@@ -188,6 +245,18 @@ describe("the state word shows only while it isn't done", () => {
     expect(talkStateOfWork({ ...w, status: "live", state: "waiting_computer" }, "me")?.key).toBe(
       "chat.consultPair.waitingComputer",
     );
+  });
+
+  test("an approval asked of someone else waits on them, not on who asked for the work", () => {
+    const w = { requestedByUserId: "me", question: null, status: "live", state: "waiting_approval" } as const;
+    expect(talkStateOfWork({ ...w, approval: { askedOf: ["owner"] } }, "me")).toEqual({
+      key: "chat.consultPair.waitingApproval",
+      tone: "working",
+    });
+    expect(talkStateOfWork({ ...w, approval: { askedOf: ["owner"] } }, "owner")?.key).toBe(
+      "chat.consultPair.waitingYourApproval",
+    );
+    expect(talkStateOfWork({ ...w, approval: { askedOf: [] } }, "me")?.tone).toBe("working");
   });
 });
 

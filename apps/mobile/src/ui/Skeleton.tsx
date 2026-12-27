@@ -9,7 +9,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useLivePaused } from "@/agent/live";
 import { useDrawingClock } from "@/sky/clock";
-import { LIST_AVATAR } from "./ListRow";
+import { useRowSize } from "./RoomyPage";
 import { SCREEN_X } from "./rhythm";
 import { useReducedMotion, useTheme } from "./theme";
 
@@ -18,17 +18,18 @@ import { useReducedMotion, useTheme } from "./theme";
  * go, pulsing softly together. A list that loads this way changes nothing when the data lands (the rows are the
  * same height), where a spinner or the word "Loading" left a blank page. With reduced motion the bars stay still.
  */
-export function SkeletonRow({ name = 42, preview = 80 }: { name?: number; preview?: number }) {
+export function SkeletonRow({ name = 42, preview = 80, roomy }: { name?: number; preview?: number; roomy?: boolean }) {
+  const size = useRowSize(roomy);
   const { colors } = useTheme();
   const pulse = usePulse();
   const bone = { backgroundColor: colors.plate };
   return (
     <Animated.View
-      style={[styles.row, pulse]}
+      style={[styles.row, size.row, { gap: size.gap }, pulse]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <View style={[styles.avatar, bone]} />
+      <View style={[size.portrait, bone]} />
       <View style={styles.tx}>
         <View style={[styles.line, styles.name, bone, { width: `${name}%` }]} />
         <View style={[styles.line, styles.preview, bone, { width: `${preview}%` }]} />
@@ -38,12 +39,12 @@ export function SkeletonRow({ name = 42, preview = 80 }: { name?: number; previe
 }
 
 /** A few rows of a list, as `SkeletonRow`, each a little different so it reads as a list and not a pattern. */
-export function SkeletonList({ rows = 4 }: { rows?: number }) {
+export function SkeletonList({ rows = 4, roomy }: { rows?: number; roomy?: boolean }) {
   return (
     <View>
       {SHAPES.slice(0, rows).map((s, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: fixed shapes, never reordered
-        <SkeletonRow key={i} name={s[0]} preview={s[1]} />
+        <SkeletonRow key={i} name={s[0]} preview={s[1]} roomy={roomy} />
       ))}
     </View>
   );
@@ -276,16 +277,8 @@ const styles = StyleSheet.create({
   // Android's: the same place, the whole width, Material's 4dp.
   sweep: { position: "absolute", top: 0, left: 0, right: 0, height: SWEEP_THICK },
   piece: { position: "absolute", top: 0, height: SWEEP_THICK, borderRadius: SWEEP_THICK / 2 },
-  // The same box as `ListRow`: 16 at the sides, the 48 avatar, 12 to the text, 72 tall.
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    minHeight: 72,
-  },
-  avatar: { width: LIST_AVATAR, height: LIST_AVATAR, borderRadius: Math.round(LIST_AVATAR * 0.3) },
+  // The same box as `ListRow` (`list-row.ts`): its sides, its face, the gap to its words, its height.
+  row: { flexDirection: "row", alignItems: "center" },
   tx: { flex: 1, minWidth: 0, gap: 8 },
   line: { borderRadius: 6 },
   // Where the 17-point name and the 15-point preview sit.

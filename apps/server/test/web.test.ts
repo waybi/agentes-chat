@@ -223,7 +223,18 @@ describe("web app serving", () => {
       const res = await app.request(path);
       expect(res.headers.get("x-frame-options")).toBe("DENY");
       expect(res.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+      expect(res.headers.get("content-security-policy")).toContain("object-src 'none'");
+      expect(res.headers.get("x-content-type-options")).toBe("nosniff");
     }
+  });
+
+  test("what the API answers with runs nothing when a browser opens it, and our pages still run", async () => {
+    const policy = async (path: string) => (await app.request(path)).headers.get("content-security-policy") ?? "";
+    for (const path of ["/api/health", "/api/app/x.png"]) {
+      expect(await policy(path)).toContain("script-src 'none'");
+      expect(await policy(path)).toContain("frame-ancestors 'none'");
+    }
+    expect(await policy("/login")).not.toContain("script-src");
   });
 
   test("a frame on our pages can't navigate to another site", async () => {

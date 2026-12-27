@@ -1,1 +1,0 @@
-ALTER TABLE "agents" ADD COLUMN "context_mode" text DEFAULT 'full' NOT NULL;

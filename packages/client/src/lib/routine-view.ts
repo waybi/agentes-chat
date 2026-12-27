@@ -1,3 +1,4 @@
+import { modelLabelOf } from "@agenteschat/providers/catalog";
 import type { TFunction } from "i18next";
 import type {
   ApiRule,
@@ -29,9 +30,9 @@ export interface Words {
 
 // ── Runs ─────────────────────────────────────────────────────────────────────
 
-/** A run still at work: queued, running, or waiting for a person or the computer. */
-export const isRunAtWork = (status: RoutineRunStatus) =>
-  status === "queued" || status === "running" || status === "waiting";
+/** A run still at work: queued, running, or waiting for a person or the computer; not one waiting days for an AI. */
+export const isRunAtWork = (status: RoutineRunStatus, code?: string | null) =>
+  (status === "queued" && code !== "waiting_ai_back") || status === "running" || status === "waiting";
 
 /** Parar, not "Rodar agora": a run working now, or one waiting on its plan or budget (it picks up again by itself). */
 export const isStoppable = (r: Pick<Routine, "state">) => r.state === "running" || r.state === "usage_paused";
@@ -83,13 +84,16 @@ export const RUN_CODES = [
   "previous_running",
   "previous_waiting",
   "waiting_computer",
+  "waiting_ai",
   "waiting_plan",
   "waiting_budget",
   "superseded",
   "stale",
   "waiting_plan_late",
   "waiting_budget_late",
+  "ai_late",
   "stopped",
+  "declined",
   "stalled",
   "no_report",
   "handoff_blocked",
@@ -132,6 +136,10 @@ export const RUN_CODES = [
   "our_error",
 ] as const;
 
+export function runModels(run: RoutineRun): string {
+  return run.models?.map((id) => modelLabelOf(id)).join(", ") ?? "";
+}
+
 /**
  * A run's outcome in plain words (`routines.outcome.<status>`, or `routines.code.<code>` for why it
  * ended): "Contou o que achou", "Nada novo", "Pulada: a anterior ainda estava rodando", "Parada por
@@ -144,6 +152,7 @@ export function runOutcome(
 ): Words {
   if (run.status === "waiting") {
     if (run.code === "waiting_computer") return { key: "routines.outcome.waitingComputer", values: {} };
+    if (run.code === "waiting_ai") return { key: "routines.outcome.waitingAi", values: {} };
     if (run.code === "waiting_plan") return { key: "routines.outcome.waitingPlan", values: {} };
     if (run.code === "waiting_budget") return { key: "routines.outcome.waitingBudget", values: {} };
     return { key: run.approvalId ? "routines.outcome.waitingApproval" : "routines.outcome.waiting", values: {} };
@@ -151,30 +160,51 @@ export function runOutcome(
   // In line behind another routine of the same agent: which one it waits for.
   if (run.status === "queued" && run.code === "waiting_routine" && run.codeParams?.routine)
     return { key: "routines.outcome.queuedBehind", values: { name: run.codeParams.routine } };
+  if (run.status === "queued" && run.code === "waiting_ai_back")
+    return { key: "routines.outcome.waitingAiBack", values: {} };
   const fallback = `routines.outcome.${run.status}`;
   // A run that told people says so, whatever its code (`auto_report`: its final text became the report).
   if (!run.code || isRunAtWork(run.status) || run.status === "reported" || run.status === "silent")
     return { key: fallback, values: {} };
-  if (run.code === "stopped") {
+  // Stopped, or the plan's owner said No to this one firing: by whom.
+  if (run.code === "stopped" || run.code === "declined") {
     const by = run.codeParams?.by;
     const name = by ? (nameOf(by) ?? by) : null;
-    return name ? { key: "routines.code.stoppedBy", values: { name } } : { key: "routines.code.stopped", values: {} };
+    const key = `routines.code.${run.code}`;
+    return name ? { key: `${key}By`, values: { name } } : { key, values: {} };
   }
   // A provider's failure by its cause, in the words the conversation uses for it.
   if (run.code.startsWith("provider_") && run.codeParams?.provider)
     return { key: `agentPage.activity.errors.${run.code}`, values: run.codeParams, fallback };
+  // The AI program on the computer the same way: which one, and what it said.
+  if (run.code === "cli_failed" && run.codeParams?.brain && run.codeParams.error)
+    return {
+      key: `agentPage.activity.errors.${run.codeParams.error}`,
+      values: run.codeParams,
+      fallback: `routines.code.${run.code}`,
+    };
   if ((RUN_CODES as readonly string[]).includes(run.code))
     return { key: `routines.code.${run.code}`, values: { ...(run.codeParams ?? {}) }, fallback };
   return { key: fallback, values: {} };
 }
 
+/** The run it has in line while none of its runs is working; undefined once one is. */
+function runInLine(runs: readonly RoutineRun[]) {
+  if (runs.some((x) => x.status === "running")) return undefined;
+  return runs.find((x) => x.status === "queued" && x.code !== "waiting_ai_back");
+}
+
+/** Its state is "running", but what it has is still in line: no words or motion may say it is working. */
+export const isInLine = (r: Pick<Routine, "state"> & Partial<Pick<Routine, "recentRuns">>) =>
+  r.state === "running" && Boolean(runInLine(r.recentRuns ?? []));
+
 /**
- * What a routine at work says on its line: "Rodando agora", or, while its run waits in line behind another routine
- * of the same agent, "Na fila: espera a rotina X terminar".
+ * What a routine at work says on its line: "Rodando agora", or, while its run is still in line, "Na fila" (behind
+ * another routine of the same agent: "Na fila: espera a rotina X terminar").
  */
 export function atWorkWords(r: Pick<Routine, "recentRuns">): Words {
-  const behind = r.recentRuns.find((x) => x.status === "queued" && x.code === "waiting_routine");
-  return behind ? runOutcome(behind) : { key: "routines.runningNow", values: {} };
+  const queued = runInLine(r.recentRuns);
+  return queued ? runOutcome(queued) : { key: "routines.runningNow", values: {} };
 }
 
 /** "Abrir na conversa": the agent's message for this run (a thread opens as a thread). */
@@ -347,23 +377,29 @@ const PAUSED_REASONS = [
   "agent_not_in_channel",
   "audience",
   "failing",
+  "done",
 ] as const;
 
 /**
  * The state chip: "Ativa", "Pausada: o agente saiu do canal" (`routines.pausedReason.<reason>`), "Falhando
- * (3 seguidas)", "Esperando o MacBook do Walter desde 09:12", "Esperando alguém", "Rodando". `since` is
+ * (3 seguidas)", "Esperando o MacBook do Walter desde 09:12", "Esperando alguém", "Rodando", "Na fila". `since` is
  * said by the page (`whenAt`), so it comes in as a word. The computer goes by its name only where that tells
- * it apart (`namesComputer`, from `namesComputers`): else "Esperando o computador desde 09:12".
+ * it apart (`namesComputer`, from `namesComputers`): else "Esperando o computador desde 09:12". A computer that is there
+ * but can't run the agent's AI is not what it waits for: the chip says that instead, as the run's row does.
  */
 export function routineStateWords(
-  r: Pick<Routine, "state" | "active" | "pausedReason" | "failuresInRow" | "waitingFor" | "trigger" | "usagePause">,
+  r: Pick<Routine, "state" | "active" | "pausedReason" | "failuresInRow" | "waitingFor" | "trigger" | "usagePause"> &
+    Partial<Pick<Routine, "recentRuns">>,
   since = "",
   namesComputer = false,
 ): Words & { icon: "repeat" | "pause" | "alert" | "computer" | "waiting" | "spinner"; tone: "neutral" | "waiting" } {
   switch (r.state) {
     case "running":
-      return { key: "routines.state.running", values: {}, icon: "spinner", tone: "neutral" };
+      return isInLine(r)
+        ? { key: "routines.outcome.queued", values: {}, icon: "waiting", tone: "neutral" }
+        : { key: "routines.state.running", values: {}, icon: "spinner", tone: "neutral" };
     case "waiting_computer": {
+      if (r.waitingFor?.ai) return { key: "routines.outcome.waitingAi", values: {}, icon: "computer", tone: "waiting" };
       const machine = namesComputer ? r.waitingFor?.machineName : "";
       if (machine)
         return {
@@ -416,7 +452,13 @@ export function routineStateWords(
     case "paused": {
       const reason = (PAUSED_REASONS as readonly string[]).includes(r.pausedReason ?? "") ? r.pausedReason : null;
       return reason
-        ? { key: `routines.pausedReason.${reason}`, values: {}, icon: "pause", tone: "waiting" }
+        ? // One that ended because it was done asks nothing of anyone.
+          {
+            key: `routines.pausedReason.${reason}`,
+            values: {},
+            icon: "pause",
+            tone: reason === "done" ? "neutral" : "waiting",
+          }
         : { key: "routines.state.paused", values: {}, icon: "pause", tone: "neutral" };
     }
     default:
@@ -447,6 +489,13 @@ export function healthWords(h: Routine["health"]): Words[] | null {
  */
 export const whereItRuns = (brain: Routine["brain"], namesComputer: boolean): string | null =>
   namesComputer ? brain.machineName : null;
+
+/** The orders of Rotinas' list. */
+export const ROUTINE_ORDERS = ["next", "used"] as const;
+export type RoutineOrder = (typeof ROUTINE_ORDERS)[number];
+
+/** Most tokens this week first (the plan's and the API's alike); equal use keeps the order they came in. */
+export const byWeekUse = (a: Pick<Routine, "usage">, b: Pick<Routine, "usage">) => b.usage.tokens - a.usage.tokens;
 
 /**
  * Its usage this week, in plain words ("14 execuções · 120 mil tokens do plano · US$ 0,42 na API"): the
@@ -526,7 +575,8 @@ const CRON_DAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 
 /**
  * A simple cron (minute hour day month weekday: numbers, lists, an hour step) as the rule the server would keep for it
- * (`cronToRule` in packages/engine/src/rrule.ts), to say it in words before it exists; null when it doesn't map.
+ * (`cronToRule` in packages/engine/src/rrule.ts), to say it in words before it exists; null when it doesn't map, or names
+ * only dates no year has (February 30).
  */
 export function cronRule(cron: string, timezone: string): ApiRule | null {
   const parts = cron.trim().split(/\s+/);
@@ -558,7 +608,9 @@ export function cronRule(cron: string, timezone: string): ApiRule | null {
   if (mon !== "*") {
     const months = list(mon);
     const monthDays = list(dom);
-    return months && monthDays && !byWeekday
+    // 2024: a year with a February 29.
+    const real = months?.some((m) => monthDays?.some((d) => d <= new Date(2024, m, 0).getDate()));
+    return months && monthDays && real && !byWeekday
       ? { freq: "yearly", byMonth: months, byMonthDay: monthDays, times, timezone }
       : null;
   }

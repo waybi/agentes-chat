@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { domWindow, setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
@@ -13,8 +13,10 @@ import {
   useRestoreAccount,
 } from "@agenteschat/client";
 import { CLOUD_SERVER } from "@agenteschat/client/lib/server";
+import { ptBR } from "@agenteschat/i18n";
 import type { QueryClient } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { fileSaver } from "@/components/artifacts/fileSaver";
 import { createFakeApi, ENG_ID, meAsAdmin, ORG_ID, seedState } from "./fake-api";
 import { createFakeAuth } from "./fake-auth";
 import { renderApp, renderPage, screen, settle } from "./render";
@@ -127,7 +129,7 @@ describe("deleting a workspace (Configurações › Geral)", () => {
     await settle(4);
     const dialog = screen().getByRole("dialog", { name: "Apagar Ac\u200bme?" });
     expect(dialog.textContent).toContain("Qualquer dono pode restaurar até");
-    expect(dialog.textContent).toContain("Todos passam a só ler e recebem um email");
+    expect(dialog.textContent).toContain("Todos passam a só ler e recebem um e-mail");
     expect(dialog.textContent).toContain(`Vamos mandar um código para ${email} para confirmar que é você.`);
     const send = within(dialog).getByRole("button", { name: "Enviar código" });
     expect(send.hasAttribute("disabled")).toBe(true);
@@ -147,7 +149,7 @@ describe("deleting a workspace (Configurações › Geral)", () => {
     const submit = within(dialog).getByRole("button", { name: "Apagar workspace" });
     expect(submit.hasAttribute("disabled")).toBe(true);
     // Pasted with its space: the digits are what count.
-    await type(within(dialog).getByLabelText("Código do email"), "482 913");
+    await type(within(dialog).getByLabelText("Código do e-mail"), "482 913");
     expect(submit.hasAttribute("disabled")).toBe(false);
     await click(submit);
     await settle(6);
@@ -162,6 +164,31 @@ describe("deleting a workspace (Configurações › Geral)", () => {
     expect(router.state.location.search).not.toHaveProperty("delete");
   });
 
+  test("its export downloads from the dialog, and a refusal is said, never saved as a file", async () => {
+    const saved = spyOn(fileSaver, "save").mockImplementation(() => {});
+    try {
+      const state = seedState({ exportError: new ApiError(429, "rate_limited", "Too many exports.") });
+      await open(`/org/${ORG_ID}/settings/general?delete=1`, { state });
+      const dialog = screen().getByRole("dialog", { name: "Apagar Acme?" });
+      expect(dialog.textContent).toContain(
+        "O arquivo tem agentes, skills, rotinas, páginas da wiki e arquivos compartilhados, sem conversas.",
+      );
+      const link = within(dialog).getByRole("button", { name: "Exporte antes" });
+      await click(link);
+      await settle(2);
+      expect(saved).not.toHaveBeenCalled();
+      expect(document.body.textContent).toContain(ptBR.common.tooMany);
+      state.exportError = undefined;
+      await click(link);
+      await settle(2);
+      expect(saved.mock.calls).toEqual([
+        [`/api/app/organizations/${ORG_ID}/export/zip`, "agentes-chat-2026-12-25.zip"],
+      ]);
+    } finally {
+      saved.mockRestore();
+    }
+  });
+
   test("a code refused says why under its field, which empties for the next one", async () => {
     const state = seedState({ deletionError: new ApiError(400, "reauth.code_wrong", "That code isn't right.") });
     await open(`/org/${ORG_ID}/settings/general?delete=1`, { state });
@@ -169,11 +196,11 @@ describe("deleting a workspace (Configurações › Geral)", () => {
     await type(within(dialog).getByLabelText("Digite Acme para confirmar"), "Acme");
     await click(within(dialog).getByRole("button", { name: "Enviar código" }));
     await settle(4);
-    await type(within(dialog).getByLabelText("Código do email"), "111111");
+    await type(within(dialog).getByLabelText("Código do e-mail"), "111111");
     await click(within(dialog).getByRole("button", { name: "Apagar workspace" }));
     await settle(6);
     expect(dialog.textContent).toContain("Código errado. Tente de novo.");
-    expect((within(dialog).getByLabelText("Código do email") as HTMLInputElement).value).toBe("");
+    expect((within(dialog).getByLabelText("Código do e-mail") as HTMLInputElement).value).toBe("");
     expect(within(dialog).queryByRole("alert", { name: /Código errado/ })).toBeNull();
   });
 
@@ -201,7 +228,7 @@ describe("deleting a workspace (Configurações › Geral)", () => {
     await open(`/org/${ORG_ID}/settings/general?delete=1`, { state: none });
     dialog = screen().getByRole("dialog", { name: "Apagar Acme?" });
     expect(dialog.textContent).toContain(
-      "Este servidor não manda email. Adicione uma senha para confirmar que é você.",
+      "Este servidor não manda e-mail. Adicione uma senha para confirmar que é você.",
     );
     expect(within(dialog).queryByRole("button", { name: "Apagar workspace" })).toBeNull();
     await click(within(dialog).getByRole("button", { name: "Adicionar uma senha" }));
@@ -263,9 +290,9 @@ describe("a workspace being deleted opens as ever, read-only, under a line on to
 
   test("what would change it is greyed out or gone, and the line stays on top in Criar agente; the person's own stays", async () => {
     const frozen = () => document.querySelector("fieldset.settings__frozen");
-    // Início's header: Organizar and + Widget, as a board's page has them.
-    const pill = () => screen().queryByRole("button", { name: "Organizar" });
-    // As ever first: Novo agente under the agents, Organizar and Widget on Início, Geral's fields.
+    // Início's header: + Widget, as a board's page has it.
+    const pill = () => screen().queryByRole("button", { name: "Adicionar widget" });
+    // As ever first: Novo agente under the agents, + Widget on Início, Geral's fields.
     await open(`/org/${ORG_ID}`);
     expect(document.querySelector(".sidebar__new-agent")).toBeTruthy();
     expect(pill()).toBeTruthy();
@@ -289,7 +316,8 @@ describe("a workspace being deleted opens as ever, read-only, under a line on to
     cleanup();
     await open(`/org/${ORG_ID}/settings/access`, { deletion: deletion(soon(6)) });
     expect(frozen()).toBeNull();
-    expect(screen().getByRole("radio", { name: "Nativos" })).toBeTruthy();
+    await click(within(screen().getByRole("list", { name: "Agentes e acesso" })).getByRole("button", { name: /^Ada/ }));
+    expect(within(screen().getByRole("dialog", { name: "Ada" })).getAllByRole("radiogroup").length).toBeGreaterThan(0);
     // Importar e exportar keeps the workspace as a file and brings no agent in.
     const card = (name: string) => screen().queryByRole("region", { name });
     cleanup();
@@ -395,14 +423,27 @@ describe("a plan its payer would lose with the workspace", () => {
   });
 });
 
+/** The workspace menu's (or the account menu's) Your workspaces. */
+async function yourWorkspaces(name: string | RegExp = /^Menu do workspace/) {
+  await accountMenu(name);
+  return screen().getByRole("group", { name: "Seus workspaces" });
+}
+/** A menu item's name without its description, count or check. */
+const itemName = (el: Element | undefined) => el?.querySelector(".ac-menu__label")?.firstChild?.textContent;
+/** Add workspace's ways, in the menu beside it (→ from the item). */
+async function addWays() {
+  const add = screen().getByRole("menuitem", { name: "Adicionar workspace" });
+  add.focus();
+  await act(async () => {
+    fireEvent.keyDown(add, { key: "ArrowRight" });
+    fireEvent.keyUp(add, { key: "ArrowRight" });
+  });
+  await settle(2);
+  return within(screen().getAllByRole("menu")[1] as HTMLElement);
+}
+
 describe("the workspace menu tells closed and same-named workspaces apart", () => {
-  const rows = async () => {
-    await act(async () => {
-      fireEvent.click(screen().getByRole("button", { name: /^Menu do workspace/ }));
-    });
-    await settle(4);
-    return within(screen().getByRole("menu", { name: "Seus workspaces" })).getAllByRole("menuitem");
-  };
+  const rows = async () => within(await yourWorkspaces()).getAllByRole("menuitem");
 
   test("one being deleted says so with its date, one on its own looks as ever", async () => {
     await open(`/org/${ORG_ID}/issues`, {
@@ -433,33 +474,26 @@ describe("the workspace menu tells closed and same-named workspaces apart", () =
     expect(second?.textContent).toMatch(/Criado em 2 mar/);
   });
 
-  test("a personal one of mine is me, with the line under the name a team's has (ADR 0159)", async () => {
+  test("a personal one of mine is me (ADR 0159), each one line: its name alone", async () => {
     const { state } = await open(`/org/${ORG_ID}/issues`, {
       beta: { id: BETA_ID, name: "Pessoal", role: "owner", mode: "personal" },
     });
     const [acme, mine] = await rows();
-    expect(acme?.querySelector(".ac-mo__name")?.textContent).toBe("Acme");
-    expect(acme?.querySelector(".ac-menu__desc")?.textContent).toBe("Dono");
-    // My name on it, never the workspace's, and "Pessoal" where a team's says my role: the same two lines.
-    expect(mine?.querySelector(".ac-mo__name")?.textContent).toBe(state.me?.user.name);
-    expect(mine?.querySelector(".ac-menu__desc")?.textContent).toBe("Pessoal");
+    expect(itemName(acme)).toBe("Acme");
+    // My name and my face on it, never the workspace's.
+    expect(itemName(mine)).toBe(state.me?.user.name);
+    expect(mine?.querySelector(".ac-menu__mark > .ac-avatar")).not.toBeNull();
+    // No role under a name: what tells two apart is all a line says there (being deleted, the day it was made).
+    expect([acme, mine].map((r) => r?.querySelector(".ac-menu__desc"))).toEqual([null, null]);
   });
 });
 
 describe("the desktop app lists every server's workspaces (ADR 0154)", () => {
   const OWN = "https://agentes.exemplo.com.br";
-  const menuRows = async () => {
-    await act(async () => {
-      fireEvent.click(screen().getByRole("button", { name: /^Menu do workspace/ }));
-    });
-    await settle(4);
-    return within(screen().getByRole("menu", { name: "Seus workspaces" }));
-  };
   const text = (el: Element) => el.textContent?.replace(/\s+/g, " ").trim();
-  const names = (menu: ReturnType<typeof within>) => menu.getAllByRole("menuitem").map(text);
-  /** The menu's items and its headings (matched by `heading`), in order: what sits under which server. */
-  const lines = (menu: Element, heading: string) =>
-    [...menu.querySelectorAll(`${heading}, [role="menuitem"]`)].map(text);
+  /** Your workspaces' items and each server's heading over them, in order: what sits under which server. */
+  const lines = (group: Element) =>
+    [...group.querySelectorAll('.ac-menu__heading--plain, [role="menuitem"]')].map(text);
   type App = { __agentesDesktop?: unknown; __TAURI_INTERNALS__?: unknown };
   let home: string | undefined;
   /** This page in the desktop app at `here`, which reads Oficina on `other`; what the page asks of the app, listed. */
@@ -487,66 +521,66 @@ describe("the desktop app lists every server's workspaces (ADR 0154)", () => {
     if (home) domWindow().happyDOM.setURL(home);
   });
 
-  test("by server with unread counts; another server's opens there; on agentes.chat, Adicionar workspace alone opens the app's window", async () => {
+  test("by server with unread counts; another server's opens there; Adicionar workspace creates one here or signs in to another server", async () => {
     const asked = inDesktop(CLOUD_SERVER, OWN);
-    await open(`/org/${ORG_ID}/issues`);
-    const menu = await menuRows();
-    expect(menu.getByText("agentes.exemplo.com.br").parentElement?.textContent).toContain("Seu servidor");
-    expect(names(menu)).toEqual([
-      expect.stringContaining("Acme"),
-      expect.stringContaining("Beta"),
-      expect.stringMatching(/Oficina.*4/),
-      expect.stringContaining("Adicionar workspace"),
-      // Another account beside this one (ADR 0183).
-      expect.stringContaining("Adicionar outra conta"),
-    ]);
-    expect(menu.queryByText("Novo workspace")).toBeNull();
-    await click(menu.getAllByRole("menuitem")[2] as Element);
-    expect(asked).toContainEqual({ kind: "openWorkspace", server: OWN, orgId: "oficina" });
-    const again = await menuRows();
-    await click(again.getByText("Adicionar workspace"));
-    expect(asked).toContainEqual({ kind: "addWorkspace" });
-  });
-
-  test("on a server of one's own, whose window can't make one there, Novo workspace does, under that server", async () => {
-    inDesktop(OWN, CLOUD_SERVER);
     const { router } = await open(`/org/${ORG_ID}/issues`);
-    const menu = await menuRows();
-    expect(lines(screen().getByRole("menu", { name: "Seus workspaces" }), ".sidebar__menu-server")).toEqual([
-      "agentes.exemplo.com.br· Seu servidor",
-      expect.stringContaining("Acme"),
-      expect.stringContaining("Beta"),
-      "Novo workspace",
-      "agentes.chat",
-      expect.stringMatching(/Oficina.*4/),
-      expect.stringContaining("Adicionar workspace"),
-      expect.stringContaining("Adicionar outra conta"),
+    const group = await yourWorkspaces();
+    expect(lines(group)).toEqual(["agentes.chat", "Acme", "Beta", "agentes.exemplo.com.br", "Oficina4"]);
+    // The address alone, on one line: its whole text on hover where an ellipsis cuts it.
+    const headings = [...group.querySelectorAll(".ac-menu__heading--plain")];
+    expect(headings.map((h) => h.getAttribute("title"))).toEqual(["agentes.chat", "agentes.exemplo.com.br"]);
+    await click(within(group).getByRole("menuitem", { name: /^Oficina/ }));
+    expect(asked).toContainEqual({ kind: "openWorkspace", server: OWN, orgId: "oficina" });
+    // Each way says what it does: here, named; another server, through the app's window; another account (ADR 0183).
+    await yourWorkspaces();
+    const ways = await addWays();
+    expect(ways.getAllByRole("menuitem").map(text)).toEqual([
+      "Criar workspaceagentes.chat",
+      "Entrar em outro servidorO da sua equipe, pelo endereço",
+      "Adicionar outra conta",
     ]);
-    await click(menu.getByText("Novo workspace"));
+    await click(ways.getByRole("menuitem", { name: /^Entrar em outro servidor/ }));
+    expect(asked).toContainEqual({ kind: "addWorkspace" });
+    await yourWorkspaces();
+    await click((await addWays()).getByRole("menuitem", { name: /^Criar workspace/ }));
     await settle(4);
     expect(router.state.location.pathname).toBe("/onboarding");
   });
 
-  test("a personal workspace's account menu the same: Novo workspace under one's own server, not on agentes.chat", async () => {
-    const own = "agentes.exemplo.com.br · Seu servidor";
-    const oficina = expect.stringMatching(/Oficina.*4/);
+  test("on a server of one's own: Criar workspace names it, and another server may be agentes.chat", async () => {
+    inDesktop(OWN, CLOUD_SERVER);
+    const { router } = await open(`/org/${ORG_ID}/issues`);
+    expect(lines(await yourWorkspaces())).toEqual([
+      "agentes.exemplo.com.br",
+      "Acme",
+      "Beta",
+      "agentes.chat",
+      "Oficina4",
+    ]);
+    const ways = await addWays();
+    expect(ways.getAllByRole("menuitem").map(text)).toEqual([
+      "Criar workspaceagentes.exemplo.com.br",
+      "Entrar em outro servidorO agentes.chat ou o da sua equipe",
+      "Adicionar outra conta",
+    ]);
+    await click(ways.getByRole("menuitem", { name: /^Criar workspace/ }));
+    await settle(4);
+    expect(router.state.location.pathname).toBe("/onboarding");
+  });
+
+  test("a personal workspace's account menu the same: its workspaces by server, then Adicionar workspace", async () => {
+    const own = "agentes.exemplo.com.br";
     for (const [here, other, servers] of [
-      [CLOUD_SERVER, OWN, ["agentes.chat", expect.anything(), "Beta", own, oficina]],
-      [OWN, CLOUD_SERVER, [own, expect.anything(), "Beta", "Novo workspace", "agentes.chat", oficina]],
+      [CLOUD_SERVER, OWN, ["agentes.chat", expect.anything(), "Beta", own, "Oficina4"]],
+      [OWN, CLOUD_SERVER, [own, expect.anything(), "Beta", "agentes.chat", "Oficina4"]],
     ] as const) {
       inDesktop(here, other);
       const { router } = await open(`/org/${ORG_ID}/issues`, { mode: "personal" });
-      const list = await accountMenu(/^Conta: /);
-      const menu = within(list);
-      const all = lines(list, ".ac-menu__heading");
-      expect(all.slice(all.indexOf("Seus workspaces") + 1)).toEqual([
-        ...servers,
-        expect.stringContaining("Adicionar workspace"),
-        expect.stringContaining("Adicionar outra conta"),
-        "Sair",
-      ]);
+      expect(lines(await yourWorkspaces(/^Conta: /))).toEqual([...servers]);
+      const items = within(screen().getByRole("menu")).getAllByRole("menuitem").map(text);
+      expect(items.slice(items.indexOf("Oficina4") + 1)).toEqual(["Adicionar workspace", "Sair"]);
       if (here === OWN) {
-        await click(menu.getByText("Novo workspace"));
+        await click((await addWays()).getByRole("menuitem", { name: /^Criar workspace/ }));
         await settle(4);
         expect(router.state.location.pathname).toBe("/onboarding");
       }
@@ -554,17 +588,14 @@ describe("the desktop app lists every server's workspaces (ADR 0154)", () => {
     }
   });
 
-  test("in a browser, the menu is as it was", async () => {
+  test("in a browser: one account's workspaces under no heading, and Adicionar workspace without another server", async () => {
     await open(`/org/${ORG_ID}/issues`);
-    const menu = await menuRows();
-    expect(menu.getAllByRole("menuitem").map((i) => i.textContent)).toEqual([
-      expect.stringContaining("Acme"),
-      expect.stringContaining("Beta"),
-      expect.stringContaining("Novo workspace"),
-      // The one thing new in a browser: another account beside this one (ADR 0183).
-      expect.stringContaining("Adicionar outra conta"),
-    ]);
-    expect(menu.queryByText("Adicionar workspace")).toBeNull();
+    const group = await yourWorkspaces();
+    expect(group.querySelector(".ac-menu__heading--plain")).toBeNull();
+    expect(lines(group)).toEqual(["Acme", "Beta"]);
+    const ways = await addWays();
+    // The one thing new in a browser: another account beside this one (ADR 0183).
+    expect(ways.getAllByRole("menuitem").map(text)).toEqual(["Criar workspace", "Adicionar outra conta"]);
   });
 });
 
@@ -575,6 +606,51 @@ describe("adding a password (the account menu)", () => {
     state.me.user = { ...state.me.user, hasPassword: false };
     await open(`/org/${ORG_ID}/issues?account=password`, { state });
     expect(screen().getByRole("dialog", { name: "Adicionar uma senha" })).toBeTruthy();
+  });
+
+  test("the desktop app's owner on its own server: the app signs them in again, with no sign-in page", async () => {
+    const asked: Record<string, unknown>[] = [];
+    const app = window as { __agentesDesktop?: unknown; __TAURI_INTERNALS__?: unknown };
+    app.__agentesDesktop = { version: "0.6.0" };
+    app.__TAURI_INTERNALS__ = {
+      invoke: async (cmd: string, args: { request: Record<string, unknown> }) => {
+        if (cmd !== "this_mac") return {};
+        asked.push(args.request);
+        // The app moves the window itself: its sign-in never answers here.
+        if (args.request.kind === "signIn") return new Promise(() => {});
+        if (args.request.kind === "status") return { orgs: [], local: true };
+        return {};
+      },
+    };
+    try {
+      const state = seedState({ addPasswordError: new ApiError(403, "reauth.sign_in", "Sign in again") });
+      if (!state.me) throw new Error("signed in");
+      state.me.user = { ...state.me.user, hasPassword: false, confirmsOnThisMac: true };
+      const { router } = await open(`/org/${ORG_ID}/issues?account=password`, { state });
+      await settle(4);
+      const dialog = screen().getByRole("dialog", { name: "Adicionar uma senha" });
+      await type(within(dialog).getByLabelText("Nova senha"), "a-long-enough-Passw0rd!");
+      await click(within(dialog).getByRole("button", { name: "Salvar senha" }));
+      await settle(4);
+      expect(dialog.textContent).toContain("Entre de novo para adicionar uma senha.");
+      await click(within(dialog).getByRole("button", { name: "Entrar de novo" }));
+      await settle(4);
+      expect(asked).toContainEqual({ kind: "signIn" });
+      expect(JSON.parse(sessionStorage.getItem("agentes.thisMac.return") ?? "{}").to).toBe(
+        `/org/${ORG_ID}/issues?account=password`,
+      );
+      // Still signed in and on the same page, the button pressed while the app works.
+      expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/issues`);
+      expect(
+        within(dialog)
+          .getByRole("button", { name: /Entrar de novo/ })
+          .hasAttribute("disabled"),
+      ).toBe(true);
+    } finally {
+      delete app.__agentesDesktop;
+      delete app.__TAURI_INTERNALS__;
+      sessionStorage.clear();
+    }
   });
 });
 
@@ -596,11 +672,7 @@ describe("deleting your account (Configurações › Sua conta)", () => {
     const cards = document.querySelectorAll(".settings__body .ac-tabpanel > .ac-card");
     expect(cards[cards.length - 1]).toBe(card);
     expect(card.classList.contains("settings-danger")).toBe(true);
-    const row = card.querySelector("details.danger-row") as HTMLElement;
-    await act(async () => {
-      row.setAttribute("open", "");
-    });
-    await click(within(row).getByRole("button", { name: "Apagar conta" }));
+    await click(within(card).getByRole("button", { name: /^Apagar conta/ }));
     await settle(6);
     // Kept in the address: a sign-in again comes back to it.
     expect(router.state.location.search).toMatchObject({ account: "delete" });
@@ -753,9 +825,8 @@ describe("deleting your account (Configurações › Sua conta)", () => {
   test("Sua conta keeps deleting the account alone; resetting and deleting the workspace are one fold on Geral", async () => {
     await open(`/org/${ORG_ID}/settings/account`);
     const card = screen().getByRole("region", { name: "Apagar conta" });
-    expect(Array.from(card.querySelectorAll("details.danger-row summary")).map((r) => r.textContent)).toEqual([
-      "Apagar contaApaga a sua conta em 7 dias, em todos os workspaces.",
-    ]);
+    expect(within(card).getAllByRole("button").length).toBe(1);
+    expect(card.textContent).toBe("Apagar contaApaga a sua conta em 7 dias, em todos os workspaces.");
     expect(screen().queryByRole("button", { name: "Apagar workspace" })).toBeNull();
     cleanup();
     const { router } = await open(`/org/${ORG_ID}/settings/general`);
@@ -772,8 +843,7 @@ describe("deleting your account (Configurações › Sua conta)", () => {
   test("someone who can't delete the workspace gets the account's row alone, under its own name", async () => {
     await open(`/org/${ORG_ID}/settings/account`, { role: "member" });
     const card = screen().getByRole("region", { name: "Apagar conta" });
-    expect(card.querySelectorAll(".danger-row").length).toBe(1);
-    expect(Array.from(card.querySelectorAll(".ac-btn")).map((b) => b.textContent)).toEqual(["Apagar conta"]);
+    expect(card.textContent).toBe("Apagar contaApaga a sua conta em 7 dias, em todos os workspaces.");
     expect(within(card).queryAllByRole("link")).toEqual([]);
   });
 
@@ -796,7 +866,7 @@ describe("deleting your account (Configurações › Sua conta)", () => {
     expect(state.calls.some((c) => c.method === "orgs.deletionCode")).toBe(false);
     const submit = within(dialog).getByRole("button", { name: "Recomeçar workspace" });
     expect(submit.hasAttribute("disabled")).toBe(true);
-    await type(within(dialog).getByLabelText("Código do email"), "482913");
+    await type(within(dialog).getByLabelText("Código do e-mail"), "482913");
     expect(submit.hasAttribute("disabled")).toBe(false);
     await click(submit);
     await settle(6);
@@ -913,7 +983,7 @@ describe("deleting your account (Configurações › Sua conta)", () => {
     expect(state.calls.filter((c) => c.method === "account.deletionCode")).toHaveLength(1);
     const submit = within(dialog).getByRole("button", { name: "Apagar conta" });
     expect(submit.hasAttribute("disabled")).toBe(true);
-    await type(within(dialog).getByLabelText("Código do email"), "482913");
+    await type(within(dialog).getByLabelText("Código do e-mail"), "482913");
     await click(submit);
     await settle(8);
     expect(state.calls.find((c) => c.method === "account.delete")?.args).toEqual([{ code: "482913" }]);
@@ -1114,7 +1184,7 @@ describe("an invitation into a workspace being deleted", () => {
     state.me = null;
     await renderApp("/invite/tok", { api: createFakeApi(state) });
     await settle(6);
-    expect(screen().getByRole("heading", { level: 1 }).textContent).toBe("Este link não funciona mais");
+    expect(screen().getByRole("heading", { level: 1 }).textContent).toBe("Este link não funciona mais.");
     expect(document.body.textContent).toContain("Peça um novo a quem mandou.");
     expect(screen().queryByLabelText("Seu nome")).toBeNull();
   });

@@ -288,6 +288,15 @@ export function toneAt(x, y, n, turn) {
   return Math.min(4, k - lo > BAYER[(x & 3) + (y & 3) * 4] ? lo + 1 : lo);
 }
 
+/** Tone index of the cell (x, y) of a block nx×ny cells (`drawBlock`): a body's light, never down to its deepest tone. */
+export function blockToneAt(x, y, nx, ny) {
+  const u = (x + 0.5) / nx;
+  const v = (y + 0.5) / ny;
+  const k = Math.max(0, Math.min(4, (0.95 - 0.68 * v - 0.12 * u) * 4));
+  const lo = Math.floor(k);
+  return Math.max(1, Math.min(4, k - lo > BAYER[(x & 3) + (y & 3) * 4] ? lo + 1 : lo));
+}
+
 /** The body as an SVG string: n×n cells, one rect per run of a tone in a row (the shape is clipped by whoever shows it). */
 export function bodySvg(color, n, deep = false) {
   const tones = bodyTones(color, deep);
@@ -515,8 +524,8 @@ const noise = (x, y) => {
  * Draws a whole agent on a 2D canvas at (x, y), side `s` (canvas pixels).
  * Options: `color`, `eyes` (style), `pose` (see eyeShapes; `turn` and
  * `squash` also turn and breathe the body), `cells` (dither grid, default
- * from the size), `overlap` (pixels a cell runs under the next, default 0.5; over 1 leaves no faint lines between the
- * cells of a big turned body), `deep` tones, `progress` (0..1: the body forming from the
+ * from the size), `overlap` (pixels a cell runs under the next, default 1.5: a turned body is drawn scaled, and under 1
+ * the page shows through between its cells as faint lines), `deep` tones, `progress` (0..1: the body forming from the
  * sky, cells arriving from the bottom-left with noise; eyes show once formed),
  * `withEyes` (default true) and `after(ctx, s, frame)`, called in the body's
  * own space (0..s) to draw on it (accessories).
@@ -525,7 +534,7 @@ export function drawAgent(ctx, x, y, s, opts = {}) {
   const n = opts.cells ?? ditherCells(s);
   const tones = bodyTones(opts.color, opts.deep);
   const progress = opts.progress ?? 1;
-  const over = opts.overlap ?? 0.5;
+  const over = opts.overlap ?? 1.5;
   const pose = opts.pose ?? {};
   const frame = bodyFrame(pose);
   const p = s / n;
@@ -588,6 +597,42 @@ export function drawAgent(ctx, x, y, s, opts = {}) {
   ctx.restore();
   if (opts.withEyes !== false && progress > 0.92) drawEyes(ctx, 0, 0, s, eyeShapes(opts.eyes, pose));
   if (opts.after && progress > 0.92) opts.after(ctx, s, frame);
+  ctx.restore();
+}
+
+/**
+ * An agent as a block of a group's picture (`groupBlocks`): its body fills the whole of w×h at (x, y), the light from
+ * the top left dithered on cells of whole pixels, and its eyes look out of it, a little above the middle of a tall one.
+ * No outline, sky or accessory: at a quarter of a face's size its colour and its eyes are what tells it apart.
+ * Options: `color`, `eyes` (style) and `corners`, the radii [top left, top right, bottom right, bottom left].
+ */
+export function drawBlock(ctx, x, y, w, h, opts = {}) {
+  const tones = bodyTones(opts.color);
+  const side = Math.min(w, h);
+  // About the grain of a face's own body: finer once a block is as large as a whole face.
+  const cell = Math.max(1, Math.round(side / (side > 128 ? 22 : 16)));
+  const nx = Math.ceil(w / cell);
+  const ny = Math.ceil(h / cell);
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, opts.corners ?? 0);
+  ctx.clip();
+  for (let j = 0; j < ny; j++) {
+    // One rectangle for each run of a tone in a row.
+    let from = 0;
+    let run = blockToneAt(0, j, nx, ny);
+    for (let i = 1; i <= nx; i++) {
+      const tone = i < nx ? blockToneAt(i, j, nx, ny) : -1;
+      if (tone === run) continue;
+      ctx.fillStyle = tones[run];
+      ctx.fillRect(x + from * cell, y + j * cell, (i - from) * cell, cell);
+      from = i;
+      run = tone;
+    }
+  }
+  const s = side * 1.06;
+  const lift = h > w * 1.4 ? h * 0.45 - s * EYE_STYLES.round.cy : side * 0.02;
+  drawEyes(ctx, x + (w - s) / 2, y + lift, s, eyeShapes(opts.eyes));
   ctx.restore();
 }
 

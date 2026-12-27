@@ -8,7 +8,7 @@ import { groupFaces } from "../stories/chat/group-faces";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState, withRightHand } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
-/* A personal workspace's sidebar (ADR 0159): the person on top, the agents with no header and New agent under them,
+/* A personal workspace's sidebar (ADR 0159): the person on top, the agents with no header and Create agent under them,
    group conversations (a row to create the first while there is none), people only when there are some, one More at the end with Início, Go to and every tool.
    The inbox is the one tool always in sight (ADR 0218). */
 
@@ -62,7 +62,7 @@ const channelRows = () =>
 /** The new agent's dialog (ADR 0164), and the step it says it is on ("Passo 2 de 3 · IA e apps"). */
 const newAgent = () => screen().getByRole("dialog", { name: "Criar agente" });
 const stepOf = (dialog: HTMLElement) => dialog.querySelector(".ac-dialog__sub")?.textContent;
-/** New agent, the last row under the agents. */
+/** Create agent, the last row under the agents. */
 const openNewAgent = async () => {
   const agents = nav().querySelector('.sidebar__block[data-section="agents"]') as HTMLElement;
   await click([...agents.querySelectorAll(".sidebar__item")].at(-1) as HTMLElement);
@@ -95,7 +95,7 @@ describe("a personal workspace's sidebar", () => {
     expect(nav().querySelector(".sidebar__bell")).toBeNull();
   });
 
-  test("my menu opens down with my account, the settings and my workspaces in it", async () => {
+  test("my menu opens down over my row with my account, settings and Add workspace, my name just once", async () => {
     await go(personal());
     const me = within(top()).getByRole("button", { name: /^Conta: / });
     me.focus();
@@ -105,25 +105,41 @@ describe("a personal workspace's sidebar", () => {
     });
     await settle(3);
     const menu = screen().getAllByRole("menu")[0] as HTMLElement;
+    // My row's look first, laid on it as a team's workspace menu is on its header: my face and my name, for the eyes.
+    const head = menu.firstElementChild as HTMLElement;
+    expect(head.matches("[data-menu-head]")).toBe(true);
+    expect(head.getAttribute("aria-hidden")).toBe("true");
+    expect(head.querySelector(".sidebar__org-name")?.textContent).toBe("Walter");
+    expect(head.querySelector(".ac-avatar .ac-presence")).toBeTruthy();
     expect(
       within(menu)
         .getAllByRole("menuitem")
         .map((el) => el.getAttribute("aria-label") ?? el.textContent),
     ).toEqual([
-      // My face on top changes my photo.
-      "Trocar foto",
       "Definir status",
       "Editar perfil",
       "Sua conta",
       "Configurações",
-      // A personal workspace of mine is me: my face (its initial here) and my name, never the workspace's.
-      "WWalterVocê está aqui",
-      "Novo workspace",
-      // Another account beside this one (ADR 0183): one line, as every row of the menu.
-      "Adicionar outra conta",
+      "Abrir em outro dispositivo",
+      // Its ways in a menu beside it: create one, another account (ADR 0183).
+      "Adicionar workspace",
       "Sair",
     ]);
-    expect(menu.textContent).toContain("Seus workspaces");
+    expect(within(menu).queryByRole("group", { name: "Seus workspaces" })).toBeNull();
+  });
+
+  test("a personal workspace someone shares with me keeps its own name under my account", async () => {
+    const state = personal();
+    const org = state.me?.organizations[0];
+    if (!org) throw new Error("signed in");
+    org.role = "member";
+    await go(state);
+    const me = within(top()).getByRole("button", { name: /^Conta: Walter/ });
+    me.focus();
+    await act(async () => fireEvent.keyDown(me, { key: "Enter" }));
+    await settle(3);
+    const group = screen().getByRole("group", { name: "Seus workspaces" });
+    expect(within(group).getByRole("menuitem", { name: "Acme" }).getAttribute("aria-current")).toBe("true");
   });
 
   test("the inbox and the app store in sight; one More at the end with Início, Go to and every other tool", async () => {
@@ -183,7 +199,7 @@ describe("a personal workspace's sidebar", () => {
     expect(rows()).toEqual(["Caixa de entrada", "Threads", "Loja de apps"]);
   });
 
-  test("the agents have no header; New agent sits right under them and opens Criar agente, in three steps (ADR 0164)", async () => {
+  test("the agents have no header; Create agent sits right under them and opens Criar agente, in three steps (ADR 0164)", async () => {
     const state = withRightHand(personal());
     await go(state);
     const agents = nav().querySelector('.sidebar__block[data-section="agents"]') as HTMLElement;
@@ -191,7 +207,7 @@ describe("a personal workspace's sidebar", () => {
     const rows = [...agents.querySelectorAll(".sidebar__item")];
     const last = rows.at(-1) as HTMLElement;
     expect(last.classList.contains("sidebar__new-agent")).toBe(true);
-    expect(last.textContent).toBe("Novo agente");
+    expect(last.textContent).toBe("Criar agente");
     await click(last);
     const dialog = newAgent();
     // How it starts: a new agent of one's own first, the whole width and picked, then the personal starters.
@@ -263,11 +279,15 @@ describe("a personal workspace's sidebar", () => {
       role: string;
       instructions: string;
       setup: { starter?: string; hello?: string; apps?: object };
+      audience: object;
     };
     expect(input.name).toBe("Clara");
     expect(input.role).toBe("Secretária da casa");
     expect(input.instructions).toContain("Confere a agenda toda manhã");
     expect(input.setup.starter).toBe("clara");
+    // Alone there is nobody to share it with: nothing asks, and it is private all the same.
+    expect(within(dialog).queryByRole("combobox", { name: "Quem pode falar" })).toBeNull();
+    expect(input.audience).toMatchObject({ mode: "owner", consultable: false });
     expect(input.setup.hello).toContain("agenda");
     // The checklist suggests her starter's apps not connected yet, and keeps the card's (ADR 0164).
     expect(input.setup.apps).toMatchObject({ "google-calendar": "write", todoist: "write", github: "write" });
@@ -620,11 +640,11 @@ describe("a personal workspace's sidebar", () => {
     expect(document.querySelector(".channel__empty")).toBeNull();
   });
 
-  test("a team's sidebar is its own (ADR 0260): the tool column, the workspace on top of the list, me at the foot", async () => {
+  test("a team's sidebar is its own (ADR 0260): the tool column, the workspace on top of the list, me at the column's foot", async () => {
     await go(seedState());
     expect(nav().querySelector(".sidebar__end")).toBeNull();
     expect(nav().querySelector(".sidebar__col")).not.toBeNull();
-    expect(nav().querySelector(".sidebar__foot .sidebar__me")).not.toBeNull();
+    expect(nav().querySelector(".sidebar__col > .sidebar__me-tile:last-child")).not.toBeNull();
     expect(nav().querySelector(".sidebar__bell")).toBeNull();
     expect(blocks()).toEqual(["tools", "channels", "people"]);
     cleanup();

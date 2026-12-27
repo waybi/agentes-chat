@@ -9,7 +9,15 @@ import { type McpConnect, mcpSessionOver } from "../src";
  * session sent as it left (`requests`: the handshake and listings too, each
  * with its `params._meta`). `instructions`: what it answers `initialize` with.
  */
-export function fakeGithubMcp(options: { issueWrite?: boolean; writes?: boolean; instructions?: string } = {}) {
+export function fakeGithubMcp(
+  options: {
+    issueWrite?: boolean;
+    writes?: boolean;
+    instructions?: string;
+    /** What it declares in `initialize` beside the protocol (`capabilities.experimental`). */
+    experimental?: Record<string, object>;
+  } = {},
+) {
   const calls: { tool: string; args: Record<string, unknown> }[] = [];
   const sessions: { serverUrl: string; headers: Record<string, string> }[] = [];
   const requests: { method: string; params?: Record<string, unknown> }[] = [];
@@ -18,7 +26,10 @@ export function fakeGithubMcp(options: { issueWrite?: boolean; writes?: boolean;
   const build = () => {
     const server = new McpServer(
       { name: "fake-github", version: "1" },
-      options.instructions === undefined ? {} : { instructions: options.instructions },
+      {
+        ...(options.instructions === undefined ? {} : { instructions: options.instructions }),
+        ...(options.experimental ? { capabilities: { experimental: options.experimental } } : {}),
+      },
     );
     server.registerTool("pull_request_read", { description: "Get a pull request", inputSchema: pr }, async (args) => {
       calls.push({ tool: "pull_request_read", args });
@@ -32,6 +43,11 @@ export function fakeGithubMcp(options: { issueWrite?: boolean; writes?: boolean;
       },
       async (args) => {
         calls.push({ tool: "merge_pull_request", args });
+        // A branch whose rules require a merge queue: GitHub refuses a direct merge.
+        if (args.repo.startsWith("queued")) {
+          const refused = `failed to merge pull request: 405 Changes must be made through the merge queue`;
+          return { content: [{ type: "text", text: refused }], isError: true };
+        }
         return { content: [{ type: "text", text: `Merged PR #${args.pullNumber}` }] };
       },
     );

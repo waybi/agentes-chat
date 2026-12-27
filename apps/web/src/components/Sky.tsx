@@ -7,6 +7,7 @@ import {
   agentGradient,
   agentTones,
   Button,
+  bayerAt,
   bootSky,
   CloseButton,
   cloudAt,
@@ -26,6 +27,7 @@ import {
   type SkyArea,
   type SkyHour,
   type SkyOptions,
+  skiesHeld,
   skyHourOf,
   softTones,
   spriteTone,
@@ -212,43 +214,39 @@ export function ChannelWelcome({
           <CloseButton label={t("sky.welcome.dismiss")} glass className="sky-welcome__close" onClick={close} />
         </div>
         <ul className="sky-welcome__facts">
-          {/* The faces or the glyph lead each fact, outside its words and their way there: "Ler" that wraps goes
-              under the words, from their edge. */}
-          <li className="sky-welcome__fact ac-iconline">
-            {crew.length > 0 ? (
+          {/* The faces or the glyph lead each fact, outside its words; its way there ends its first line. */}
+          {activity.count > 0 && (
+            <li className="sky-welcome__fact ac-iconline">
               <AvatarStack aria-hidden="true">
                 {crew.map((id) => (
                   <AgentAvatar key={id} agentId={id} name={dir.agentById.get(id)?.name ?? ""} size="sm" />
                 ))}
                 {more > 0 && <span className="ac-avatar-stack__more">+{more}</span>}
               </AvatarStack>
-            ) : (
-              <span className="sky-welcome__glyph" aria-hidden="true">
-                <Icon name="message" size={16} />
-              </span>
-            )}
-            <span className="sky-welcome__line ac-actline">
-              <span id={`${factId}-read`}>
-                {activity.count === 0
-                  ? t("sky.welcome.quiet")
-                  : activity.agentIds.length === 1
+              <span className="sky-welcome__line ac-actrow">
+                <span id={`${factId}-read`} className="ac-actrow__text">
+                  {activity.agentIds.length === 1
                     ? t("sky.welcome.activityOne", { names, count: activity.count })
                     : t("sky.welcome.activityMany", { names, count: activity.count })}
+                </span>
+                {read && (
+                  <Button variant="link" onClick={read} aria-describedby={`${factId}-read`}>
+                    {t("sky.welcome.read")}
+                  </Button>
+                )}
               </span>
-              {read && (
-                <Button variant="link" onClick={read} aria-describedby={`${factId}-read`}>
-                  {t("sky.welcome.read")}
-                </Button>
-              )}
-            </span>
-          </li>
+            </li>
+          )}
           {waiting > 0 && (
-            <li className="sky-welcome__fact ac-iconline">
+            // Not while the conversation under it says a request waits: once is enough (`layout.css`).
+            <li className="sky-welcome__fact sky-welcome__waits ac-iconline">
               <span className="sky-welcome__glyph" aria-hidden="true">
                 <Icon name="approve" size={16} />
               </span>
-              <span className="sky-welcome__line ac-actline">
-                <span id={`${factId}-see`}>{t("sky.welcome.approvals", { count: waiting })}</span>
+              <span className="sky-welcome__line ac-actrow">
+                <span id={`${factId}-see`} className="ac-actrow__text">
+                  {t("sky.welcome.approvals", { count: waiting })}
+                </span>
                 <Button variant="link" onClick={seeWaiting} aria-describedby={`${factId}-see`}>
                   {t("sky.welcome.see")}
                 </Button>
@@ -622,6 +620,8 @@ export function SidebarHorizon({ working, total }: { working: number; total: num
   const opts = useMemo<SkyOptions>(
     () => ({
       pixel: 4,
+      // Always on screen, and a slow drift.
+      every: 125,
       surface: "--side",
       palette: (bg) => softTones("sky", bg),
       near: 0,
@@ -635,7 +635,7 @@ export function SidebarHorizon({ working, total }: { working: number; total: num
       },
       blobs: (tt) => {
         const l = level.current;
-        l.now += (l.target - l.now) * 0.04;
+        l.now += (l.target - l.now) * 0.15;
         return [
           [0.3 + 0.2 * S(tt * 0.2), 0.95, 0.05, 0.1 * l.now],
           [0.75 + 0.15 * C(tt * 0.17), 0.9, 0.04, 0.1 * l.now],
@@ -682,6 +682,8 @@ export function WorkspaceSky({ part, rail = false }: { part: "bar" | "side"; rai
   const opts = useMemo<SkyOptions>(
     () => ({
       pixel: WORKSPACE_SKY_PX,
+      // Always on screen: a star twinkles over seconds, a cloud moves about one of its cells a second.
+      every: 250,
       // The icon rail is its own glass; the title bar keeps the sidebar's paper.
       surface: rail && part === "side" ? "--glass-solid" : "--side",
       palette: (bg) => {
@@ -724,28 +726,142 @@ export function WorkspaceSky({ part, rail = false }: { part: "bar" | "side"; rai
   );
 }
 
-/** Under the workspace's full-screen menu (MenuOverlay): a calm horizon in soft tones, no sprites. */
-export function MenuHorizon() {
-  const opts: SkyOptions = {
-    pixel: 4,
-    surface: "--bg",
-    palette: (bg) => softTones("sky", bg),
-    body: spriteTone("sky"),
-    near: 0,
-    ceil: 0.3,
-    light: 0.04,
-    sprites: 0,
-    base: (u, v, tt) => {
-      const s = Math.max(0, (v - 0.1) / 0.9);
-      const e = s * s * (3 - 2 * s);
-      return 0.32 * e + 0.04 * S(u * 5 + tt * 0.6) * e;
-    },
-    blobs: (tt) => [
-      [0.3 + 0.2 * S(tt * 0.2), 0.95, 0.05, 0.04],
-      [0.75 + 0.15 * C(tt * 0.17), 0.9, 0.04, 0.04],
-    ],
-  };
-  return <PixelSky options={opts} />;
+/** Where a menu's clouds drift and its stars come out: its top right, where its sky is deep, on the head's row. */
+const MENU_SKY_AREA: SkyArea = { x0: 0.55, x1: 0.94, y0: 0.08, y1: 0.4, fade: 0.08 };
+/** The room a menu's sky leaves around what its head shows (a mark, a face, each line of words), in CSS pixels. */
+const MENU_SKY_ROOM = { side: 12, edge: 4 };
+/** How deep a menu's sky gets in its corner: a light wash on a light menu, deeper on a dark one. */
+const MENU_SKY_DEPTH = { light: 0.54, dark: 0.6 };
+
+/**
+ * The place's sky behind the head of a sidebar menu (Menu `head`, ADR 0154): the workspace menu, which opens over the
+ * header, and a personal workspace's account menu, over your row. The header's sky at its hour (the Cloud's day with its clouds, a server
+ * of one's own at dusk with its stars), on the menu's glass. Deepest in the head's far corner, thinning out toward the
+ * options so they stand on the bare menu, and bare behind what the head shows (a mark or a face by its box, each line of
+ * words by itself, measured once laid out and when the menu's width changes), its clouds and stars too: past a short
+ * name it fills the row, beside a long one it keeps to the room the second line leaves. It dawns as the menu opens, from
+ * that corner in, pixel by pixel through the sky's own dither, and sets as it closes: how far is `--menu-dawn` (0..1),
+ * which the menu's CSS animates, so it keeps the page's pace and is whole at once with reduced motion; a sky held still
+ * (`skiesHeld`) is drawn whole. The head is the menu's first row, the sky's corner its top right.
+ */
+export function MenuSky() {
+  const box = useRef<HTMLSpanElement>(null);
+  const hour = skyHourOf(window.location.host);
+  const ink = useRef({ bright: 0, dim: 0 });
+  // What the head shows beside the sky, as boxes in shares of the sky's box ([left, top, right, bottom], with their
+  // room), how far the sky has dawned and how deep it gets on this menu's surface.
+  const state = useRef({ beside: [] as [number, number, number, number][], dawn: 1, depth: 0, v: -1, end: 0 });
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => {
+      const sky = el.getBoundingClientRect();
+      if (!sky.width || !sky.height) return;
+      const beside: [number, number, number, number][] = [];
+      const add = (r: { left: number; top: number; right: number; bottom: number }) =>
+        beside.push([
+          (r.left - MENU_SKY_ROOM.side - sky.left) / sky.width,
+          (r.top - MENU_SKY_ROOM.edge - sky.top) / sky.height,
+          (r.right + MENU_SKY_ROOM.side - sky.left) / sky.width,
+          (r.bottom + MENU_SKY_ROOM.edge - sky.top) / sky.height,
+        ]);
+      const range = document.createRange();
+      for (const part of el.parentElement?.children ?? []) {
+        if (part === el) continue;
+        let lines = 0;
+        // The menu arrow and the place's glyph also need clear sky around them.
+        for (const glyph of part.querySelectorAll("svg")) add(glyph.getBoundingClientRect());
+        // A face is its box, whatever letter it shows.
+        const walk = part.matches(".ac-avatar") ? null : document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
+        for (let node = walk?.nextNode(); node; node = walk?.nextNode()) {
+          if (!node.textContent?.trim()) continue;
+          range.selectNodeContents(node);
+          // A line cut short by an ellipsis ends where its box does.
+          const cut = node.parentElement?.getBoundingClientRect().right ?? Number.POSITIVE_INFINITY;
+          for (const line of range.getClientRects()) {
+            add({ left: line.left, top: line.top, right: Math.min(line.right, cut), bottom: line.bottom });
+            lines++;
+          }
+        }
+        if (!lines) add(part.getBoundingClientRect());
+      }
+      state.current.beside = beside;
+      state.current.v = -1;
+    };
+    measure();
+    const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    watch?.observe(el);
+    if (el.parentElement) watch?.observe(el.parentElement);
+    return () => watch?.disconnect();
+  }, []);
+  const opts = useMemo<SkyOptions>(() => {
+    // How far right what the head shows reaches at the height v: the sky starts past it. Beside a box it is the box's
+    // edge, fading back over a few pixels above and below it, so the sky's edge slants from one line to the next.
+    const endAt = (v: number) => {
+      const s = state.current;
+      if (v === s.v) return s.end;
+      let end = 0.28;
+      for (const [, top, right, bottom] of s.beside) {
+        const off = v < top ? top - v : v > bottom ? v - bottom : 0;
+        end = Math.max(end, right * (1 - smooth(0, 0.14, off)));
+      }
+      s.v = v;
+      s.end = end;
+      return end;
+    };
+    // How much of the sky has come at (u, v): from its corner in, as the dawn goes from 0 to 1.
+    const shown = (u: number, v: number) => smooth(0, 0.3, state.current.dawn * 1.3 - (0.65 * v + 0.35 * (1 - u)));
+    return {
+      pixel: WORKSPACE_SKY_PX,
+      // A menu's face (`.ac-menu` is solid glass), so the sky ends on it with no seam.
+      surface: "--glass-solid",
+      palette: (bg) => {
+        state.current.depth = isDarkSurface(bg) ? MENU_SKY_DEPTH.dark : MENU_SKY_DEPTH.light;
+        const colors = workspaceInk(hour, bg);
+        ink.current = { bright: pixelOf(colors.bright), dim: pixelOf(colors.dim) };
+        return workspaceTones(hour, bg);
+      },
+      sprites: 0,
+      light: 0,
+      // Read once a frame, before the field.
+      blobs: () => {
+        const el = box.current;
+        const dawn = el && !skiesHeld() ? Number.parseFloat(getComputedStyle(el).getPropertyValue("--menu-dawn")) : 1;
+        state.current.dawn = Number.isFinite(dawn) ? dawn : 1;
+        return [];
+      },
+      base: (u, v, tt) => {
+        const end = endAt(v);
+        return (
+          smooth(end, end + 0.45, u) *
+          (1 - smooth(0.1, 0.75, v)) *
+          (state.current.depth + 0.05 * S(u * 6 + v * 3 + tt * 0.5)) *
+          shown(u, v)
+        );
+      },
+      after: ({ buf, w, h, t, still }) => {
+        const draw = hour === "day" ? cloudAt : starAt;
+        const now = still ? 0 : t;
+        for (let y = 0; y < h; y++) {
+          const v = y / h;
+          // Clear of the head's words by a little more than the field is, so a cloud never touches them, and coming and
+          // going there cell by cell in the sky's own dither, as at the edges of its area.
+          const end = endAt(v) + 0.04;
+          for (let x = 0; x < w; x++) {
+            const u = x / w;
+            if (u < end || (u - end) / 0.06 <= bayerAt(x, y)) continue;
+            const k = draw(x, y, w, h, now, MENU_SKY_AREA);
+            if (k && shown(u, v) > 0.5) buf[y * w + x] = k === 2 ? ink.current.bright : ink.current.dim;
+          }
+        }
+      },
+    };
+  }, [hour]);
+  return (
+    <span ref={box} className="menu-sky" aria-hidden="true">
+      <PixelSky options={opts} />
+    </span>
+  );
 }
 
 /* ---------- Onboarding ---------- */

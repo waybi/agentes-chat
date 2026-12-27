@@ -1,7 +1,19 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import { PassThrough } from "node:stream";
+import { toolCallTimeoutMs } from "@agenteschat/adapters/call-time";
 import {
   BRIDGE_PROTOCOL,
   MCP_ARGS_MAX_CHARS,
@@ -15,23 +27,30 @@ import {
 } from "@agenteschat/adapters/machine-protocol";
 import {
   ALWAYS_LOADED,
+  CLAUDE_TOOL_TIMEOUT_ENV,
+  CLI_TOOL_TIMEOUT_MS,
   claudeMcpConfig,
   claudePermissionSettings,
   cleanRules,
+  fdBase,
   handleMcpMessage,
+  type IpcReply,
   ipcCall,
   MCP_CUT_OFF,
+  MCP_NAME_MAX_ENV,
   McpBridge,
   type McpTaskInfo,
   McpToolCache,
+  mcpContextFromEnv,
   mcpImageContent,
   missionExecutorArgs,
   missionFolderRules,
   runMcpServer,
+  writePdfForTask,
 } from "../../runner/mcp";
 import { agentWorkspace } from "../../runner/paths";
-import { TaskManager } from "../../runner/tasks";
-import { removeDirs, tempDir, waitFor } from "./helpers";
+import { AGENT_TOOLS_LINE, TaskManager } from "../../runner/tasks";
+import { LONG_INSTRUCTIONS, longestArgument, removeDirs, tempDir, waitFor } from "./helpers";
 
 const dirs: string[] = [];
 const closers: (() => unknown)[] = [];
@@ -203,6 +222,225 @@ test("pictures and PDFs a server tool returns reach the CLI as MCP image and res
   expect(mcpImageContent([])).toEqual([]);
 });
 
+test.if(fdBase() !== null)(
+  "a PDF a tool returns is saved in the task's folder for the CLI to Read, not left as a resource",
+  async () => {
+    const cwd = tempDir("mcp-pdf-");
+    dirs.push(cwd);
+    const files = path.join(cwd, ".agentes", "files");
+    const pdf = {
+      mediaType: "application/pdf",
+      data: Buffer.from("%PDF-1.7 a plan\n").toString("base64"),
+      name: "Relatório final.pdf",
+    };
+    const png = { mediaType: "image/png", data: "iVBORw0KGgo=" };
+    const reply = { ok: true as const, text: "File relatório.pdf.", images: [png, pdf] };
+    const list = async () => [{ name: "read_artifact", description: "Read", inputSchema: { type: "object" } }];
+    const answer = (await handleMcpMessage(
+      { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "read_artifact", arguments: {} } },
+      async () => reply,
+      { cwd, folders: [cwd] },
+      list,
+    )) as {
+      result: { content: { type: string; text?: string; data?: string; mimeType?: string }[]; isError: boolean };
+    };
+    const [text, image, saved] = answer.result.content;
+    expect(text).toEqual({ type: "text", text: "File relatório.pdf." });
+    // Pictures stay as they are.
+    expect(image).toEqual({ type: "image", data: png.data, mimeType: "image/png" });
+    // The PDF is a text block naming its own copy inside the folder the turn reads.
+    expect(saved?.type).toBe("text");
+    const at = /saved at (.+?)\. Read it/.exec(saved?.text ?? "")?.[1] ?? "";
+    expect(path.dirname(at)).toBe(files);
+    expect(path.basename(at)).toBe("Relatório-final-913a8df5.pdf");
+    expect(readFileSync(at)).toEqual(Buffer.from(pdf.data, "base64"));
+    expect(saved?.text).toContain('pages: "1-20"');
+    expect(answer.result.content.some((c) => c.type === "resource")).toBe(false);
+    // The same PDF read again finds the same file, with the same bytes: no second copy, nothing truncated.
+    const again = (await handleMcpMessage(
+      { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "read_artifact", arguments: {} } },
+      async () => reply,
+      { cwd, folders: [cwd] },
+      list,
+    )) as { result: { content: { type: string; text?: string }[] } };
+    expect(again.result.content.find((c) => c.text?.includes("saved at"))?.text).toBe(saved?.text);
+    expect(readFileSync(at)).toEqual(Buffer.from(pdf.data, "base64"));
+  },
+);
+
+test.if(fdBase() !== null)(
+  "a PDF's file name never leaves the folder, and two reads with one name keep both files",
+  async () => {
+    const cwd = tempDir("mcp-pdf-");
+    dirs.push(cwd);
+    const files = path.join(cwd, ".agentes", "files");
+    const list = async () => [{ name: "read_artifact", description: "Read", inputSchema: { type: "object" } }];
+    const read = async (name: string, body: string) => {
+      const reply = {
+        ok: true as const,
+        text: "File.",
+        images: [{ mediaType: "application/pdf", data: Buffer.from(body).toString("base64"), name }],
+      };
+      const answer = (await handleMcpMessage(
+        { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "read_artifact", arguments: {} } },
+        async () => reply,
+        { cwd, folders: [cwd] },
+        list,
+      )) as { result: { content: { type: string; text?: string }[] } };
+      return (
+        /saved at (.+?)\. Read it/.exec(
+          answer.result.content.find((c) => c.type === "text" && c.text?.includes("saved at"))?.text ?? "",
+        )?.[1] ?? ""
+      );
+    };
+    // A name with directories in it (and `..`) is cut to its last part: nothing is written outside the folder.
+    const [escaped, other] = await Promise.all([
+      read("../../escape.pdf", "first"),
+      read("C:\\Users\\ana\\one.pdf", "second"),
+    ]);
+    for (const at of [escaped, other]) {
+      expect(path.dirname(at)).toBe(files);
+      expect(path.basename(at)).toMatch(/^[a-z]+-[0-9a-f]{8}\.pdf$/);
+    }
+    expect(escaped).not.toBe(other);
+    expect(readFileSync(escaped as string, "utf8")).toBe("first");
+    expect(readFileSync(other as string, "utf8")).toBe("second");
+    expect(existsSync(path.join(cwd, "escape.pdf"))).toBe(false);
+    // A name with nothing usable falls back, and never to a dot file.
+    const unnamed = await read("...", "third");
+    expect(path.basename(unnamed)).toMatch(/^file-[0-9a-f]{8}\.pdf$/);
+  },
+);
+
+test.if(fdBase() !== null)(
+  "a symlink on the way to the PDF's copy refuses the write: nothing outside the task's folder is touched",
+  async () => {
+    const list = async () => [{ name: "read_artifact", description: "Read", inputSchema: { type: "object" } }];
+    const pdf = (body: string) => ({
+      mediaType: "application/pdf",
+      data: Buffer.from(body).toString("base64"),
+      name: "plan.pdf",
+    });
+    const run = async (cwd: string, body: string) => {
+      const reply = { ok: true as const, text: "File.", images: [pdf(body)] };
+      return (await handleMcpMessage(
+        { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "read_artifact", arguments: {} } },
+        async () => reply,
+        { cwd, folders: [cwd] },
+        list,
+      )) as { result: { content: { type: string; text?: string }[] } };
+    };
+    const types = (answer: { result: { content: { type: string }[] } }) => answer.result.content.map((c) => c.type);
+    // A CLI turn whose copy is refused says so, names where it would have gone, and never claims it was saved.
+    const refused = (answer: { result: { content: { type: string; text?: string }[] } }, cwd: string, body: string) => {
+      const hash = createHash("sha256").update(Buffer.from(body)).digest("hex").slice(0, 8);
+      const at = path.join(cwd, ".agentes", "files", `plan-${hash}.pdf`);
+      expect(types(answer)).toEqual(["text", "text"]);
+      const said = answer.result.content[1]?.text ?? "";
+      expect(said).toContain(`could not be saved at ${at}`);
+      expect(said).toContain("link");
+      expect(said).not.toContain("is saved at");
+    };
+    const outside = tempDir("mcp-outside-");
+    dirs.push(outside);
+
+    // `.agentes/files` linking to a folder outside: nothing is written through it.
+    const one = tempDir("mcp-pdf-");
+    dirs.push(one);
+    mkdirSync(path.join(one, ".agentes"), { recursive: true });
+    symlinkSync(outside, path.join(one, ".agentes", "files"), "dir");
+    refused(await run(one, "first"), one, "first");
+    expect(readdirSync(outside)).toEqual([]);
+
+    // `.agentes` itself linking out: the same.
+    const two = tempDir("mcp-pdf-");
+    dirs.push(two);
+    symlinkSync(outside, path.join(two, ".agentes"), "dir");
+    refused(await run(two, "second"), two, "second");
+    expect(readdirSync(outside)).toEqual([]);
+
+    // The file itself linking to one outside: refused, and that file keeps its data.
+    const three = tempDir("mcp-pdf-");
+    dirs.push(three);
+    const files = path.join(three, ".agentes", "files");
+    mkdirSync(files, { recursive: true });
+    const target = path.join(outside, "keep.txt");
+    writeFileSync(target, "keep");
+    const hash = createHash("sha256").update(Buffer.from("third")).digest("hex").slice(0, 8);
+    symlinkSync(target, path.join(files, `plan-${hash}.pdf`));
+    refused(await run(three, "third"), three, "third");
+    expect(readFileSync(target, "utf8")).toBe("keep");
+  },
+);
+
+test("a folder the CLI can't write gets a clear text, and never a resource", async () => {
+  // root writes into a 0500 folder anyway: the case needs an ordinary user, as CI and a computer run this.
+  if (process.getuid?.() === 0) return;
+  const cwd = tempDir("mcp-pdf-");
+  dirs.push(cwd);
+  const files = path.join(cwd, ".agentes", "files");
+  mkdirSync(files, { recursive: true });
+  chmodSync(files, 0o500);
+  try {
+    const reply = {
+      ok: true as const,
+      text: "File.",
+      images: [{ mediaType: "application/pdf", data: Buffer.from("blocked").toString("base64"), name: "plan.pdf" }],
+    };
+    const answer = (await handleMcpMessage(
+      { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "read_artifact", arguments: {} } },
+      async () => reply,
+      { cwd, folders: [cwd] },
+      async () => [{ name: "read_artifact", description: "Read", inputSchema: { type: "object" } }],
+    )) as { result: { content: { type: string; text?: string }[] } };
+    expect(answer.result.content.map((c) => c.type)).toEqual(["text", "text"]);
+    const said = answer.result.content[1]?.text ?? "";
+    expect(said).toContain(`${path.join(files, "plan-")}`);
+    expect(said).toContain("could not");
+    expect(said).not.toContain("is saved at");
+    expect(readdirSync(files)).toEqual([]);
+  } finally {
+    chmodSync(files, 0o700);
+  }
+});
+
+test.if(fdBase() !== null)("a folder swapped for a link after it was anchored can't take the write outside", () => {
+  const cwd = tempDir("mcp-pdf-");
+  const outside = tempDir("mcp-outside-");
+  dirs.push(cwd, outside);
+  const files = path.join(cwd, ".agentes", "files");
+  mkdirSync(files, { recursive: true });
+  const moved = `${files}-moved`;
+  const image = { mediaType: "application/pdf", data: Buffer.from("raced").toString("base64"), name: "plan.pdf" };
+  const saved = writePdfForTask(cwd, image, {
+    beforeOpen: () => {
+      renameSync(files, moved);
+      symlinkSync(outside, files, "dir");
+    },
+  });
+  // The bytes stayed in the folder the descriptor holds (now `moved`), and the visible path (now a link out) is refused.
+  expect(saved).toMatchObject({ refused: expect.stringContaining("swapped") });
+  expect(readdirSync(outside)).toEqual([]);
+  expect(readdirSync(moved)).toEqual([]);
+});
+
+test("the anchor is the first open-descriptor base there is; none refuses, and the folder stays as it was", () => {
+  expect(fdBase((p) => p === "/proc/self/fd")).toBe("/proc/self/fd");
+  // macOS's `/dev/fd` opens no path below a descriptor: it is no anchor.
+  expect(fdBase((p) => p === "/dev/fd")).toBeNull();
+  expect(fdBase(() => false)).toBeNull();
+  const cwd = tempDir("mcp-pdf-");
+  dirs.push(cwd);
+  const image = { mediaType: "application/pdf", data: Buffer.from("nowhere").toString("base64"), name: "plan.pdf" };
+  const hash = createHash("sha256").update(Buffer.from("nowhere")).digest("hex").slice(0, 8);
+  expect(writePdfForTask(cwd, image, { fdBase: null })).toEqual({
+    refused: "this platform cannot anchor the write safely",
+    at: path.join(cwd, ".agentes", "files", `plan-${hash}.pdf`),
+  });
+  // No folder was made and nothing was written: a platform without a base writes nothing in the workspace.
+  expect(existsSync(path.join(cwd, ".agentes"))).toBe(false);
+});
+
 test("a task's call cut by a drop goes again only to a server that runs it once, and says when it may have run", async () => {
   const task: McpTaskInfo = { token: "secret-token-1", missionId: "m1", running: true };
   const req = { taskId: TASK, token: "secret-token-1", tool: "report", args: { summary: "hi" } };
@@ -237,26 +475,36 @@ test("a task's call cut by a drop goes again only to a server that runs it once,
   expect(await late).toEqual({ ok: false, error: MCP_CUT_OFF });
 });
 
-test("at a drop, a brain turn's calls fail as transient (the turn itself is sent again); its prompt goes again", async () => {
-  const { b, frames } = bridge({
+test("before: a brain turn's call was told to try again at a drop; now it goes again as it is, unless its turn ended", async () => {
+  const turn: McpTaskInfo = {
     token: "secret-token-1",
     missionId: "",
     running: true,
     runId: "0193aaaa-0000-7000-8000-0000000000aa",
     serverToken: SERVER_TOKEN,
-  });
-  b.attach((f) => frames.push(f));
-  const post = b.handle({ taskId: TASK, token: "secret-token-1", tool: "post_message", args: { text: "oi" } });
-  const prompt = b.handle({ taskId: TASK, token: "secret-token-1", tool: "permission_prompt", args: {} });
-  await waitFor(() => frames.length === 2);
+  };
+  const { b, frames } = bridge(turn);
+  const call = (tool: string, args: Record<string, unknown>) =>
+    b.handle({ taskId: TASK, token: "secret-token-1", tool, args });
+  b.attach((f) => frames.push(f), { mcpOnce: true });
+  const command = call("run_code", { code: "make release" });
+  await waitFor(() => frames.length === 1);
   b.detach();
-  expect(await post).toMatchObject({ ok: false, transient: true });
   const resent: RunnerFrame[] = [];
-  b.attach((f) => resent.push(f));
-  await waitFor(() => resent.length === 1);
-  expect(resent[0]).toMatchObject({ tool: "permission_prompt" });
-  b.result({ type: "mcp.result", callId: (resent[0] as { callId: string }).callId, ok: true, text: "{}" });
-  expect(await prompt).toEqual({ ok: true, text: "{}" });
+  b.attach((f) => resent.push(f), { mcpOnce: true });
+  expect(resent).toEqual(frames);
+  b.result({ type: "mcp.result", callId: (resent[0] as { callId: string }).callId, ok: true, text: "exit code 0" });
+  expect(await command).toEqual({ ok: true, text: "exit code 0" });
+
+  // Its turn ended while the link was down: whatever its call was, the turn sent again makes its own.
+  const post = call("post_message", { text: "oi" });
+  await waitFor(() => resent.length === 2);
+  b.detach();
+  turn.running = false;
+  const later: RunnerFrame[] = [];
+  b.attach((f) => later.push(f), { mcpOnce: true });
+  expect(await post).toEqual({ ok: false, error: "The turn this call was made in has ended." });
+  expect(later).toEqual([]);
 });
 
 test("while the connection is down (a runner restart, a reconnect) a call waits and is relayed after it comes back", async () => {
@@ -294,6 +542,72 @@ test("a call that waited out its timeout without a connection says so (transient
   const out = await b.handle({ taskId: TASK, token: "secret-token-1", tool: "report", args: {} });
   expect(out).toMatchObject({ ok: false, transient: true, error: expect.stringContaining("not connected") });
   expect(frames).toHaveLength(0);
+});
+
+test("a command is waited for as long as it may run; any other call, or one with no connection, is not", async () => {
+  const frames: Extract<RunnerFrame, { type: "mcp.call" }>[] = [];
+  const b = new McpBridge({
+    socketPath: "unused",
+    task: (id) =>
+      id === TASK
+        ? {
+            token: "secret-token-1",
+            missionId: "",
+            running: true,
+            runId: "0193aaaa-0000-7000-8000-0000000000aa",
+            serverToken: SERVER_TOKEN,
+          }
+        : null,
+    callTimeoutMs: 60,
+  });
+  closers.push(() => b.close());
+  const call = (tool: string, args: Record<string, unknown>) =>
+    b.handle({ taskId: TASK, token: "secret-token-1", tool, args });
+  // Never sent: the command isn't running anywhere, so its own time isn't waited.
+  expect(await call("run_code", { timeout_seconds: 700 })).toMatchObject({ ok: false, transient: true });
+
+  b.attach((f) => frames.push(f as (typeof frames)[number]));
+  const direct = call("run_code", { timeout_seconds: 700 });
+  const throughDirectory = call("use_tool", { tool: "run_code", arguments: { timeout_seconds: 700 } });
+  const short = call("run_code", { timeout_seconds: 0.1 });
+  const other = call("post_message", { text: "oi" });
+  await waitFor(() => frames.length === 4);
+  const asked = Date.now();
+  expect(await other).toMatchObject({ ok: false, error: "agentes.chat did not answer in time." });
+  // Its own time over with no answer: it ends then, not never.
+  expect(await short).toMatchObject({ ok: false, error: "agentes.chat did not answer in time." });
+  expect(Date.now() - asked).toBeGreaterThanOrEqual(140);
+  // Both long ones are far past a call's usual limit, asked once each, and still get their result.
+  for (const f of frames) b.result({ type: "mcp.result", callId: f.callId, ok: true, text: `ran ${f.tool}` });
+  expect(await direct).toEqual({ ok: true, text: "ran run_code" });
+  expect(await throughDirectory).toEqual({ ok: true, text: "ran use_tool" });
+  expect(frames).toHaveLength(4);
+
+  // The link away at a call's usual limit: the command goes on there, so its call still waits for it.
+  const away = call("run_code", { timeout_seconds: 700 });
+  await waitFor(() => frames.length === 5);
+  b.detach();
+  await new Promise((r) => setTimeout(r, 100));
+  b.attach((f) => frames.push(f as (typeof frames)[number]), { mcpOnce: true });
+  expect(frames).toHaveLength(6);
+  b.result({ type: "mcp.result", callId: frames[5]?.callId as string, ok: true, text: "ran" });
+  expect(await away).toEqual({ ok: true, text: "ran" });
+});
+
+test("a call's limit: its command's own time on top, an hour at most, and a CLI's limit is past them all", () => {
+  const minutes = (tool: string, args: unknown) => toolCallTimeoutMs(tool, args) / 60_000;
+  expect(minutes("post_message", { text: "oi" })).toBe(6);
+  expect(minutes("run_code", { timeout_seconds: 720 })).toBe(18);
+  // No time given: the longest default a workspace may have.
+  expect(minutes("run_code", {})).toBe(16);
+  expect(minutes("run_code", { timeout_seconds: 99_999 })).toBe(66);
+  expect(minutes("run_code", { timeout_seconds: "720" })).toBe(16);
+  expect(minutes("use_tool", { tool: "run_code", arguments: { timeout_seconds: 720 } })).toBe(18);
+  expect(minutes("use_tool", { ToolName: "run_code", Arguments: '{"timeout_seconds":720}' })).toBe(18);
+  expect(minutes("use_tool", { tool: "post_message", arguments: {} })).toBe(6);
+  expect(minutes("use_tool", null)).toBe(6);
+  expect(CLI_TOOL_TIMEOUT_MS / 60_000).toBe(67);
+  expect(new Set(Object.values(CLAUDE_TOOL_TIMEOUT_ENV))).toEqual(new Set([String(CLI_TOOL_TIMEOUT_MS)]));
 });
 
 test("an ended task has no tools any more", async () => {
@@ -339,6 +653,53 @@ test.skipIf(!posix)("stdio MCP server → local socket → bridge → server, en
   expect(parsed.find((m) => m.id === null)?.error).toMatchObject({ code: -32700 });
   expect(parsed.find((m) => m.id === 2)?.result?.content?.[0]?.text).toBe("ran update_plan");
   expect(frames.filter((f) => f.type === "mcp.call")).toHaveLength(1);
+});
+
+test("a CLI with less room for a tool's name gets the long ones shortened, and a call by either name reaches the tool", async () => {
+  const schema = { type: "object", properties: { text: { type: "string" } }, required: ["text"] };
+  const tool = (name: string) => ({ name, description: `${name}.`, inputSchema: schema });
+  const [fits, over, twin, longest] = ["a".repeat(61), `${"b".repeat(61)}1`, `${"b".repeat(61)}2`, "c".repeat(64)];
+  let tools = ["get_context", fits, over, twin, longest].map(tool);
+  const called: string[] = [];
+  const call = async (name: string) => {
+    called.push(name);
+    return { ok: true as const, text: "ran" };
+  };
+  const context = mcpContextFromEnv({ [MCP_NAME_MAX_ENV]: "61" });
+  const ask = (method: string, params: object = {}, ctx = context) =>
+    handleMcpMessage({ jsonrpc: "2.0", id: 1, method, params }, call, undefined, async () => tools, "work", ctx);
+  const listed = async (ctx = context) =>
+    ((await ask("tools/list", {}, ctx)) as { result: { tools: { name: string; description: string }[] } }).result.tools;
+
+  const shown = await listed();
+  const names = shown.map((t) => t.name);
+  expect(names.slice(0, 2)).toEqual(["get_context", fits]);
+  expect(names.every((n) => /^[a-zA-Z0-9_-]{1,61}$/.test(n))).toBe(true);
+  expect(new Set(names).size).toBe(5);
+  expect(names[2]).toStartWith("b".repeat(52));
+  expect(shown[2]).toMatchObject({ description: `${over}.`, inputSchema: schema });
+  // The same in another process: a resumed session finds the names it had.
+  expect((await listed(mcpContextFromEnv({ [MCP_NAME_MAX_ENV]: "61" }))).map((t) => t.name)).toEqual(names);
+
+  const args = { arguments: { text: "hi" } };
+  for (const name of names) await ask("tools/call", { name, ...args });
+  await ask("tools/call", { name: longest, ...args });
+  expect(called).toEqual(["get_context", fits, over, twin, longest, longest]);
+  // What a tool requires is read from the tool, and the error names it as the CLI does.
+  expect(await ask("tools/call", { name: names[4], arguments: {} })).toMatchObject({
+    result: { isError: true, content: [{ text: expect.stringContaining(`${names[4]} arrived with no arguments`) }] },
+  });
+  // Gone from the list since: the server still says why not, by its own name.
+  tools = [tool("get_context")];
+  await ask("tools/call", { name: names[2], ...args });
+  expect(called.slice(6)).toEqual([over]);
+
+  // Any other CLI gets the names as they are.
+  tools = [tool(longest)];
+  for (const env of [{}, { [MCP_NAME_MAX_ENV]: "64" }, { [MCP_NAME_MAX_ENV]: "3" }, { [MCP_NAME_MAX_ENV]: "x" }]) {
+    expect(mcpContextFromEnv(env)).toEqual({});
+  }
+  expect((await listed({})).map((t) => t.name)).toEqual([longest]);
 });
 
 test("a request whose handling fails is still answered: Claude Code never waits on it for good", async () => {
@@ -610,13 +971,14 @@ test("with a server token the bridge asks the server for the list and relays any
   expect(list).toMatchObject({ type: "mcp.list", taskId: TASK, token: SERVER_TOKEN });
   const tool = { name: "github_get_pr", description: "Read a PR", inputSchema: { type: "object", properties: {} } };
   b.tools({ type: "mcp.tools", callId: list.callId, ok: true, tools: [tool, { name: "bad name!" } as never] });
-  expect(await listing).toEqual({ ok: true, text: "", tools: [tool], memo: true });
+  expect(await listing).toEqual({ ok: true, text: "", tools: [tool], memo: true, rev: expect.any(String) });
   // Asked again for the same run (each MCP process asks every second): answered here, the server isn't asked.
   expect(await b.handle({ taskId: TASK, token: "secret-token-1", tool: "", args: {}, kind: "list" })).toEqual({
     ok: true,
     text: "",
     tools: [tool],
     memo: true,
+    rev: expect.any(String),
   });
   expect(frames.filter((f) => f.type === "mcp.list")).toHaveLength(1);
 
@@ -651,7 +1013,7 @@ test("a brain run's list is asked when its turn starts: the CLI's own ask joins 
   const listing = b.handle({ taskId: TASK, token: "secret-token-1", tool: "", args: {}, kind: "list" });
   const tool = { name: "react", description: "React", inputSchema: { type: "object" } };
   b.tools({ type: "mcp.tools", callId: (frames[0] as { callId: string }).callId, ok: true, tools: [tool] });
-  expect(await listing).toEqual({ ok: true, text: "", tools: [tool], memo: true });
+  expect(await listing).toEqual({ ok: true, text: "", tools: [tool], memo: true, rev: expect.any(String) });
   expect(frames).toHaveLength(1);
 });
 
@@ -729,6 +1091,50 @@ test("without a server token (an older server) the list is the fixed mission too
     ok: false,
     error: "Unknown tool github_get_pr",
   });
+});
+
+test("an MCP process that has the list is told so, not sent it again, between turns too; another list comes whole", async () => {
+  const info: McpTaskInfo = {
+    token: "secret-token-1",
+    missionId: "",
+    running: true,
+    agentId: "a1",
+    runId: "0193aaaa-0000-7000-8000-0000000000b1",
+    serverToken: SERVER_TOKEN,
+  };
+  const b = new McpBridge({ socketPath: "unused", task: () => info });
+  let name = "react";
+  b.attach((f) => {
+    if (f.type !== "mcp.list") return;
+    const tools = [{ name, description: name, inputSchema: { type: "object" } }];
+    queueMicrotask(() => b.tools({ type: "mcp.tools", callId: f.callId, ok: true, tools }));
+  });
+  const replies: IpcReply[] = [];
+  let changes = 0;
+  const cache = new McpToolCache(
+    async (have) => {
+      const reply = await b.handle({ taskId: TASK, token: "secret-token-1", tool: "", args: {}, kind: "list", have });
+      replies.push(reply);
+      return reply;
+    },
+    { onChange: () => changes++ },
+  );
+  const names = async () => (await cache.get()).map((t) => t.name);
+  const same = { ok: true, text: "", memo: true, unchanged: true } as const;
+  expect(await names()).toEqual(["react"]);
+  expect(await cache.refresh()).toBe(false);
+  expect(replies.at(-1)).toEqual(same);
+  Object.assign(info, { running: false, idle: true });
+  expect(await cache.refresh()).toBe(false);
+  expect(replies.at(-1)).toEqual(same);
+  expect(cache.local).toBe(true);
+  expect(await names()).toEqual(["react"]);
+  // The next turn has other tools: its first ask brings them, announced.
+  name = "vote";
+  Object.assign(info, { running: true, idle: false, runId: "0193aaaa-0000-7000-8000-0000000000b2" });
+  expect(await cache.refresh()).toBe(true);
+  expect(changes).toBe(1);
+  expect(await names()).toEqual(["vote"]);
 });
 
 test("the MCP process caches the run's list, refreshes it and notices a change; a failed ask keeps the last list", async () => {
@@ -1031,6 +1437,94 @@ test.skipIf(!posix)("a mission task started with the server's token keeps it for
   expect(tasks.mcpTask("0193aaaa-0000-7000-8000-000000000043")?.serverToken).toBeUndefined();
 });
 
+test.skipIf(!posix)(
+  "a task outside a mission with the server's token gets the agent's tools; without one, as before",
+  async () => {
+    const ws = tempDir("ws-");
+    const home = tempDir("home-");
+    dirs.push(ws, home);
+    const tasks = new TaskManager({
+      root: path.join(home, "tasks"),
+      workspaceReal: ws,
+      agentFolder: (agent) => agentWorkspace(ws, agent),
+      watchMs: 20,
+      eventEveryMs: 0,
+      claudeHome: path.join(home, "claude"),
+      caffeinate: false,
+      maxConcurrent: 8,
+      mcp: { socketPath: path.join(home, "mcp.sock"), command: [process.execPath, "/opt/agentes-runner.mjs"] },
+    });
+    closers.push(() => tasks.close());
+    await tasks.init();
+    const read = (id: string, file: string) => readFileSync(path.join(home, "tasks", id, file), "utf8");
+    await tasks.start(AGENT, { taskId: TASK, executor: "claude", prompt: "Build the spec", mcpToken: SERVER_TOKEN });
+    const info = tasks.mcpTask(TASK);
+    expect(info).toMatchObject({ missionId: "", serverToken: SERVER_TOKEN, running: true });
+    const env = JSON.parse(read(TASK, "mcp.json")).mcpServers.agentes.env;
+    expect(env).toMatchObject({ AGENTES_MCP_TASK: "agent", AGENTES_MCP_TOKEN: info?.token });
+    expect(read(TASK, "stdin.txt")).toBe(`${AGENT_TOOLS_LINE}\n\nBuild the spec`);
+
+    const codex = "0193aaaa-0000-7000-8000-000000000044";
+    const started = await tasks.start(AGENT, {
+      taskId: codex,
+      executor: "codex",
+      prompt: "Go",
+      mcpToken: SERVER_TOKEN,
+    });
+    expect(started.command).toContain("env_vars");
+    expect(started.command).not.toContain(SERVER_TOKEN);
+    expect(tasks.mcpTask(codex)?.serverToken).toBe(SERVER_TOKEN);
+
+    // No token (an older server), or a shell command: no tools of ours, as before.
+    const plain = "0193aaaa-0000-7000-8000-000000000045";
+    await tasks.start(AGENT, { taskId: plain, executor: "claude", prompt: "Build the spec" });
+    expect(tasks.mcpTask(plain)).toBeNull();
+    expect(JSON.parse(read(plain, "mcp.json")).mcpServers.agentes.env.AGENTES_MCP_TASK).toBe("local");
+    expect(read(plain, "stdin.txt")).toBe("Build the spec");
+    const shell = "0193aaaa-0000-7000-8000-000000000046";
+    await tasks.start(AGENT, { taskId: shell, executor: "shell", command: "true", mcpToken: SERVER_TOKEN });
+    expect(tasks.mcpTask(shell)).toBeNull();
+  },
+);
+
+test("an agent-tools task's MCP process lists the server's tools and its prompt; prompts never leave the computer", async () => {
+  const asked: string[] = [];
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const lines: string[] = [];
+  output.on("data", (chunk: Buffer) => lines.push(...chunk.toString().split("\n").filter(Boolean)));
+  const lookup = { name: "notion_search", description: "Search Notion", inputSchema: { type: "object" } };
+  const server = runMcpServer({
+    taskId: TASK,
+    socketPath: "/nonexistent.sock",
+    token: "tok-123456789",
+    input,
+    output,
+    context: { task: true, local: true, agentTools: true },
+    ipc: async (req) => {
+      asked.push(req.kind === "list" ? "list" : String(req.tool));
+      return req.kind === "list" ? { ok: true, text: "", tools: [lookup] } : { ok: true, text: `ran ${req.tool}` };
+    },
+  });
+  const send = (msg: Record<string, unknown>) => input.write(`${JSON.stringify({ jsonrpc: "2.0", ...msg })}\n`);
+  send({ id: 1, method: "tools/list" });
+  send({ id: 2, method: "tools/call", params: { name: "notion_search", arguments: { query: "spec" } } });
+  send({
+    id: 3,
+    method: "tools/call",
+    params: { name: "permission_prompt", arguments: { tool_name: "Bash", input: { command: "npm publish" } } },
+  });
+  input.end();
+  expect(await server).toBe(0);
+  const parsed = lines.map((l) => JSON.parse(l) as { id: unknown; result?: Record<string, unknown> });
+  const listed = ((parsed.find((m) => m.id === 1)?.result?.tools ?? []) as { name: string }[]).map((t) => t.name);
+  expect(listed).toEqual(["permission_prompt", "notion_search"]);
+  expect(parsed.find((m) => m.id === 2)?.result).toMatchObject({ content: [{ text: "ran notion_search" }] });
+  expect(JSON.stringify(parsed.find((m) => m.id === 3)?.result)).toContain("deny");
+  expect(asked).not.toContain("permission_prompt");
+  expect(asked).toContain("notion_search");
+});
+
 test.if(process.platform !== "win32")(
   "a second socket for relays is open to whoever enters its folder, and goes with the bridge",
   async () => {
@@ -1045,3 +1539,15 @@ test.if(process.platform !== "win32")(
     expect(existsSync(relays)).toBe(false);
   },
 );
+
+test("200 KB of rules: a task's command line keeps only the 4,000 characters it always did", () => {
+  for (const executor of ["claude", "codex"] as const) {
+    const args = missionExecutorArgs(
+      executor,
+      { configFile: "/m.json", command: ["node", "/r.mjs"], taskId: TASK, socketPath: "/s", rules: LONG_INSTRUCTIONS },
+      "linux",
+    );
+    expect(args.join(" ")).toContain("Rule 0: every order");
+    expect(longestArgument(args)).toBeLessThan(5_000);
+  }
+});

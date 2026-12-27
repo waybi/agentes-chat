@@ -15,6 +15,7 @@ import {
   skillPickOf,
   skillRefusalText,
   skillSourceViaText,
+  skillsInRun,
   skillUpdateWords,
   skillViaText,
   skillWaitingChip,
@@ -24,6 +25,24 @@ import {
 /** The key and its values, so a test sees which words were picked (the words themselves: packages/i18n). */
 const t = ((key: string, o?: Record<string, unknown>) =>
   o && Object.keys(o).length > 0 ? `${key} ${JSON.stringify(o)}` : key) as unknown as TFunction;
+
+test("an agent's skills for one person: those on, the team's and their own, whose own wins over a team one's name", () => {
+  const skill = (id: string, name: string, ownerUserId: string | null, enabled = true) => ({
+    id,
+    name,
+    ownerUserId,
+    enabled,
+  });
+  const list = [
+    skill("team", "notes", null),
+    skill("mine", "notes", "ana"),
+    skill("theirs", "minutes", "bob"),
+    skill("deploy", "deploy", null),
+    skill("mine-off", "deploy", "ana", false),
+  ];
+  expect(skillsInRun(list, "ana").map((s) => s.id)).toEqual(["mine", "deploy"]);
+  expect(skillsInRun(list, "bob").map((s) => s.id)).toEqual(["team", "theirs", "deploy"]);
+});
 
 describe("skills from a private repository (web and phone)", () => {
   test("a pick says which of the workspace's GitHub connections read it; none when no connection was needed", () => {
@@ -257,5 +276,9 @@ describe("a skill's text under its name", () => {
     expect(skillBodyToRead("# Steps\n\nRead it.", "PR review")).toBe("# Steps\n\nRead it.");
     expect(skillBodyToRead("Intro\n# PR review", "PR review")).toBe("Intro\n# PR review");
     expect(skillBodyToRead("# PR review", "PR review")).toBe("");
+    const long = `# a${"\t".repeat(100_000)}a\nRead it.`;
+    const started = performance.now();
+    expect(skillBodyToRead(long, "PR review")).toBe(long);
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 });

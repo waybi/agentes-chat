@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
-import type { FakeState } from "../../test/fake-api";
+import { ADA_ID, ATLAS_ID, type FakeState } from "../../test/fake-api";
 import { ORG_ID, screen } from "../app";
 import { keyFocus, onPage } from "../plays";
 
@@ -15,6 +15,7 @@ const meta = {
         "components/ConnectorCatalog.tsx",
         "components/Connectors.tsx",
         "components/ConnectFlow.tsx",
+        "components/MaestriDialog.tsx",
         "components/ConnectorDialog.tsx",
         "components/ConnectedRow.tsx",
         "components/ReconnectPill.tsx",
@@ -35,10 +36,58 @@ const GITHUB = `${SETTINGS}?service=on:conn-gh`;
 /** The store: the categories beside the page, featured services, what is already connected. */
 export const Store: StoryObj = screen(STORE, {});
 
+export const T3Code: StoryObj = screen(`${STORE}&app=coding:t3`, {});
+export const Orca: StoryObj = screen(`${STORE}&app=coding:orca`, {});
+export const Maestri: StoryObj = screen(`${STORE}&app=coding:maestri`, {});
+export const MaestriPairing: StoryObj = screen(`${STORE}&app=coding:maestri`, {
+  prepare(api) {
+    api.code.maestri = async () => ({ computers: [{ id: "computer", label: "Studio" }], links: [] });
+  },
+  play: async () => {
+    const page = within(document.body);
+    await userEvent.click(await page.findByRole("button", { name: /Maestri/ }, { timeout: 5000 }));
+    await onPage(".cflow [role='group']");
+  },
+});
+
 /** A category reached by Tab: its ring whole inside the list, which scrolls and clips what it holds. */
 export const StoreCategoryFocused: StoryObj = screen(STORE, {
   play: async () => {
     await keyFocus(await onPage(".app-store .ac-dialog__navitem"));
+  },
+});
+
+/** Types into the store's search, on top of its categories (ADR 0016 addendum of 2026-12-17). */
+const searchFor = async (words: string) => {
+  const page = within(document.body);
+  const store = within(await page.findByRole("dialog", { name: "App store" }, { timeout: 5000 }));
+  await userEvent.type(await store.findByRole("combobox", { name: "Search apps" }, { timeout: 5000 }), words);
+  return { page, store };
+};
+
+/** Typed into the search: the services that match with the typed part heavier, a category, every result last. */
+export const StoreSearchSuggestions: StoryObj = screen(STORE, {
+  play: async () => {
+    const { page } = await searchFor("doc");
+    await page.findByRole("listbox", { name: "Suggestions" }, { timeout: 5000 });
+  },
+});
+
+/** Enter in the search: every result as the page, best first, under how many there are. */
+export const StoreSearchResults: StoryObj = screen(STORE, {
+  play: async () => {
+    const { store } = await searchFor("docs{Enter}");
+    await store.findByRole("heading", { name: /results for “docs”/ }, { timeout: 5000 });
+  },
+});
+
+/** Nothing matches: said in the suggestions, over the way in by address. */
+export const StoreSearchNothing: StoryObj = screen(STORE, {
+  play: async () => {
+    const { page } = await searchFor("zzz");
+    await within(await page.findByRole("listbox", { name: "Suggestions" }, { timeout: 5000 })).findByText(
+      "Nothing found for “zzz”.",
+    );
   },
 });
 
@@ -139,6 +188,22 @@ const openRow = (name: RegExp) => async () => {
 /** "Who uses it": a check per agent, and all of them at once. */
 export const WhoUsesIt: StoryObj = screen(GITHUB, { play: openRow(/^Who uses it/) });
 
+/** Two agents at different levels: one level for both over them, "Mixed" until one is picked. */
+export const WhoUsesItMixed: StoryObj = screen(GITHUB, {
+  prepare: async (api) => {
+    const none = { all: false, connectors: {}, scopes: [], tools: { allow: [], deny: [] } };
+    await api.access.set(ORG_ID, ADA_ID, { ...none, connectors: { "conn-gh": true } });
+    await api.access.set(ORG_ID, ATLAS_ID, {
+      ...none,
+      scopes: [{ connectionId: "conn-gh", scope: "github:repo.read" }],
+    });
+  },
+  play: openRow(/^Who uses it/),
+});
+
+/** Who will use a service, picked before connecting it: the same choice, every agent picked. */
+export const WhoWillUseIt: StoryObj = screen(`${STORE}&app=sentry`, { play: openRow(/^Change: Who uses it/) });
+
 /** "What they can do": the tools by the level they work at, each group with its count. */
 export const WhatTheyCanDo: StoryObj = screen(GITHUB, { play: openRow(/^What they can do/) });
 
@@ -160,7 +225,7 @@ export const ConnectByAddress: StoryObj = screen(STORE, { play: () => connectByA
 export const ConnectByAddressAdvanced: StoryObj = screen(STORE, {
   play: async () => {
     const dialog = await connectByAddress();
-    await userEvent.click(await dialog.findByRole("button", { name: "Advanced settings" }, { timeout: 5000 }));
-    await dialog.findByRole("button", { name: "Hide advanced settings" }, { timeout: 5000 });
+    await userEvent.click(await dialog.findByText("Advanced settings", {}, { timeout: 5000 }));
+    await dialog.findByRole("radiogroup", { name: "Who it's for" }, { timeout: 5000 });
   },
 });

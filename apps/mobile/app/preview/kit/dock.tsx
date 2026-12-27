@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
-import { type ComponentRef, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentProps, type ComponentRef, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type LayoutChangeEvent, ScrollView, StyleSheet, View } from "react-native";
 import { KeyboardStickyView, useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
@@ -13,8 +13,10 @@ import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanima
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AttachmentStrip, type PendingFile } from "@/features/chat/AttachmentStrip";
 import { AskStore } from "@/features/chat/ask-store";
-import { AskStoreProvider } from "@/features/chat/asks";
+import { AskBar, AskStoreProvider } from "@/features/chat/asks";
 import { ChatWallpaper, WallpaperBand } from "@/features/chat/ChatWallpaper";
+import { DockPillRow } from "@/features/chat/DockPill";
+import { jumpRise, LIST_END_AIR } from "@/features/chat/dock-height";
 import { TypingLine } from "@/features/chat/LiveRows";
 import { groupsWith } from "@/features/chat/logic";
 import { RowLookContext, useConversationLook } from "@/features/chat/look";
@@ -22,11 +24,11 @@ import { MentionPicker } from "@/features/chat/MentionPicker";
 import { MessageRow } from "@/features/chat/MessageRow";
 import { insertRef, refQuery } from "@/features/chat/mentions";
 import { NoAiBanner } from "@/features/chat/NoAiBanner";
-import { QuoteBar } from "@/features/chat/QuoteLine";
+import { ReplyQuote } from "@/features/chat/QuoteLine";
 import { AgentLocked } from "@/features/chat/ReachLines";
 import { ConversationRowData, WorkspaceRowData } from "@/features/chat/row-data";
 import { DockBox } from "@/features/chat/screen/ChatDock";
-import { DOCK_SIDE } from "@/features/chat/screen/constants";
+import { DOCK_REST, DOCK_SIDE, JUMP_AT, JUMP_END } from "@/features/chat/screen/constants";
 import { ChatComposer, ToLatest } from "@/features/chat/screen/parts";
 import { withOpacity } from "@/features/chat/turn";
 import {
@@ -44,6 +46,7 @@ import { PushedHeader } from "@/features/shared/parts";
 import { SheetHostProvider } from "@/features/shared/SheetHost";
 import { useOrgId } from "@/providers/org";
 import { ComposerFloat, type ComposerProps, createComposerFloat } from "@/ui/Composer";
+import { ChatEdgeScope, chatScrollAnchor } from "@/ui/EdgeBlur";
 import { useTheme } from "@/ui/theme";
 
 /** The stand-in channel (its name in the bar) and the stand-in DM with the agent. */
@@ -54,12 +57,12 @@ const CHANNEL = "preview-dock";
  * showed the next step): `preview/kit?page=dock&v=sky&ms=25000`, or the link straight to the page.
  */
 const STEP_MS = 6000;
-/** The conversation's own room under its last row and its dock's numbers (`ChatScreen`'s). */
-const END_AIR = 22;
+/** The conversation's dock insets (`ChatScreen`'s). */
 const KEYBOARD_GAP = 8;
-const DOCK_REST = 16;
 /** Scrolled up this far from the end, the last rows pass under the dock. */
 const UNDER = 170;
+/** Leave the tail of the list below the screen so the same bubble crosses the whole field and the home indicator. */
+const LIST_TAIL = 48;
 /** Typed in the field: three lines of it on a phone. */
 const TYPED =
   "Pode mandar a lista para o time de vendas hoje? Quero revisar os dez maiores antes da reunião de amanhã cedo.";
@@ -89,8 +92,23 @@ const TURNS: readonly [who: "agent" | "me" | "other", words: string][] = [
   ["agent", "Pronto: a lista está no Drive, ordenada pelo valor do contrato."],
 ];
 
-function messagesOf(dm: boolean): Message[] {
-  return TURNS.filter(([who]) => !dm || who !== "other").map(([who, words], i) => ({
+/** A long incoming message for the scrolled chat, even on the largest phone. */
+const CONTRACTS = `Os dez maiores contratos de novembro foram estes.
+
+- Ateliê Lagoa · R$ 9.300,00
+- Mercado do Cais · R$ 8.820,00
+- Café da Vila · R$ 8.100,00
+- Livraria Ipê · R$ 7.250,00
+- Estúdio Colina · R$ 7.045,00
+- Oficina Cedro · R$ 6.870,00
+- Papelaria Nuvem · R$ 6.450,00
+- Padaria do Vale · R$ 5.780,00
+- Casa do Sol · R$ 5.120,00
+- Empório Maré · R$ 4.930,00`;
+
+function messagesOf(dm: boolean, withList: boolean): Message[] {
+  const turns = TURNS.filter(([who]) => !dm || who !== "other");
+  return turns.map(([who, words], i) => ({
     id: `preview-dock-${i}`,
     channelId: CHANNEL,
     threadId: null,
@@ -98,7 +116,7 @@ function messagesOf(dm: boolean): Message[] {
       who === "agent"
         ? { type: "agent", id: PREVIEW_AGENT }
         : { type: "person", id: who === "me" ? PREVIEW_ME : PREVIEW_OTHER_MEMBER.userId },
-    body: words,
+    body: withList && i === turns.length - 1 ? CONTRACTS : words,
     mentionedAgentIds: [],
     agentRunId: null,
     createdAt: today(9, i * 3),
@@ -126,9 +144,22 @@ const WAITING: PendingFile[] = [
   },
 ];
 
-type Step = "end" | "under" | "text" | "reply" | "mention" | "working" | "noai" | "locked";
+/** A request further down than what is read, with one more after it. */
+const AWAY: ComponentProps<typeof AskBar>["away"] = {
+  ask: {
+    id: "preview-ask",
+    kind: "approval",
+    agentId: PREVIEW_AGENT,
+    what: "",
+    messageId: "preview-dock-10",
+    order: 10,
+  },
+  more: 1,
+};
+
+type Step = "end" | "under" | "text" | "reply" | "mention" | "waiting" | "working" | "noai" | "locked";
 /** The walk, in order (the DM's ends on `locked`). */
-const WALK: readonly Step[] = ["end", "under", "text", "reply", "mention", "working", "noai"];
+const WALK: readonly Step[] = ["end", "under", "text", "reply", "mention", "waiting", "working", "noai"];
 /** What a step types in the field: words enough for three lines, the rows passing behind every one; the "@" picker. */
 const TYPES: Partial<Record<Step, string>> = { text: TYPED, mention: "Combinado, @a" };
 
@@ -138,8 +169,8 @@ const TYPES: Partial<Record<Step, string>> = { text: TYPED, mention: "Combinado,
  * (`DockBox`, the conversation's own, its ground included) with the conversation's field (`ChatComposer`: the "+",
  * the stickers, the mic, send) and the way back to the latest messages. `?v=sky`: a channel over its sky; `?v=dm`: a
  * DM with an agent, no background. It walks itself: at the end, then scrolled up so rows pass under the dock, then
- * the field's states over them (words typed, a reply with a file and someone typing, the "@" picker, an agent at work,
- * no AI) and, in the DM, the line that stands in the field's place for an agent that doesn't answer the reader.
+ * the field's states over them (words typed, a reply with a file and someone typing, the "@" picker, a request waiting
+ * out of view beside the way back, an agent at work, no AI) and, in the DM, the line that stands in the field's place for an agent that doesn't answer the reader.
  * `?only=reply,mention` walks those steps alone, each as the whole walk shows it: a Simulator slow to picture a step
  * holds each one longer within the time the pictures give a walk.
  */
@@ -176,7 +207,6 @@ function Dock({ dm, step: stepMs, only }: { dm: boolean; step: number; only: str
   const wallpaper = useMemo<Wallpaper | null>(() => (dm ? null : { kind: "sky", color: "sky" }), [dm]);
   const rows = useMemo(() => ({ ...look, wallpaper: wallpaper !== null }), [look, wallpaper]);
   const strength = wallpaperStrength(look.style === "bubbles");
-  const messages = useMemo(() => messagesOf(dm), [dm]);
   const [asks] = useState(() => new AskStore());
   const [float] = useState(createComposerFloat);
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
@@ -189,19 +219,25 @@ function Dock({ dm, step: stepMs, only }: { dm: boolean; step: number; only: str
     paddingHorizontal: DOCK_SIDE + DOCK_REST * (1 - keyboardAt.progress.get()),
   }));
   const list = useRef<ComponentRef<typeof ScrollView>>(null);
-  const content = useRef({ height: 0, viewport: 0 });
-  const endY = () => Math.max(0, content.current.height - content.current.viewport);
+  const [contentHeight, setContentHeight] = useState(0);
+  const [viewport, setViewport] = useState(0);
   const [step, setStep] = useState<{ name: Step; prefill: ComposerProps["prefill"] }>({ name: "end", prefill: null });
-  const go = (name: Step, text?: string) => setStep({ name, prefill: text ? { text, at: Date.now() } : null });
-  const under = () => list.current?.scrollTo({ y: Math.max(0, endY() - UNDER), animated: false });
+  const s = step.name;
+  const scrolled = s !== "end";
+  const withList = s === "under" || s === "reply" || s === "text" || s === "noai" || s === "locked";
+  const messages = useMemo(() => messagesOf(dm, withList), [dm, withList]);
+  // Reposition after the incoming list and the reply tray have actually been laid out, including on a direct tour.
+  const offset = withList ? dockHeight + LIST_END_AIR + LIST_TAIL : scrolled ? UNDER : 0;
+  useEffect(() => {
+    if (viewport && contentHeight)
+      list.current?.scrollTo({ y: Math.max(0, contentHeight - viewport - offset), animated: false });
+  }, [contentHeight, viewport, offset]);
   const tag = dm ? "dm" : "sky";
   // In the DM, last, an agent that doesn't answer the reader: the box holds no field.
   const walk = (dm ? [...WALK, "locked" as const] : WALK).filter((name) => !only || only.includes(name));
-  // At the end, or scrolled up so the last rows pass under the dock; then the step's own state.
   const show = (name: Step) => {
-    if (name === "end") list.current?.scrollToEnd({ animated: false });
-    else under();
-    go(name, TYPES[name]);
+    const text = TYPES[name];
+    setStep({ name, prefill: text ? { text, at: Date.now() } : null });
   };
   useTour([
     ...walk.map((name) => ({ name: `dock-${tag}-${name}`, ms: stepMs, run: () => show(name) })),
@@ -212,12 +248,10 @@ function Dock({ dm, step: stepMs, only }: { dm: boolean; step: number; only: str
     boxHeight.set(height);
     setDockHeight(height);
   };
-  const s = step.name;
-  const scrolled = s !== "end";
   const composer: Omit<ComposerProps, "voice"> = {
     placeholder: dm
       ? t("mobile.chat.messageTo", { name: PREVIEW_AGENT_ROW.name })
-      : t("mobile.chat.messageIn", { channel: "#produto" }),
+      : t("mobile.chat.messageIn", { channel: "produto" }),
     onSend: noop,
     onPlus: noop,
     media: { label: t("media.picker.send"), onPress: noop },
@@ -227,7 +261,9 @@ function Dock({ dm, step: stepMs, only }: { dm: boolean; step: number; only: str
     prefill: step.prefill,
     ...(s === "reply"
       ? {
-          banner: <QuoteBar name={dm ? PREVIEW_AGENT_ROW.name : PREVIEW_OTHER_MEMBER.name} onCancel={noop} />,
+          quote: (
+            <ReplyQuote name={dm ? PREVIEW_AGENT_ROW.name : PREVIEW_OTHER_MEMBER.name} words={TYPED} onCancel={noop} />
+          ),
           attachments: <AttachmentStrip files={WAITING} onRemove={noop} />,
           sendEmpty: true,
         }
@@ -253,7 +289,7 @@ function Dock({ dm, step: stepMs, only }: { dm: boolean; step: number; only: str
   return (
     <AskStoreProvider store={asks}>
       <RowLookContext.Provider value={rows}>
-        <View
+        <ChatEdgeScope
           style={[styles.fill, { backgroundColor: colors.bg }]}
           onLayout={(e) => setSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}
         >
@@ -272,15 +308,11 @@ function Dock({ dm, step: stepMs, only }: { dm: boolean; step: number; only: str
             style={styles.fill}
             contentInsetAdjustmentBehavior="never"
             automaticallyAdjustContentInsets={false}
-            contentContainerStyle={{ paddingTop: headerHeight + 8, paddingBottom: dockHeight + END_AIR }}
-            onLayout={(e) => {
-              content.current.viewport = e.nativeEvent.layout.height;
-            }}
-            onContentSizeChange={(_, height) => {
-              content.current.height = height;
-              if (!scrolled) list.current?.scrollToEnd({ animated: false });
-            }}
+            contentContainerStyle={{ paddingTop: headerHeight + 8, paddingBottom: dockHeight + LIST_END_AIR }}
+            onLayout={(e) => setViewport(e.nativeEvent.layout.height)}
+            onContentSizeChange={(_, height) => setContentHeight(height)}
           >
+            {chatScrollAnchor}
             {messages.map((m, i) => (
               <MessageRow key={m.id} message={m} grouped={groupsWith(messages[i - 1], m)} meId={PREVIEW_ME} readOnly />
             ))}
@@ -305,7 +337,7 @@ function Dock({ dm, step: stepMs, only }: { dm: boolean; step: number; only: str
           )}
           <KeyboardStickyView offset={{ opened: lift }} style={styles.dock} pointerEvents="box-none">
             {scrolled ? (
-              <View style={styles.jumpAt} pointerEvents="box-none">
+              <View style={[styles.jumpAt, s === "waiting" && styles.jumpBeside]} pointerEvents="box-none">
                 <ToLatest
                   unseen={{
                     messages: 2,
@@ -323,12 +355,20 @@ function Dock({ dm, step: stepMs, only }: { dm: boolean; step: number; only: str
             </Animated.View>
             <DockBox
               onLayout={onBox}
+              hasField={s !== "locked"}
               bottomPad={bottomPad}
               wall={wallpaper && size ? { wallpaper, strength, size } : null}
               boxHeight={boxHeight}
               keyboardAt={keyboardAt}
               lift={lift}
             >
+              {s === "waiting" ? (
+                <Animated.View style={capsuleRest}>
+                  <DockPillRow leaving={false} there>
+                    <AskBar away={AWAY} onSee={noop} runs={[]} consults={[]} canStop={notNow} onStop={noop} />
+                  </DockPillRow>
+                </Animated.View>
+              ) : null}
               {s === "noai" ? <NoAiBanner banner={{ kind: "agent", agentId: PREVIEW_AGENT }} /> : null}
               {s === "reply" && !dm ? (
                 <TypingLine typing={[{ id: PREVIEW_OTHER_MEMBER.userId, kind: "typing" }]} />
@@ -356,7 +396,7 @@ function Dock({ dm, step: stepMs, only }: { dm: boolean; step: number; only: str
               )}
             </DockBox>
           </KeyboardStickyView>
-        </View>
+        </ChatEdgeScope>
       </RowLookContext.Provider>
     </AskStoreProvider>
   );
@@ -395,5 +435,10 @@ const styles = StyleSheet.create({
   top: { position: "absolute", top: 0, left: 0, right: 0 },
   dock: { position: "absolute", left: 0, right: 0, bottom: 0 },
   // Over the capsule's last button, as the conversation's (`ChatDock`'s `jumpAt`, at rest).
-  jumpAt: { alignSelf: "flex-end", marginRight: DOCK_SIDE + 4 + DOCK_REST, marginBottom: 10 },
+  jumpAt: {
+    alignSelf: "flex-end",
+    marginRight: DOCK_SIDE + JUMP_END + DOCK_REST,
+    marginBottom: jumpRise({ ...JUMP_AT, pill: false }),
+  },
+  jumpBeside: { marginBottom: jumpRise({ ...JUMP_AT, pill: true }), zIndex: 1 },
 });

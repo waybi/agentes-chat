@@ -260,6 +260,7 @@ function resultOf(token: string, r: Partial<PushResult>): PushResult {
     ok: false,
     unregistered: r.unregistered === true,
     ...(r.unregistered === true ? {} : { retryable: r.retryable === true }),
+    ...(typeof r.status === "number" ? { status: r.status } : {}),
     error: typeof r.error === "string" ? r.error : "error",
   };
 }
@@ -302,8 +303,12 @@ function relayMessageOf(m: PushMessage) {
     ...(m.platform === "ios" && m.collapseId ? { collapseId: m.collapseId } : {}),
     // Who it is from, drawn by both apps (ADR 0071, addendum of 2026-12-10). A relay from before it drops it.
     ...(m.from ? { from: m.from } : {}),
+    // The workspace's name (ADR 0071, addendum of 2026-12-23). A relay from before it drops it.
+    ...(m.workspace ? { workspace: m.workspace } : {}),
     // A call that rings, on Android's calls channel (ADR 0298). A relay from before it sends it as any other push.
     ...(m.platform === "android" && m.ring ? { ring: true } : {}),
+    // How long it is kept for a phone that is away. A relay from before it keeps it a day.
+    ...(m.ttlSeconds ? { ttlSeconds: m.ttlSeconds } : {}),
   };
 }
 

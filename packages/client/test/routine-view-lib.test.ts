@@ -9,6 +9,8 @@ import {
   busyOnComputer,
   cronRule,
   healthWords,
+  isInLine,
+  isRunAtWork,
   isStoppable,
   pausedFix,
   routineChannelOf,
@@ -79,12 +81,20 @@ describe("a routine's runs", () => {
       fallback: "routines.outcome.failed",
     });
     expect(say(run({ status: "failed", code: "provider_no_credit" })).key).toBe("routines.outcome.failed");
+    // The AI program on the computer: which one and what it said; without them, its plain words.
+    const cli = { brain: "Codex", error: "cli_failed", detail: "cannot fork" };
+    expect(say(run({ status: "failed", code: "cli_failed", codeParams: cli }))).toEqual({
+      key: "agentPage.activity.errors.cli_failed",
+      values: cli,
+      fallback: "routines.code.cli_failed",
+    });
     // A run that told people says so, whatever its code (its final text became the report).
     expect(say(run({ status: "reported", code: "auto_report" })).key).toBe("routines.outcome.reported");
     expect(say(run({ status: "silent" })).key).toBe("routines.outcome.silent");
     expect(say(run({ status: "queued" })).key).toBe("routines.outcome.queued");
     expect(say(run({ status: "waiting", approvalId: "ap" })).key).toBe("routines.outcome.waitingApproval");
     expect(say(run({ status: "waiting", code: "waiting_computer" })).key).toBe("routines.outcome.waitingComputer");
+    expect(say(run({ status: "waiting", code: "waiting_ai" })).key).toBe("routines.outcome.waitingAi");
     expect(say(run({ status: "waiting" })).key).toBe("routines.outcome.waiting");
     expect(say(run({ status: "skipped", code: "previous_running" }))).toEqual({
       key: "routines.code.previous_running",
@@ -92,6 +102,7 @@ describe("a routine's runs", () => {
       fallback: "routines.outcome.skipped",
     });
     expect(say(run({ status: "superseded", code: "superseded" })).key).toBe("routines.code.superseded");
+    expect(say(run({ status: "superseded", code: "waiting_ai" })).key).toBe("routines.code.waiting_ai");
     expect(say(run({ status: "missed", code: "stale" })).key).toBe("routines.code.stale");
     expect(say(run({ status: "failed", code: "budget_exceeded" })).key).toBe("routines.code.budget_exceeded");
     expect(say(run({ status: "failed", code: "no_report" })).key).toBe("routines.code.no_report");
@@ -118,6 +129,12 @@ describe("a routine's runs", () => {
       name: "u-x",
     });
     expect(say(run({ status: "canceled", code: "stopped" })).key).toBe("routines.code.stopped");
+    // The plan's owner said No to this one firing: by whom.
+    expect(say(run({ status: "canceled", code: "declined", codeParams: { by: "u-joao" } }))).toEqual({
+      key: "routines.code.declinedBy",
+      values: { name: "João" },
+    });
+    expect(say(run({ status: "canceled", code: "declined" })).key).toBe("routines.code.declined");
     // A code the app doesn't know: the status's own words.
     expect(say(run({ status: "failed", code: "brand_new" }))).toEqual({ key: "routines.outcome.failed", values: {} });
     expect(say(run({ status: "skipped" })).key).toBe("routines.outcome.skipped");
@@ -210,6 +227,29 @@ describe("a routine's state and its one-tap fix", () => {
     expect(atWorkWords({ recentRuns: [run({ status: "running" })] }).key).toBe("routines.runningNow");
   });
 
+  test("a routine whose run is still in line says so, never that it is running", () => {
+    const queued = run({ status: "queued" });
+    const at = (...recentRuns: RoutineRun[]) => ({ ...state({ state: "running" }), recentRuns });
+    expect(isInLine(at(queued))).toBe(true);
+    expect(atWorkWords(at(queued)).key).toBe("routines.outcome.queued");
+    expect(routineStateWords(at(queued))).toMatchObject({ key: "routines.outcome.queued", icon: "waiting" });
+    // One of its runs working: it is running, whatever else waits.
+    const both = at(queued, run({ status: "running" }));
+    expect(isInLine(both)).toBe(false);
+    expect(atWorkWords(both).key).toBe("routines.runningNow");
+    expect(routineStateWords(both).key).toBe("routines.state.running");
+    // A run waiting days for an AI holds nothing: it doesn't put a routine at work in line.
+    expect(isInLine(at(run({ status: "queued", code: "waiting_ai_back" })))).toBe(false);
+    expect(isInLine(state({ state: "active", recentRuns: [queued] }))).toBe(false);
+  });
+
+  test("a run that waits for its agent's AI says so, and so does one whose wait ended", () => {
+    expect(runOutcome(run({ status: "queued", code: "waiting_ai_back" })).key).toBe("routines.outcome.waitingAiBack");
+    expect(runOutcome(run({ status: "missed", code: "ai_late" })).key).toBe("routines.code.ai_late");
+    expect(isRunAtWork("queued", "waiting_ai_back")).toBe(false);
+    expect(isRunAtWork("queued", "waiting_routine")).toBe(true);
+  });
+
   test("a run paused near its limit is stopped with Parar, and the list is read again at its reset", () => {
     expect(isStoppable({ state: "usage_paused" })).toBe(true);
     expect(isStoppable({ state: "running" })).toBe(true);
@@ -252,6 +292,11 @@ describe("a routine's state and its one-tap fix", () => {
       key: "routines.state.waitingAnyComputerSince",
       values: { since: "08:00" },
     });
+    // The computer is there and the agent's AI can't run on it: that, never the computer.
+    const there = { ...mac, ai: true };
+    expect(routineStateWords(state({ state: "waiting_computer", waitingFor: there }), "08:00", true).key).toBe(
+      "routines.outcome.waitingAi",
+    );
     expect(routineStateWords(state({ state: "waiting_computer" }), "", true).key).toBe(
       "routines.state.waitingAnyComputer",
     );
@@ -271,6 +316,11 @@ describe("a routine's state and its one-tap fix", () => {
     expect(
       routineStateWords(state({ state: "paused", active: false, pausedReason: "agent_not_in_channel" })),
     ).toMatchObject({ key: "routines.pausedReason.agent_not_in_channel", tone: "waiting" });
+    // Its agent ended it: nothing is wrong, so nothing asks for attention.
+    expect(routineStateWords(state({ state: "paused", active: false, pausedReason: "done" }))).toMatchObject({
+      key: "routines.pausedReason.done",
+      tone: "neutral",
+    });
     // Paused by a person, or for a reason the app doesn't know: a plain pause.
     expect(routineStateWords(state({ state: "paused", active: false }))).toMatchObject({
       key: "routines.state.paused",
@@ -434,7 +484,8 @@ describe("routine notifications open where they belong", () => {
   });
 
   test("its trouble: the routine in Rotinas, even when it names a conversation", () => {
-    for (const kind of ["routine_failed", "routine_paused", "routine_stalled"] as const) {
+    // And one that now runs as a script (ADR 0317): its page says it, with "Voltar ao agente".
+    for (const kind of ["routine_failed", "routine_paused", "routine_stalled", "routine_script"] as const) {
       expect(openTarget(n({ kind, source: { routineId: "rt1", channelId: "c1", machineId: "mac" } }))).toEqual({
         to: "/org/$orgId/routines",
         search: { open: "rt1" },
@@ -485,4 +536,8 @@ test("a simple cron reads as the rule the server would keep, to say it in words;
   expect(cronRule("0 10 30 12 *", "UTC")).toMatchObject({ freq: "yearly", byMonth: [12], byMonthDay: [30] });
   expect(cronRule("*/15 * * * *", "UTC")).toBeNull();
   expect(cronRule("0 9 1 * 1", "UTC")).toBeNull();
+  // February 30 never comes; the 29th does, and so does a list's one real day.
+  expect(cronRule("0 9 30 2 *", "UTC")).toBeNull();
+  expect(cronRule("0 9 29 2 *", "UTC")).toMatchObject({ freq: "yearly", byMonth: [2], byMonthDay: [29] });
+  expect(cronRule("0 9 31 4,5 *", "UTC")).toMatchObject({ freq: "yearly", byMonth: [4, 5], byMonthDay: [31] });
 });

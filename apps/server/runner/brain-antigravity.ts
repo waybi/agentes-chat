@@ -22,19 +22,20 @@ import { AGY_CHAT_AGENT, prepareAgyHome } from "./agy-home";
 import { acquireAgySlot, agySlotsDir, withFileLockSync } from "./agy-lock";
 import { LIMIT_TEXT } from "./brain";
 import {
-  CODEX_THREADS_MAX,
   type CodexBrainEvent,
   CodexThreads,
   chatFolder,
   codexProfileOf,
   codexThreadKey,
+  forgetAnswer,
+  type SpokenAnswer,
 } from "./brain-codex";
-import { cursorPrompt, promptMaxOn } from "./brain-cursor";
+import { cursorPrompt } from "./brain-cursor";
 import { ConsoleDecoder } from "./console-text";
 import { RunnerError } from "./errors";
 import { killTree } from "./exec";
 import { AGY_BIN, cliSpawn } from "./executors";
-import { CODEX_MCP_ENV, CODEX_MCP_SERVER, redactDeep } from "./mcp";
+import { CODEX_MCP_ENV, CODEX_MCP_SERVER, redactDeep, toolLabel } from "./mcp";
 import { resolveForAgent } from "./paths";
 import { resetFromWords } from "./plan-usage";
 import type { Spawn } from "./scope-gate";
@@ -61,8 +62,8 @@ import { turnZoneEnv } from "./turn-zone";
  *   without asking), `plan` doesn't (an edit needs an approval nobody gives in headless mode, so it is refused).
  * - `chat` (the team's right hand, ADR 0137 §4): `--agent agenteschat-chat` (no built-in tool, no commands, never a
  *   subagent), in an empty folder with none of the agent's secrets. `antigravityChatBreach` kills the turn on an
- *   `init` listing any tool but our server's, on anything before `init`, on a tool step that isn't ours and on a
- *   subagent.
+ *   `init` listing any tool but our server's, on anything before `init` but the CLI's word that it couldn't start, on a
+ *   tool step that isn't ours and on a subagent.
  * - Our server's calls are not repeated as `tool_call`: the engine ran them. The CLI's own tools are, as what the turn
  *   tried. Usage is the plan's (`source: "plan"`): the turn's `agent_response` steps summed (`result.usage` counts
  *   the whole conversation).
@@ -346,6 +347,35 @@ export function isOurAgyToolCall(name: unknown, info?: Record<string, unknown> |
   return info.parameters.ServerName === CODEX_MCP_SERVER;
 }
 
+/** A server's name, spelling aside. */
+const plainName = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
+/** Our server as a model misspells it: other case or separators, or half of the name. */
+const OURS_MISSPELT = new Set([CODEX_MCP_SERVER, ...CODEX_MCP_SERVER.split("_")].map(plainName));
+
+/**
+ * A `call_mcp_tool` the model wrote wrong: no server named, or ours misspelt. The CLI, whose one server is ours,
+ * reports the step (`ACTIVE`), refuses the call (`ERROR`: "missing property 'ServerName'", "not enabled for server …")
+ * and the model writes it again (seen on 1.5.14 and 1.6.4). In any other state it was answered, by nobody we can name.
+ */
+function refusedAgyCall(name: unknown, info: Record<string, unknown> | null, state: unknown): boolean {
+  if (name !== "call_mcp_tool" || (state !== "ACTIVE" && state !== "ERROR")) return false;
+  const server = isRecord(info?.parameters) ? info.parameters.ServerName : undefined;
+  return typeof server !== "string" || !server.trim() || OURS_MISSPELT.has(plainName(server));
+}
+
+/** The tool a step used, as the error says it: a `call_mcp_tool` with the server and the tool it named. */
+function agyToolLabel(name: unknown, info: Record<string, unknown> | null): string {
+  const label = toolLabel(name) || "unknown";
+  if (name !== "call_mcp_tool") return label;
+  const { ServerName, ToolName } = isRecord(info?.parameters) ? info.parameters : {};
+  const asked = toolLabel(ServerName, ToolName);
+  return asked ? `${label}: ${asked}` : label;
+}
+
+/** A turn that never started (an unknown model or conversation, an effort refused): one `result`, with no `init`. */
+const agyNeverStarted = (ev: Record<string, unknown>) =>
+  ev.event === "result" && isRecord(ev.result) && ev.result.status === "ERROR" && !ev.result.num_turns;
+
 /**
  * `--effort`: low, medium or high (`xhigh` and `max` as high: not every model has the extra level); a model that takes
  * none (`antigravityTakesEffort`) gets none, whatever an older server sent.
@@ -385,10 +415,11 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 
 /**
  * A `chat` turn's guard (protocol 44), line by line: `init` must either confirm our locked chat agent or list our
- * server's tools alone, nothing may come before it, and no step may be a tool that isn't ours or a subagent. Null
- * when the line is fine.
+ * server's tools alone, nothing may come before it but the CLI's word that it couldn't start, and no step may be a
+ * tool that isn't ours (`refusedAgyCall` aside: nothing ran) or a subagent. Null when the line is fine. Without a
+ * `bridge` no tool is ours.
  */
-export function antigravityChatBreach(ev: Record<string, unknown>, sawInit: boolean): string | null {
+export function antigravityChatBreach(ev: Record<string, unknown>, sawInit: boolean, bridge = true): string | null {
   const stop = (why: string) => `${why}, so the turn stopped.`;
   if (ev.event === "init") {
     const init = isRecord(ev.init) ? ev.init : undefined;
@@ -397,20 +428,19 @@ export function antigravityChatBreach(ev: Record<string, unknown>, sawInit: bool
     // Antigravity CLI 1.5.x lists its static built-in catalog in `init.tools` even when `--agent agenteschat-chat`
     // strips built-in tools from the prompt; require the locked agent name and keep guarding every tool step below.
     if (init?.agent === AGY_CHAT_AGENT) return null;
-    const theirs = tools.filter((t) => !isOurAgyTool(t)).map((t) => String(t).slice(0, 64));
+    const theirs = tools.filter((t) => !(bridge && isOurAgyTool(t))).map((t) => String(t).slice(0, 64));
     if (theirs.length === 0) return null;
     return `The Antigravity CLI offers tools of its own here (${theirs.slice(0, 8).join(", ")}), so the turn stopped before it could use them.`;
   }
-  if (!sawInit) return stop("The Antigravity CLI answered before listing its tools");
+  if (!sawInit) return agyNeverStarted(ev) ? null : stop("The Antigravity CLI answered before listing its tools");
   if (ev.event !== "step_update") return null;
   const step = isRecord(ev.step_update) ? ev.step_update : {};
   if (step.subagent_info !== undefined) return stop("The Antigravity CLI started another agent");
   const info = isRecord(step.tool_info) ? step.tool_info : null;
   const name = step.tool_name ?? info?.name;
-  if ((step.step_type === "tool" || name !== undefined) && !isOurAgyToolCall(name, info)) {
-    return stop(`The Antigravity CLI used a tool of its own (${String(name ?? "unknown").slice(0, 64)})`);
-  }
-  return null;
+  if (step.step_type !== "tool" && name === undefined) return null;
+  if (bridge && (isOurAgyToolCall(name, info) || refusedAgyCall(name, info, step.state))) return null;
+  return stop(`The Antigravity CLI used a tool${bridge ? " of its own" : ""} (${agyToolLabel(name, info)})`);
 }
 
 /** `AGY_ERROR: {…}` on stderr (CLI 1.2.x): what it says, and whether it is a limit or a refused sign-in. */
@@ -509,6 +539,8 @@ export interface AntigravityTurnInput {
   chat?: boolean;
   /** Background long-running task: raises the default single-turn wall-clock cap to 30m. */
   background?: boolean;
+  /** Said in a live call: no bridge, any tool at all stops it, and nothing of it is kept. */
+  spoken?: SpokenAnswer;
 }
 
 export interface AntigravityTurnOptions {
@@ -578,396 +610,358 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
   };
   let activeHeartbeat: HeartbeatThrottler | undefined;
   try {
-    // Windows too, one Gemini account a computer there (ADR 0143 §3).
-    const platform = opts.platform ?? process.platform;
+try {
+  // Windows too, one Gemini account a computer there (ADR 0143 §3).
+  const platform = opts.platform ?? process.platform;
+  try {
+    prepareAgyHome(input.account.home, opts.mcpCommand);
+    if (input.chat) {
+      // Nothing of the workspace's own config (`.agents/`, `.gemini/`) in Lodi's folder.
+      for (const name of [".agents", ".gemini"]) rmSync(path.join(input.cwd, name), { recursive: true, force: true });
+      mkdirSync(input.cwd, { recursive: true });
+    }
+  } catch (err) {
+    return fail(
+      "antigravity_failed",
+      `Couldn't set up the agent's tools for the Antigravity CLI: ${(err as Error).message}`,
+      true,
+    );
+  }
+  const chatKey = codexThreadKey(input.sessionId, input.account.id);
+  const base: NodeJS.ProcessEnv = {
+    ...withoutContainers(input.chat ? withoutSignIns(process.env) : process.env),
+    ...(opts.env ?? {}),
+    ...(input.spoken
+      ? {}
+      : {
+          [AGY_RUN_ENV]: input.runId,
+          [CODEX_MCP_ENV[0]]: input.mcp.token,
+          ...(opts.socketPath ? { [CODEX_MCP_ENV[1]]: opts.socketPath } : {}),
+          ...(opts.runnerHome ? { [CODEX_MCP_ENV[2]]: opts.runnerHome } : {}),
+        }),
+  };
+  const env = accountEnv("antigravity", input.account.home, base, platform);
+  const clean = (text: string) => (opts.redact ? opts.redact(text) : text);
+  const hold = opts.redact ? (opts.redactHold ?? 0) : 0;
+
+  // Every turn is a new process: until its `init` is `cli_init`, from there to the first step `cli_first_byte`. A
+  // retry's process counts from the turn's start, as the person waited for it too.
+  const clock = opts.now ?? Date.now;
+  const startedAt = clock();
+  const silenceMs = resolveAgyMs(opts.silenceMs, "AGY_SILENCE_MS", DEFAULT_AGY_SILENCE_MS);
+  const defaultMaxTurnMs = input.background ? DEFAULT_AGY_BACKGROUND_MAX_TURN_MS : DEFAULT_AGY_MAX_TURN_MS;
+  const maxTurnMs = resolveAgyMs(opts.maxTurnMs, "AGY_MAX_TURN_MS", defaultMaxTurnMs);
+  const killGraceMs = opts.killGraceMs ?? KILL_GRACE_MS;
+  let initMs: number | undefined;
+  let firstEventMs: number | undefined;
+
+  // One retry, as a new chat, when the CLI doesn't have the conversation it was to resume, or answers it with a quota
+  // refusal; one without `--effort` when the CLI refuses it for a model `antigravityTakesEffort` doesn't know takes none.
+  let effort = input.effort;
+  let toldFresh = false;
+  for (let attempt = 0; ; attempt++) {
+    const chat = opts.chats.get(chatKey);
+    const fresh = chat ? undefined : input.promptFresh;
+    if (fresh && !toldFresh) {
+      toldFresh = true;
+      opts.emit({ type: "session_fresh" });
+    }
+    const args = antigravityTurnArgs({
+      prompt: cursorPrompt(input.system, fresh ?? input.prompt, !chat, platform),
+      ...(chat ? { chat } : {}),
+      ...(input.model ? { model: input.model } : {}),
+      ...(effort ? { effort } : {}),
+      profile: input.profile ?? "work",
+      ...(input.chat ? { locked: true } : {}),
+    });
+    let child: ChildProcess;
     try {
-      prepareAgyHome(input.account.home, opts.mcpCommand);
-      if (input.chat) {
-        // Nothing of the workspace's own config (`.agents/`, `.gemini/`) in Lodi's folder.
-        for (const name of [".agents", ".gemini"]) rmSync(path.join(input.cwd, name), { recursive: true, force: true });
-        mkdirSync(input.cwd, { recursive: true });
-      }
+      // Not its own group on Windows: there that opens a console, and `killTree` follows the tree anyway.
+      const run = cliSpawn([opts.bin ?? AGY_BIN], args, env.PATH, platform);
+      child = (opts.spawn ?? spawn)(run.file, run.args, {
+        cwd: input.cwd,
+        env: run.env ? { ...env, ...run.env } : env,
+        stdio: ["ignore", "pipe", "pipe"],
+        detached: platform !== "win32",
+        windowsHide: true,
+        ...(run.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
+      });
     } catch (err) {
+      return fail("antigravity_failed", err instanceof Error ? err.message : String(err));
+    }
+    let stderr = "";
+    const stderrText = new ConsoleDecoder();
+    child.stderr?.on("data", (c: Buffer) => {
+      stderr = (stderr + stderrText.write(c)).slice(-4000);
+    });
+    let tail = "";
+    let streamed = false;
+    let worked = false;
+    const flush = (text: string, whole: boolean) => {
+      const out = clean(tail + text);
+      const at = whole ? out.length : Math.max(0, out.length - hold);
+      tail = out.slice(at);
+      if (at > 0) {
+        streamed = true;
+        opts.emit({ type: "text_delta", text: out.slice(0, at) });
+      }
+    };
+    let sawInit = false;
+    let lost = false;
+    let breach: string | null = null;
+    let result: Record<string, unknown> | undefined;
+    let model = input.model;
+    const used = { input: 0, output: 0, cacheRead: 0, steps: 0 };
+    const heartbeatMs =
+      opts.heartbeatMs !== undefined && Number.isFinite(opts.heartbeatMs) && opts.heartbeatMs >= 0
+        ? Math.floor(opts.heartbeatMs)
+        : HEARTBEAT_INTERVAL_MS;
+    const heartbeat = createHeartbeatThrottler(heartbeatMs, clock);
+    activeHeartbeat = heartbeat;
+    const attemptStartedAt = clock();
+    heartbeat.prime(attemptStartedAt);
+    let lastHeard = attemptStartedAt;
+    let stopReason: "turn_silence" | "turn_timeout" | null = null;
+    let stopElapsedMs = 0;
+    const lines = createInterface({ input: child.stdout as NonNullable<ChildProcess["stdout"]> });
+    (lines as unknown as EventEmitter).on("line", (line: string) => {
+      if (breach || lost || result || stopReason) return;
+      let ev: unknown;
+      try {
+        ev = JSON.parse(line);
+      } catch {
+        return;
+      }
+      if (!isRecord(ev)) return;
+      lastHeard = clock();
+      if (ev.event === "step_update" && isRecord(ev.step_update)) {
+        const stepH = ev.step_update;
+        const infoH = isRecord(stepH.tool_info) ? stepH.tool_info : null;
+        const phaseH: HeartbeatPhase =
+          stepH.step_type === "tool"
+            ? "tool"
+            : typeof stepH.text_delta === "string" && stepH.text_delta
+              ? "writing"
+              : "thinking";
+        const toolH =
+          stepH.step_type === "tool"
+            ? typeof stepH.tool_name === "string"
+              ? stepH.tool_name
+              : typeof infoH?.name === "string"
+                ? infoH.name
+                : undefined
+            : undefined;
+        const beat = heartbeat.update({ phase: phaseH, ...(toolH ? { tool: toolH } : {}) }, clock());
+        if (beat) opts.emit({ type: "note", text: heartbeatNote(beat) });
+      }
+      if (input.chat) {
+        breach = antigravityChatBreach(ev, sawInit, !input.spoken);
+        if (breach) {
+          killTree(child, "SIGKILL");
+          return;
+        }
+      }
+      if (ev.event === "init") {
+        sawInit = true;
+        initMs = clock() - startedAt;
+        firstEventMs = undefined;
+        const id = typeof ev.conversation_id === "string" ? ev.conversation_id : undefined;
+        if (isRecord(ev.init) && typeof ev.init.model === "string") model = ev.init.model;
+        // A resume the CLI didn't have comes back as a new conversation, without the context.
+        if (chat && id && id !== chat && attempt === 0) {
+          lost = true;
+          killTree(child, "SIGKILL");
+          return;
+        }
+        if (id) {
+          opts.chats.set(chatKey, id);
+          markActiveChat(id);
+        }
+        return;
+      }
+      if (ev.event === "result") {
+        result = isRecord(ev.result) ? ev.result : {};
+        return;
+      }
+      if (ev.event !== "step_update" || !isRecord(ev.step_update)) return;
+      firstEventMs ??= clock() - startedAt;
+      const step = ev.step_update;
+      if (step.step_type === "agent_response") {
+        if (typeof step.text_delta === "string" && step.text_delta) flush(step.text_delta, false);
+        if (step.state === "DONE" && isRecord(step.usage)) {
+          const u = usageOf(step.usage);
+          used.input += u.input;
+          used.output += u.output;
+          used.cacheRead += u.cacheRead;
+          used.steps++;
+        }
+        return;
+      }
+      const info = isRecord(step.tool_info) ? step.tool_info : null;
+      if (step.step_type !== "tool" || step.state !== "DONE" || !info) return;
+      const name = typeof step.tool_name === "string" ? step.tool_name : String(info.name ?? "tool");
+      worked = true;
+      // Our bridge's calls: the engine ran them.
+      if (isOurAgyToolCall(name, info)) return;
+      flush("", true);
+      const error = isRecord(info.error) ? info.error : null;
+      const output = error ? String(error.message ?? error.type ?? "failed") : String(info.output ?? "");
+      opts.emit({
+        type: "tool_call",
+        id: `${String(step.conversation_id ?? "agy")}:${String(step.step_index ?? used.steps)}`,
+        name,
+        input: redactDeep(info.parameters ?? {}, clean),
+        executed: { content: clean(output.slice(0, 20_000)), ...(error ? { isError: true } : {}) },
+      });
+    });
+    let killTimer: ReturnType<typeof setTimeout> | undefined;
+    const abort = () => {
+      killTree(child, "SIGTERM");
+      killTimer = setTimeout(() => killTree(child, "SIGKILL"), KILL_GRACE_MS);
+    };
+    if (opts.signal.aborted) abort();
+    else opts.signal.addEventListener("abort", abort, { once: true });
+    let watchdog: ReturnType<typeof setInterval> | undefined;
+    const activeLimits = [silenceMs, maxTurnMs].filter((ms) => ms > 0);
+    if (activeLimits.length > 0 && !opts.signal.aborted) {
+      const minLimit = Math.min(...activeLimits);
+      const checkEveryMs = Math.min(15_000, Math.max(25, Math.floor(minLimit / 4)));
+      watchdog = setInterval(() => {
+        if (stopReason || opts.signal.aborted) return;
+        const current = clock();
+        const totalElapsed = current - startedAt;
+        const silentElapsed = current - lastHeard;
+        if (maxTurnMs > 0 && totalElapsed >= maxTurnMs) {
+          stopReason = "turn_timeout";
+          stopElapsedMs = totalElapsed;
+        } else if (silenceMs > 0 && silentElapsed >= silenceMs) {
+          stopReason = "turn_silence";
+          stopElapsedMs = silentElapsed;
+        } else {
+          return;
+        }
+        if (watchdog) {
+          clearInterval(watchdog);
+          watchdog = undefined;
+        }
+        killTree(child, "SIGTERM");
+        killTimer = setTimeout(() => killTree(child, "SIGKILL"), killGraceMs);
+      }, checkEveryMs);
+      watchdog.unref?.();
+    }
+    const exit = await new Promise<{ code: number | null; error?: Error }>((resolve) => {
+      let settled = false;
+      const proc = child as unknown as EventEmitter;
+      proc.on("error", (error: Error) => {
+        if (!settled) {
+          settled = true;
+          resolve({ code: null, error });
+        }
+      });
+      proc.on("close", (code: number | null) => {
+        if (!settled) {
+          settled = true;
+          resolve({ code });
+        }
+      });
+    });
+    opts.signal.removeEventListener("abort", abort);
+    if (killTimer) clearTimeout(killTimer);
+    lines.close();
+    if (watchdog) clearInterval(watchdog);
+    heartbeat.stop();
+    if (stopReason) {
+      flush("", true);
+      opts.emit({ type: "stalled", phase: "model", silentMs: stopElapsedMs, resumed: false });
+      const secs = Math.max(1, Math.round(stopElapsedMs / 1000));
+      opts.emit({
+        type: "error",
+        code: stopReason,
+        message:
+          stopReason === "turn_silence"
+            ? `The Antigravity CLI produced no output for ${secs}s and was stopped.`
+            : `The Antigravity CLI reached the single-turn time limit (${secs}s) and was stopped.`,
+        retryable: false,
+        ...(worked || streamed ? { worked: true } : {}),
+      });
+      return;
+    }
+    if (opts.signal.aborted) return fail("canceled", "The turn was canceled.");
+    if (breach) return fail("tools_not_locked", breach);
+    if (exit.error) {
+      const missing = (exit.error as NodeJS.ErrnoException).code === "ENOENT";
       return fail(
-        "antigravity_failed",
-        `Couldn't set up the agent's tools for the Antigravity CLI: ${(err as Error).message}`,
+        missing ? "antigravity_missing" : "antigravity_failed",
+        missing ? "The Antigravity CLI, Google's, is not installed on this computer." : exit.error.message,
         true,
       );
     }
-    const chatKey = codexThreadKey(input.sessionId, input.account.id);
-    const chatsLock =
-      opts.chats instanceof LockedAntigravityChats || !opts.runnerHome
-        ? null
-        : antigravityChatsLockDir(antigravityChatsFile(opts.runnerHome));
-    const getChat = () =>
-      chatsLock ? withFileLockSync(chatsLock, () => opts.chats.get(chatKey)) : opts.chats.get(chatKey);
-    const setChat = (id: string) =>
-      chatsLock ? withFileLockSync(chatsLock, () => opts.chats.set(chatKey, id)) : opts.chats.set(chatKey, id);
-    const deleteChat = () =>
-      chatsLock ? withFileLockSync(chatsLock, () => opts.chats.delete(chatKey)) : opts.chats.delete(chatKey);
-
-    const base: NodeJS.ProcessEnv = {
-      ...withoutContainers(input.chat ? withoutSignIns(process.env) : process.env),
-      ...(opts.env ?? {}),
-      [AGY_RUN_ENV]: input.runId,
-      [CODEX_MCP_ENV[0]]: input.mcp.token,
-      ...(opts.socketPath ? { [CODEX_MCP_ENV[1]]: opts.socketPath } : {}),
-      ...(opts.runnerHome ? { [CODEX_MCP_ENV[2]]: opts.runnerHome } : {}),
-    };
-    const env = accountEnv("antigravity", input.account.home, base, platform);
-    const clean = (text: string) => (opts.redact ? opts.redact(text) : text);
-    const hold = opts.redact ? (opts.redactHold ?? 0) : 0;
-
-    // Every turn is a new process: until its `init` is `cli_init`, from there to the first step `cli_first_byte`. A
-    // retry's process counts from the turn's start, as the person waited for it too.
-    const clock = opts.now ?? Date.now;
-    const startedAt = clock();
-    let initMs: number | undefined;
-    let firstEventMs: number | undefined;
-
-    // One retry, as a new chat, when the CLI doesn't have the conversation it was to resume; one without `--effort` when
-    // the CLI refuses it for a model `antigravityTakesEffort` doesn't know takes none.
-    let effort = input.effort;
-    let toldFresh = false;
-    for (let attempt = 0; ; attempt++) {
-      const chat = getChat();
-      markActiveChat(chat);
-      const fresh = chat ? undefined : input.promptFresh;
-      if (fresh && !toldFresh) {
-        toldFresh = true;
-        opts.emit({ type: "session_fresh" });
-      }
-      const args = antigravityTurnArgs({
-        prompt: cursorPrompt(input.system, fresh ?? input.prompt, !chat, promptMaxOn(platform)),
-        ...(chat ? { chat } : {}),
-        ...(input.model ? { model: input.model } : {}),
-        ...(effort ? { effort } : {}),
-        profile: input.profile ?? "work",
-        ...(input.chat ? { locked: true } : {}),
+    if (chat && attempt === 0 && (lost || (!sawInit && /conversation[^\n]*not found/i.test(stderr)))) {
+      opts.chats.delete(chatKey);
+      continue;
+    }
+    const refused = `${stderr}\n${typeof result?.error === "string" ? result.error : ""}`;
+    if (args.includes("--effort") && !worked && !streamed && AGY_EFFORT_REFUSED.test(refused)) {
+      effort = undefined;
+      if (chat) opts.chats.set(chatKey, chat);
+      else opts.chats.delete(chatKey);
+      continue;
+    }
+    flush("", true);
+    const r = result ?? {};
+    const u = used.steps === 0 && !chat && isRecord(r.usage) ? usageOf(r.usage) : used;
+    if (u.input || u.output) {
+      opts.emit({
+        type: "usage",
+        input: u.input,
+        output: u.output,
+        source: "plan",
+        ...(model ? { model } : {}),
+        ...(u.cacheRead ? { cacheRead: u.cacheRead } : {}),
       });
-      let child: ChildProcess;
-      try {
-        // Not its own group on Windows: there that opens a console, and `killTree` follows the tree anyway.
-        const run = cliSpawn([opts.bin ?? AGY_BIN], args, env.PATH, platform);
-        child = (opts.spawn ?? spawn)(run.file, run.args, {
-          cwd: input.cwd,
-          env: run.env ? { ...env, ...run.env } : env,
-          stdio: ["ignore", "pipe", "pipe"],
-          detached: platform !== "win32",
-          windowsHide: true,
-          ...(run.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
-        });
-      } catch (err) {
-        return fail("antigravity_failed", err instanceof Error ? err.message : String(err));
-      }
-      let stderr = "";
-      const stderrText = new ConsoleDecoder();
-      child.stderr?.on("data", (c: Buffer) => {
-        stderr = (stderr + stderrText.write(c)).slice(-4000);
+    }
+    const response = typeof r.response === "string" ? r.response : "";
+    if (r.status === "SUCCESS" && exit.code === 0) {
+      const text = clean(response.trimEnd());
+      if (text && !streamed) opts.emit({ type: "text_delta", text });
+      opts.emit({
+        type: "done",
+        text,
+        session: { id: input.sessionId },
+        timings: {
+          warm: false,
+          ...(initMs === undefined ? {} : { initMs }),
+          ...(firstEventMs === undefined ? {} : { firstEventMs }),
+        },
       });
-      let tail = "";
-      let streamed = false;
-      let worked = false;
-      const flush = (text: string, whole: boolean) => {
-        const out = clean(tail + text);
-        const at = whole ? out.length : Math.max(0, out.length - hold);
-        tail = out.slice(at);
-        if (at > 0) {
-          streamed = true;
-          opts.emit({ type: "text_delta", text: out.slice(0, at) });
-        }
-      };
-      const now = opts.now ?? Date.now;
-      const silenceMs = resolveAgyMs(opts.silenceMs, "AGY_SILENCE_MS", DEFAULT_AGY_SILENCE_MS);
-      const defaultMaxTurnMs = input.background ? DEFAULT_AGY_BACKGROUND_MAX_TURN_MS : DEFAULT_AGY_MAX_TURN_MS;
-      const maxTurnMs = resolveAgyMs(opts.maxTurnMs, "AGY_MAX_TURN_MS", defaultMaxTurnMs);
-      const killGraceMs = opts.killGraceMs ?? KILL_GRACE_MS;
-      const turnStartedAt = now();
-      const heartbeatMs =
-        opts.heartbeatMs !== undefined && Number.isFinite(opts.heartbeatMs) && opts.heartbeatMs >= 0
-          ? Math.floor(opts.heartbeatMs)
-          : HEARTBEAT_INTERVAL_MS;
-      const heartbeat = createHeartbeatThrottler(heartbeatMs, now);
-      activeHeartbeat = heartbeat;
-      heartbeat.prime(turnStartedAt);
-      let lastHeartbeatTool: string | undefined;
-      let lastHeard = turnStartedAt;
-      let stopReason: "turn_silence" | "turn_timeout" | null = null;
-      let stopElapsedMs = 0;
-
-      let sawInit = false;
-      let lost = false;
-      let breach: string | null = null;
-      let result: Record<string, unknown> | undefined;
-      let model = input.model;
-      const used = { input: 0, output: 0, cacheRead: 0, steps: 0, calls: 0, maxContext: 0, lastContext: 0 };
-      const lines = createInterface({ input: child.stdout as NonNullable<ChildProcess["stdout"]> });
-      (lines as unknown as EventEmitter).on("line", (line: string) => {
-        if (breach || lost || result || stopReason) return;
-        let ev: unknown;
-        try {
-          ev = JSON.parse(line);
-        } catch {
-          return;
-        }
-        if (!isRecord(ev)) return;
-        lastHeard = now();
-        if (ev.event === "step_update" && isRecord(ev.step_update)) {
-          const step = ev.step_update;
-          const info = isRecord(step.tool_info) ? step.tool_info : null;
-          const namedTool =
-            step.step_type === "tool"
-              ? typeof step.tool_name === "string"
-                ? step.tool_name
-                : typeof info?.name === "string"
-                  ? info.name
-                  : lastHeartbeatTool
-              : undefined;
-          if (namedTool) lastHeartbeatTool = namedTool;
-          const phase: HeartbeatPhase =
-            step.step_type === "tool"
-              ? "tool"
-              : typeof step.text_delta === "string" && step.text_delta
-                ? "writing"
-                : "thinking";
-          const beat = heartbeat.update(
-            { phase, tool: namedTool ?? (phase === "tool" ? lastHeartbeatTool : undefined) },
-            now(),
-          );
-          if (beat) opts.emit({ type: "note", text: heartbeatNote(beat) });
-        }
-        if (input.chat) {
-          breach = antigravityChatBreach(ev, sawInit);
-          if (breach) {
-            killTree(child, "SIGKILL");
-            return;
-          }
-        }
-        if (ev.event === "init") {
-          sawInit = true;
-          initMs = now() - startedAt;
-          firstEventMs = undefined;
-          const id = typeof ev.conversation_id === "string" ? ev.conversation_id : undefined;
-          if (isRecord(ev.init) && typeof ev.init.model === "string") model = ev.init.model;
-          // A resume the CLI didn't have comes back as a new conversation, without the context.
-          if (chat && id && id !== chat && attempt === 0) {
-            lost = true;
-            killTree(child, "SIGKILL");
-            return;
-          }
-          if (id) {
-            setChat(id);
-            markActiveChat(id);
-          }
-          return;
-        }
-        if (ev.event === "result") {
-          result = isRecord(ev.result) ? ev.result : {};
-          return;
-        }
-        if (ev.event !== "step_update" || !isRecord(ev.step_update)) return;
-        firstEventMs ??= now() - startedAt;
-        const step = ev.step_update;
-        if (step.step_type === "agent_response") {
-          if (typeof step.text_delta === "string" && step.text_delta) flush(step.text_delta, false);
-          if (step.state === "DONE" && isRecord(step.usage)) {
-            const u = usageOf(step.usage);
-            used.input += u.input;
-            used.output += u.output;
-            used.cacheRead += u.cacheRead;
-            used.steps++;
-            used.calls++;
-            if (u.input > 0) {
-              used.lastContext = u.input;
-              used.maxContext = Math.max(used.maxContext, u.input);
-            }
-          }
-          return;
-        }
-        const info = isRecord(step.tool_info) ? step.tool_info : null;
-        if (step.step_type !== "tool" || step.state !== "DONE" || !info) return;
-        const name = typeof step.tool_name === "string" ? step.tool_name : String(info.name ?? "tool");
-        worked = true;
-        // Our bridge's calls: the engine ran them.
-        if (isOurAgyToolCall(name, info)) return;
-        flush("", true);
-        const error = isRecord(info.error) ? info.error : null;
-        const output = error ? String(error.message ?? error.type ?? "failed") : String(info.output ?? "");
-        opts.emit({
-          type: "tool_call",
-          id: `${String(step.conversation_id ?? "agy")}:${String(step.step_index ?? used.steps)}`,
-          name,
-          input: redactDeep(info.parameters ?? {}, clean),
-          executed: { content: clean(output.slice(0, 20_000)), ...(error ? { isError: true } : {}) },
-        });
-      });
-      let killTimer: ReturnType<typeof setTimeout> | undefined;
-      let watchdog: ReturnType<typeof setInterval> | undefined;
-      let watchdogKillTimer: ReturnType<typeof setTimeout> | undefined;
-      const abort = () => {
-        killTree(child, "SIGTERM");
-        killTimer = setTimeout(() => killTree(child, "SIGKILL"), killGraceMs);
-      };
-      if (opts.signal.aborted) abort();
-      else opts.signal.addEventListener("abort", abort, { once: true });
-      const activeLimits = [silenceMs, maxTurnMs].filter((ms) => ms > 0);
-      if (activeLimits.length > 0 && !opts.signal.aborted) {
-        const minLimit = Math.min(...activeLimits);
-        const checkEveryMs = Math.min(15_000, Math.max(25, Math.floor(minLimit / 4)));
-        watchdog = setInterval(() => {
-          if (stopReason || opts.signal.aborted) return;
-          const current = now();
-          const totalElapsed = current - turnStartedAt;
-          const silentElapsed = current - lastHeard;
-          if (maxTurnMs > 0 && totalElapsed >= maxTurnMs) {
-            stopReason = "turn_timeout";
-            stopElapsedMs = totalElapsed;
-          } else if (silenceMs > 0 && silentElapsed >= silenceMs) {
-            stopReason = "turn_silence";
-            stopElapsedMs = silentElapsed;
-          } else {
-            return;
-          }
-          if (watchdog) {
-            clearInterval(watchdog);
-            watchdog = undefined;
-          }
-          killTree(child, "SIGTERM");
-          watchdogKillTimer = setTimeout(() => killTree(child, "SIGKILL"), killGraceMs);
-          watchdogKillTimer.unref?.();
-        }, checkEveryMs);
-        watchdog.unref?.();
-      }
-      let exit: { code: number | null; error?: Error };
-      try {
-        exit = await new Promise<{ code: number | null; error?: Error }>((resolve) => {
-          let settled = false;
-          const proc = child as unknown as EventEmitter;
-          proc.on("error", (error: Error) => {
-            if (!settled) {
-              settled = true;
-              resolve({ code: null, error });
-            }
-          });
-          proc.on("close", (code: number | null) => {
-            if (!settled) {
-              settled = true;
-              resolve({ code });
-            }
-          });
-        });
-      } finally {
-        opts.signal.removeEventListener("abort", abort);
-        if (killTimer) clearTimeout(killTimer);
-        if (watchdog) clearInterval(watchdog);
-        if (watchdogKillTimer) clearTimeout(watchdogKillTimer);
-        heartbeat.stop();
-        lines.close();
-      }
-      if (opts.signal.aborted) return fail("canceled", "The turn was canceled.");
-      if (stopReason) {
-        flush("", true);
-        opts.emit({
-          type: "stalled",
-          phase: "model",
-          silentMs: stopElapsedMs,
-          resumed: false,
-        });
-        const secs = Math.max(1, Math.round(stopElapsedMs / 1000));
-        opts.emit({
-          type: "error",
-          code: stopReason,
-          message:
-            stopReason === "turn_silence"
-              ? `The Antigravity CLI produced no output for ${secs}s and was stopped.`
-              : `The Antigravity CLI reached the single-turn time limit (${secs}s) and was stopped.`,
-          retryable: false,
-          ...(worked || streamed ? { worked: true } : {}),
-        });
-        return;
-      }
-      if (breach) return fail("tools_not_locked", breach);
-      if (exit.error) {
-        const missing = (exit.error as NodeJS.ErrnoException).code === "ENOENT";
-        return fail(
-          missing ? "antigravity_missing" : "antigravity_failed",
-          missing ? "The Antigravity CLI, Google's, is not installed on this computer." : exit.error.message,
-          true,
-        );
-      }
-      if (chat && attempt === 0 && (lost || (!sawInit && /conversation[^\n]*not found/i.test(stderr)))) {
-        deleteChat();
-        continue;
-      }
-      const refused = `${stderr}\n${typeof result?.error === "string" ? result.error : ""}`;
-      if (args.includes("--effort") && !worked && !streamed && AGY_EFFORT_REFUSED.test(refused)) {
-        effort = undefined;
-        if (chat) setChat(chat);
-        else deleteChat();
-        continue;
-      }
-      flush("", true);
-      const r = result ?? {};
-      const fallback = used.steps === 0 && !chat && isRecord(r.usage) ? usageOf(r.usage) : null;
-      const fallbackCalls = fallback ? tokens(r.num_turns) || (fallback.input > 0 ? 1 : 0) : 0;
-      const u = fallback
-        ? {
-            ...fallback,
-            calls: fallbackCalls,
-            maxContext: fallbackCalls === 1 ? fallback.input : 0,
-            lastContext: fallbackCalls === 1 ? fallback.input : 0,
-          }
-        : used;
-      const reportContext = process.env.AGY_USAGE_CONTEXT !== "0";
-      if (u.input || u.output) {
-        opts.emit({
-          type: "usage",
-          input: u.input,
-          output: u.output,
-          source: "plan",
-          ...(model ? { model } : {}),
-          ...(u.cacheRead ? { cacheRead: u.cacheRead } : {}),
-          ...(reportContext && u.calls > 0 ? { calls: u.calls } : {}),
-          ...(reportContext && u.maxContext > 0 ? { maxContext: u.maxContext } : {}),
-          ...(reportContext && u.lastContext > 0 ? { lastContext: u.lastContext } : {}),
-        });
-      }
-      const response = typeof r.response === "string" ? r.response : "";
-      if (r.status === "SUCCESS" && exit.code === 0) {
-        const text = clean(response.trimEnd());
-        if (text && !streamed) opts.emit({ type: "text_delta", text });
-        opts.emit({
-          type: "done",
-          text,
-          session: { id: input.sessionId },
-          timings: {
-            warm: false,
-            ...(initMs === undefined ? {} : { initMs }),
-            ...(firstEventMs === undefined ? {} : { firstEventMs }),
-          },
-        });
-        return;
-      }
-      const agyError = parseAgyError(stderr);
-      const why =
-        agyError?.message ??
-        (typeof r.error === "string" && r.error
-          ? r.error
-          : r.finished_reason === "print_timeout"
-            ? "The Antigravity CLI ran out of time"
-            : exit.code === 0
-              ? "The Antigravity CLI ended without finishing the turn"
-              : `The Antigravity CLI exited with code ${exit.code ?? "?"}${stderr.trim() ? `: ${stderr.trim().slice(-500)}` : ""}`);
-      for (const event of antigravityProblem(clean(why), {
-        worked: worked || streamed,
-        limit: agyError?.limit ?? false,
-        auth: agyError?.auth ?? false,
-        ...(opts.now ? { now: opts.now() } : {}),
-      }))
-        opts.emit(event);
       return;
     }
-  } finally {
+    const agyError = parseAgyError(stderr);
+    const why =
+      agyError?.message ??
+      (typeof r.error === "string" && r.error
+        ? r.error
+        : r.finished_reason === "print_timeout"
+          ? "The Antigravity CLI ran out of time"
+          : exit.code === 0
+            ? "The Antigravity CLI ended without finishing the turn"
+            : `The Antigravity CLI exited with code ${exit.code ?? "?"}${stderr.trim() ? `: ${stderr.trim().slice(-500)}` : ""}`);
+    const events = antigravityProblem(clean(why), {
+      worked: worked || streamed,
+      limit: agyError?.limit ?? false,
+      auth: agyError?.auth ?? false,
+      ...(opts.now ? { now: opts.now() } : {}),
+    });
+    if (events.some((e) => e.type === "limit")) {
+      // The CLI keeps a quota refusal in the conversation and answers every later turn of it with the same one, on any
+      // model and after the reset: the next turn starts another. A resumed one may only repeat an old refusal, so this
+      // turn, when it did nothing yet, asks again there.
+      opts.chats.delete(chatKey);
+      if (chat && attempt === 0 && !worked && !streamed) continue;
+    }
+    for (const event of events) opts.emit(event);
+    return;
+  }  } finally {
     activeHeartbeat?.stop();
     if (activeChat) releaseActiveChat(activeChat);
     slotLease.release();
@@ -998,6 +992,8 @@ export interface AntigravityBrainContext {
   maxTurnMs?: number;
   /** Optional progress heartbeat interval override for testing. */
   heartbeatMs?: number;
+  /** One answer in a live call: a `chat` turn in this folder, with no bridge. */
+  spoken?: SpokenAnswer;
 }
 
 const chatStores = new Map<string, CodexThreads>();
@@ -1016,7 +1012,7 @@ export async function handleAntigravityBrainTurn(
   if (typeof req.session?.id !== "string" || !/^[a-zA-Z0-9-]{8,64}$/.test(req.session.id)) {
     throw new RunnerError("bad_request", "session.id is invalid");
   }
-  if (typeof req.mcp?.token !== "string" || !req.mcp.token)
+  if (!ctx.spoken && (typeof req.mcp?.token !== "string" || !req.mcp.token))
     throw new RunnerError("bad_request", "mcp.token is required");
   // ADR 0041: the account's folder or nothing (the computer's own sign-in would need our bridge in its config).
   const accountId: unknown = req.account;
@@ -1058,7 +1054,7 @@ export async function handleAntigravityBrainTurn(
   try {
     // A `chat` turn starts in an empty folder of its own, whatever the request names.
     const chat = req.permissions?.mode === "chat";
-    const folder = chat ? chatFolder(ctx.runnerHome, String(req.agent.id)) : ctx.folder;
+    const folder = ctx.spoken ? ctx.spoken.cwd : chat ? chatFolder(ctx.runnerHome, String(req.agent.id)) : ctx.folder;
     let cwd = folder;
     if (!chat && typeof req.cwd === "string" && req.cwd.trim() !== "") {
       const resolved = await resolveForAgent(folder, ctx.grants, req.cwd);
@@ -1084,6 +1080,7 @@ export async function handleAntigravityBrainTurn(
         profile: codexProfileOf(req),
         ...(chat ? { chat } : {}),
         ...((req.background ?? req.keepAlive === false) ? { background: true } : {}),
+        ...(ctx.spoken ? { spoken: ctx.spoken } : {}),
       },
       {
         chats,
@@ -1108,6 +1105,14 @@ export async function handleAntigravityBrainTurn(
         ...(ctx.heartbeatMs !== undefined ? { heartbeatMs: ctx.heartbeatMs } : {}),
       },
     );
+    if (ctx.spoken) {
+      const session = chats.get(codexThreadKey(req.session.id, accountId));
+      await forgetAnswer(
+        ctx.spoken,
+        session,
+        ["conversations", "brain", "implicit"].map((d) => path.join(signIn.home, ".gemini", "antigravity-cli", d)),
+      );
+    }
   } finally {
     signIn.release?.();
   }

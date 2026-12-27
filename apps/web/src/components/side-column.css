@@ -10,9 +10,15 @@
 .side-col__head.channel__header {
   flex: none;
   flex-wrap: nowrap;
-  min-height: var(--side-head-h, 56px);
+  min-height: var(--side-head-h, var(--chat-head-h));
   padding-block: var(--space-2);
   padding-inline: var(--space-4);
+}
+/* Over a phone's whole screen, as tall as a page's header there (responsive.css), unless it sets its own. */
+@media (max-width: 760px) {
+  .side-col__head.channel__header {
+    min-height: var(--side-head-h, 56px);
+  }
 }
 .side-col__title {
   flex: 1 1 auto;
@@ -206,7 +212,7 @@ html:not([data-pointer]) .side-sec__all:focus-visible {
   border-radius: 8px;
   background: none;
   font: inherit;
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 400;
   line-height: 20px;
   letter-spacing: inherit;
@@ -227,7 +233,7 @@ html:not([data-pointer]) .side-row--press:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
-.side-row > :is(.ac-avatar, .drive-pv) {
+.side-row > :is(.side-row__pin-face, .drive-pv) {
   flex: none;
   width: var(--name-face);
   height: var(--name-face);
@@ -249,7 +255,7 @@ html:not([data-pointer]) .side-row--press:focus-visible {
 .side-row__title {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 20px;
   color: var(--ink);
 }
@@ -267,6 +273,31 @@ html:not([data-pointer]) .side-row--press:focus-visible {
   font-size: var(--text-sm);
   line-height: 18px;
   color: var(--muted);
+}
+/* App logos and the thread icon share the same tile beside two lines of text. */
+.side-rows--threads .side-row {
+  padding-block: var(--space-2);
+}
+.side-rows--threads .side-row__text {
+  gap: calc(var(--space-1) / 2);
+}
+.side-rows--threads .side-row__title {
+  font-weight: 500;
+}
+.side-thread .side-row__sub:has(> time) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-2);
+}
+.side-thread .side-row__time {
+  margin-inline-start: auto;
+}
+.side-rows--threads [data-tone="attention"] {
+  color: var(--attention);
+}
+.side-rows--threads [data-tone="danger"] {
+  color: var(--danger);
 }
 /* A name keeps its one line, cut with an ellipsis, whole on hover: the title, and under a file who changed it (an
    agent's name can be a sentence long), so the words beside the file's preview stay two lines. */
@@ -293,14 +324,17 @@ html:not([data-pointer]) .side-row--press:focus-visible {
     background: none;
     box-shadow: none;
   }
-  /* Give both sheets their outer edge together, once their parent has stopped clipping it. */
-  .shell__work > .shell__pages[data-side-column] > :is(.shell__main, .members-side) {
+  /* Code can open while the conversation's column is closing. Its panes already have their own edges. */
+  .shell__work > .shell__pages[data-side-column] > :is(.shell__main:not(.code-page), .members-side) {
     box-shadow: 0 0 0 1px var(--line);
   }
-  .shell__work > .shell__pages[data-side-column] > .shell__main {
+  .shell__work > .shell__pages[data-side-column] > .shell__main:not(.code-page) {
     border-radius: var(--radius-section) var(--radius-section) var(--radius-xs) var(--radius-section);
   }
-  [data-theme="light"] .shell__work > .shell__pages[data-side-column] > :is(.shell__main, .members-side) {
+  [data-theme="light"]
+    .shell__work
+    > .shell__pages[data-side-column]
+    > :is(.shell__main:not(.code-page), .members-side) {
     box-shadow:
       0 0 0 1px var(--line),
       0 1px 3px rgba(9, 20, 34, 0.05);

@@ -161,6 +161,17 @@ test("an organization no longer served stops its runner; a runner that stops sta
   expect(children.started[2]?.home).toBe(home(A));
 });
 
+test("a new server: its first organization gets its runner in seconds, and then the syncs slow down", async () => {
+  const { host, server, children } = makeHost({ intervalMs: 60_000, firstOrgMs: 20 });
+  void host.run();
+  await waitFor(() => server.sent.length >= 3);
+  server.answer([org(A, MA, "agm_a")]);
+  await waitFor(() => children.started.length === 1);
+  const syncs = server.sent.length;
+  await Bun.sleep(150);
+  expect(server.sent).toHaveLength(syncs);
+});
+
 test("a refused token: the next sync comes at once, asks for a new one, and the runner starts with it", async () => {
   const { host, server, children, home } = makeHost({ intervalMs: 60_000 });
   server.answer([org(A, MA, "agm_old")]);
@@ -303,8 +314,8 @@ test("once: the homes written, every tool off, nothing started; what is new and 
   expect(children.started).toEqual([]);
   const stored = readStoredConfig(home(A));
   expect(stored).toMatchObject({ managedBy: "host", exec: false, access: { folders: [] } });
-  // Nothing else on: a browser that's off has no key.
-  expect(stored?.access?.tools).toEqual({ claude: false, codex: false, commands: false });
+  // Nothing else on: a browser that's off has no key; the desktop stays off, never "not chosen".
+  expect(stored?.access?.tools).toEqual({ claude: false, codex: false, commands: false, desktop: false });
 
   // The next round: nothing new, and an organization it no longer serves is named, its home left alone.
   server.answer([org(A, MA)]);
@@ -329,8 +340,30 @@ test("once: the server at another port is the same server, its homes not new and
   });
 });
 
+test("once: a missing token for one workspace never reports partial success or loses another's first setup", async () => {
+  const { host, server, home, state } = makeHost();
+  server.answer([org(A, MA, "agm_a"), org(B, MB)]);
+  expect(await host.once()).toEqual({ status: "no_token", homes: [], gone: [] });
+  expect(existsSync(home(A))).toBe(false);
+  server.answer([org(A, MA, "agm_a"), org(B, MB, "agm_b")]);
+  expect((await host.once()).homes.map((h) => h.new)).toEqual([true, true]);
+  // A previous token can also disappear while the sync request is in flight.
+  const lost = makeHost({
+    state,
+    fetch: async () => {
+      rmSync(path.join(home(B), "config.json"));
+      return Response.json({ orgs: [org(A, MA), org(B, MB)] });
+    },
+  });
+  expect(await lost.host.once()).toEqual({ status: "unreachable", homes: [], gone: [] });
+});
+
 test("once: says why it wrote nothing", async () => {
   const { host, server } = makeHost({ exec: false });
+  server.answer([]);
+  expect(await host.once()).toEqual({ status: "on", homes: [], gone: [] });
+  server.answer([org(A, MA)]);
+  expect(await host.once()).toEqual({ status: "no_token", homes: [], gone: [] });
   server.answer(404);
   expect(await host.once()).toEqual({ status: "off", homes: [], gone: [] });
   server.answer(401);

@@ -87,6 +87,7 @@ describe("what thinks, in one sentence", () => {
   test("an agent's line names the computer only beside another; the maker's mark stays, the API is its model's label", () => {
     expect(brainLine(t, { kind: "claude_code", model: "Sonnet", computer: "MacBook" }, "", { owner: "João" })).toEqual({
       text: "Sonnet pelo plano do Claude",
+      short: "Sonnet",
       kind: "claude_code",
       mark: "claude_code",
     });
@@ -99,14 +100,24 @@ describe("what thinks, in one sentence", () => {
         { kind: "claude_code", model: "DeepSeek V4.1 Flash", provider: "opencode", computer: "MacBook" },
         "",
       ),
-    ).toEqual({ text: "DeepSeek V4.1 Flash pelo OpenCode Go", kind: "claude_code", mark: "opencode" });
-    expect(brainLine(t, { kind: "codex", model: "auto" }, "").text).toBe("Plano do ChatGPT");
+    ).toEqual({
+      text: "DeepSeek V4.1 Flash pelo OpenCode Go",
+      short: "DeepSeek V4.1 Flash",
+      kind: "claude_code",
+      mark: "opencode",
+    });
+    // The plan alone names no model: nothing shorter to say than the line.
+    expect(brainLine(t, { kind: "codex", model: "auto" }, "")).toMatchObject({ text: "Plano do ChatGPT", short: null });
     const two = [{ brain: { computer: "MacBook" } }, { brain: { computer: "Servidor" } }];
-    expect(brainLine(t, { kind: "claude_code", model: "Sonnet", computer: "MacBook" }, "", { agents: two }).text).toBe(
-      "Sonnet pelo plano do Claude no MacBook",
-    );
+    expect(
+      brainLine(t, { kind: "claude_code", model: "Sonnet", computer: "MacBook" }, "", { agents: two }),
+    ).toMatchObject({
+      text: "Sonnet pelo plano do Claude no MacBook",
+      short: "Sonnet",
+    });
     expect(brainLine(t, { kind: "model", model: null }, "Claude Sonnet 5.5")).toEqual({
       text: "Claude Sonnet 5.5",
+      short: null,
       kind: "agent",
       mark: null,
     });
@@ -336,6 +347,25 @@ describe("Velocidade (ADR 0149)", () => {
     ];
     expect(effortLevelsOf("antigravity", "gemini-4-neon-xhigh")).toEqual([]);
     expect(effortLevelsFor("antigravity", "gemini-4-neon-xhigh", agyXhigh)).toEqual([]);
+    // So does a Codex model; one its computer lists no levels for stops at high.
+    const codex = [
+      {
+        kind: "codex" as const,
+        models: [
+          {
+            value: "gpt-6.2-sol",
+            label: "GPT-6.2 Sol",
+            modelId: "gpt-6.2-sol",
+            efforts: ["high" as const, "xhigh" as const, "max" as const],
+          },
+          { value: "gpt-9", label: "GPT-9" },
+        ],
+        defaultModel: "gpt-6.2-sol",
+      },
+    ];
+    expect(effortLevelsFor("codex", "gpt-6.2-sol", codex)).toEqual(["high", "xhigh", "max"]);
+    expect(effortLevelsFor("codex", null, codex)).toEqual(["high", "xhigh", "max"]);
+    expect(effortLevelsFor("codex", "gpt-9", codex)).toEqual(["low", "medium", "high"]);
     expect(shownEffort("max", ["low", "medium", "high"])).toBe("high");
     expect(shownEffort("xhigh", ["low", "medium", "high", "xhigh", "max"])).toBe("xhigh");
     expect(shownEffort("medium", ["low", "high", "max"])).toBe("low");

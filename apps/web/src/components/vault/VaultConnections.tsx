@@ -297,6 +297,11 @@ function ConnectionRow({
         {c.status === "error" && (
           <span className="small vlt-conn__fix">{t(`vault.connections.fix.${errorKey(c.errorCode)}`)}</span>
         )}
+        {c.leftOut && (
+          <span className="small vlt-conn__fix">
+            {t(`vault.connections.leftOut.${c.leftOut.reason}`, { count: c.leftOut.count, name: c.name })}
+          </span>
+        )}
         {vaultNoAgents(c.access) ? (
           <span className="connected-row__who vlt-conn__none small muted">
             {t("vault.connections.noAgents")}
@@ -335,15 +340,10 @@ function ConnectionRow({
                 {t("vault.connections.syncNow")}
               </Button>
             )}
-            <Button
-              size="sm"
-              variant="ghost"
-              aria-label={t("vault.connections.accessTitle", { label: c.label })}
-              onClick={onAccess}
-            >
-              {t("vault.connections.access")}
-            </Button>
             <MoreMenu label={t("vault.connections.actionsName", { name: c.name })}>
+              <MenuItem icon="audiencePeople" onSelect={onAccess}>
+                {t("vault.connections.access")}
+              </MenuItem>
               <MenuItem icon="refresh" onSelect={onReconnect}>
                 {t("vault.connections.reconnect")}
               </MenuItem>

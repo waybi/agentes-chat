@@ -30,10 +30,6 @@ export function toolbar() {
   display("windowfocus", win);
   display("key", "--clearmodifiers", "ctrl+shift+y");
 }
-/** Move focus through the address bar to dismiss Chromium's download bubble before the site prompt. */
-export function dismissDownload() {
-  display("key", "--clearmodifiers", "ctrl+l", "Escape");
-}
 
 export async function allowHost() {
   // Chrome focuses Deny when a site grant is requested. Only the loopback fixtures ask in this test.
@@ -41,12 +37,15 @@ export async function allowHost() {
   display("key", "--clearmodifiers", "Tab", "Return");
 }
 
-/** Playwright exposes the website but does not list a native side panel as a Page. Attach to that Chromium target. */
-export async function sidePanel(ctx: BrowserContext, page: Page) {
+/**
+ * Playwright exposes the website but does not list a native side panel as a Page. Attach to that Chromium target.
+ * `open` is what opens it: the toolbar, or a button on a page of the app.
+ */
+export async function sidePanel(ctx: BrowserContext, page: Page, open: () => unknown = toolbar) {
   const sw = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent("serviceworker", { timeout: 6000 }));
   const url = new URL("panel.html", sw.url()).href;
   const c = await ctx.newCDPSession(page);
-  toolbar();
+  await open();
   const panel = await until(
     async () => (await c.send("Target.getTargets")).targetInfos.find((t) => t.url === url),
     "extension side panel",

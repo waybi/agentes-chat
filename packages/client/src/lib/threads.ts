@@ -1,5 +1,6 @@
 import type { ApiClient } from "../api/client";
 import type { ActiveRun, Message, ThreadInfo, ThreadStartMeta } from "../api/types";
+import type { CodingTask } from "../code/coding";
 import { clockHour } from "./format";
 import { namedMentions, plainLine } from "./markdown";
 
@@ -169,14 +170,20 @@ function conciseExcerptTitle(text: string, max = 56): string {
  * A thread's name: its title, else its first message in plain words. When an untitled background-moved thread only has
  * generic `work_auto_moved` boilerplate as its root text, falls back to a concise excerpt from its latest non-empty
  * message (or empty string so callers can render a clean fallback label instead of boilerplate).
- * With `nameOf`, its mentions by the names they stand for, as the message shows them ("@Ada", not "@ada").
+ * With `nameOf`, its mentions by the names they stand for, as the message shows them ("@Ada", not "@ada"). `gone`: what
+ * says that the first message was deleted, in the reader's language (the server says it in English).
  */
 export const threadTitle = (
-  t: Pick<ThreadInfo, "title" | "rootText"> & Partial<Pick<ThreadInfo, "lastMessage" | "replyCount">>,
+  t: Pick<ThreadInfo, "title" | "rootText" | "rootDeleted"> &
+    Partial<Pick<ThreadInfo, "lastMessage" | "replyCount">>,
   nameOf?: (handle: string) => string | null | undefined,
+  gone?: string,
+) => {
+  nameOf?: (handle: string) => string | null | undefined,
+  gone?: string,
 ) => {
   const explicit = t.title?.trim();
-  let title = explicit || "";
+  let title = explicit || (t.rootDeleted && gone) || "";
   if (!title) {
     const root = plainLine(t.rootText);
     const rootIsAutoMoved =
@@ -402,18 +409,54 @@ export const hasThreadWork = (t: Pick<ThreadInfo, "working" | "wait">) => t.work
 export const activeRunThreadId = (run: ActiveRun) =>
   run.replyInThread === false && run.threadId === run.triggerMessageId ? null : run.threadId;
 
-/** Stops the agent runs still on in these threads (the chat's "Parar"), before "Parar e fechar" closes them. */
+const finished = (state: CodingTask["state"] | undefined) =>
+  state === "completed" || state === "failed" || state === "stopped";
+
+/** Only for an explicit stop. A coding session can outlive its agent run. Close or archive only after both ended. */
 export async function stopThreadWork(
-  api: { agents: Pick<ApiClient["agents"], "activeRuns" | "cancelRun"> },
+  api: {
+    agents: Pick<ApiClient["agents"], "activeRuns" | "cancelRun">;
+    code: Pick<ApiClient["code"], "conversationTasks" | "act">;
+  },
   orgId: string,
   threads: Pick<ThreadInfo, "id" | "channelId" | "working" | "wait">[],
-) {
+): Promise<boolean> {
+  const channels = new Map<string, Set<string>>();
   for (const thread of threads.filter(hasThreadWork)) {
-    const runs = (await api.agents.activeRuns(orgId, thread.channelId).catch(() => null)) ?? [];
-    await Promise.all(
-      runs
-        .filter((r) => activeRunThreadId(r) === thread.id)
-        .map((r) => api.agents.cancelRun(orgId, r.runId).catch(() => undefined)),
-    );
+    const selected = channels.get(thread.channelId) ?? new Set<string>();
+    selected.add(thread.id);
+    channels.set(thread.channelId, selected);
+  }
+  const runs = new Set<string>();
+  const tasks = new Map<string, string>();
+  try {
+    for (const [channelId, selected] of channels) {
+      const [active, coding] = await Promise.all([
+        api.agents.activeRuns(orgId, channelId),
+        api.code.conversationTasks(orgId, channelId),
+      ]);
+      if (!active) return false;
+      for (const run of active) {
+        const root = activeRunThreadId(run);
+        if (run.channelId === channelId && root && selected.has(root)) runs.add(run.runId);
+      }
+      for (const task of coding) {
+        if (!task.threadId || !selected.has(task.threadId) || finished(task.state)) continue;
+        // No remote handle yet, or an older server that cannot confirm its state.
+        if (!task.state || task.state === "starting") return false;
+        tasks.set(task.id, task.threadId);
+      }
+    }
+    const stops = await Promise.allSettled([
+      ...Array.from(runs, (id) => api.agents.cancelRun(orgId, id)),
+      ...Array.from(tasks, async ([id, threadId]) => {
+        const result = await api.code.act(orgId, id, { action: "stop" });
+        // An interrupt can be pending or race the final answer.
+        return result.id === id && result.threadId === threadId && finished(result.state);
+      }),
+    ]);
+    return stops.every((stop) => stop.status === "fulfilled" && stop.value !== false);
+  } catch {
+    return false;
   }
 }

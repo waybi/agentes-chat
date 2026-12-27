@@ -1,4 +1,5 @@
 import { EVERYONE_WORDS } from "@agenteschat/i18n/everyone";
+import { HANDLE_END } from "@agenteschat/tokens/handle-end";
 
 /**
  * The parsing half of a small, safe Markdown renderer for chat messages and
@@ -12,8 +13,11 @@ export type MdBlock =
   | { type: "heading"; level: number; text: string }
   | { type: "paragraph"; text: string }
   | { type: "code"; lang: string; text: string }
-  /** `start`: an ordered list's first number when it isn't 1 ("3. c" goes on as 3). */
-  | { type: "list"; ordered: boolean; start?: number; items: string[] }
+  /**
+   * `start`: an ordered list's first number when it isn't 1 ("3. c" goes on as 3). `nest`, only when an item is
+   * indented under another: each item's depth (0 at the list's own) and whether its own marker is a number.
+   */
+  | { type: "list"; ordered: boolean; start?: number; items: string[]; nest?: ListNest[] }
   | { type: "quote"; text: string; lines: string[] }
   | { type: "embed"; target: string }
   | { type: "rule" }
@@ -21,19 +25,39 @@ export type MdBlock =
   /** Collapsed until opened (`detailsAt`): `body` is Markdown of its own. */
   | { type: "details"; summary: string; body: string };
 
+/** Where a list item sits in a nested list (`nest` on a list block). */
+export type ListNest = { level: number; ordered: boolean; start?: number };
+
+/** A line's indent in columns, a tab as four. */
+export const indentOf = (line: string) => (/^[ \t]*/.exec(line)?.[0] ?? "").replace(/\t/g, "    ").length;
+
+/**
+ * A list item's depth from its indent, given the indents of the levels open above it (`open`, updated in place): two
+ * columns past its parent's nest it, as "- " and "1. " are wide; less goes back to the level it reaches.
+ */
+export function nestLevel(indent: number, open: number[]): number {
+  while (open.length > 1 && indent < (open[open.length - 1] as number)) open.pop();
+  const top = open[open.length - 1];
+  if (top === undefined || indent >= top + 2) open.push(indent);
+  return open.length - 1;
+}
+
 /** A column's alignment: from the separator (`:---`, `:---:`, `---:`), else right when every cell is a number. */
 export type TableAlign = "left" | "center" | "right";
 
 const LIST = /^\s*([-*+]|\d+[.)])\s+(.*)$/;
-const splitRow = (line: string) =>
+/** A table line's cells. `\|` is a pipe in a cell, not the cell's end. */
+export const splitRow = (line: string) =>
   line
     .trim()
-    .replace(/^\||\|$/g, "")
-    .split("|")
-    .map((c) => c.trim());
-const TABLE_RULE = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
-// "429", "-17,2%", "~6,7%", "R$ 1.200", "$3.5k": numbers as people write them in a table.
-const NUMERIC = /^[~≈<>+-]?\s*(R\$|US\$|\$|€)?\s*[+-]?\d[\d.,\s]*(%|k|mil|mi|x)?$/i;
+    .replace(/^\||(?<!\\)\|$/g, "")
+    .split(/(?<!\\)\|/)
+    .map((c) => c.trim().replaceAll("\\|", "|"));
+/** Tested on the trimmed line: a `\s*` at each end beside another reads a long blank run quadratically. */
+const TABLE_RULE = /^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?$/;
+// "429", "-17,2%", "~6,7%", "R$ 1.200", "$3.5k": numbers as people write them in a table. The spaces before the
+// currency belong to it, so a long blank run isn't read once per way to split it.
+const NUMERIC = /^[~≈<>+-]?(?:\s*(R\$|US\$|\$|€))?\s*[+-]?\d[\d.,\s]*(%|k|mil|mi|x)?$/i;
 
 /**
  * A GFM table starting at `lines[i]` (a row with pipes, then the `|---|` rule), or null. Shared by the
@@ -45,7 +69,7 @@ export function tableAt(
 ): { table: Extract<MdBlock, { type: "table" }>; next: number } | null {
   const line = lines[i] ?? "";
   const rule = lines[i + 1] ?? "";
-  if (!line.includes("|") || !TABLE_RULE.test(rule)) return null;
+  if (!line.includes("|") || !TABLE_RULE.test(rule.trim())) return null;
   const header = splitRow(line);
   const marks = splitRow(rule);
   const rows: string[][] = [];
@@ -63,12 +87,32 @@ export function tableAt(
   return { table: { type: "table", header, rows, align }, next: j };
 }
 
-/** `<details>`, an optional `<summary>…</summary>`, then the start of the body, all on the line that opens it. */
-export const DETAILS_OPEN = /^\s*<details>\s*(?:<summary>(.*?)<\/summary>)?(.*)$/i;
-const SUMMARY = /^\s*<summary>(.*?)<\/summary>(.*)$/i;
+/**
+ * `<details>`, an optional `<summary>…</summary>`, then the start of the body, all on the line that opens it. The body
+ * takes whatever is left: a `.` stops at a line separator, and going back over the spaces before it takes time
+ * quadratic in a long line.
+ */
+export const DETAILS_OPEN = /^\s*<details>\s*(?:<summary>(.*?)<\/summary>)?([\s\S]*)$/i;
+const SUMMARY = /^\s*<summary>(.*?)<\/summary>(.*)/i;
 /** `</details>` ends the line that closes the block, after the body's last words or on its own. */
 export const DETAILS_CLOSE = /<\/details>\s*$/i;
 const FENCE = /^\s*```/;
+
+/**
+ * A `#` heading line's level and title, without the `#`s and spaces that may close it (`## Title ##` → "Title"), or
+ * null. Ones right after a word are its own ("C#"). Read by index past the opening `#`s: a lazy title followed by
+ * `\s*#*\s*$` takes time cubic in a long line.
+ */
+export function headingOf(line: string): { level: number; title: string } | null {
+  const level = /^#{1,6}(?=\s)/.exec(line)?.[0].length;
+  if (!level) return null;
+  const title = line.slice(level).trim();
+  if (/[\n\r\u2028\u2029]/.test(title)) return null;
+  let end = title.length;
+  while (end > 0 && title[end - 1] === "#") end--;
+  if (/\S/.test(title[end - 1] ?? " ")) end = title.length;
+  return { level, title: title.slice(0, end).trimEnd() };
+}
 
 /**
  * A collapsed block starting at `lines[i]`, written as HTML's `<details>` (ADR 0147: agents put what only some want
@@ -120,8 +164,11 @@ export function detailsAt(
   return done(lines.length);
 }
 
-/** A block and the source lines it came from (`[first, end)`), for an editor that keeps untouched blocks as written. */
-export type MdRangedBlock = MdBlock & { range: [number, number] };
+/**
+ * A block and the source lines it came from (`[first, end)`), for an editor that keeps untouched blocks as written; a
+ * list's also the line each item starts on (`itemLines`).
+ */
+export type MdRangedBlock = MdBlock & { range: [number, number]; itemLines?: number[] };
 
 /** `details`: `<details>` blocks become `details` (`detailsAt`) instead of text; off for editors that keep the source. */
 type ParseOptions = { breaks?: boolean; details?: boolean };
@@ -134,8 +181,8 @@ export function parseMarkdown(source: string, options: ParseOptions & { ranges?:
   let i = 0;
   let start = 0;
   // Each block is pushed once its lines are read (`i` is past them).
-  const push = (b: MdBlock) => {
-    const ranged: MdRangedBlock = { ...b, range: [start, i] };
+  const push = (b: MdBlock, itemLines?: number[]) => {
+    const ranged: MdRangedBlock = { ...b, range: [start, i], ...(itemLines && { itemLines }) };
     out.push(options.ranges ? ranged : b);
   };
   while (i < lines.length) {
@@ -155,10 +202,10 @@ export function parseMarkdown(source: string, options: ParseOptions & { ranges?:
       i++;
       continue;
     }
-    const heading = line.match(/^(#{1,6})\s+(.*?)\s*#*\s*$/);
+    const heading = headingOf(line);
     if (heading) {
       i++;
-      push({ type: "heading", level: (heading[1] as string).length, text: heading[2] ?? "" });
+      push({ type: "heading", level: heading.level, text: heading.title });
       continue;
     }
     if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) {
@@ -196,12 +243,23 @@ export function parseMarkdown(source: string, options: ParseOptions & { ranges?:
     if (item) {
       const ordered = /\d/.test(item[1] as string);
       const items: string[] = [];
+      const nest: ListNest[] = [];
+      const itemLines: number[] = [];
+      const open: number[] = [];
+      // An item indented under another nests, whatever its marker; one at the list's own depth goes on only as its kind.
+      const nests = (l: string) => open.length > 0 && indentOf(l) >= (open[0] as number) + 2;
       while (i < lines.length) {
-        const m = (lines[i] as string).match(LIST);
-        if (m && /\d/.test(m[1] as string) === ordered) {
+        const l = lines[i] as string;
+        const m = l.match(LIST);
+        if (m && (nests(l) || /\d/.test(m[1] as string) === ordered)) {
+          const level = nestLevel(indentOf(l), open);
+          const numbered = /\d/.test(m[1] as string);
+          const start = numbered && level > (nest.at(-1)?.level ?? 0) ? Number.parseInt(m[1] as string, 10) : 1;
+          nest.push({ level, ordered: numbered, ...(start !== 1 && { start }) });
+          itemLines.push(i);
           items.push(m[2] ?? "");
           i++;
-        } else if (items.length && /^\s{2,}\S/.test(lines[i] as string)) {
+        } else if (items.length && /^\s{2,}\S/.test(l)) {
           items[items.length - 1] += `${join}${(lines[i++] as string).trim()}`;
         } else if (!(lines[i] as string).trim()) {
           // A loose list: blank lines between its items (or before an item's indented detail) keep it one list,
@@ -212,13 +270,22 @@ export function parseMarkdown(source: string, options: ParseOptions & { ranges?:
           const l = lines[next] ?? "";
           const after = l.match(LIST);
           const detail = /^\s{2,}\S/.test(l) && !/^\s*(```|>)/.test(l) && !tableAt(lines, next);
-          const goesOn = after ? /\d/.test(after[1] as string) === ordered : detail;
+          const goesOn = after ? nests(l) || /\d/.test(after[1] as string) === ordered : detail;
           if (!goesOn) break;
           i = next;
         } else break;
       }
       const first = ordered ? Number.parseInt(item[1] as string, 10) : 1;
-      push({ type: "list", ordered, ...(first !== 1 && { start: first }), items });
+      push(
+        {
+          type: "list",
+          ordered,
+          ...(first !== 1 && { start: first }),
+          items,
+          ...(nest.some((n) => n.level > 0) && { nest }),
+        },
+        itemLines,
+      );
       continue;
     }
     const para: string[] = [];
@@ -243,17 +310,34 @@ export function parseMarkdown(source: string, options: ParseOptions & { ranges?:
   return out;
 }
 
+/** A list item that is a task: its box (" " open, "x" done) and its words. */
+export const TASK_ITEM = /^\[( |x|X)\]\s+([\s\S]*)$/;
+
+/**
+ * The source line of each task box ("- [ ] …") the text draws, in the order it draws them: the ones in its lists, not
+ * those inside a `<details>` (drawn by a text of their own). The line is what ticks it (`toggleTask` in the wiki's lib).
+ */
+export function taskLines(source: string): number[] {
+  const out: number[] = [];
+  for (const b of parseMarkdown(source, { ranges: true, details: true })) {
+    if (b.type !== "list") continue;
+    for (const [j, item] of b.items.entries()) if (TASK_ITEM.test(item)) out.push(b.itemLines?.[j] ?? -1);
+  }
+  return out;
+}
+
 // Code, bold, italic (not inside words, so `snake_case` and URLs stay as typed), links, bare URLs,
-// wiki links, ~~strikethrough~~.
+// wiki links, ~~strikethrough~~. A link's words and address are bounded so that a run of "[" nothing closes doesn't
+// read the rest of the text from each one; an embedded picture's address has none, since nothing in it starts another.
 export const INLINE =
-  /(`[^`]+`)|(\*\*[^*]+?\*\*|__[^_]+?__)|((?<![\w*])\*[^*\s][^*]*?\*(?![\w*])|(?<![\w_])_[^_\s][^_]*?_(?![\w_]))|(\[[^\]]+\]\([^)\s]+\))|(https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"])|(\[\[[^[\]\n]+\]\])|(~~[^~\s](?:[^~]*?[^~\s])?~~)/;
+  /(`[^`]+`)|(\*\*[^*]+?\*\*|__[^_]+?__)|((?<![\w*])\*[^*\s][^*]*?\*(?![\w*])|(?<![\w_])_[^_\s][^_]*?_(?![\w_]))|(\[[^\]]{1,1000}\]\([^)\s]{1,4000}\)|\[[^[\]]{1,1000}\]\(data:image\/[\w.+-]{1,40};base64,[\w+/=]+\))|(https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"])|(\[\[[^[\]\n]+\]\])|(~~[^~\s](?:[^~]*?[^~\s])?~~)/;
 export const SAFE_URL = /^(https?:|mailto:)/i;
 
 /**
  * A short line's `code` and **bold** spans in order, the rest as typed (a task's title, an option's label): only the
- * marks such a line carries, never a link or a mention that would take the press of what it sits in. Each of `plain`
- * (a name someone typed, put in the line) stays as typed: its backticks and asterisks neither mark it nor pair with the
- * line's own.
+ * marks such a line carries, never a link or a mention that would take the press of what it sits in. Code inside bold
+ * is code. Each of `plain` (a name someone typed, put in the line) stays as typed: its backticks and asterisks neither
+ * mark it nor pair with the line's own.
  */
 export function codeAndBoldParts(
   text: string,
@@ -272,12 +356,13 @@ export function codeAndBoldParts(
   return text
     .split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/g)
     .filter(Boolean)
-    .map((part) =>
-      part.length > 2 && part.startsWith("`") && part.endsWith("`")
-        ? { text: part.slice(1, -1), mark: "code" as const }
-        : part.length > 4 && part.startsWith("**") && part.endsWith("**")
-          ? { text: part.slice(2, -2), mark: "bold" as const }
-          : { text: part },
+    .flatMap(
+      (part): ReturnType<typeof codeAndBoldParts> =>
+        part.length > 2 && part.startsWith("`") && part.endsWith("`")
+          ? [{ text: part.slice(1, -1), mark: "code" }]
+          : part.length > 4 && part.startsWith("**") && part.endsWith("**")
+            ? codeAndBoldParts(part.slice(2, -2)).map((p) => ({ mark: "bold", ...p }))
+            : [{ text: part }],
     );
 }
 
@@ -288,7 +373,7 @@ const OTHER_SCRIPT_EVERYONE = EVERYONE_WORDS.filter((w) => !/^[a-z0-9_-]+$/.test
  * script (`@全員`), as the backend reads it (`mentionsEveryone`).
  */
 export const MENTION = new RegExp(
-  `(^|[^\\w@.])@([a-zA-Z0-9][a-zA-Z0-9_-]{1,31}(?![\\w@-])|(?:${OTHER_SCRIPT_EVERYONE.join("|")})(?![\\p{L}\\p{N}_@-]))`,
+  `(^|[^\\w@.])@([a-zA-Z0-9][a-zA-Z0-9_-]{1,31}${HANDLE_END}|(?:${OTHER_SCRIPT_EVERYONE.join("|")})(?![\\p{L}\\p{N}_@-]))`,
   "giu",
 );
 
@@ -345,9 +430,13 @@ export function wikiLinksIn(text: string): string[] {
   return out;
 }
 
-/** An internal id in a text, after the word naming its kind when one does ("artifact 0193…", "id=0193…"). */
+/**
+ * An internal id in a text, after the word naming its kind when one does ("artifact 0193…", "id=0193…"). The spaces
+ * around the `:` are one alternation, not `\s*[:=]?\s*`: two optional runs side by side read a long blank run
+ * quadratically.
+ */
 const INTERNAL_ID =
-  /(\b(?:artifact|artefato|id)[ _]?(?:id)?\s*[:=]?\s*)?\b([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/gi;
+  /(\b(?:artifact|artefato|id)[ _]?(?:id)?(?:\s*[:=]\s*|\s*))?\b([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/gi;
 
 export interface InternalId {
   at: number;
@@ -438,10 +527,11 @@ export function plainLines(source: string): string[] {
 const rowCells = (line: string) => splitRow(line).filter((cell) => cell && !/^:?-+:?$/.test(cell));
 
 /**
- * Marks left unpaired where a text was cut, and the tags of a collapsed block. `**` between spaces is a word ("2 ** 3").
+ * Marks left unpaired where a text was cut, the tags of a collapsed block, and the envelope outside content reaches an
+ * agent in (`untrustedBlock` in the engine), cut or whole. `**` between spaces is a word ("2 ** 3").
  */
 const looseMarks = (text: string) =>
-  text.replace(/(?<=\S)(?:\*\*|~~)|(?:\*\*|~~)(?=\S)|`|<\/?(?:details|summary)>/gi, "");
+  text.replace(/(?<=\S)(?:\*\*|~~)|(?:\*\*|~~)(?=\S)|`|<\/?(?:details|summary)>|<\/?external_data\b[^>]*>?/gi, "");
 
 const plainProse = (text: string) =>
   looseMarks(

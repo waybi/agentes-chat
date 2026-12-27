@@ -24,7 +24,8 @@ export const mobileEn = {
     social: {
       failed: "Couldn't sign you in right now. Try again.",
       unfinished: "Sign-in didn't finish. Try again or use your email.",
-      scanLead: "On a computer where you're signed in, open Your account › Open on another device › Phone.",
+      scanLead:
+        "On a computer where you're signed in, click your name and choose Open on another device\u00a0›\u00a0Phone.",
     },
     errors: {
       network: "No connection. Check the internet and try again.",
@@ -37,10 +38,10 @@ export const mobileEn = {
       email: "What's your email?",
       /** Under "What's your email?" on a server the app runs (owner key): its owner's way in, the QR its computer shows. */
       ownerElsewhere:
-        "Set up this server on your computer? Open agentes.chat there, go to Your account\u00a0›\u00a0Open on another device\u00a0›\u00a0Phone, and scan the code.",
+        "Set up this server on your computer? There, click your name and choose Open on another device\u00a0›\u00a0Phone, then scan the code.",
       /** An account with no password on a server that sends no email: the QR another device of theirs shows. */
       noPasswordScan:
-        "On a device where you're signed in, open Your account\u00a0›\u00a0Open on another device\u00a0›\u00a0Phone, and scan the code.",
+        "On a computer where you're signed in, click your name and choose Open on another device\u00a0›\u00a0Phone, then scan the code.",
       /** Criar conta: the same question, for a new account. */
       emailUp: "Create your account",
       emailUpLead: "Start with your email.",
@@ -78,6 +79,12 @@ export const mobileEn = {
       menuGetSub: "On your computer or on a server",
       now: "Now on {{host}}",
       invalid: "Check the address, something like agentes.example.com.",
+      /** A plain http address: the store app reaches servers over https only. */
+      needsHttps:
+        "The app only connects over https, and {{host}} is plain http. Turn on HTTPS on the server (the setup does it with Tailscale), then type the https:// address it shows or scan its QR code.",
+      /** A typed address on the local network that no https answered. */
+      localNoHttps:
+        "We can't reach {{host}} over https. The app only connects over https: turn on HTTPS on the server (the setup does it with Tailscale), then use the https:// address it shows.",
       unreachable: "We can't reach {{host}}. Check the address and your connection, and try again.",
       unreachableTailscale:
         "We can't reach {{host}}. It's on Tailscale: open the Tailscale app, connect and try again. Connected already? The computer it runs on may be asleep, or its app closed.",
@@ -114,6 +121,9 @@ export const mobileEn = {
       /** Under the camera: the address, for whoever has no code to scan. */
       typeAddress: "Type the address",
       notOurs: "This QR code isn't from an agentes.chat server.",
+      /** The code of a server set up without HTTPS. */
+      needsHttps:
+        "This code opens {{host}} over plain http. The app only connects over https: turn on HTTPS on the server and scan its new code.",
       cameraTitle: "Use the camera",
       cameraText: "It's only used to read the QR code.",
       allow: "Allow camera",
@@ -181,10 +191,6 @@ export const mobileEn = {
   },
   search: {
     placeholder: "Search",
-  },
-  picker: {
-    /** A picker's search found none of its options. */
-    none: "Nothing matches “{{text}}”.",
   },
 };
 

@@ -1,11 +1,18 @@
 import { createHash } from "node:crypto";
-import { isFeminineName } from "@agenteschat/i18n/format";
+import { clockHour, isFeminineName } from "@agenteschat/i18n/format";
 import { type AppLocale, localeInfo } from "@agenteschat/i18n/locale";
+
+export { textOfBytes } from "@agenteschat/tokens/files";
+
 /**
  * At most `max` UTF-16 units of `text`, never half of a pair (an emoji) at the end: Postgres refuses jsonb that
  * holds a lone surrogate.
  */
 export const cutText = (text: string, max: number) => text.slice(0, max).replace(/[\uD800-\uDBFF]$/, "");
+
+/** `cutText` for an item in a prompt that opens whole by its id: the cut says how, never passing for the whole. */
+export const cutExpandable = (text: string, max: number) =>
+  text.length > max ? `${cutText(text, max)}… [more with expand]` : text;
 
 /** `cutText` for text people read: a cut ends in "…", never passing for the whole. */
 export const cutMarked = (text: string, max: number) => (text.length > max ? `${cutText(text, max - 1)}…` : text);
@@ -51,6 +58,21 @@ export const plainWords = (s: string) =>
     .trim();
 
 /**
+ * Whether `text` holds `quote` as whole sentences or lines of its own, in a row, as `plainWords` compares them: never as
+ * part of one, which may say the opposite ("don't call me"). A `@name` a line opens with may be left out.
+ */
+export function quotesWhole(text: string, quote: string): boolean {
+  // A match starts only where a run of marks does: tried from each mark of a long run, it takes quadratic time.
+  const sentences = (s: string) =>
+    s
+      .split(/(?<![.!?…])[.!?…]+["'”’»)\]]*(?=\s|$)|[。！？\n]/u)
+      .map((part) => plainWords(part.replace(/^[\s"'“‘«]*(?:@[\p{L}\p{N}_.-]+[\s,:]*)+/u, "")))
+      .filter(Boolean);
+  const said = sentences(quote);
+  return said.join("").length > 2 && `\n${sentences(text).join("\n")}\n`.includes(`\n${said.join("\n")}\n`);
+}
+
+/**
  * `text` without the lines that only say again what a card shows: a line that is one of `shown` (a question, its
  * choices) as `plainWords` compares them, or that holds the first of them (the question) whole, as whole words (a
  * question "Ok?" never takes a line saying "look").
@@ -87,6 +109,15 @@ export const genderLine = (name: string) =>
     ? `In languages with grammatical gender you are feminine ("a ${name}", "ela", "pronta").`
     : `In languages with grammatical gender you are masculine ("o ${name}", "ele", "pronto").`;
 
+/** "13 min ago", "2 h ago", "3 days ago". */
+export function ago(at: Date, now = Date.now()) {
+  const minutes = Math.max(0, Math.round((now - at.getTime()) / 60_000));
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) return `${hours} h ago`;
+  return `${Math.round(hours / 24)} days ago`;
+}
+
 /** "in 3 h", "in 2 days": how soon `at` comes, for the English the agents read. */
 export function fromNow(at: Date, now = Date.now()) {
   const minutes = Math.max(1, Math.round((at.getTime() - now) / 60_000));
@@ -95,8 +126,30 @@ export function fromNow(at: Date, now = Date.now()) {
   return hours < 48 ? `in ${hours} h` : `in ${Math.round(hours / 24)} days`;
 }
 
+/**
+ * "16:24", or "3 Jan at 16:24" when `at` is 20 hours away or more, in `timeZone` (an unknown zone throws), for the
+ * English the agents read.
+ */
+export function untilClock(at: Date, now: Date, timeZone = "UTC") {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    ...(at.getTime() - now.getTime() < 20 * 3600_000 ? {} : { day: "numeric", month: "short" }),
+  }).format(at);
+}
+
 /** "1 file", "3 files", for the English the agents read. */
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** A length of time in its largest whole unit: "7 days", "24 hours", "90 minutes". */
+export const minutesInWords = (minutes: number) =>
+  minutes > 1440 && minutes % 1440 === 0
+    ? plural(minutes / 1440, "day")
+    : minutes % 60 === 0
+      ? plural(minutes / 60, "hour")
+      : plural(minutes, "minute");
 
 /** "Ana, Bia and Caio", for the English the agents read. */
 export const andList = (xs: string[]) =>
@@ -112,6 +165,42 @@ export const firstOf = (items: string[], max: number) =>
  */
 export const hasQuestionMark = (text: string) => /[?？؟¿]/.test(text);
 
+/** Words of four letters or more, lowercased: what two paragraphs that say the same thing share. */
+const longWords = (text: string) => new Set(text.toLowerCase().match(/\p{L}[\p{L}\p{N}'’-]{3,}/gu) ?? []);
+
+/** The label a paragraph opens with ("Current:", "**After:**", "Option B:"), lowercased; none for plain prose. */
+const labelOf = (paragraph: string) =>
+  paragraph
+    .match(/^\s*(?:\*\*|__)?([\p{L}\p{N}][\p{L}\p{N} '’-]{0,30}?)(?:\*\*|__)?\s*:(?:\*\*|__)?\s/u)?.[1]
+    ?.toLowerCase();
+
+/**
+ * A reply that says the same thing twice: a computer brain's turn joins what it wrote before a call with what it wrote
+ * after, and after the call it often restates the first in full. A prose paragraph and the next one, at least as long,
+ * that share nearly all their words both ways are one said twice: the earlier is dropped. Both ways, so parallel
+ * paragraphs (two environments, two options written alike) both stay. A labeled paragraph whose next one doesn't open
+ * with the same label is a pair put side by side on purpose ("Current:" then "Suggested:"), however alike: both stay.
+ * Code is left as it is.
+ */
+export function dropRestated(text: string): string {
+  if (text.includes("```")) return text;
+  const paragraphs = text.split(/\n\s*\n/);
+  if (paragraphs.length < 2) return text;
+  const kept = paragraphs.filter((p, i) => {
+    const next = paragraphs[i + 1];
+    if (!next || next.length < p.length || /^\s*(?:[-*+>|#]|\d+[.)]\s)/.test(p)) return true;
+    const label = labelOf(p);
+    if (label && label !== labelOf(next)) return true;
+    const mine = longWords(p);
+    if (mine.size < 6) return true;
+    const theirs = longWords(next);
+    let shared = 0;
+    for (const w of mine) if (theirs.has(w)) shared++;
+    return shared / mine.size < 0.8 || shared / theirs.size < 0.8;
+  });
+  return kept.length === paragraphs.length ? text : kept.join("\n\n");
+}
+
 /** A person's first name, from their whole name. */
 export const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? "";
 
@@ -121,6 +210,60 @@ export function wordCount(text: string) {
   let n = 0;
   for (const s of WORDS.segment(text)) if (s.isWordLike) n++;
   return n;
+}
+
+/**
+ * Some of each language's commonest words that none of the others here shares, with the spellings people type
+ * without accents: what `writtenLanguage` counts.
+ * ponytail: English, Portuguese, Spanish, French, German and Italian; a text in any other language reads as unclear.
+ */
+const LANGUAGE_WORDS = {
+  en: "the and you that this with have are were would what which there their they them been from your about just only into could should because not but has had can how who when where why here now then than these those some more most still let please thanks yes is it of be we our if or don't it's i'm can't isn't doesn't didn't won't i'll i've that's there's let's we're you're they're",
+  pt: "não nao você voce vocês voces uma com isso isto estão estao também tambem então entao foi são pra aqui ele ela eles elas meu minha nós já tem até depois agora ainda muito pelo pela seu seus suas num numa na nas os ao aos às em lá é fazer feito obrigado obrigada vou vai tá né tô dele dela pode fica ficou assim só olá oi tudo bem hoje ontem amanhã acho estou estava estavam temos tenho ter foram sem nem onde quem pois coisa pessoa pessoas consegui deu",
+  es: "el los las pero muy cuando ahora esto eso ese esa usted ustedes hay fue qué cómo cuál gracias tiene puede hacer también tambien más nosotros nuestro yo estoy tengo están hola bueno pues entonces todavía donde dónde así sus sí aquí allí mucho luego aunque hasta sin ya hemos eres",
+  fr: "des une pas avec pour dans sur vous nous cette sont été très aussi être avoir fait faire merci je elle ils c'est j'ai qu'il n'est et au aux ça oui leur votre notre comme tout rien ici déjà peut chez alors donc cela parce quand après",
+  de: "der die und ist nicht ein eine für auf sie ich wir aber auch noch wie dass sind wird oder haben kann bitte danke den dem zu von nur schon jetzt habe mir mich uns kein keine nach bei dann wenn weil sein werden muss sehr heute",
+  it: "che gli della delle dello nel nella sono anche questo questa questi quello quella più perché grazie molto ancora fatto fare ho hai è siamo ciao allora però tutto tutti essere di sto stato adesso poi proprio sì niente avere voglio bene",
+};
+const LANGUAGE_OF = new Map(
+  Object.entries(LANGUAGE_WORDS).flatMap(([language, words]) => words.split(" ").map((w) => [w, language] as const)),
+);
+
+/** Code and quoted lines, which say nothing of the language a text is written in. */
+const CODE_AND_QUOTES = /```[\s\S]*?```|`[^`\n]*`|^>.*$/gm;
+const QUOTED = /["“”„«»「『][^"“”„«»「『」』\n]*["“”«»」』]/g;
+const OTHER_LETTER = /(?!\p{Script=Latin})\p{L}/gu;
+
+/** Whether `text` holds a letter of any script but Latin. */
+export const hasOtherScript = (text: string) => text.search(OTHER_LETTER) >= 0;
+
+/** Whether `text` is mostly in another script than Latin (Chinese, Russian, Arabic…), what it quotes left out. */
+export function mostlyOtherScript(text: string): boolean {
+  const prose = text.replace(CODE_AND_QUOTES, " ").replace(QUOTED, " ");
+  const other = prose.match(OTHER_LETTER)?.length ?? 0;
+  return other >= 20 && other > 2 * (prose.match(/\p{Script=Latin}/gu)?.length ?? 0);
+}
+
+/**
+ * The language `text` is clearly written in (a key of `LANGUAGE_WORDS`), by the words of its prose: code, quotes,
+ * addresses, paths, mentions and dotted or snake_case names never count. Null when unclear: fewer than four counted
+ * words, or another language with more than a third as many.
+ */
+export function writtenLanguage(text: string): string | null {
+  const prose = text
+    .replace(CODE_AND_QUOTES, " ")
+    .split(/\s+/)
+    .filter((w) => !/[@#/_]|\w[.:]\w/.test(w))
+    .join(" ")
+    .toLowerCase()
+    .replace(/’/g, "'");
+  const hits = new Map<string, number>();
+  for (const word of prose.match(/\p{L}+(?:'\p{L}+)*/gu) ?? []) {
+    const language = LANGUAGE_OF.get(word);
+    if (language) hits.set(language, (hits.get(language) ?? 0) + 1);
+  }
+  const [top, next] = [...hits].sort((a, b) => b[1] - a[1]);
+  return top && top[1] >= 4 && top[1] >= 3 * (next?.[1] ?? 0) ? top[0] : null;
 }
 
 /** `cutText` from the end: the last `max` units, never half of a pair at the start. */
@@ -137,11 +280,21 @@ export function trimEdges(text: string, strip: (c: string) => boolean, edges: "b
   return text.slice(start, end);
 }
 
+const LANGUAGE_NAMES = new Intl.DisplayNames(["en"], { type: "language" });
+
+/** A language's name in English, for a prompt (`pt-BR` → "Brazilian Portuguese"); its code when it has none. */
+export const languageName = (code: string) => LANGUAGE_NAMES.of(code) ?? code;
+
 export const cutTextEnd = (text: string, max: number) =>
   text.slice(Math.max(0, text.length - max)).replace(/^[\uDC00-\uDFFF]/, "");
 
 /** `text` matched literally inside a `RegExp`. */
 export const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** The alert and pull request numbers a text names ("#4120", "PR 77", "alerta 4120", "…/pull/77"), each once. */
+export const numberRefs = (text: string): string[] => [
+  ...new Set([...text.matchAll(/(?:#|\b(?:alerta?s?|prs?|pull)[\s/#:-]*)(\d{2,})\b/gi)].map((m) => m[1] ?? "")),
+];
 
 const foldedUnits = new Map<string, string>();
 /**
@@ -162,6 +315,14 @@ export const foldAccentsInPlace = (text: string) =>
 /** The strings of an untrusted value: its string items when it is an array, else none. */
 export const stringsOf = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+
+/** Every string inside an untrusted value, at any depth. */
+export const stringsIn = (value: unknown): string[] =>
+  typeof value === "string"
+    ? [value]
+    : value && typeof value === "object"
+      ? Object.values(value).flatMap(stringsIn)
+      : [];
 
 /** `value` when it is a whole number from `min` to `max`, else null: a stored hour or weekday that may hold anything. */
 export const wholeIn = (value: unknown, min: number, max: number): number | null =>
@@ -207,26 +368,6 @@ export const pgSafeJson = <T>(value: T): T => {
   return json === undefined ? value : JSON.parse(json);
 };
 
-/**
- * The text of file bytes, or null when they are binary. UTF-8 first; a UTF-16 BOM decodes as UTF-16; otherwise
- * bytes with no NUL and few control characters are Windows-1252 text (an Excel CSV export, a Latin-1 file).
- */
-export function textOfBytes(bytes: Uint8Array): string | null {
-  const bom =
-    bytes[0] === 0xff && bytes[1] === 0xfe ? "utf-16le" : bytes[0] === 0xfe && bytes[1] === 0xff ? "utf-16be" : null;
-  if (bom) return new TextDecoder(bom).decode(bytes, { stream: true });
-  if (bytes.includes(0)) return null;
-  try {
-    // `stream`: a character cut at the end (the read stopped mid-file) is no reason to call it binary.
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes, { stream: true });
-  } catch {
-    let control = 0;
-    for (const b of bytes) if ((b < 0x20 && b !== 0x09 && b !== 0x0a && b !== 0x0d) || b === 0x7f) control++;
-    // ponytail: control-byte share as the binary test; magic bytes would catch a NUL-free binary that passes it.
-    return control > bytes.length / 20 ? null : new TextDecoder("windows-1252").decode(bytes);
-  }
-}
-
 /** A moment as m:ss (h:mm:ss past an hour). */
 export function clockOf(seconds: number): string {
   const s = Math.floor(seconds);
@@ -234,6 +375,12 @@ export function clockOf(seconds: number): string {
   const m = Math.floor((s % 3600) / 60);
   const ss = String(s % 60).padStart(2, "0");
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+}
+
+/** The seconds the first clock like `clockOf`'s in a text says ("4:05", "[1:02:03]", "4:05-4:12"); null: it has none. */
+export function clockSeconds(clock: string): number | null {
+  const parts = /(?:\d+:)?\d+:\d{2}/.exec(clock)?.[0].split(":");
+  return parts ? parts.reduce((total, part) => total * 60 + Number(part), 0) : null;
 }
 
 /** A coordinate as an SVG the server writes holds it: two decimals at most, no trailing zeros. */
@@ -258,10 +405,15 @@ export function dayAndTime(at: Date, timeZone: string, locale: AppLocale) {
   return {
     day: kept(new Intl.DateTimeFormat(tag, { timeZone, dateStyle: "long" }).format(at)),
     time: kept(
-      new Intl.DateTimeFormat(tag, { timeZone, hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(at),
+      new Intl.DateTimeFormat(tag, { timeZone, hour: clockHour(tag), minute: "2-digit", timeZoneName: "short" }).format(
+        at,
+      ),
     ),
   };
 }
+
+/** The start of the UTC day `now` is in: daily limits count from it. */
+export const utcDayStart = (now: Date) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
 
 /** A `YYYY-MM-DD` day from 2000 to 2999 as the ms of its start in UTC, or null when it isn't a real day. */
 export function utcDayMs(day: string) {
@@ -287,6 +439,12 @@ export function getOrMake<K, V>(map: Map<K, V>, key: K, make: () => V): V {
   const made = make();
   map.set(key, made);
   return made;
+}
+
+export function groupBy<T>(rows: readonly T[], key: (row: T) => string) {
+  const groups = new Map<string, T[]>();
+  for (const r of rows) getOrMake(groups, key(r), () => []).push(r);
+  return groups;
 }
 
 /** Letters and digits without accents, as the apps make a handle from a name (`handleFrom` in packages/client). */
@@ -350,6 +508,10 @@ export function tableToCsv(columns: string[], rows: string[][]): string {
  * nothing but brackets is read once, not once per bracket: this runs in the server's own thread on text a model wrote.
  */
 const LINK = /!?\[([^\][]*)\]\(([^)\s]{0,2048})\)/g;
+/** The address of a picture embedded in Markdown (`![Logo](data:image/png;base64,…)`): as long as the picture. */
+const EMBEDDED_PICTURE = /\(data:image\/[\w.+-]{1,40};base64,[\w+/=]+\)/g;
+/** Markdown with each embedded picture's address left out, for what looks for a link's end within bounds. */
+export const withoutEmbedded = (text: string) => text.replace(EMBEDDED_PICTURE, "(-)");
 
 /**
  * Text with nothing an app turns into a link, whatever grammar the app reads it by. Two things hold for what comes
@@ -503,4 +665,39 @@ export function parseNumber(written: string): number | null {
   }
   const value = Number(n);
   return Number.isFinite(value) ? value : null;
+}
+
+/** `text` in pieces of at most `max` as `sizeOf` counts, cut between lines: a line longer than that is a piece alone. */
+export function splitLines(text: string, max: number, sizeOf: (s: string) => number = (s) => s.length): string[] {
+  const pieces: string[][] = [[]];
+  let size = 0;
+  for (const line of text.split("\n")) {
+    const n = sizeOf(line) + 1;
+    if (size > 0 && size + n > max) {
+      pieces.push([]);
+      size = 0;
+    }
+    pieces.at(-1)?.push(line);
+    size += n;
+  }
+  return pieces.map((lines) => lines.join("\n"));
+}
+
+/**
+ * What comes before the first line of only `---` and what comes after it; with no such line, all of it and nothing. A
+ * `---` inside a code block is the code's own.
+ */
+export function splitAtRule(text: string): [string, string] {
+  const line = /^[ \t]*-{3,}[ \t]*$/m.exec(text);
+  if (!line || text.slice(0, line.index).includes("```")) return [text.trim(), ""];
+  return [text.slice(0, line.index).trim(), text.slice(line.index + line[0].length).trim()];
+}
+
+/**
+ * Bytes from base64 as AIs and browsers send it, a `data:` address, lines or the URL-safe alphabet included; null when
+ * it is anything else.
+ */
+export function base64Bytes(text: string): Uint8Array | null {
+  const clean = text.replace(/^data:[^,]{0,200};base64,/, "").replace(/\s+/g, "");
+  return /^[A-Za-z0-9+/_-]*={0,2}$/.test(clean) ? new Uint8Array(Buffer.from(clean, "base64")) : null;
 }

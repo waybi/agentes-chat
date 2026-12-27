@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { listenResumedTopic, orgTopic } from "@agenteschat/adapters";
+import { chatActivityTopic, listenResumedTopic, orgTopic } from "@agenteschat/adapters";
 import { schema } from "@agenteschat/db";
+import { createOrganization, notify, publishUserEvent } from "@agenteschat/engine";
 import { createLogger } from "../src/logger";
 import {
   authorizeSubscription,
@@ -109,6 +110,24 @@ test("on a restart each app's socket closes as going away (1001) and waits a mom
   );
   t.realtime.closeForRestart(() => 0.999);
   expect(await closed).toEqual({ code: 1001, reason: "server restarting; retry-after=3" });
+});
+
+test("with another process ready the apps' sockets close one by one, with no wait asked before they dial again", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId } = await seedOrg(owner);
+  const tabs = [1, 2, 3].map(() => connect(wsUrl(orgId), { origin: ORIGIN, cookie: owner.cookie() }));
+  await Promise.all(tabs.map((tab) => tab.opened));
+  const closed = tabs.map(
+    (tab) =>
+      new Promise<{ code: number; reason: string; at: number }>((resolve) =>
+        tab.ws.addEventListener("close", (e) => resolve({ code: e.code, reason: e.reason, at: performance.now() })),
+      ),
+  );
+  await t.realtime.leaveOneByOne(150);
+  const ends = await Promise.all(closed);
+  for (const end of ends) expect(end).toMatchObject({ code: 1001, reason: "server restarting" });
+  expect(Math.max(...ends.map((e) => e.at)) - Math.min(...ends.map((e) => e.at))).toBeGreaterThan(60);
 });
 
 test("revoked signed cookies cannot open a new realtime socket", async () => {
@@ -349,10 +368,11 @@ test("a channel subscribed while the periodic membership check runs stays subscr
         await Bun.sleep(1);
       await Bun.sleep(5);
     }
+    const before = answers().length;
     c.send({ type: "subscribe", channelId });
-    await Bun.sleep(100);
-    // Nothing refused or dropped: no `error`, and no `unsubscribed` with a reason. The last subscribe is still
-    // answered, so the channel ended up subscribed.
+    const deadline = Date.now() + 5000;
+    while (answers().length === before && Date.now() < deadline) await Bun.sleep(1);
+    // Each subscribe was `subscribed`, each unsubscribe `unsubscribed` (no reason): nothing refused or dropped.
     expect(answers().filter((f) => f.type === "error" || f.reason)).toEqual([]);
     expect(answers().at(-1)).toEqual({ type: "subscribed", channelId, latestMessageId: null });
     c.ws.close();
@@ -792,6 +812,109 @@ test("a new message reaches the other members' sockets as `channel.activity` wit
   expect(a.frames.some((f) => (f.event as { threadId?: string } | undefined)?.threadId === root.id)).toBe(false);
   a.ws.close();
   o.ws.close();
+});
+
+test("in a DM, agents talking to each other count as unread but never become its row's line", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId } = await seedOrg(owner);
+  const ana = await joinByInvitation(t, owner, orgId, "ana@example.com");
+  const anaId = (await meId(ana)) ?? "";
+  const { channelId } = (await (
+    await owner(`/api/app/organizations/${orgId}/dms`, { json: { userId: anaId } })
+  ).json()) as { channelId: string };
+  const a = connect(wsUrl(orgId), { origin: ORIGIN, cookie: ana.cookie() });
+  await a.opened;
+  await a.next((f) => f.type === "ready");
+  const last = { authorType: "agent", authorId: null, preview: "x", body: "x", meta: null, mediaKind: null };
+  const line = { id: crypto.randomUUID(), createdAt: new Date().toISOString(), counts: true, agentsTalk: true, last };
+  const activity = { type: "channel.activity", channelId, threadId: null, mentionedUserIds: [], line };
+  await t.adapters.pubsub.publish(chatActivityTopic, activity);
+  const heard = await a.next((f) => (f.event as { type?: string } | undefined)?.type === "channel.activity");
+  expect(heard.event).toMatchObject({ dm: true, message: { id: line.id, counts: true, agentsTalk: true } });
+  expect((heard.event as { message: object }).message).not.toHaveProperty("last");
+  a.ws.close();
+});
+
+test("a line that doesn't count for one person reaches them uncounted, the others as ever, naming nobody", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId, channelId } = await seedOrg(owner);
+  const ownerId = (await meId(owner)) ?? "";
+  const ana = await joinByInvitation(t, owner, orgId, "ana@example.com");
+  const a = connect(wsUrl(orgId), { origin: ORIGIN, cookie: ana.cookie() });
+  const o = connect(wsUrl(orgId), { origin: ORIGIN, cookie: owner.cookie() });
+  await Promise.all([a.opened, o.opened]);
+  await Promise.all([a.next((f) => f.type === "ready"), o.next((f) => f.type === "ready")]);
+  const last = { authorType: "agent", authorId: null, preview: "x", body: "x", meta: null, mediaKind: null };
+  const message = { id: crypto.randomUUID(), createdAt: new Date().toISOString(), counts: true, last };
+  const line = { ...message, quietFor: ownerId };
+  const activity = { type: "channel.activity", channelId, threadId: null, mentionedUserIds: [], line };
+  await t.adapters.pubsub.publish(chatActivityTopic, activity);
+  const heard = (socket: typeof a) =>
+    socket.next((f) => (f.event as { type?: string } | undefined)?.type === "channel.activity");
+  expect((await heard(o)).event).toMatchObject({ message: { ...message, counts: false }, mentioned: false });
+  const { message: anas } = (await heard(a)).event as { message: object };
+  expect(anas).toEqual(message);
+  a.ws.close();
+  o.ws.close();
+});
+
+test("a call rings on the web and a newer phone, never on a phone app too old to join it", async () => {
+  const owner = browser(t);
+  const { user } = (await (await signUp(owner, "owner@example.com")).json()) as { user: { id: string } };
+  const { orgId, channelId } = await seedOrg(owner);
+  const phoneAt = async (version: string) => {
+    const phone = browser(t);
+    await phone("/api/auth/sign-in/email", { json: { email: "owner@example.com", password: "correct horse battery" } });
+    const headers = { "x-agentes-client": "mobile", "x-agentes-app-version": version };
+    await phone(`/api/app/organizations/${orgId}/calls/available`, { origin: null, headers });
+    // The app's socket carries its header and cookie, no version.
+    return connect(wsUrl(orgId), { cookie: phone.cookie(), "x-agentes-client": "mobile" });
+  };
+  const sockets = [connect(wsUrl(orgId), { origin: ORIGIN, cookie: owner.cookie() }), await phoneAt("0.1.30")];
+  const old = await phoneAt("0.1.29");
+  await Promise.all([...sockets, old].map((c) => c.next((f) => f.type === "ready")));
+
+  const callId = crypto.randomUUID();
+  for (const type of ["call.ringing", "call.ring_ended"])
+    await publishUserEvent(t.adapters.pubsub, orgId, user.id, { type, callId, channelId } as never);
+  const heard = (type: string) => (f: Record<string, unknown>) => (f.event as { type?: string })?.type === type;
+  for (const c of sockets) await c.next(heard("call.ringing"));
+  await old.next(heard("call.ring_ended"));
+  expect(old.frames.some(heard("call.ringing"))).toBe(false);
+  for (const c of [...sockets, old]) c.ws.close();
+});
+
+test("what reaches a person in one workspace is told to the app they have open in another, and to nobody else there", async () => {
+  const owner = browser(t);
+  const { user } = (await (await signUp(owner, "owner@example.com")).json()) as { user: { id: string } };
+  const open = await seedOrg(owner);
+  const other = await createOrganization(t.db, user.id, { name: "Northwind" });
+  const member = await joinByInvitation(t, owner, open.orgId, "mia@example.com");
+  const [mine, theirs] = [owner, member].map((who) =>
+    connect(wsUrl(open.orgId), { origin: ORIGIN, cookie: who.cookie() }),
+  ) as [ReturnType<typeof connect>, ReturnType<typeof connect>];
+  await Promise.all([mine, theirs].map((c) => c.next((f) => f.type === "ready")));
+  await notify(
+    { db: t.db, pubsub: t.adapters.pubsub },
+    {
+      orgId: other.organization.id,
+      userIds: [user.id],
+      kind: "agent_reply",
+      groupKey: "reply:1",
+      source: {},
+      latest: { text: "The report is ready." },
+    },
+  );
+  await t.drain();
+  const told = (f: Record<string, unknown>) => (f.event as { type?: string } | undefined)?.type === "notice.elsewhere";
+  expect(await mine.next(told)).toMatchObject({
+    scope: "user",
+    event: { orgId: other.organization.id, orgName: "Northwind", kind: "agent_reply", body: "The report is ready." },
+  });
+  expect(theirs.frames.some(told)).toBe(false);
+  for (const c of [mine, theirs]) c.ws.close();
 });
 
 test("a socket subscribed to no channel hears of the agents and channels the workspace makes, ids left out", async () => {

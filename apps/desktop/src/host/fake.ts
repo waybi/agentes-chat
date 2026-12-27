@@ -11,8 +11,8 @@
  * computer, its organization's agents too); `?link=` makes any scenario start with that link waiting. A pair link
  * (`agenteschat://pair?server=…&link=ABCDEFGH`) joins Estúdio Norte once its maker lets it in, `HGFEDCBA`'s maker
  * says no, and any other code expired.
- * `?mac=ready`: notifications, Screen Recording and Full Disk Access allowed already (Prepare this Mac is skipped);
- * `?mac=notifications,screen` allows only those, and `?asked=disk` (or `screen`) says it was asked in this version
+ * `?mac=ready`: notifications, Screen Recording, Full Disk Access and Accessibility allowed already (Prepare this Mac
+ * is skipped); `?mac=notifications,screen` allows only those, and `?asked=disk` (or `screen`) says it was asked in this version
  * and is still off (Prepare waits on it in System Settings). The sheets: `?tools=` (`claude`, `none`) is which coding
  * tools this computer has (both by default), `?ask=<permission>` (`disk`, `automation`…) makes an agent's work here
  * wait on that permission, and a pair link from chat.example.com can't be read (its server doesn't answer).
@@ -38,7 +38,8 @@
  * state, `?awake=0` lets this Mac sleep while it serves.
  */
 
-import type { OsPermission } from "@agenteschat/adapters/machine-protocol";
+import { CLI_NAMES, type OsPermission } from "@agenteschat/adapters/machine-protocol";
+import type { AppProgram, AppProgramInfo } from "@agenteschat/adapters/runner-control";
 import { CLOUD_SERVER, isLoopback, readInstance, type ServerCheck } from "@agenteschat/client/lib/server";
 import type { Health, NotifyPermission } from "../control/essentials";
 import type { Candidate } from "../control/first-run";
@@ -67,7 +68,7 @@ import type { ThisMacRequest } from "../control/this-mac";
 import type { TrayState } from "../control/tray";
 import { acmeSeed, FAKE_LINKS, FAKE_SERVER, FakeRunner, horizonteSeed } from "../dev/fake-runner";
 import { createFakeSite, type FakeSite } from "../dev/fake-site";
-import type { ReportFacts } from "../report/report";
+import type { CoverParts, ReportFacts } from "../report/report";
 import { backupFileName, lastNightAt } from "../ui/time";
 import type {
   AppInfo,
@@ -87,6 +88,8 @@ export const SCENARIOS: readonly Scenario[] = ["first", "windows", "linux", "clo
 /** The fake server here's options (`?phase=`, `?reach=1`, …, see above). */
 export interface HereOptions {
   phase?: LocalPhase;
+  /** With `foreign`: another app's data, which the person may use. */
+  keepable?: boolean;
   reach?: boolean;
   back?: string | null;
   run?: boolean;
@@ -97,7 +100,14 @@ export interface HereOptions {
   installed?: "terminal";
   claim?: boolean;
   serving?: boolean;
-  fail?: SetupStep;
+  /**
+   * The step that fails, or whose data is in the folder (the database step): `foreign`, a database another build
+   * migrated; `otherApp`, another app's data, which the person may use; `oldProcessor`, a processor the
+   * runner refused.
+   */
+  fail?: SetupStep | "foreign" | "otherApp" | "oldProcessor";
+  /** `?old=1`: this computer's processor can't run the server or agents' work. */
+  oldProcessor?: boolean;
   /** Why reach didn't turn on (`?reason=`; HTTPS off by default). */
   reason?: ServeProblem["reason"];
   hold?: SetupStep;
@@ -146,12 +156,13 @@ export interface FakeHost extends Host {
   onDev(cb: () => void): () => void;
   setVersion(version: string): void;
   /**
-   * This Mac's permissions: Screen Recording, Full Disk Access, the app's notifications (`?mac=ready`: all three on),
-   * the notification and Local Network prompts raised, the setup kept, the panes opened.
+   * This Mac's permissions: Screen Recording, Full Disk Access, Accessibility, the app's notifications (`?mac=ready`:
+   * all four on), the notification and Local Network prompts raised, the setup kept, the panes opened.
    */
   readonly mac: {
     screen: boolean;
     disk: boolean;
+    accessibility: boolean;
     notifications: NotifyPermission;
     notifyAsks: number;
     networkAsks: number;
@@ -232,7 +243,7 @@ export function createFakeHost(
     someCommands?: boolean;
     /** The app layer's first route (`?route=`); by default the first run, or settings once a server is chosen. */
     route?: LayerRoute | null;
-    /** Screen Recording and Full Disk Access allowed already (`?mac=ready`). */
+    /** Every Mac permission allowed already (`?mac=ready`). */
     macReady?: boolean;
     /** Only these of the Mac's permissions allowed already (`?mac=notifications,screen`). */
     macOn?: readonly MacPermission[];
@@ -240,6 +251,8 @@ export function createFakeHost(
     macAsked?: readonly MacPermission[];
     /** The coding tools this computer has (`?tools=`): both by default. */
     tools?: "claude" | "none";
+    /** First run and Folders and tools. Missing programs, an install failure, or a missing package manager. */
+    programs?: "missing" | "failed" | "manual";
     /** An agent's work on the first runner waits on this OS permission (`?ask=`). */
     ask?: OsPermission;
     /** False (`?site=0`): the site never shows behind the layer (offline, its server down). */
@@ -263,6 +276,12 @@ export function createFakeHost(
   let autostart = options.autostart !== false;
   let version = "0.6.0";
   const platform: Platform = scenario === "windows" ? "windows" : scenario === "linux" ? "linux" : "mac";
+  const prepared = new Set<AppProgram>();
+  if (!options.programs) {
+    prepared.add("tools").add("browser").add("desktop");
+    if (options.tools !== "none") prepared.add("claude");
+    if (!options.tools) prepared.add("codex");
+  }
   const here = options.here ?? {};
   let tailnet: Tailnet =
     here.tailscale === "missing"
@@ -281,12 +300,14 @@ export function createFakeHost(
     bundled: true,
     dir: "/Users/voce/.agentes",
     usage: here.usage !== false,
+    oldProcessor: !!here.oldProcessor,
     ...(scenario === "here"
       ? {
           installed: "app" as const,
           run: running,
           owner: here.owner !== false,
           phase: running ? (here.phase ?? "running") : "off",
+          keepable: !!here.keepable,
           url: LOCAL_URL,
           localUrl: running ? LOCAL_URL : null,
           publicUrl: here.reach ? peopleOf(savedWay) : null,
@@ -445,7 +466,7 @@ export function createFakeHost(
   }
   // The sheets' states: the coding tools found here (`?tools=`), a permission an agent's work waits on (`?ask=`).
   for (const r of runners.values()) {
-    if (options.tools === "none") r.executors = {};
+    if (options.tools === "none" || options.programs) r.executors = {};
     if (options.tools === "claude") r.executors = { claude: r.executors.claude };
   }
   if (options.ask) {
@@ -553,9 +574,10 @@ export function createFakeHost(
     pairLinkInfo: async (server, code): Promise<LinkInfo> => {
       await wait(300);
       if (new URL(server).host === "chat.example.com") throw "unreachable";
-      if (code !== FAKE_LINKS.live && code !== FAKE_LINKS.denied) throw "link_expired";
+      if (code !== FAKE_LINKS.live && code !== FAKE_LINKS.denied && code !== FAKE_LINKS.here) throw "link_expired";
       return {
-        org: "Estúdio Norte",
+        orgId: code === FAKE_LINKS.here ? "org_acme" : "o-norte",
+        org: code === FAKE_LINKS.here ? "Acme" : "Estúdio Norte",
         by: "Sam Rivera",
         kind: "computer",
         expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -755,6 +777,10 @@ export function createFakeHost(
           reject("cancelled");
         };
       }),
+    // Someone is at the computer.
+    updateMoment: async () => ({ idleSecs: 0, cuts: false, unopened: false, busy: false, serverHere: local.run }),
+    fetchUpdate: async () => false,
+    finishUpdate: async () => {},
     cancelUpdate: async () => dropUpdate?.(),
     onUpdateProgress: (cb) => {
       progressListeners.add(cb);
@@ -767,6 +793,30 @@ export function createFakeHost(
     notchPlace: async () => FAKE_NOTCH,
     resize: async () => {},
     localServer: async () => local,
+    appPrograms: async (install) => {
+      if (install.length) await wait(here.pace ?? 800);
+      for (const id of install) {
+        if (options.programs === "failed" && id === "codex") continue;
+        prepared.add(id);
+        if (id !== "tools" && id !== "desktop" && id !== "browser") {
+          for (const r of runners.values()) r.executors[id] = { version: "1.0.0", loggedIn: false };
+        }
+      }
+      const all: AppProgram[] = ["tools", "browser", ...CLI_NAMES];
+      if (host.platform === "linux") all.push("desktop");
+      return (install.length ? install : all).map((id): AppProgramInfo => {
+        if (prepared.has(id)) return { id, state: "ready" };
+        if (id === "tools" || id === "desktop") {
+          const method = { mac: "brew", windows: "winget", linux: "apt" } as const;
+          return {
+            id,
+            state: options.programs === "manual" ? "manual" : method[host.platform],
+            ...(id === "tools" ? { missing: ["git", "rg", "python3", "node"] } : {}),
+          };
+        }
+        return { id, state: id === "devin" && host.platform === "windows" ? "manual" : "download" };
+      });
+    },
     onLocalServer: (cb) => {
       localListeners.add(cb);
       return () => localListeners.delete(cb);
@@ -832,6 +882,13 @@ export function createFakeHost(
                   : { reason: "https", url: null };
           say({ step, state: "warn", reason });
           continue;
+        }
+        if (
+          (here.fail === "foreign" || here.fail === "otherApp" || here.fail === "oldProcessor") &&
+          step === "database"
+        ) {
+          say({ step, state: "failed" });
+          throw here.fail;
         }
         if (here.fail === step) {
           say({ step, state: "failed" });
@@ -957,6 +1014,28 @@ export function createFakeHost(
       console.info("[fake] open System Settings:", page);
     },
     localDiagnostics: async () => `agentes.chat app ${version} (macos aarch64)\nserver here: ${local.phase}`,
+    localReportParts: async (): Promise<CoverParts> => ({
+      appVersion: version,
+      os: "macos",
+      arch: "aarch64",
+      phase: local.phase,
+      installedVersion: local.installedVersion,
+      serverVersion: null,
+      reach: local.reach,
+      usage: local.usage,
+      steps: [],
+      serverLogTail: "",
+    }),
+    newLocalFolder: async () => {
+      here.fail = undefined;
+      const dir = "/Users/voce/Library/Application Support/chat.agentes.desktop/server";
+      setLocal({ ...NO_SERVER, bundled: true, dir, systemName: "Ana Souza" });
+      return dir;
+    },
+    keepLocalFolder: async () => {
+      here.fail = undefined;
+      if (local.run) await host.startLocalServer();
+    },
     syncLocalHomes: async () => {},
     onLocalReach: (cb) => {
       reachListeners.add(cb);
@@ -983,18 +1062,28 @@ export function createFakeHost(
         devChanged();
       }, 6000);
     },
-    // A one-time sign-in for the phone, only while people reach it (Tailscale or the person's address).
+    // A one-time sign-in for another device, only while people reach it (Tailscale or the person's address): a new
+    // code each time, as the server makes one.
     phoneLink: async (): Promise<PhoneLink> => {
       if (!local.reach || !local.publicUrl) return Promise.reject("not_served");
       const token = `fake${Date.now().toString(36)}${"x".repeat(32)}`;
       const query = new URLSearchParams({ server: local.publicUrl, token });
-      return { link: `agenteschat://connect?${query}`, server: local.publicUrl, expiresIn: 180 };
+      const letters = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+      const code = Array.from({ length: 8 }, () => letters[Math.floor(Math.random() * letters.length)]).join("");
+      return {
+        link: `agenteschat://connect?${query}`,
+        signIn: `${local.publicUrl}/desktop/handover#token=${token}`,
+        code: `${code.slice(0, 4)}-${code.slice(4)}`,
+        server: local.publicUrl,
+        expiresIn: 180,
+      };
     },
     onNewHostHome: () => () => {},
     // Screen Recording and Full Disk Access take effect once the app opens again, as on a Mac.
     mac: {
       screen: macOn("screen"),
       disk: macOn("disk"),
+      accessibility: macOn("accessibility"),
       notifications: macOn("notifications") ? "granted" : "notDetermined",
       notifyAsks: 0,
       networkAsks: 0,
@@ -1010,6 +1099,7 @@ export function createFakeHost(
       return false;
     },
     diskAccess: async () => platform !== "mac" || host.mac.disk,
+    accessibilityAccess: async () => platform !== "mac" || host.mac.accessibility,
     askLocalNetwork: async () => {
       host.mac.networkAsks++;
     },

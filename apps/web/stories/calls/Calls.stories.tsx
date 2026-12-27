@@ -1,4 +1,5 @@
 import type { CallRecapCard, CallRecordingCard, CallView, Message } from "@agenteschat/client";
+import { CALL_AUDIO_KEY } from "@agenteschat/client/lib/call-audio";
 import { RECORD_CONFIRMED_KEY } from "@agenteschat/client/lib/call-store";
 import {
   agentClientId,
@@ -11,7 +12,7 @@ import {
   sheetLocale,
 } from "@agenteschat/live";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { userEvent, waitFor, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import { type FakeState, fakeLiveOf, seedDm } from "../../test/fake-api";
 import { type FakeRoom, fakeMediaRooms, fakeVoiceCalls } from "../../test/fakes/calls";
 import { ADA_ID, ATLAS_ID, ENG_ID, GENERAL_ID, goTo, NOW, ORG_ID, screen, serverSays } from "../app";
@@ -27,10 +28,10 @@ const meta = {
       files: [
         "calls/CallOverlays.tsx",
         "calls/CallPage.tsx",
-        "calls/CallDock.tsx",
         "calls/CallStage.tsx",
         "calls/CallWork.tsx",
         "calls/ConversationCall.tsx",
+        "calls/MissedCall.tsx",
         "calls/RecapCard.tsx",
         "calls/RecordingCard.tsx",
         "calls/recording.tsx",
@@ -38,8 +39,10 @@ const meta = {
         "calls/CameraCard.tsx",
         "calls/VoiceRoster.tsx",
         "calls/CallTile.tsx",
+        "calls/CameraPanel.tsx",
         "calls/CallButton.tsx",
         "calls/presence.tsx",
+        "calls/VoicePanel.tsx",
       ],
     },
   },
@@ -105,7 +108,7 @@ export const VoiceChannelCrowded: StoryObj = screen(ENG, {
   ),
 });
 
-/** A voice channel with no call going on: the card says no one is in it, with Start a call (the header names it). */
+/** A voice channel with no call going on: no bar over the chat; the header's call button starts one. */
 export const VoiceChannelEmpty: StoryObj = screen(ENG, {
   state: (s) => {
     const eng = s.channels.find((c) => c.id === ENG_ID);
@@ -115,11 +118,129 @@ export const VoiceChannelEmpty: StoryObj = screen(ENG, {
   },
 });
 
-/** In the call: every tile, Ada speaking with captions, Atlas thinking. */
+/** Presses a control of the call's bar: its own button, or its line in the ⋯ of a bar too narrow to show it. */
+async function barPress(name: string) {
+  const bar = within(await onPage(".call-page .ac-call-controls"));
+  const button = bar.queryByRole("button", { name });
+  if (button) return userEvent.click(button);
+  const more = bar.getByRole("button", { name: "More options" });
+  await waitFor(() => expect(more).toBeEnabled(), { timeout: 5000 });
+  await userEvent.click(more);
+  const menu = within(await within(document.body).findByRole("menu", {}, { timeout: 5000 }));
+  await userEvent.click(menu.queryByRole("menuitemcheckbox", { name }) ?? menu.getByRole("menuitem", { name }));
+}
+
+/** In the call: every tile, Ada speaking with captions (turned on: they start off), Atlas thinking. */
 export const Stage: StoryObj = screen(ENG, {
   state: standup(speaking),
+  play: async () => {
+    await press("Join");
+    await barPress("Captions");
+  },
+});
+
+/** Someone shares a screen: it takes the stage's main tile, everyone else in the strip under it. */
+export const ScreenShared: StoryObj = screen(ENG, {
+  state: standup({ screens: ["u:u-maya"] }),
   play: async () => press("Join"),
 });
+
+/** Left while the call goes on: the conversation offers to join it again, with who is in it. */
+export const LeftWhileLive: StoryObj = screen(ENG, {
+  state: standup(),
+  play: async () => {
+    await press("Join");
+    await press("Leave");
+    await onPage(".call-strip");
+  },
+});
+
+/**
+ * The camera's chevron open over the controls: my preview for me alone while the camera is off, which camera, then
+ * the backgrounds (none, blurred, the product's pictures).
+ */
+export const CameraPanel: StoryObj = screen(ENG, {
+  state: standup(),
+  play: async () => {
+    await press("Join");
+    await press("Camera settings");
+    await dialogOpen("Camera settings");
+  },
+});
+
+/** The microphone's chevron open over the controls: which microphone with its level, which speaker, noise suppression. */
+export const MicPanel: StoryObj = screen(ENG, {
+  state: standup(),
+  play: async () => {
+    await press("Join");
+    await press("Microphone settings");
+    await dialogOpen("Microphone settings");
+  },
+});
+
+/** Joining while the media connects: my tile and who the call says is in it, each with the loader, never a blank stage. */
+export const Connecting: StoryObj = screen(ENG, {
+  state: standup({ hang: true }),
+  play: async () => {
+    await press("Join");
+    await onPage("[data-call-identity]");
+  },
+});
+
+/** My own tile says what only I can know: my camera reaches nobody (it was on), or my connection is weak. */
+export const MyTileWarnings: StoryObj = screen(ENG, {
+  state: standup(),
+  play: async () => {
+    await press("Join");
+    await onPage("[data-call-identity]");
+    fakeMediaRooms.at(-1)?.link({ poor: true, cameraStuck: false });
+    await onPage(".ac-call-tile__chip");
+  },
+});
+
+/** Talking with the microphone off: a toast says so, with Unmute. */
+export const MutedSpeech: StoryObj = screen(ENG, {
+  state: standup(),
+  play: async () => {
+    await press("Join");
+    await press("Mute");
+    fakeMediaRooms.at(-1)?.mutedSpeech();
+    await onPage(".ac-toast");
+  },
+});
+
+/**
+ * A DM call on its page, Ada in it, beside the chat on a wide screen: the stage is taller than wide there and on a
+ * phone-wide page, so the two tiles stack one under the other.
+ */
+export const DmCallBesideChat: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, {
+  state: (s) => {
+    const dm = seedDm(
+      s,
+      { type: "agent", id: ADA_ID },
+      { ago: 3, body: "The 10:15 deploy failed at the migration step." },
+    );
+    s.voiceCalls = fakeVoiceCalls({
+      live: [{ ...call(dm, []), participants: [{ kind: "agent", id: ADA_ID, state: "in", voice: "on" }] }],
+    });
+    return s;
+  },
+  play: async () => {
+    await press("Call Ada");
+    await waitFor(
+      () => {
+        if (document.querySelectorAll("main.call-page .ac-call-tile").length !== 2)
+          throw new Error("not two tiles yet");
+      },
+      { timeout: 5000 },
+    );
+  },
+});
+
+/** A person's uploaded photo, wider than tall like most: its tile still shows it whole in the middle. */
+const PHOTO = `data:image/svg+xml;base64,${btoa(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#9bb7c9"/><circle cx="200" cy="120" r="56" fill="#e8b58f"/><path d="M96 300c8-70 52-104 104-104s96 34 104 104z" fill="#3d5a73"/></svg>',
+)}`;
 
 /** The call's view the live-work story gives its file to, once the fake server has the file. */
 let workCall: CallView | null = null;
@@ -132,9 +253,12 @@ export const LiveWork: StoryObj = screen(ENG, {
   state: (s: FakeState) => {
     const eng = s.channels.find((c) => c.id === ENG_ID);
     if (eng) eng.voice = true;
+    const joao = s.members.find((m) => m.userId === "u-joao");
+    if (joao) joao.image = PHOTO;
     workCall = call(ENG_ID, [ADA_ID, ATLAS_ID], [{ kind: "person", id: "u-joao", state: "in", voice: null }]);
     s.voiceCalls = fakeVoiceCalls({
       room: {
+        micOff: ["u:u-joao"],
         speaking: [`a:${ADA_ID}`],
         activity: { [`a:${ADA_ID}`]: "working" },
         captions: [
@@ -223,7 +347,30 @@ export const CaptionsLong: StoryObj = screen(ENG, {
       lang: "en",
     })),
   }),
-  play: async () => press("Join"),
+  play: async () => {
+    await press("Join");
+    await barPress("Captions");
+  },
+});
+
+/** The captions dragged as tall as they go (End on their top edge), Maya and Walter talking at once: each their own run. */
+export const CaptionsTall: StoryObj = screen(ENG, {
+  state: standup({
+    ...speaking,
+    captions: longTalk.map((text, i) => ({
+      id: `tall-${i}`,
+      speaker: i < longTalk.length / 2 ? "u:u-maya" : "u:u-walter",
+      text,
+      final: i < longTalk.length - 1,
+      lang: "en",
+    })),
+  }),
+  play: async () => {
+    await press("Join");
+    await barPress("Captions");
+    (await onPage(".call-captions-grip")).focus();
+    await userEvent.keyboard("{End}");
+  },
 });
 
 /** The month's voice time is used up: the muted mark on each agent, with why and when it comes back. */
@@ -232,8 +379,8 @@ export const VoiceCapped: StoryObj = screen(ENG, {
   play: async () => press("Join"),
 });
 
-/** An agent waiting for a voice: it says it will join in a moment, never that anything is full. */
-export const AgentJoining: StoryObj = screen(ENG, {
+/** An agent just added: its tile rings until it is really in, never counted before. */
+export const AgentRinging: StoryObj = screen(ENG, {
   state: standup({}, [{ kind: "agent", id: ATLAS_ID, state: "joining", voice: "on" }], [ADA_ID]),
   play: async () => press("Join"),
 });
@@ -321,7 +468,7 @@ export const AgentCameraMenu: StoryObj = screen(ENG, {
 });
 
 /** Settings › Camera on the agent's page: every room by kind, the one in use checked and moving. */
-export const AgentCameraSettings: StoryObj = screen(`/org/${ORG_ID}/agents/${ADA_ID}?tab=settings`, {
+export const AgentCameraSettings: StoryObj = screen(`/org/${ORG_ID}/agents/${ADA_ID}?tab=settings&sec=calls`, {
   state: (s) => {
     s.voiceCalls = fakeVoiceCalls();
     return rooms(s);
@@ -375,8 +522,7 @@ const toInvite = (s: FakeState) => {
 const openInvite = async () => {
   await onPage(".ac-msg");
   await press("Join");
-  const stage = await within(document.body).findByRole("region", { name: "The call" }, { timeout: 5000 });
-  await userEvent.click(within(stage).getByRole("button", { name: "Invite" }));
+  await barPress("Invite");
   return dialogOpen("Invite to the call");
 };
 
@@ -388,6 +534,13 @@ const joinWithDrawer = async () => {
   await openNav();
 };
 
+/** Joins (which opens the call's page, whose bar has every control), then reads #general: the sidebar's card shows. */
+const joinAwayWithDrawer = async (context: unknown) => {
+  await press("Join");
+  await goTo(context as never, `/org/${ORG_ID}/c/${GENERAL_ID}`);
+  await openNav();
+};
+
 /**
  * In the call, the sidebar's tree under #eng: Ada speaking (her branch in full colour, the ring on her face), my
  * microphone off while I share my screen, João's camera on. On a phone, with the drawer open.
@@ -395,6 +548,29 @@ const joinWithDrawer = async () => {
 export const VoiceRosterMarks: StoryObj = screen(ENG, {
   state: standup({ ...speaking, micOff: ["u:u-walter"], screens: ["u:u-walter"], camera: ["u:u-joao"] }, joao),
   play: joinWithDrawer,
+});
+
+/**
+ * In the call with a long list of channels above #eng, at a laptop's 800 px tall window: the list scrolls so the
+ * call's tree shows whole above the call's panel at the sidebar's foot.
+ */
+export const VoiceRosterInSight: StoryObj = screen(ENG, {
+  state: (s) => {
+    for (let i = 1; i <= 14; i++) {
+      const id = `00000000-0000-4000-8000-00000000f${String(i).padStart(3, "0")}`;
+      s.channels.push({
+        id,
+        name: `design-${String(i).padStart(2, "0")}`,
+        topic: "",
+        visibility: "public",
+        isMember: true,
+        createdAt: "2026-09-01T10:00:00Z",
+      });
+      s.channelMembers[id] = [{ type: "person", id: "u-walter" }];
+    }
+    return standup(speaking, joao)(s);
+  },
+  play: async () => press("Join"),
 });
 
 /**
@@ -502,7 +678,10 @@ export const TileMenu: StoryObj = screen(ENG, {
 /** I speak: my caption line waits with my face and the loader until my words arrive. */
 export const MyCaptionWaiting: StoryObj = screen(ENG, {
   state: standup({ speakingLater: ["u:u-walter"] }),
-  play: async () => press("Join"),
+  play: async () => {
+    await press("Join");
+    await barPress("Captions");
+  },
 });
 
 /** The call keeps going in a small window while I read another channel. */
@@ -632,6 +811,22 @@ export const CallPagePeople: StoryObj = screen(ENG, {
   },
 });
 
+/** Five in the call: two rows, the last one's tiles centred under the first's. */
+export const CallPageFive: StoryObj = screen(ENG, {
+  state: standup({}, [{ kind: "person", id: "u-joao", state: "in", voice: null }]),
+  play: async () => press("Join"),
+});
+
+/** View profile on Ada's tile: her page in the column beside the call, mute and leave still in reach. */
+export const CallPageProfile: StoryObj = screen(ENG, {
+  state: standup(),
+  play: async () => {
+    await press("Join");
+    await openMenu("Actions for Ada");
+    await press("View profile", "menuitem");
+  },
+});
+
 /** A DM with Ada: the header's call button starts the call as a bar over the chat. */
 export const DmCall: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, {
   state: (s) => {
@@ -658,6 +853,36 @@ export const Ringing: StoryObj = screen(ENG, {
       from: { kind: "agent", id: ATLAS_ID },
     });
     await dialogOpen("Atlas is calling");
+  },
+});
+
+/** An agent of another workspace of mine calls: its own face, why, and that workspace. */
+export const RingingWithReason: StoryObj = screen(ENG, {
+  state: (s) => {
+    s.voiceCalls = fakeVoiceCalls();
+    return s;
+  },
+  play: async (context) => {
+    await onPage(".ac-msg");
+    serverSays(context as never, "user", {
+      type: "call.ring",
+      ringId: "00000000-0000-4000-8000-0000000000c3",
+      callId: "call-rei",
+      orgId: "00000000-0000-4000-8000-0000000000bb",
+      orgName: "Northwind",
+      channelId: "dm-rei",
+      kind: "dm",
+      from: {
+        kind: "agent",
+        id: "a-rei",
+        name: "Rei",
+        image: null,
+        appearance: { color: "rose", eyes: "happy", accessory: "crown" },
+      },
+      reason: "Urgent: card payments have been failing in the store since 14:10, 38 orders lost",
+      endsAt: new Date(Date.now() + 40_000).toISOString(),
+    });
+    await dialogOpen("Rei is calling");
   },
 });
 
@@ -694,6 +919,29 @@ export const RingingInvited: StoryObj = screen(ENG, {
       channelId: "c-not-mine-yet",
       kind: "channel",
       from: { kind: "person", id: "u-joao" },
+    });
+    await dialogOpen(/is calling/);
+  },
+});
+
+/** A call from another workspace of mine: who calls, by the name the ring brought, and the workspace under it. */
+export const RingingElsewhere: StoryObj = screen(ENG, {
+  state: (s) => {
+    s.voiceCalls = fakeVoiceCalls();
+    return s;
+  },
+  play: async (context) => {
+    await onPage(".ac-msg");
+    serverSays(context as never, "user", {
+      type: "call.ring",
+      ringId: "ring-elsewhere",
+      callId: "call-elsewhere",
+      orgId: "org-elsewhere",
+      orgName: "Northwind Industries Holdings",
+      channelId: "dm-elsewhere",
+      kind: "dm",
+      from: { kind: "person", id: "u-noor", name: "Aleksandra Wiśniewska-Kowalczyk", image: null },
+      endsAt: new Date(Date.now() + 45_000).toISOString(),
     });
     await dialogOpen(/is calling/);
   },
@@ -838,6 +1086,18 @@ export const RecapFailed: StoryObj = screen(ENG, {
   },
 });
 
+/** No agent of the call had an AI to write it with: it says so, with one to connect and the transcript. */
+export const RecapNoAi: StoryObj = screen(ENG, {
+  state: (s) => {
+    withRecap("failed")(s);
+    const card = s.messages.find((m) => m.id === "m-recap")?.meta?.callRecap as CallRecapCard | undefined;
+    const ai = { agentId: ADA_ID, code: "no_ai", reason: "no_key" };
+    if (card) Object.assign(card, { actionItems: [], decisions: [], sections: [], ai });
+    s.aiStatus = { any: true, agents: [{ agentId: ADA_ID, state: "no_ai" }] };
+    return s;
+  },
+});
+
 /** Tasks made: each item names its task. */
 export const RecapTasksMade: StoryObj = screen(ENG, { state: withRecap("tasks_made"), play: recapShown });
 
@@ -898,6 +1158,79 @@ export const VoiceTimeLine: StoryObj = screen(ENG, {
   play: async () => void (await onPage('[data-message-id="m-capped"]')),
 });
 
+/** João's direct conversation, where a call `from` one of the two rang out. */
+const missedCall = (from: string): StoryObj =>
+  screen(`/org/${ORG_ID}/dm/person/u-joao`, {
+    state: (s) => {
+      s.voiceCalls = fakeVoiceCalls();
+      s.messages.push({
+        id: "m-missed",
+        channelId: seedDm(s, { type: "person", id: "u-joao" }),
+        threadId: null,
+        author: { type: "person", id: from },
+        body: "Missed call",
+        mentionedAgentIds: [],
+        agentRunId: null,
+        meta: {
+          bodyCode: "call_missed",
+          callMissed: { v: 1, callId: "call-missed", from: { kind: "person", id: from, name: "João" } },
+          notice: { kind: "call_missed" },
+        },
+        createdAt: at(-2),
+      } as Message);
+      return s;
+    },
+    play: async () => void (await onPage('[data-message-id="m-missed"]')),
+  });
+
+/** A call I missed: one line of the conversation's own, with Call back. */
+export const MissedCallLine: StoryObj = missedCall("u-joao");
+
+/** The same line as who called reads it: No answer, with Call again. */
+export const NoAnswerLine: StoryObj = missedCall("u-walter");
+
+/** What a call Ada placed left in my conversation with her: its own line, over what she called to say. */
+const agentCallLeft = (how: "missed" | "declined" | "answered", closed = false): StoryObj =>
+  screen(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, {
+    state: (s) => {
+      s.voiceCalls = fakeVoiceCalls();
+      s.messages.push({
+        id: "m-agent-call",
+        channelId: seedDm(s, { type: "agent", id: ADA_ID }),
+        threadId: null,
+        author: { type: "agent", id: ADA_ID },
+        body: "The report is ready. Sales are up 12%, but two stores are missing. Shall I send it without them?",
+        mentionedAgentIds: [],
+        agentRunId: null,
+        meta: {
+          callMissed: {
+            v: 1,
+            callId: "call-ada",
+            from: { kind: "agent", id: ADA_ID, name: "Ada" },
+            to: { kind: "person", id: "u-walter", name: "Walter" },
+            how,
+            reason: "The report is ready",
+            ...(how === "answered" ? {} : { words: "Call me when the report is ready" }),
+          },
+          ...(how === "answered" ? { bodyCode: "call_answered", notice: { kind: "call_answered" } } : {}),
+          agentCall: { callId: "call-ada", personId: "u-walter", closed },
+        },
+        createdAt: at(-2),
+      } as Message);
+      return s;
+    },
+    play: async () => void (await onPage('[data-message-id="m-agent-call"]')),
+  });
+
+/** An agent's call I missed: when and why, Call back, and Don't call me for this. */
+export const AgentCallMissed: StoryObj = agentCallLeft("missed");
+
+/** One I declined, after Don't call me for this: Undo in its place. */
+export const AgentCallClosed: StoryObj = agentCallLeft("declined", true);
+
+/** One I answered and ended in a word, so with no recap: its line alone. */
+export const AgentCallAnswered: StoryObj = agentCallLeft("answered");
+
 /** The recap opened whole, on its Transcript tab. */
 export const RecapTranscript: StoryObj = screen(ENG, {
   state: withRecap("posted"),
@@ -909,7 +1242,7 @@ export const RecapTranscript: StoryObj = screen(ENG, {
 });
 
 /** Ada's settings: Voice and calls, with a sample of each voice and how much the face reacts. */
-export const AgentVoice: StoryObj = screen(`/org/${ORG_ID}/agents/${ADA_ID}?tab=settings`, {
+export const AgentVoice: StoryObj = screen(`/org/${ORG_ID}/agents/${ADA_ID}?tab=settings&sec=calls`, {
   state: (s) => {
     s.voiceCalls = fakeVoiceCalls();
     const ada = s.agents.find((a) => a.id === ADA_ID);
@@ -929,12 +1262,12 @@ const recorded =
     return s;
   };
 
-/** Recording: the red mark over the tiles' top left, with its clock, and the bar's Record pressed (Stop recording). */
+/** Recording: the red mark in the call's header with its clock, and the bar's Record pressed (Stop recording). */
 export const Recording: StoryObj = screen(ENG, {
   state: recorded(speaking),
   play: async () => {
     await press("Join");
-    await onPage(".call-stage .ac-rec-mark");
+    await onPage(".call-page__facts .ac-rec-mark");
   },
 });
 
@@ -943,7 +1276,7 @@ export const RecordConfirm: StoryObj = screen(ENG, {
   state: standup(speaking),
   play: async () => {
     await press("Join");
-    await press("Record");
+    await barPress("Record");
     await dialogOpen("Record this call?");
   },
 });
@@ -958,7 +1291,7 @@ export const RecordStarting: StoryObj = screen(ENG, {
   },
   play: async () => {
     await press("Join");
-    await press("Record");
+    await barPress("Record");
   },
 });
 
@@ -1050,4 +1383,76 @@ export const RecapRecorded: StoryObj = screen(ENG, {
     return s;
   },
   play: recapShown,
+});
+
+/** The recap of a Google Meet where somebody Lodi didn't recognise was refused: connect Google, for who it may have been. */
+export const RecapConnectGoogle: StoryObj = {
+  ...screen(ENG, {
+    state: (s) => {
+      withRecap("posted")(s);
+      const card = s.messages.find((m) => m.id === "m-recap")?.meta?.callRecap as CallRecapCard | undefined;
+      if (card) {
+        Object.assign(card, { outside: true, endedAt: new Date().toISOString() });
+        s.meetingGoogleOn = { [card.callId]: "recap" };
+      }
+      s.meetingGoogle = { available: true, signsIn: false, email: null, offer: true };
+      return s;
+    },
+    play: recapShown,
+  }),
+  tags: ["phone-widths"],
+};
+
+/**
+ * The voice panel at the sidebar's foot, out of a call: the person, then the microphone (muted here, in red) and the
+ * sound, each with its chevron, then Settings. On a phone, with the drawer open.
+ */
+export const VoicePanel: StoryObj = screen(ENG, {
+  state: (s) => {
+    localStorage.setItem(CALL_AUDIO_KEY, JSON.stringify({ mic: false }));
+    return standup()(s);
+  },
+  play: openNav,
+});
+
+/** In the call, the microphone's chevron: its devices, the system's first. */
+export const VoicePanelDevices: StoryObj = screen(ENG, {
+  state: standup(),
+  play: async (context) => {
+    await joinAwayWithDrawer(context);
+    await openMenu("Microphone options");
+  },
+});
+
+/** Joining: Connecting… over the person, its bars unlit, the camera and the screen waiting. */
+export const VoicePanelConnecting: StoryObj = screen(ENG, {
+  state: standup({ hang: true }),
+  play: joinAwayWithDrawer,
+});
+
+/** In the call: Connected with three bars (42 ms round trip), the channel's name that opens it, Leave, the camera and the
+ * screen; "In a call" under the person's name. */
+export const VoicePanelConnected: StoryObj = screen(ENG, {
+  state: standup(speaking),
+  play: joinAwayWithDrawer,
+});
+
+/** Deafened in the call: the headphones and the microphone struck through in red; a slow connection's two bars. */
+export const VoicePanelDeafened: StoryObj = screen(ENG, {
+  state: standup({ ...speaking, rtt: 220 }),
+  play: async (context) => {
+    await joinAwayWithDrawer(context);
+    await press("Mute what you hear");
+  },
+});
+
+/** Worst case: a long name beside the controls (cut, said whole in its tip) and a long channel name, wrapped in the call's card. */
+export const VoicePanelLongNames: StoryObj = screen(ENG, {
+  state: (s) => {
+    if (s.me) s.me.user = { ...s.me.user, name: "Maximiliana Bartholomew-Featherstonehaugh dos Santos" };
+    const eng = s.channels.find((c) => c.id === ENG_ID);
+    if (eng) eng.name = "engineering-platform-reliability-and-incident-review";
+    return standup(speaking)(s);
+  },
+  play: joinAwayWithDrawer,
 });

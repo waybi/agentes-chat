@@ -1,8 +1,9 @@
+import { codingToolBaseName } from "@agenteschat/providers/coding";
 import { DRIVE_LINK_DEFAULT_MINUTES } from "@agenteschat/tokens/files";
 import type { TFunction } from "i18next";
 import type { Approval, RunStep } from "../api/types";
 import { approvalAction, approvalTraits } from "./approval-kind";
-import { approvalLetter, approvalReadsOnly } from "./approval-words";
+import { approvalLetter, approvalReadsOnly, postOf } from "./approval-words";
 import { sentLine } from "./text";
 import { toolKey } from "./tool-labels";
 
@@ -15,18 +16,21 @@ import { toolKey } from "./tool-labels";
 const TEXT_KEYS = ["body", "text", "content", "comment", "message", "markdown", "description", "note"];
 
 /** The text the action will publish, when one of its values is it (an email shows as the email instead). */
-export function approvalText(a: Pick<Approval, "params" | "email">): { key: string; text: string } | null {
+export function approvalText(
+  a: Pick<Approval, "params" | "email"> & Parameters<typeof postOf>[0],
+): { key: string; text: string } | null {
   if (a.email) return null;
+  const keys = postOf(a) ? [...TEXT_KEYS, "caption"] : TEXT_KEYS;
   let best: { key: string; text: string } | null = null;
   for (const [key, value] of Object.entries(a.params ?? {})) {
-    if (!TEXT_KEYS.includes(key.toLowerCase()) || typeof value !== "string") continue;
+    if (!keys.includes(key.toLowerCase()) || typeof value !== "string") continue;
     const text = value.trim();
     if (text && (!best || text.length > best.text.length)) best = { key, text };
   }
   return best;
 }
 
-const str = (v: unknown) => (typeof v === "string" && v.trim() ? sentLine(v) : null);
+const str = (v: unknown) => (typeof v === "string" && sentLine(v)) || null;
 const num = (v: unknown) =>
   typeof v === "number" ? String(v) : typeof v === "string" && /^\d+$/.test(v.trim()) ? v.trim() : null;
 
@@ -106,7 +110,9 @@ export function stepsAround(
  * Where a request acts, for the line under its title: the repository ("acme/loja"), the channel ("#infra") or the
  * path, without the number the title already says; null when its values don't say.
  */
-export function approvalPlace(a: Pick<Approval, "params">): string | null {
+export function approvalPlace(a: Pick<Approval, "params" | "tool" | "detail">): string | null {
+  // The server names the repository and destination folder without showing the computer's full path.
+  if (codingToolBaseName(a.tool) === "import_coding_project") return str(a.detail);
   const p = a.params ?? {};
   const owner = str(p.owner) ?? str(p.org);
   const repo = str(p.repo) ?? str(p.repository);
@@ -153,20 +159,34 @@ export function approvalDetail(
   approval: Pick<Approval, "detail" | "tool" | "params" | "connector" | "email">,
   { title = "", service = "", t }: { title?: string; service?: string; t?: TFunction } = {},
 ): string {
+  if (t && approval.tool === "request_permission") {
+    const permission = approval.params?.permission;
+    if (typeof permission === "string" && permission.startsWith("personal-browser:"))
+      return t("approval.personalBrowserLasts");
+    return typeof permission === "string" && permission.startsWith("connector:")
+      ? t("approval.connectorPermission")
+      : t("approval.permissionLasts");
+  }
   if (t && approval.tool === "request_public_link") {
     const s = approval.params?.snapshot as Record<string, unknown> | undefined;
     const name = s?.name ?? s?.title;
     if (typeof name === "string" && typeof s?.count === "number") {
       // Older pending requests had no lifetime in their snapshot and defaulted to 60 minutes.
       const minutes = s.minutes ?? approval.params.minutes ?? 60;
+      // One file: its name already says what is included.
+      const one = s.count === 1;
       const words =
         minutes === "never" || minutes === DRIVE_LINK_DEFAULT_MINUTES
-          ? t("publicLink.permissionPeriod", {
+          ? t(one ? "publicLink.permissionPeriodOne" : "publicLink.permissionPeriod", {
               name,
               total: s.count,
               duration: t(minutes === "never" ? "publicLink.never" : "publicLink.day"),
             })
-          : t("publicLink.permission", { name, total: s.count, minutes: Number(minutes) });
+          : t(one ? "publicLink.permissionOne" : "publicLink.permission", {
+              name,
+              total: s.count,
+              minutes: Number(minutes),
+            });
       return s.replaces ? `${words}. ${t("publicLink.replace")}` : words;
     }
   }
@@ -190,7 +210,7 @@ export type ApprovalChangeKind = "description" | "comment" | "message" | "text";
  * description, a comment, a message; an email and a letter show as themselves instead. Null when it writes no text.
  */
 export function approvalChange(
-  a: Pick<Approval, "tool" | "params" | "email"> & Partial<Pick<Approval, "connector">>,
+  a: Pick<Approval, "tool" | "params" | "email"> & Partial<Pick<Approval, "title" | "connector" | "detail">>,
 ): { kind: ApprovalChangeKind; key: string; text: string } | null {
   if (a.email || approvalLetter(a)) return null;
   const found = approvalText(a);

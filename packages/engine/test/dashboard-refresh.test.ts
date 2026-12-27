@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { MACHINE_PROTOCOL_VERSION, type PubSub, userTopic } from "@agenteschat/adapters";
 import { and, type Database, eq, schema } from "@agenteschat/db";
-import { type ModelRequest, ProviderError, systemText } from "@agenteschat/providers";
+import { type ModelRequest, ProviderError, systemText, textOf } from "@agenteschat/providers";
 import type { FakeReply } from "@agenteschat/providers/testing";
 import { WIDGET_SCHEDULE_CRON, type WidgetSpec } from "@agenteschat/ui/widgets/spec";
 import {
@@ -39,8 +39,10 @@ import {
   withoutRunLines,
   writeNotebook,
 } from "../src";
+import { NUDGE_LANGUAGE_LINE } from "../src/continuation";
 import { holdWidgetForAi, widgetFailureCode } from "../src/dashboards/refresh-ledger";
 import { widgetViews } from "../src/dashboards/service";
+import { REFUSALS, widgetRefreshCantUse } from "../src/tools/run-policy";
 import { monthStartUtc } from "../src/usage";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
@@ -124,8 +126,8 @@ function shownWidget(dashboardId: string, input: Partial<Parameters<typeof inser
 }
 
 /** One manual run of a widget's routine, started but not executed (its agent run stays queued). */
-async function fireWidget(routineId: string) {
-  const queued = await queueRoutineRun({ db: f.db }, await routineRow(f, routineId), new Date(), "manual");
+async function fireWidget(routineId: string, trigger: "schedule" | "manual" = "manual") {
+  const queued = await queueRoutineRun({ db: f.db }, await routineRow(f, routineId), new Date(), trigger);
   if (!queued) throw new Error("slot taken");
   await executeRoutineRun(routineDeps(f), queued.id);
   return routineRunRow(f, queued.id);
@@ -263,7 +265,7 @@ describe("the refresh run", () => {
     expect(prompt).toContain("Quanto vendemos hoje, contra ontem");
     expect(prompt).toContain("This is its first build");
     // Quick by instruction: arithmetic never in a shell, no sleeping on an asynchronous query, answer at once.
-    expect(prompt).toContain("in your head or inside one query, never in a shell");
+    expect(prompt).toContain("in your head or inside the one query or command that reads the data, never in a shell");
     expect(prompt).toContain("Never sleep or wait in a shell");
     expect(prompt).toContain("call its status once more instead");
     expect(prompt).toContain("Call update_widget as soon as the numbers are in hand");
@@ -380,6 +382,24 @@ describe("the refresh run", () => {
     expect((await historyOf(w.id)).map((h) => h.status)).toEqual(["failed", "failed", "ok"]);
   });
 
+  test("a tool's error passed on as-is is held once: the widget shows the agent's own words in the person's language", async () => {
+    const OWN = "Não tenho acesso ao relatório de vendas: peça a quem o vê para compartilhá-lo comigo.";
+    await setupWidgets((req) => {
+      const s = seen(req);
+      if (s.includes("Recorded:")) return { chunks: ["Ok."] };
+      if (s.includes("word for word"))
+        return { chunks: [], toolUses: [{ name: "update_widget", input: { failed: OWN } }] };
+      const error = /Give the widget's[^"]*/.exec(s)?.[0];
+      if (error) return { chunks: [], toolUses: [{ name: "update_widget", input: { failed: error } }] };
+      return { chunks: [], toolUses: [{ name: "update_widget", input: { summary: "?" } }] };
+    });
+    const b = await board();
+    const w = await shownWidget(b.id);
+    await refreshWidgetNow(dash(), f.owner.id, f.org.id, w.id);
+    await drainOutbox(f.db, f.handlers);
+    expect(await widgetOf(w.id)).toMatchObject({ status: "failed", failureCode: "agent_reported", failureDetail: OWN });
+  });
+
   test("a failed run says its coded reason in the widget's words", async () => {
     await setupWidgets(() => ({ chunks: ["Ok."] }));
     const b = await board();
@@ -423,6 +443,8 @@ describe("the refresh run", () => {
     await closeRoutineRun(ledger, await agentRunRow(f, silent.agentRunId), { status: "done", text: "Nada mudou." });
     expect(await widgetOf(w.id)).toMatchObject({ status: "failed", failureCode: "no_update" });
     expect(await routineRunRow(f, silent.id)).toMatchObject({ status: "failed", code: "no_update" });
+    // Asked for by hand, its words still go nowhere: a widget speaks only through update_widget.
+    expect(await agentMessagesPeopleSee()).toEqual([]);
     expect((await routineRow(f, routineId)).failuresInRow).toBe(1);
   });
 
@@ -457,7 +479,9 @@ describe("the refresh run", () => {
       if (seen(req).includes("Updated:")) return { chunks: ["Ok."] };
       // Its numbers in its words, never through the tool: nobody would get them.
       if (call === 0) return { chunks: ["As vendas de hoje somam R$ 18.420."] };
-      nudged.push(seen(req).includes("this run ends only through update_widget"));
+      // Background work has no language line of its own: its nudge ends with the rule itself.
+      const told = textOf(req.messages.at(-1)?.content ?? "");
+      nudged.push(told.includes("this run ends only through update_widget") && told.endsWith(NUDGE_LANGUAGE_LINE));
       return {
         chunks: [],
         toolUses: [{ name: "update_widget", input: { data: KPI, summary: "R$ 18.420", title: "Vendas" } }],
@@ -495,6 +519,46 @@ describe("the refresh run", () => {
     expect(calls).toBe(2);
     expect(await widgetOf(w.id)).toMatchObject({ status: "failed", failureCode: "no_update" });
     expect((await f.db.select().from(schema.routineRuns))[0]).toMatchObject({ status: "failed", code: "no_update" });
+  });
+
+  test("a refresh by hand owes no answer: the slot that replaces it stays the schedule's, and a failed one is retried", async () => {
+    f = await setup({ rightHand: true });
+    const b = await board();
+    const w = await shownWidget(b.id, { schedule: "day" });
+    const routineId = (await syncWidgetRoutine(dash(), f.org.id, w.id, { ensure: true })) ?? "";
+    await f.db
+      .update(schema.routines)
+      .set({ nextRunAt: new Date(Date.now() + 5 * 3_600_000) })
+      .where(eq(schema.routines.id, routineId));
+    const waiting = await fireWidget(routineId);
+    await f.db
+      .update(schema.agentRuns)
+      .set({ status: "waiting_input", transcript: { messages: [], waitingForBrain: { code: "budget", waitId: "w1" } } })
+      .where(eq(schema.agentRuns.id, waiting.agentRunId ?? ""));
+    const slot = await fireWidget(routineId, "schedule");
+    expect((await routineRunRow(f, waiting.id)).status).toBe("superseded");
+    expect(slot).toMatchObject({ status: "started", trigger: "schedule" });
+    const ledger = { db: f.db, pubsub: f.pubsub };
+    await f.db
+      .update(schema.agentRuns)
+      .set({ status: "done" })
+      .where(eq(schema.agentRuns.id, slot.agentRunId ?? ""));
+    await f.db
+      .update(schema.routineRuns)
+      .set({ status: "silent", finishedAt: new Date() })
+      .where(eq(schema.routineRuns.id, slot.id));
+
+    const failing = await fireWidget(routineId);
+    const error = "provider_error: down@Claude: 529 overloaded";
+    await f.db
+      .update(schema.agentRuns)
+      .set({ status: "failed", error })
+      .where(eq(schema.agentRuns.id, failing.agentRunId ?? ""));
+    await closeRoutineRun(ledger, await agentRunRow(f, failing.agentRunId), {
+      status: "failed",
+      code: "provider_error",
+    });
+    expect((await f.db.select().from(schema.routineRuns)).filter((r) => r.status === "queued")).toHaveLength(1);
   });
 
   test("update_widget is applied once per run and only by its own run", async () => {
@@ -1199,6 +1263,43 @@ describe("changes, Resolve and the routine's life", () => {
         "refuse",
       );
     }
+    // A widget fed by a command (a query over SSH) runs it as a routine's run would, asking where the agent always asks.
+    const runCode = { name: "run_code", scope: "sandbox:run" };
+    expect(toolPolicy(widgetRun, runCode).action).toBe("allow");
+    expect(toolPolicy(widgetRun, { name: "run_skill_script", scope: "sandbox:run" }).action).toBe("allow");
+    expect(toolPolicy(widgetRun, runCode, "always").action).toBe("approve");
+    expect(toolPolicy(widgetRun, { name: "desktop_read", scope: "desktop:use" }).action).toBe("allow");
+    // No background task, no driving the screen, no files written, no app's write.
+    for (const held of [
+      { name: "start_task", scope: "sandbox:run" },
+      { name: "desktop_do", scope: "desktop:use" },
+      { name: "write_file", scope: "sandbox:files" },
+      { name: "run_code", scope: "sandbox:run", connectionId: "x" },
+      // Other internal tools that only look elsewhere still change something or put a card before a person.
+      { name: "propose_instruction_change", scope: "memory:write" },
+      { name: "git_clone", scope: "github:git.read", connectionId: "x" },
+    ]) {
+      expect(toolPolicy(widgetRun, held).action).toBe("refuse");
+    }
+    expect(REFUSALS.widgetOnly).toContain("run_code");
+    // What create_widget warns about: a source its updates can't read with, never what they can.
+    expect(widgetRefreshCantUse({ name: "crm_export", scope: "crm:write", connectionId: "x" })).toBe(true);
+    expect(widgetRefreshCantUse({ name: "fetch_ledger", scope: "" })).toBe(true);
+    expect(widgetRefreshCantUse({ name: "ask_agent", scope: "" })).toBe(true);
+    for (const fine of [
+      runCode,
+      appRead,
+      { name: "web_fetch", scope: "web:read" },
+      { name: "post_message", scope: "" },
+    ])
+      expect(widgetRefreshCantUse(fine)).toBe(false);
+    // An app's tool its server doesn't mark as a read: only what people let the agent run without asking.
+    const appTool = { name: "crm_list_deals", scope: "crm:write", connectionId: "x" };
+    expect(toolPolicy(widgetRun, appTool)).toEqual({ action: "refuse", reason: REFUSALS.widgetGrant });
+    expect(toolPolicy(widgetRun, appTool, "risky", false, true).action).toBe("allow");
+    expect(
+      toolPolicy(widgetRun, { name: "fetch_ledger", scope: "", sensitive: true }, "risky", false, true).action,
+    ).toBe("refuse");
     expect(toolPolicy(plain, { name: "update_widget", scope: "" }).action).toBe("refuse");
     expect(toolPolicy(person, { name: "update_widget", scope: "" }).action).toBe("refuse");
     expect(toolPolicy(person, { name: "create_dashboard", scope: "" }).action).toBe("allow");
@@ -1213,6 +1314,7 @@ describe("changes, Resolve and the routine's life", () => {
     expect(widgetUpFront(appRead)).toBe(true);
     expect(widgetUpFront({ name: "web_search", scope: "web:read" })).toBe(true);
     expect(widgetUpFront({ name: "web_fetch", scope: "web:read" })).toBe(true);
+    expect(widgetUpFront({ name: "run_code", scope: "sandbox:run" })).toBe(true);
     for (const held of [
       appWrite,
       appSensitiveRead,
@@ -1235,7 +1337,7 @@ describe("changes, Resolve and the routine's life", () => {
     const upFront = listed.filter((t) => t.upFront).map((t) => t.name);
     expect(upFront).toContain("update_widget");
     expect(upFront.length).toBeLessThanOrEqual(WIDGET_UP_FRONT_MAX);
-    for (const name of upFront) expect(["update_widget", "web_search", "web_fetch"]).toContain(name);
+    for (const name of upFront) expect(["update_widget", "web_search", "web_fetch", "run_code"]).toContain(name);
   });
 
   test("a widget being built says the call its run is in, only to who sees it", async () => {
@@ -1290,5 +1392,36 @@ describe("changes, Resolve and the routine's life", () => {
     await f.db.update(schema.dashboardWidgets).set({ status: "ok" }).where(eq(schema.dashboardWidgets.id, draft.id));
     expect(await stepOf()).toBeNull();
     expect(await listed()).toBeNull();
+  });
+});
+
+describe("a widget whose latest slot didn't redo it says so (ADR 0135)", () => {
+  test("in line, then skipped and why, until an update redoes it", async () => {
+    await setupWidgets(() => ({ chunks: ["Ok."] }));
+    const b = await board();
+    const w = await shownWidget(b.id, { schedule: "hour" });
+    const routineId = (await widgetOf(w.id)).routineId ?? "";
+    expect(routineId).not.toBe("");
+    const viewer = { userId: f.owner.id, roleIds: [], admin: true, mayPublish: true };
+    const lastRun = async () => (await widgetViews(f.db, [await widgetOf(w.id)], viewer))[0]?.lastRun ?? null;
+    expect(await lastRun()).toBeNull();
+    const slot = (at: Date, status: string, code: string | null) =>
+      f.db
+        .insert(schema.routineRuns)
+        .values({ orgId: f.org.id, routineId, at, trigger: "schedule", status, code, createdAt: at })
+        .returning();
+    const [queued] = await slot(new Date(Date.now() - 60_000), "queued", null);
+    expect(await lastRun()).toMatchObject({ status: "queued", code: null });
+    await f.db
+      .update(schema.routineRuns)
+      .set({ status: "skipped", code: "previous_running", finishedAt: new Date() })
+      .where(eq(schema.routineRuns.id, queued?.id ?? ""));
+    expect(await lastRun()).toMatchObject({ status: "skipped", code: "previous_running" });
+    // Redone since: nothing to say.
+    await f.db
+      .update(schema.dashboardWidgets)
+      .set({ refreshedAt: new Date(Date.now() + 1000) })
+      .where(eq(schema.dashboardWidgets.id, w.id));
+    expect(await lastRun()).toBeNull();
   });
 });

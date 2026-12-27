@@ -1,9 +1,11 @@
 import { formatPercent } from "@agenteschat/client/lib/format";
 import {
+  CLICK_SLOP,
   clampPan,
   clickZoom,
   fitScale,
   fitView,
+  GESTURE_EVENTS,
   isZoomed,
   lensLayout,
   lensMag,
@@ -12,6 +14,7 @@ import {
   type Size,
   stepZoom,
   wheelIntent,
+  wheelZoom,
   ZOOM_MAX,
   type ZoomView,
   zoomAt,
@@ -30,16 +33,15 @@ import {
 import { useTranslation } from "react-i18next";
 import { type Mark, markOf } from "@/components/live/media/marks";
 import { useMatchMedia } from "@/hooks/useMatchMedia";
+import { canCopyImage, contextMenuHandler, copyImage, drawnPng } from "@/lib/context-menu";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
+import { useToast } from "@/lib/toast";
 
 const HOVER = "(hover: hover) and (pointer: fine)";
-/** A press that moves less than this is a click, not a drag. */
-const CLICK_SLOP = 4;
 /** A second click this soon after a click zoomed in is a double-click: it keeps the zoom instead of fitting back. */
 const DOUBLE_CLICK_MS = 400;
 /** Arrow keys move the zoomed picture this share of the stage. */
 const ARROW_STEP = 0.1;
-const GESTURES = ["gesturestart", "gesturechange", "gestureend"];
 /** The floating zoom bar's height and its gap above the stage's bottom edge: the lens pane stays clear of it. */
 const BAR_ROOM = 52;
 /** A finger moving a fitted picture this far sideways lets go onto the next or previous one. */
@@ -84,6 +86,7 @@ export function ImageZoom({
   tools?: ReactNode;
 }) {
   const { t, i18n } = useTranslation();
+  const toast = useToast();
   const hintId = useId();
   const stageRef = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<Size | null>(null);
@@ -175,8 +178,7 @@ export function ImageZoom({
         return;
       }
       e.preventDefault();
-      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? stage.h : 1;
-      const k = Math.exp(-e.deltaY * unit * (intent === "pinch" ? 0.01 : 0.002));
+      const k = wheelZoom(e, intent, stage.h);
       const r = el.getBoundingClientRect();
       go(zoomAt(v, v.scale * k, { x: e.clientX - r.left, y: e.clientY - r.top }, img, stage), false);
     };
@@ -193,10 +195,10 @@ export function ImageZoom({
       last = g.scale;
     };
     el.addEventListener("wheel", onWheel, { passive: false });
-    for (const type of GESTURES) el.addEventListener(type, onGesture);
+    for (const type of GESTURE_EVENTS) el.addEventListener(type, onGesture);
     return () => {
       el.removeEventListener("wheel", onWheel);
-      for (const type of GESTURES) el.removeEventListener(type, onGesture);
+      for (const type of GESTURE_EVENTS) el.removeEventListener(type, onGesture);
     };
   }, [img, stage, go]);
 
@@ -377,6 +379,19 @@ export function ImageZoom({
     setLensOn(!lensOn);
   };
 
+  // The browser's own menu on a picture copies it; the desktop app has none (`keepsSystemMenu`).
+  const onContextMenu = contextMenuHandler(() => {
+    const picture = imgRef.current;
+    if (!img || !picture || !canCopyImage()) return [];
+    const copy = () =>
+      copyImage(
+        drawnPng(picture, img.w, img.h),
+        () => toast.show(t("contextMenu.imageCopied")),
+        () => toast.show(t("contextMenu.copyImageFailed"), "error"),
+      );
+    return [{ kind: "item", id: "copy-image", label: t("contextMenu.copyImage"), icon: "image", run: copy }];
+  });
+
   const box = view && img ? { x: view.x, y: view.y, w: img.w * view.scale, h: img.h * view.scale } : null;
   const inBox =
     box &&
@@ -414,6 +429,7 @@ export function ImageZoom({
         onPointerUp={onPointerEnd}
         onPointerCancel={onPointerEnd}
         onPointerLeave={() => setPointer(null)}
+        onContextMenu={onContextMenu}
       >
         {src && (
           <img

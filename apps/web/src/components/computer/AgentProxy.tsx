@@ -1,24 +1,39 @@
 import {
   type AgentProxyTest,
+  type AgentProxyView,
+  type ComputerDevice,
   proxyOf,
   proxyTestLine,
   useAgentProxies,
+  useAgentProxyCheck,
   useAgentProxyMutations,
 } from "@agenteschat/client";
+import { deviceName } from "@agenteschat/client/lib/devices";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { can } from "@agenteschat/client/lib/permissions";
-import { Button, Card, CardHeader, Disclosure, Field, Input, SettingNote } from "@agenteschat/ui";
+import { Button, Card, CardHeader, Dialog, DialogFooter, Disclosure, Field, Input, SettingNote } from "@agenteschat/ui";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ErrorState } from "@/components/Loading";
 import { useOrg } from "../org-context";
 
 /**
  * "Proxy para os agentes" (ADR 0262): the workspace's (`machineId` null, Settings › Computers) or one computer's (its
  * page), which wins there. What it is now and where it comes from, the order agents go out in, and, for who may set
  * it, the address (typed once, never shown again: only its scheme, host and port come back), Test (where agents come
- * out), Save and Remove.
+ * out), Save and Remove. A saved one is tested as the page opens, and the card says so when it fails. The workspace's
+ * also lists which of `computers` have their own.
  */
-export function AgentProxyCard({ machineId, canChange }: { machineId: string | null; canChange?: boolean }) {
+export function AgentProxyCard({
+  machineId,
+  canChange,
+  computers,
+}: {
+  machineId: string | null;
+  canChange?: boolean;
+  computers?: ComputerDevice[];
+}) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const proxies = useAgentProxies(org.id);
@@ -26,9 +41,11 @@ export function AgentProxyCard({ machineId, canChange }: { machineId: string | n
   const [url, setUrl] = useState("");
   const [test, setTest] = useState<AgentProxyTest | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
   const may = machineId === null ? can(org, "configure") : (canChange ?? false) || can(org, "configure");
   const now = proxyOf(proxies.data, machineId);
   const own = machineId === null ? proxies.data?.workspace : proxies.data?.computers[machineId];
+  const check = useAgentProxyCheck(org.id, machineId, may && !test && !act.test.isPending ? own : null);
   const busy = act.set.isPending || act.remove.isPending || act.test.isPending;
   const typed = url.trim();
   const fail = (e: unknown) => setError(errorText(t, e));
@@ -50,17 +67,38 @@ export function AgentProxyCard({ machineId, canChange }: { machineId: string | n
       },
     );
   };
+  const goesOut = (view: AgentProxyView, key: "agentProxy.uses" | "agentProxy.usesWorkspace" = "agentProxy.uses") =>
+    `${t(key, { proxy: view.label })}${view.hasAuth ? ` · ${t("agentProxy.withSignIn")}` : ""}`;
+  const theirOwn = (computers ?? []).flatMap((device) => {
+    const view = proxies.data?.computers[device.id];
+    return view
+      ? [
+          <p key={device.id} className="small">
+            <Link
+              to="/org/$orgId/settings/devices/$deviceId"
+              params={{ orgId: org.id, deviceId: device.id }}
+              className="ac-link"
+            >
+              {deviceName(t, device)}
+            </Link>
+            <br />
+            {goesOut(view)}
+          </p>,
+        ]
+      : [];
+  });
   const heading = machineId === null ? "sec-proxy-workspace" : `sec-proxy-${machineId}`;
   const body = (
     <>
       <p className="small">
         {now
-          ? t(now.from === "computer" || machineId === null ? "agentProxy.uses" : "agentProxy.usesWorkspace", {
-              proxy: now.view.label,
-            })
+          ? goesOut(
+              now.view,
+              now.from === "computer" || machineId === null ? "agentProxy.uses" : "agentProxy.usesWorkspace",
+            )
           : t(machineId === null ? "agentProxy.noneWorkspace" : "agentProxy.none")}
-        {now?.view.hasAuth ? ` · ${t("agentProxy.withSignIn")}` : ""}
       </p>
+      {own && theirOwn}
       <SettingNote icon="info" quiet>
         {t("agentProxy.order")}
       </SettingNote>
@@ -90,19 +128,33 @@ export function AgentProxyCard({ machineId, canChange }: { machineId: string | n
               {t("agentProxy.test")}
             </Button>
             {own && !typed && (
-              <Button
-                variant="ghost"
-                disabled={busy}
-                loading={act.remove.isPending}
-                onClick={() => {
-                  setTest(null);
-                  act.remove.mutate(machineId, { onError: fail });
-                }}
-              >
+              <Button variant="ghost" disabled={busy} onClick={() => setRemoving(true)}>
                 {t("agentProxy.remove")}
               </Button>
             )}
           </div>
+          <Dialog
+            open={removing}
+            onOpenChange={setRemoving}
+            title={t("agentProxy.removeAsk.title")}
+            description={t("agentProxy.removeAsk.text")}
+            size="sm"
+          >
+            <DialogFooter>
+              <Button onClick={() => setRemoving(false)}>{t("common.cancel")}</Button>
+              <Button
+                variant="danger"
+                loading={act.remove.isPending}
+                onClick={() => {
+                  setTest(null);
+                  setError(null);
+                  act.remove.mutate(machineId, { onError: fail, onSettled: () => setRemoving(false) });
+                }}
+              >
+                {t("agentProxy.remove")}
+              </Button>
+            </DialogFooter>
+          </Dialog>
         </>
       )}
       {test && (
@@ -110,13 +162,26 @@ export function AgentProxyCard({ machineId, canChange }: { machineId: string | n
           {proxyTestLine(t, test, i18n.language)}
         </SettingNote>
       )}
+      {check.data?.ok === false && !error && (
+        <SettingNote icon="alert" live>
+          {proxyTestLine(t, check.data, i18n.language)}
+        </SettingNote>
+      )}
     </>
   );
+  if (proxies.isError && !proxies.data)
+    return (
+      <Card aria-labelledby={heading}>
+        <CardHeader id={heading} title={t("agentProxy.title")} />
+        <ErrorState error={proxies.error} onRetry={() => void proxies.refetch()} />
+      </Card>
+    );
   // While none is set at this level it is one closed line: most never set one.
   if (may && !own)
     return (
       <Card aria-label={t("agentProxy.title")}>
         <Disclosure summary={t("agentProxy.title")}>{body}</Disclosure>
+        {theirOwn}
       </Card>
     );
   return (

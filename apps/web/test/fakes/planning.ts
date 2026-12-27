@@ -38,6 +38,7 @@ import type {
 import { nextOccurrences } from "@agenteschat/ui/recurrence";
 import { fromApiRule } from "../../src/lib/recurrence";
 import { clone, type MockContext, MockNotFoundError, minutesAgo, mockId, perOrg } from "./context";
+import { FAKE_BRAIN_OPTIONS } from "./missions";
 
 const DAY_LABEL = [
   "Todo domingo",
@@ -96,6 +97,15 @@ const hookOf = (s: { hooks: Map<string, RoutineHook> }, routineId: string) => {
   return hook;
 };
 
+/** A model's name as the server says it: a computer's own option, else the catalog's; none on Automático. */
+const CATALOG_NAMES: Record<string, string> = {
+  "claude-opus-5-5": "Claude Opus 5.5",
+  "claude-sonnet-5-5": "Claude Sonnet 5.5",
+  "claude-haiku-5-5": "Claude Haiku 5.5",
+};
+const modelLabel = (value: string) =>
+  FAKE_BRAIN_OPTIONS.flatMap((o) => o.models).find((m) => m.value === value)?.label ?? CATALOG_NAMES[value] ?? null;
+
 /** What a new routine carries besides what it was made with (ADR 0053: state, week, where it runs). */
 const routineDefaults = (): Pick<
   Routine,
@@ -106,12 +116,15 @@ const routineDefaults = (): Pick<
   | "state"
   | "waitingFor"
   | "brain"
+  | "model"
   | "health"
   | "canSeeDetails"
   | "canManage"
   | "lastRun"
   | "recentRuns"
   | "usage"
+  | "scriptsAllowed"
+  | "scriptable"
 > => ({
   access: "read",
   report: "when_new",
@@ -120,12 +133,16 @@ const routineDefaults = (): Pick<
   state: "active",
   waitingFor: null,
   brain: { kind: "model", machineName: null },
+  model: null,
   health: { ok: 0, silent: 0, failed: 0, skipped: 0, missed: 0, total: 0 },
   canSeeDetails: true,
   canManage: true,
   lastRun: null,
   recentRuns: [],
   usage: { runs: 0, tokens: 0, costNanoUsd: 0, billedTo: "api" },
+  // Habits off, as by default while they are tried out (ADR 0317); only a routine that fires most days has room for one.
+  scriptsAllowed: false,
+  scriptable: false,
 });
 
 /** A finished run of the new shape. */
@@ -212,6 +229,26 @@ const defaultColumns = (): IssueColumn[] =>
 const boardOrder = (cols: IssueColumn[]) =>
   [...cols].sort((a, b) => STAGES.indexOf(a.stage) - STAGES.indexOf(b.stage) || a.position - b.position);
 
+/**
+ * A routine's script as the fake keeps it (ADR 0317): the code its agent wrote, for every routine that has one, and
+ * the reads it names. Code, so its words are English in the pictures too.
+ */
+export const FAKE_ROUTINE_SCRIPT = `export default async function ({ tools, state, report, silent }) {
+  const { issues } = (await tools.sentry_list_issues({ query: "is:unresolved age:-24h" })).json();
+  const seen = new Set(state.seen ?? []);
+  const fresh = issues.filter((issue) => !seen.has(issue.id));
+  state.seen = issues.map((issue) => issue.id);
+  if (fresh.length === 0) return silent(issues.length + " open, none new");
+  return report("New errors today:\\n" + fresh.map((issue) => "- " + issue.title).join("\\n"));
+}`;
+export const FAKE_ROUTINE_SCRIPT_TOOLS = ["sentry_list_issues"];
+
+/** Seed the Sentry routine once so edits in a story survive the next list, including a rename or a switch off. */
+export const fakeRoutineHabit = new WeakMap<
+  ApiClient["routines"],
+  Pick<Routine, "prompt" | "scriptsAllowed" | "script"> & { runs?: RoutineRun[] }
+>();
+
 interface Store {
   issues: Issue[];
   columns: IssueColumn[];
@@ -230,10 +267,12 @@ interface Store {
   proposals: CalendarProposal[];
 }
 
+type Planning = Pick<ApiClient, "issues" | "routines" | "calendar">;
+
 export function createMockPlanning(
   ctx: MockContext,
   record: (method: string, ...args: unknown[]) => void = () => {},
-): Pick<ApiClient, "issues" | "routines" | "calendar"> {
+): Planning {
   const me = async (): Promise<Actor> => ({ type: "person", id: (await ctx.lookup.me())?.user.id ?? "me" });
   const store = perOrg<Store>(async (orgId) => {
     const s: Store = {
@@ -408,10 +447,14 @@ export function createMockPlanning(
       trigger: sched("toda segunda às 9h"),
       ownActions: ["SLACK_SEND_MESSAGE"],
     });
+    const { runs: habitRuns, ...habit } = fakeRoutineHabit.get(api.routines) ?? {};
     const errors = routine({
       name: "Erros do Sentry do dia",
       agentId: agent(1).id,
       trigger: sched("dias úteis às 18h"),
+      // Every weekday: a habit fits it.
+      scriptable: true,
+      ...habit,
     });
     const pr = routine({
       name: "Revisar PR aberto",
@@ -433,7 +476,7 @@ export function createMockPlanning(
       run(21 * 1440, "", "failed", "budget_exceeded"),
       run(28 * 1440, "Resumo postado no canal"),
     ]);
-    s.runs.set(errors.id, [run(1440, "Abriu 1 issue")]);
+    s.runs.set(errors.id, habitRuns ? clone(habitRuns) : [run(1440, "Abriu 1 issue")]);
     s.runs.set(pr.id, [run(180, "Revisou o PR #42")]);
     s.runs.set(monthly.id, [run(13 * 1440, "Relatório no Drive")]);
     for (const r of s.routines) {
@@ -534,7 +577,7 @@ export function createMockPlanning(
     return r;
   };
 
-  return {
+  const api: Planning = {
     issues: {
       list: async (orgId, filters = {}) => {
         const q = filters.q?.trim().toLowerCase();
@@ -542,10 +585,19 @@ export function createMockPlanning(
           !filters.projectId || (filters.projectId === "none" ? !i.project : i.project?.id === filters.projectId);
         return clone(
           (await store(orgId)).issues
-            .filter((i) => inProject(i) && (!q || `${i.title} #${i.number}`.toLowerCase().includes(q)))
+            .filter(
+              (i) =>
+                inProject(i) &&
+                (!filters.idle || i.idleSince) &&
+                (!q || `${i.title} #${i.number}`.toLowerCase().includes(q)),
+            )
             .sort((a, b) => b.number - a.number),
         );
       },
+      idleCount: async (orgId, projectId) =>
+        (await store(orgId)).issues.filter(
+          (i) => i.idleSince && (!projectId || (projectId === "none" ? !i.project : i.project?.id === projectId)),
+        ).length,
       get: async (orgId, number) => {
         const i = (await store(orgId)).issues.find((x) => x.number === number);
         if (!i) throw new MockNotFoundError("Issue não encontrada.");
@@ -926,6 +978,13 @@ export function createMockPlanning(
         if (patch.target !== undefined) r.target = patch.target;
         if (patch.report !== undefined) r.report = patch.report;
         if (patch.ownActions !== undefined) r.ownActions = patch.ownActions;
+        if (patch.scriptsAllowed !== undefined) {
+          r.scriptsAllowed = patch.scriptsAllowed;
+          // Off, its habit stops at once and is shown no more: the switch says it (ADR 0317).
+          if (!patch.scriptsAllowed) r.script = null;
+        }
+        if (patch.model !== undefined)
+          r.model = patch.model ? { value: patch.model, label: modelLabel(patch.model) } : null;
         if (patch.active !== undefined) setActive(r, patch.active);
         if (patch.trigger?.type === "schedule") r.trigger = scheduleOf(patch.trigger);
         else if (patch.trigger?.type === "once")
@@ -1020,6 +1079,33 @@ export function createMockPlanning(
       runs: async (orgId, id) => {
         await findRoutine(orgId, id);
         return clone((await store(orgId)).runs.get(id) ?? []);
+      },
+      script: async (orgId, id) => {
+        const r = await findRoutine(orgId, id);
+        return r.script ? clone({ ...r.script, code: FAKE_ROUTINE_SCRIPT, tools: FAKE_ROUTINE_SCRIPT_TOOLS }) : null;
+      },
+      model: async (orgId, id) => {
+        const r = await findRoutine(orgId, id);
+        const agent = (await ctx.lookup.agents(orgId)).find((a) => a.id === r.agentId);
+        const brain = r.brain.kind;
+        return {
+          brain,
+          agentModel: brain === "model" ? (agent?.model ?? "auto") : null,
+          options: brain === "model" ? [] : FAKE_BRAIN_OPTIONS.filter((o) => o.kind === brain),
+          provider: brain === "model" ? "anthropic" : null,
+          endpointKey: null,
+        };
+      },
+      undoScript: async (orgId, id) => {
+        record("routines.undoScript", id);
+        const r = await findRoutine(orgId, id);
+        if (r.script && r.script.status !== "retired")
+          r.script = {
+            ...r.script,
+            status: "retired",
+            retired: { reason: "undone", at: ctx.now().toISOString(), byUserId: (await me()).id },
+          };
+        return clone(r);
       },
       runCalls: async (orgId, id, runId) => {
         await findRoutine(orgId, id);
@@ -1125,6 +1211,7 @@ export function createMockPlanning(
           proposals: s.proposals.filter((p) => inRange(p.start)),
         });
       },
+      external: async () => ({ events: [], reconnectId: null }),
       create: async (orgId, input) => {
         const e: CalendarEvent = {
           id: mockId("ev"),
@@ -1140,6 +1227,7 @@ export function createMockPlanning(
             .filter((p) => p.type === "person")
             .map((p) => ({ ...p, status: "needs_action" as const })),
           channelId: input.channelId ?? null,
+          call: input.call ?? false,
           issueId: input.issueId ?? null,
           createdBy: await me(),
           rule: input.rule ?? null,
@@ -1166,7 +1254,9 @@ export function createMockPlanning(
           recurrence: "none",
           participants: [...p.participants, { type: "agent", id: p.agentId }],
           rsvp: [],
-          channelId: null,
+          channelId: p.callChannelId ?? null,
+          call: Boolean(p.callChannelId),
+          location: p.location ?? null,
           issueId: null,
           createdBy: await me(),
         };
@@ -1263,6 +1353,7 @@ export function createMockPlanning(
       },
     },
   };
+  return api;
 }
 
 /** A schedule trigger from a phrase (looked up in the table) or a rule. */

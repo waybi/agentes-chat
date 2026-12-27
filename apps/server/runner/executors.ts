@@ -219,6 +219,21 @@ export function findOnWindowsPath(
   return null;
 }
 
+/** The Windows installer provides python.exe. Skip the Store shortcuts, even if they precede it on PATH. */
+export function windowsPython(
+  pathList = envValue(process.env, "PATH", "win32") ?? "",
+  exists: (file: string) => boolean = isFile,
+) {
+  const find = (name: string) =>
+    findOnWindowsPath(
+      name,
+      pathList,
+      ".exe",
+      (file) => !/[\\/]WindowsApps[\\/]python3?\.exe$/i.test(file) && exists(file),
+    );
+  return find("python3") ?? find("python");
+}
+
 /**
  * In a Windows program's env: neither cmd.exe nor CreateProcess looks for a program in the current folder (a launcher's
  * bare `node`, npm's and Bun's alike), which they search before the PATH otherwise.
@@ -1324,7 +1339,7 @@ async function detectVersion(run: Run, name: "claude" | "codex"): Promise<Probe>
   // The owner's own MCP servers, names only (`LOCAL_MCP_PROTOCOL`); a test's `run` reads none of this computer's.
   const servers = run === defaultRun ? localMcpServers() : [];
   const mcp = servers.length ? { mcpServers: servers } : {};
-  const listed = await claudeModels(run, `${version} ${JSON.stringify(auth)}`);
+  const listed = await claudeModels(run, version, JSON.stringify(auth));
   const models = listed.length ? { models: listed } : {};
   return auth
     ? { entry: { version, ...auth, ...mcp, ...models } }
@@ -1351,23 +1366,26 @@ export const CLAUDE_MODELS_ARGS = [
 ];
 const CLAUDE_MODELS_REQUEST = `${JSON.stringify({ type: "control_request", request_id: "models", request: { subtype: "initialize" } })}\n`;
 /** Its list changes with its version or sign-in, and now and then with what Anthropic rolls out: asked again this often. */
-const CLAUDE_MODELS_TTL_MS = 3 * 60 * 60_000;
-let claudeListed: { key: string; at: number; models: CursorModelInfo[] } | undefined;
+const CLAUDE_MODELS_TTL_MS = 60 * 60_000;
+let claudeListed: { key: string; version: string; at: number; models: CursorModelInfo[] } | undefined;
 
-async function claudeModels(run: Run, key: string): Promise<CursorModelInfo[]> {
+async function claudeModels(run: Run, version: string, auth: string): Promise<CursorModelInfo[]> {
   const cache = run === defaultRun;
+  const key = `${version} ${auth}`;
   if (cache && claudeListed?.key === key && Date.now() - claudeListed.at < CLAUDE_MODELS_TTL_MS)
     return claudeListed.models;
   const r = await Promise.resolve(run("claude", CLAUDE_MODELS_ARGS, CLAUDE_MODELS_REQUEST)).catch(() => null);
   const models = r && !r.error ? parseClaudeModels(r.stdout) : [];
   // A failed ask is asked again at the next look.
-  if (cache && models.length) claudeListed = { key, at: Date.now(), models };
-  return models.length || !cache ? models : (claudeListed?.models ?? []);
+  if (cache && models.length) claudeListed = { key, version, at: Date.now(), models };
+  // Only its own version's: an update moves what the aliases run, and the server then goes by the version.
+  return models.length || !cache ? models : claudeListed?.version === version ? claudeListed.models : [];
 }
 
 /**
  * The models in Claude Code's answer to `initialize` (`value`, `displayName`, `resolvedModel` when an alias, `overflow`
- * for its older ones), `default` left out: an agent with no model already runs the brain's default.
+ * for its older ones, `supportedEffortLevels` where it says them), `default` left out: an agent with no model already
+ * runs the brain's default.
  */
 export function parseClaudeModels(output: string): CursorModelInfo[] {
   for (const line of output.split(/\r?\n/)) {
@@ -1381,8 +1399,15 @@ export function parseClaudeModels(output: string): CursorModelInfo[] {
     if (!Array.isArray(models)) continue;
     return models
       .filter(
-        (m): m is { value: string; displayName?: unknown; resolvedModel?: unknown; overflow?: unknown } =>
-          typeof m?.value === "string" && m.value !== "default",
+        (
+          m,
+        ): m is {
+          value: string;
+          displayName?: unknown;
+          resolvedModel?: unknown;
+          overflow?: unknown;
+          supportedEffortLevels?: unknown;
+        } => typeof m?.value === "string" && m.value !== "default",
       )
       .slice(0, CURSOR_MODEL_LIMITS.models)
       .map((m) => ({
@@ -1390,6 +1415,9 @@ export function parseClaudeModels(output: string): CursorModelInfo[] {
         ...(typeof m.displayName === "string" ? { label: m.displayName } : {}),
         ...(typeof m.resolvedModel === "string" && m.resolvedModel !== m.value ? { resolved: m.resolvedModel } : {}),
         ...(m.overflow === true ? { overflow: true } : {}),
+        ...(Array.isArray(m.supportedEffortLevels) && m.supportedEffortLevels.length
+          ? { efforts: m.supportedEffortLevels.filter((e): e is string => typeof e === "string") }
+          : {}),
       }));
   }
   return [];
@@ -1572,7 +1600,12 @@ export function cachedExecutors(
     return value;
   }) as ExecutorsCache;
   get.ready = () => (known ? Promise.resolve(get()) : look());
-  get.fresh = look;
+  // A look already running may have missed a CLI that just arrived. Requests made during that look
+  // share the next one, which starts after the last copy was picked.
+  get.fresh = async () => {
+    if (running) await running;
+    return look();
+  };
   Object.defineProperty(get, "known", { get: () => known });
   return get;
 }

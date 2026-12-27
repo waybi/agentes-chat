@@ -11,6 +11,7 @@ import { isBlankPage } from "../lib/sites";
 import type { LiveWork } from "../realtime/streams";
 import { noteHandoffPlace } from "./held";
 
+export * from "./captcha";
 export * from "./cursor";
 export * from "./frame-bytes";
 export * from "./held";
@@ -153,6 +154,21 @@ export function browserSteps(work: LiveWork[] | undefined): BrowserStep[] {
   );
 }
 
+/**
+ * Whether a run's live block draws its browser card for an attempt (`captcha`): with a browser step there, or once the
+ * attempt is no longer solving. A run that writes a line while its attempt solves has neither, so the card held for
+ * the attempt stays where it is (`HeldBrowserCard`) instead of leaving a gap.
+ */
+export const liveDrawsBrowser = (work: LiveWork[] | undefined, captcha: { phase: string } | null | undefined) =>
+  browserSteps(work).length > 0 || captcha?.phase !== "solving";
+
+/**
+ * Whether an attempt still heard as solving (`place`) ended unheard (a reconnect): its run went back to browser work,
+ * a step that began after the attempt was heard. A run only writing a line while it solves has none.
+ */
+export const captchaEndUnheard = (work: LiveWork[] | undefined, place: { phase: string; at: number } | null) =>
+  place?.phase === "solving" && browserSteps(work).some((s) => (s.since ?? 0) > place.at);
+
 /** When a run's browser card showed: its first browser step, by this device's clock. */
 export const browserShownAt = (work: LiveWork[] | undefined) =>
   browserSteps(work).find((s) => s.since !== undefined)?.since;
@@ -234,6 +250,8 @@ export function applyBrowserHandoff(
   qc.setQueryData<DesktopStatus>(keys.agentDesktop(orgId, screen), (old) =>
     old ? desktopWithHandoff(old, handoff) : old,
   );
+  // Whether this person is one of the call's who see it is the server's to say.
+  if (handoff.callId) void qc.invalidateQueries({ queryKey: keys.agentDesktop(orgId, screen), exact: true });
   // A request asked of someone lets them drive while it is open: who may control follows it.
   void qc.invalidateQueries({ queryKey: keys.agentBrowserControl(orgId, screen, handoffScreen(handoff)) });
 }
@@ -246,7 +264,13 @@ export function desktopWithHandoff(status: DesktopStatus, handoff: BrowserHandof
   const known = status.handoff?.id === handoff.id;
   if (!isOpenHandoff(handoff)) return known ? { ...status, handoff: null, controllerUserId: null } : status;
   if (!known && handoffScreen(handoff) !== "desktop") return status;
-  return { ...status, handoff, controllerUserId: handoff.status === "active" ? handoff.controllerUserId : null };
+  return {
+    ...status,
+    handoff,
+    controllerUserId: handoff.status === "active" ? handoff.controllerUserId : null,
+    // Until the server says: a view open in the call stays, and one that may not see it is closed by its stream.
+    controlShared: handoff.callId !== undefined,
+  };
 }
 
 export const useAgentBrowserSettings = (orgId: string, agentId: string, enabled = true) => {
@@ -331,6 +355,10 @@ export interface TakeoverInput {
   agentId: string;
   runId?: string;
   screen?: ScreenKind;
+  /** A desktop taken from this live call: the people in it go on watching. */
+  callId?: string;
+  /** Who has control of it in that call now, taken over from them. */
+  from?: string;
 }
 
 /** "Pronto" or "Devolver" with what the person wants the agent to know (it reads it as their words). */
@@ -401,7 +429,7 @@ export function useBrowserHandoffMutations(orgId: string) {
       mutationFn: (v: string | TakeoverInput) =>
         typeof v === "string"
           ? api.browser.takeover(orgId, v, undefined, undefined, seatOf(v))
-          : api.browser.takeover(orgId, v.agentId, v.runId, v.screen, seatOf(v.agentId)),
+          : api.browser.takeover(orgId, v.agentId, v.runId, v.screen, seatOf(v.agentId), v.callId, v.from),
       meta: { silent: true },
       onSuccess: apply,
     }),
@@ -429,10 +457,14 @@ export function useBrowserHandoffActions(orgId: string) {
     done: (handoffId: string, note?: string) => m.done.mutateAsync(note ? { handoffId, note } : handoffId),
     failed: (handoffId: string, note?: string) => m.failed.mutateAsync({ handoffId, ...(note ? { note } : {}) }),
     cancel: (handoffId: string) => m.cancel.mutateAsync(handoffId),
-    takeover: (agentId: string, runId?: string, screen?: ScreenKind) =>
-      m.takeover.mutateAsync(
-        runId || screen ? { agentId, ...(runId ? { runId } : {}), ...(screen ? { screen } : {}) } : agentId,
-      ),
+    takeover: (agentId: string, runId?: string, screen?: ScreenKind, callId?: string, from?: string) =>
+      m.takeover.mutateAsync({
+        agentId,
+        ...(runId ? { runId } : {}),
+        ...(screen ? { screen } : {}),
+        ...(callId ? { callId } : {}),
+        ...(from ? { from } : {}),
+      }),
     stop: (agentId: string) => m.stop.mutateAsync(agentId),
     /** Not in `pending`, as `open`: the browser may take a while to come back. */
     restart: (agentId: string) => m.restart.mutateAsync(agentId),

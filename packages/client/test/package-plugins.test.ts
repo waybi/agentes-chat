@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { TFunction } from "i18next";
 import type { PackageCard } from "../src/api/types";
-import { actionCardOf, packageSections } from "../src/lib/action-cards";
+import { actionCardOf } from "../src/lib/action-cards";
 import { packagePluginRows } from "../src/lib/package-plugins";
 import type { PluginInstall, PluginRecipe } from "../src/plugins/types";
 
@@ -88,6 +88,16 @@ test("its sender installs it on the agent the package made, once the package is 
   expect(row([install("installing")])).toMatchObject({ action: "plugins.settings.resume", installId: "pi-installing" });
   expect(row([install("waiting")])).toMatchObject({ action: "plugins.settings.resume", installId: "pi-waiting" });
   expect(row([install("ready")])).toMatchObject({ action: "actionCard.connected", installId: "pi-ready", ready: true });
+  // Someone else's under way is theirs to finish.
+  for (const status of ["installing", "waiting"] as const)
+    expect(row([{ ...install(status), installedByUserId: "u-other" }])).toMatchObject({ action: null, note: null });
+  // Theirs whose code ran out is installed again from the start; the sender's own asks for a new code where it is.
+  const ranOut = { ...install("waiting"), detail: { expired: true } };
+  expect(row([{ ...ranOut, installedByUserId: "u-other" }])).toMatchObject({
+    action: "plugins.flow.tryAgain",
+    installId: null,
+  });
+  expect(row([ranOut])).toMatchObject({ action: "plugins.settings.resume", installId: "pi-waiting" });
   // One that stopped is installed again from the start.
   expect(row([install("failed")])).toMatchObject({ action: "plugins.flow.tryAgain", installId: null });
   expect(row([install("broken")])).toMatchObject({ action: "plugins.settings.reconnect", installId: null });
@@ -122,20 +132,10 @@ test("the agent is the receipt's, whatever its handle now; who may not install i
   ).toEqual([]);
 });
 
-test("a card's plugins are read as its MCPs are, and the review lists each with its agent", () => {
+test("a card's plugins are read as its MCPs are", () => {
   const meta = (plugins: unknown) => ({ actionCard: { ...card, plugins } });
   expect(actionCardOf(meta(card.plugins))).toMatchObject({ plugins: card.plugins });
   expect(actionCardOf(meta(undefined))).toMatchObject({ kind: "agent_package" });
   for (const bad of ["heygen", [{ plugin: "heygen", agent: "luma" }], [{ plugin: 1, agent: "luma", why: "" }], [null]])
     expect(actionCardOf(meta(bad))).toBeNull();
-  const sections = packageSections(t, "en", {
-    agents: [],
-    skills: [],
-    wiki: [],
-    routines: [],
-    plugins: card.plugins,
-  });
-  expect(sections).toEqual([
-    { title: "plugins.settings.title · plugins.heygen.name", text: "Record the weekly video.\n@luma" },
-  ]);
 });

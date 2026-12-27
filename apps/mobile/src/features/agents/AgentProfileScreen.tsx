@@ -37,38 +37,26 @@ import {
   managesAgent,
   planKeepsOut,
   seesDetails,
+  startsDm,
   writesDm,
 } from "@agenteschat/client/lib/audience";
-import { brainLine, runCodeNote } from "@agenteschat/client/lib/brain";
+import { agentThinks, runCodeNote } from "@agenteschat/client/lib/brain";
 import { effortLevel } from "@agenteschat/client/lib/brain-advanced";
 import { computerNameOf, ownMcpSummary } from "@agenteschat/client/lib/computer";
 import { personalOfText } from "@agenteschat/client/lib/connected";
 import { modelUnpriced } from "@agenteschat/client/lib/endpoints";
 import { FIELD_LIMITS } from "@agenteschat/client/lib/field-limits";
-import { formatPercent } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
-import { agentPlan, aiStateOf, planLabel, planOfAccount } from "@agenteschat/client/lib/no-ai";
+import { aiStateOf, planLabel, planOfAccount } from "@agenteschat/client/lib/no-ai";
 import { notebookPages } from "@agenteschat/client/lib/notebook";
 import { can } from "@agenteschat/client/lib/permissions";
-import { planMeterText, usageShown } from "@agenteschat/client/lib/plan-usage";
 import { memoryLine } from "@agenteschat/client/lib/proposals";
 import { apiModelName, autoMakerOf, isAuto } from "@agenteschat/client/lib/providers";
 import { isRightHand, tellsNameStory } from "@agenteschat/client/lib/right-hand";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
-import { planLine } from "@agenteschat/ui/plan-state";
 import { useQueryClient } from "@tanstack/react-query";
 import { HeaderHeightContext } from "expo-router/react-navigation";
-import {
-  Children,
-  Fragment,
-  isValidElement,
-  type ReactNode,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { Children, Fragment, isValidElement, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated, {
@@ -94,6 +82,7 @@ import {
   GroupedHeader,
   GroupedList,
   GroupedRow,
+  type GroupedRowProps,
   haptics,
   Icon,
   type IconName,
@@ -102,6 +91,7 @@ import {
   ProviderLogo,
   RoleMark,
   SCREEN_X,
+  SHEET_GAP,
   SkeletonOver,
   Sky,
   SwipeRow,
@@ -116,9 +106,9 @@ import { CoverBarBackdrop, CoverParallax, useCoverScroll, useScrollFade } from "
 import { ROW_TILE } from "@/ui/IconTile";
 import { router } from "@/ui/navigation";
 import { useReadableSide } from "@/ui/pane";
+import { closeWaitingRows } from "@/ui/swipe-open";
 import { openAgentAi } from "../ai/AgentAiScreen";
-import { BRAIN_LIST, opensAgentBrain } from "../ai/brain-flow";
-import { openAgentBrain, openConnectAi } from "../ai/NoAiCard";
+import { openConnectAi } from "../ai/NoAiCard";
 import { usePlanHold } from "../ai/parts";
 import { SignedOutRows } from "../ai/SignedOutRows";
 import { useInCallText } from "../calls/entry";
@@ -149,8 +139,9 @@ import {
   usePushEnded,
   useWhen,
 } from "../shared/hooks";
+import { useKeptText } from "../shared/kept-text";
 import { agentLook, genderOf } from "../shared/logic";
-import { ownerNameIn, ownerRoleOf } from "../shared/owner";
+import { changesAgentAi, ownerNameIn, ownerRoleOf } from "../shared/owner";
 import { SheetTitle } from "../shared/PromptForm";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
 import { PushedHeader } from "../shared/parts";
@@ -162,11 +153,13 @@ import { useAgentProfileStatus, usePresenceOf } from "../status/hooks";
 import { StatusCard } from "../status/StatusCard";
 import { openAgentUsage } from "../usage/parts";
 import { openAgentEdit } from "./AgentEditScreen";
+import { openAgentEmail, useCopyAddress } from "./AgentEmailScreen";
 import { AgentFacts } from "./AgentFacts";
 import { useAgentMailboxes } from "./AgentMailSection";
 import { openAgentTools } from "./AgentToolServersScreen";
 import { useAppLevels } from "./AppLevels";
 import { ApprovalsLevelRow } from "./ApprovalsLevelRow";
+import { CodingSettings } from "./CodingSettings";
 import {
   agoOf,
   byPlaybook,
@@ -177,7 +170,8 @@ import {
   modelRow,
   othersPersonalOf,
   plainRole,
-  spendOf,
+  profileAiRows,
+  profileFormats,
   statusCardShown,
   type UseLine,
   usesOf,
@@ -189,6 +183,8 @@ import { PerformanceSection } from "./PerformanceSection";
 import { useMemoryRowOrigin } from "./useMemoryOriginText";
 import { agoShort, workTitle, workWhere } from "./work";
 
+/** A row left open on its key closes as the page moves. */
+const onDrag = () => void closeWaitingRows();
 const MEMORY_LIMIT = { max: FIELD_LIMITS.memory };
 const NOTEBOOK_LIMIT = { max: FIELD_LIMITS.notebook };
 
@@ -213,6 +209,28 @@ export type ProfileView = "access" | "memory" | "did";
 /** One part of an agent's profile on its own pushed screen (`agent-view/[id]?v=`), back to the profile. */
 export const openAgentView = (id: string, view: ProfileView) =>
   router.push({ pathname: "/agent-view/[id]", params: { id, v: view } });
+
+/**
+ * The row of the agent's own email address (ADR 0333), to copy; whoever edits the agent opens its email from it. One
+ * that doesn't work says why in its address's place, to them alone: null to the rest.
+ */
+function useAgentEmailRow(agent: Agent | undefined): GroupedRowProps | null {
+  const { t } = useTranslation();
+  const copy = useCopyAddress();
+  if (!agent?.email) return null;
+  const { address, state } = agent.email;
+  const works = state === "on";
+  const opens = editsAgent(agent);
+  if (!works && !opens) return null;
+  return {
+    icon: "mail",
+    label: t("agentPage.tabs.email"),
+    sub: works ? address : t(`agentEmail.state.${state}`),
+    subLines: 0,
+    ...(works ? { buttons: [{ icon: "copy", label: t("agentEmail.copy"), onPress: () => copy(address) }] } : {}),
+    ...(opens ? { chevron: true, onPress: () => openAgentEmail(agent.id) } : {}),
+  };
+}
 
 /**
  * An agent's profile as a teammate, the web's card as the screen (no views): its sky and living body (its presence on
@@ -254,7 +272,7 @@ export function AgentProfileScreen({ id, view }: { id: string; view?: ProfileVie
 }
 
 function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const orgId = useOrgId();
   const api = useApi();
   const qc = useQueryClient();
@@ -289,6 +307,7 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
     [underBar],
   );
   const agent = dir.agentById.get(id);
+  const emailRow = useAgentEmailRow(agent);
   const models = useModels();
   // Someone it doesn't answer (not its owner, not an admin) sees only its public card: no tools, memory or month.
   const details = seesDetails(agent);
@@ -354,7 +373,7 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
   );
   const memories = knownAboutMe(knows.data);
   const learned = byPlaybook(memories);
-  const uses = usesOf(access.data);
+  const uses = usesOf(access.data, agent?.approvalsLevel);
   // Who manages it changes a level right in its row and adds an app, saved at once with Undo (the web's overview).
   const apps = useAppLevels(agent, access.data);
   // The MCP servers on its person's computer: a setting of their own, apart from Run code (ADR 0252 addendum).
@@ -381,8 +400,14 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
   const takeOff = useTakeConnectionOffAgent(orgId);
   // A computer brain: its maker's mark and the model by the plan that pays for it ("Sonnet pelo plano do Claude"; its
   // computer only where it tells two apart).
-  const thinks =
-    agent?.brain && agent.brain.kind !== "model" ? brainLine(t, agent.brain, "", { agents: dir.agents }) : null;
+  const aiSummary = agent
+    ? agentThinks(t, agent, {
+        agents: dir.agents,
+        models: models.data?.models ?? [],
+        ...(aiStatus.data ? { status: aiStatus.data } : {}),
+      })
+    : null;
+  const thinks = agent?.brain && agent.brain.kind !== "model" ? aiSummary : null;
   // As the web's cell: the plan as the row's name ("Pensa com" › "Claude"), the model under it, and its effort for who
   // sees it (its owner and admins) where the model is fixed (Automático picks the effort too).
   const effortView = useAgentBrain(orgId, id, decides && thinks !== null).data;
@@ -400,24 +425,7 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
       : null;
   const thinksSpeed = agent?.brain?.speed ? t("agentPage.work.brain.speeds.fast") : null;
   const thinksUnder = [thinksModel, thinksEffort, thinksSpeed].filter(Boolean).join(" · ");
-  const spend = detail.data
-    ? spendOf({
-        budgetUsedPercent: detail.data.budgetUsedPercent,
-        monthlyBudgetUsd: detail.data.monthlyBudgetUsd ?? null,
-        ...(detail.data.defaultBudgetUsd !== undefined ? { defaultBudgetUsd: detail.data.defaultBudgetUsd } : {}),
-        usage: usage.data?.find((u) => u.agentId === id) ?? null,
-      })
-    : null;
-  // On a plan, its limits first and the budget only once it spent through the API (ADR 0063 §5).
-  const shown = usageShown(agent?.brain, detail.data?.budgetUsedPercent ?? 0);
-  // Formatters are costly to build: one per language, not one per render.
-  const locale = i18n.language || "en";
-  const moneyFormat = useMemo(() => new Intl.NumberFormat(locale, { style: "currency", currency: "USD" }), [locale]);
-  const money = (v: number) => moneyFormat.format(v);
-  const monthFormat = useMemo(
-    () => new Intl.DateTimeFormat(when.locale, { month: "long", timeZone: "UTC" }),
-    [when.locale],
-  );
+  const formats = profileFormats(when.locale);
   const rowOrigin = useMemoryRowOrigin();
   // Forgetting is the list's swipe (as the system's lists delete), confirmed by a system alert that says what stays.
   const memoryAct = useMemoryAction(orgId, id);
@@ -497,12 +505,11 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
         right={{
           label: t("mobile.intentAgents.knows.forget"),
           icon: "trash",
-          color: c.danger,
-          ink: c.bg,
+          danger: true,
           onAction: () => forgetAsk(m),
         }}
       >
-        {/* The swipe's pane shows under the row, so the row is opaque, in the list's own white. */}
+        {/* The swipe's key stands under the row, so the row is opaque, in the list's own white. */}
         <View style={{ backgroundColor: c.raised }}>{row}</View>
       </SwipeRow>
     );
@@ -531,42 +538,21 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
   const didSub = (l: DidLine) => when.short(l.at);
   const didHead = t("mobile.intentAgents.did.title", agentGrammar(name));
 
-  // "This month" in one row (ADR 0063 §5): the plan it thinks with, or its model, and how much of it is used; the
-  // budget once it spent through the API. The usage page has the rest.
-  const meter = planMeterText(t, i18n.language);
-  const planNow = shown.plan ? planLine(shown.plan.usage, meter, now) : null;
-  // The budget's share as the web says it ("<1%" for a little spent); money only where the API gives it (ADR 0026).
-  const budgetText = () => {
-    if (!spend || !shown.budget) return null;
-    if (spend.kind === "money")
-      return t("settings.usageAgentLine", { spent: money(spend.spentUsd), budget: money(spend.budgetUsd) });
-    return `${formatPercent(i18n.language, spend.percent)} ${t("mobile.agent.ofMonthBudget")}`;
-  };
-  const budgetLine = budgetText();
-  // On Automático, the maker of the key it runs on ("Claude"), as the right hand's panel names its key.
-  const apiModel = !agent?.model
-    ? null
-    : apiModelName(t, agent.model, modelLabel(agent.model) ?? undefined, autoMakerOf(aiStatus.data, id));
-  const monthLabel =
-    shown.plan?.account ?? thinksPlan ?? thinks?.text ?? apiModel ?? t("usageViews.agent.title", agentGrammar(name));
-  // A plan's maker, or the maker Automático's models come from through the API.
-  const monthMark = thinks?.mark ?? agent?.brain?.maker;
-  // A short value fits on the right ("week 40%", "$3.20 of $50.00"); a sentence goes under the name.
-  const monthValue = planNow?.top
-    ? `${meter.short(planNow.top)} ${planNow.top.used}%`
-    : !shown.plan && spend?.kind === "money"
-      ? budgetLine
-      : null;
-  const budgetUnder = budgetLine !== null && monthValue !== budgetLine;
-  const monthSub = [
-    planNow?.alert ?? null,
-    budgetUnder ? budgetLine : null,
-    !budgetUnder && budgetLine && spend && spend.fraction >= 1 ? t(`mobile.agent.exhausted${g}`, { name }) : null,
-    // A model with no price can't count against the budget: said where the budget is.
-    budgetLine && agent && modelUnpriced(models.data?.models, agent.model) ? t("endpoint.budgetUnpriced") : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const ai = profileAiRows(t, formats, now, {
+    brain: agent?.brain,
+    fallback: aiSummary?.text ?? null,
+    name,
+    unpriced: Boolean(agent && modelUnpriced(models.data?.models, agent.model)),
+    month: detail.data
+      ? {
+          budgetUsedPercent: detail.data.budgetUsedPercent,
+          monthlyBudgetUsd: detail.data.monthlyBudgetUsd ?? null,
+          ...(detail.data.defaultBudgetUsd !== undefined ? { defaultBudgetUsd: detail.data.defaultBudgetUsd } : {}),
+          usage: usage.data?.find((u) => u.agentId === id) ?? null,
+        }
+      : null,
+  });
+  const maker = aiSummary?.mark;
 
   // What it is on now, each thing said once: the request waiting on you as its card (it leaves "What it did for
   // you"), its status card only where no job row or request says it, then the jobs themselves.
@@ -589,13 +575,7 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
               label={t("noAi.agent", agentGrammar(agent?.name ?? ""))}
               labelLines={3}
               chevron
-              // Its own "Thinks with" for who may change its AI (its accounts, "Add account" at their foot), as the
-              // web's "No AI"; anyone else Connect, which says who connects it.
-              onPress={() =>
-                opensAgentBrain(agent, meId, dir.memberById)
-                  ? openAgentBrain(id, BRAIN_LIST)
-                  : openConnectAi({ agentId: id, plan: agentPlan(agent) ?? undefined })
-              }
+              onPress={() => openConnectAi({ agentId: id })}
             />
           </GroupedList>
         </View>
@@ -660,21 +640,6 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
     </>
   );
 
-  // What it thinks with and how much of it is used this month, one row of Details (ADR 0063 §5): the plan or key as
-  // its value, the usage under it. The usage page has the rest.
-  const monthUnder = [monthValue, monthSub].filter(Boolean).join(" · ");
-  const monthRow = (
-    <GroupedRow
-      key="thinks"
-      {...(monthMark ? { leading: <ProviderLogo id={monthMark} size="row" /> } : { icon: "key" as const })}
-      label={t("mobile.intentAgents.thinks")}
-      value={monthLabel}
-      {...(monthUnder ? { sub: monthUnder, subLines: 2 } : {})}
-      chevron
-      onPress={() => openAgentUsage(id)}
-    />
-  );
-
   // What it did for you, on its own screen: its month day by day in its own tones (the web's Activity tab), then every
   // line. Its sections keep their place while its data loads the first time (`TabPage`).
   const didView = (
@@ -686,14 +651,14 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
             color={look.color}
             label={t("agentPage.activity.chartLabel", {
               count: detail.data.runsThisMonth,
-              month: monthFormat.format(new Date()),
+              month: formats.month.format(now),
             })}
           />
           {/* What the strip is, in sight under it (a strip of pixels alone read as a picture that failed). */}
           <Text variant="footnote" tone="muted" style={styles.pixelsCaption}>
             {t("agentPage.activity.chartLabel", {
               count: detail.data.runsThisMonth,
-              month: monthFormat.format(new Date()),
+              month: formats.month.format(now),
             })}
           </Text>
         </View>
@@ -730,8 +695,8 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
         <>
           <GroupedHeader>{t("mobile.intentAgents.thinks")}</GroupedHeader>
           <GroupedList>
-            {/* Its owner and admins change its AI and model on its AI page, pushed from this row (the only way in: the
-                conversation's bar has no button for it). Anyone else reads it. */}
+            {/* Its owner and admins change its AI and model on its AI page, pushed from here or the profile.
+                Anyone else reads it. */}
             <GroupedRow
               leading={thinks.mark ? <ProviderLogo id={thinks.mark} size="row" /> : undefined}
               label={thinksPlan ?? thinks.text}
@@ -865,7 +830,7 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
               <GroupedRow
                 key="connect"
                 icon="plus"
-                label={t("mobile.connectors.fromAgent")}
+                label={t("connectors.add")}
                 chevron
                 onPress={() => router.push("/connectors/store")}
               />
@@ -877,6 +842,11 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
       {agent ? (
         <View style={styles.apart}>
           <ApprovalsLevelRow agent={agent} />
+        </View>
+      ) : null}
+      {managesAgent(agent) ? (
+        <View style={styles.apart}>
+          <CodingSettings agentId={id} agentName={name} onChat={startsDm(org, agent) ? () => openDm() : undefined} />
         </View>
       ) : null}
       {/* Its voice and how it reacts on camera, where the workspace has calls (ADR 0297). */}
@@ -998,6 +968,7 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
       <Animated.ScrollView
         onScroll={onScroll}
         scrollEventThrottle={16}
+        onScrollBeginDrag={onDrag}
         // The browser card's own text field: its buttons and the page take a tap with the keyboard up.
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
@@ -1077,6 +1048,7 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
                   onPress={() => openAgentEdit(id)}
                 />
               ) : null}
+              {emailRow ? <GroupedRow {...emailRow} /> : null}
               <GroupedRow
                 icon="shield"
                 label={t("rightHand.profile.permissions")}
@@ -1139,7 +1111,16 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
                 chevron
                 onPress={() => openAgentView(id, "access")}
               />
-              {monthRow}
+              <GroupedRow
+                key="thinks"
+                {...(maker ? { leading: <ProviderLogo id={maker} size="row" /> } : { icon: "sparkle" as const })}
+                {...ai.thinks}
+                {...(!rightHand && changesAgentAi(dir.memberById, meId, agent)
+                  ? { chevron: true, onPress: () => openAgentAi(id) }
+                  : {})}
+              />
+              <GroupedRow key="usage" icon="chart" {...ai.usage} chevron onPress={() => openAgentUsage(id)} />
+              {emailRow ? <GroupedRow key="email" {...emailRow} /> : null}
               <GroupedRow
                 key="memory"
                 icon="brain"
@@ -1432,6 +1413,9 @@ function GivenRules({ agentId, name, rightHand }: { agentId: string; name: strin
                 name: m.origin?.name ?? t("memory.origin.someone"),
                 date: when.short(m.origin?.at ?? m.updatedAt),
               })}
+              {...(m.removable
+                ? { swiped: { label: t("mobile.intentAgents.knows.ruleRemove"), onPress: () => ask(m) } }
+                : {})}
             />
           );
           if (!m.removable) return <Fragment key={m.id}>{row}</Fragment>;
@@ -1441,8 +1425,7 @@ function GivenRules({ agentId, name, rightHand }: { agentId: string; name: strin
               right={{
                 label: t("mobile.intentAgents.knows.ruleRemove"),
                 icon: "trash",
-                color: c.danger,
-                ink: c.bg,
+                danger: true,
                 onAction: () => ask(m),
               }}
             >
@@ -1533,13 +1516,13 @@ function NotebookEdit({
   const toast = useToast();
   const failed = useErrorToast();
   const save = useSaveNotebook(orgId, agentId);
-  const [text, setText] = useState(page.content);
+  const { text, write, kept, forget } = useKeptText(`notebook:${agentId}:${which}`, page.content);
   const changed = text.trim() !== page.content.trim() && !overLimit(text, NOTEBOOK_LIMIT);
   return (
     <>
       <SheetTitle title={title} />
       <Locked when={save.isPending}>
-        <TextArea value={text} onChangeText={setText} autoFocus limit={NOTEBOOK_LIMIT} />
+        <TextArea value={text} onChangeText={write} accessibilityLabel={title} autoFocus limit={NOTEBOOK_LIMIT} />
       </Locked>
       <Button
         variant="primary"
@@ -1553,6 +1536,7 @@ function NotebookEdit({
             {
               onSuccess: () => {
                 toast({ title: t("agentPage.memory.notebook.saved"), agentId });
+                forget();
                 onDone();
               },
               onError: failed,
@@ -1560,6 +1544,18 @@ function NotebookEdit({
           )
         }
       />
+      {kept ? (
+        <Button
+          variant="ghost"
+          wide
+          label={t("mobile.agentEdit.discard")}
+          disabled={save.isPending}
+          onPress={() => {
+            forget();
+            onDone();
+          }}
+        />
+      ) : null}
     </>
   );
 }
@@ -1573,7 +1569,7 @@ export function MemoryFix({
   source,
   onSee,
   onDone,
-  title,
+  title: named,
 }: {
   memory: Memory;
   agentId: string;
@@ -1590,15 +1586,25 @@ export function MemoryFix({
   const c = useColors();
   const toast = useToast();
   const action = useMemoryAction(orgId, agentId);
-  const [text, setText] = useState(m.text);
-  const changed = text.trim() !== "" && text.trim() !== m.text.trim() && !overLimit(text, MEMORY_LIMIT);
+  const { text, write, kept, forget: drop } = useKeptText(`memory:${m.id}`, m.text);
+  const title = useKeptText(`memory-title:${m.id}`, m.summary ?? "");
+  const dropAll = () => {
+    drop();
+    title.forget();
+  };
+  const heading = named ?? t(`mobile.intentAgents.fix.title${g}`, { name: agentName });
+  const changed =
+    text.trim() !== "" &&
+    (text.trim() !== m.text.trim() || title.text.trim() !== (m.summary ?? "")) &&
+    !overLimit(text, MEMORY_LIMIT);
   const failed = useErrorToast();
   const save = () =>
     action.mutate(
-      { type: "edit", id: m.id, text: text.trim() },
+      { type: "edit", id: m.id, text: text.trim(), title: title.text.trim() },
       {
         onSuccess: () => {
           toast({ title: t("mobile.intentAgents.fix.saved"), agentId });
+          dropAll();
           onDone();
         },
         onError: failed,
@@ -1630,9 +1636,18 @@ export function MemoryFix({
     );
   return (
     <>
-      <SheetTitle title={title ?? t(`mobile.intentAgents.fix.title${g}`, { name: agentName })} />
-      <Locked when={action.isPending}>
-        <TextArea value={text} onChangeText={setText} autoFocus limit={MEMORY_LIMIT} />
+      <SheetTitle title={heading} />
+      <Locked when={action.isPending} style={styles.fixFields}>
+        <TextArea
+          value={title.text}
+          onChangeText={title.write}
+          placeholder={t("wiki.form.title")}
+          accessibilityLabel={t("wiki.form.title")}
+          minHeight={44}
+          maxLength={300}
+          submitBehavior="blurAndSubmit"
+        />
+        <TextArea value={text} onChangeText={write} accessibilityLabel={heading} autoFocus limit={MEMORY_LIMIT} />
       </Locked>
       <View style={styles.src}>
         <Icon name="chat" size={15} color={c.muted} />
@@ -1660,6 +1675,18 @@ export function MemoryFix({
         disabled={!changed || action.isPending}
         onPress={save}
       />
+      {kept || title.kept ? (
+        <Button
+          variant="ghost"
+          wide
+          label={t("mobile.agentEdit.discard")}
+          disabled={action.isPending}
+          onPress={() => {
+            dropAll();
+            onDone();
+          }}
+        />
+      ) : null}
       <Button
         variant="ghost"
         wide
@@ -1799,6 +1826,7 @@ const styles = StyleSheet.create({
   beforeAct: { marginBottom: 8 },
   apart: { marginTop: 24 },
   src: { flexDirection: "row", alignItems: "center", gap: 6 },
+  fixFields: { gap: SHEET_GAP },
   shrink: { flexShrink: 1 },
   // A grouped header's room (20 above its 18 line, 8 under), the bar in the line's middle.
   boneHead: { height: 46, paddingTop: 24, paddingHorizontal: GROUPED_ROW.padX },

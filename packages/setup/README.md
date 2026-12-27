@@ -42,19 +42,39 @@ removes the old one's container.
 5. **Email** for invitations and password resets, optional: an SMTP server or a Resend-compatible
    API.
 6. **The agents' computer:** this machine, by default where it can be (Linux as root with systemd built
-   with `BPF_FRAMEWORK`, apt-get and 4 GB of memory or more, each agent a user of its own with a screen; on
+   with `BPF_FRAMEWORK` and apt-get, each agent a user of its own with a screen; under 4 GB of memory, no
+   screens or browsers, which an AI plan's sign-in doesn't need; on
    Linux without `BPF_FRAMEWORK`, such as Ubuntu, simple mode: every agent as one user, `agentes`, without
    sudo; a Mac, agents working as you with a browser, Claude Code and Codex, commands on unless you say no).
-   Then **what the agents need there**: it checks for their browser (Google Chrome, or Chromium on ARM), the
-   packages for their screens, Claude Code and Codex, says what's there, and asks about each one missing
-   (yes by default; `--requirements all|none|<list>` answers for all).
+   On Linux, one choice installs all missing programs by default. You can also pick them individually or
+   skip the optional programs. See [Preparing a Linux server](#preparing-a-linux-server).
 7. **Usage statistics:** whether to send anonymous usage statistics to agentes.chat (yes by
    default), written to `.env` as `TELEMETRY=on|off`.
 8. **Start:** downloads `docker-compose.yml` when the directory has none, runs `docker compose up -d`,
    waits for Tailscale, the HTTPS certificate and `/api/health`, writes `PUBLIC_URL` from the
    address Tailscale gives the server, and sets up the agents' computer.
 9. **The end:** the address, the link that opens the agentes.chat phone or desktop app on it with its QR code
-   (for an https address), and what to do next.
+   (for an https address), and what to do next. When GitHub has a newer release than the one this server
+   runs, it says so with the commands to upgrade (`newerVersion` with `--json`). It never upgrades by itself.
+
+## Preparing a Linux server
+
+Run the setup **on the server**, as root, in the directory with your `.env`. Running just the Docker
+containers leaves the host alone. If you previously declined to use this server for agents, pass
+`--computer yes` to turn it on.
+
+The setup checks for a browser (`browser`), TigerVNC and XFCE (`desktop`), Claude Code (`claude`) and
+Codex (`codex`). With commands enabled it also offers Git, ripgrep, Python 3 and Node.js (`tools`).
+When each agent has its own Linux user, `desktop-use` adds the packages for reading and controlling
+apps. The agent still needs permission to do that. In simple mode people can watch and control a
+screen, and agents share the Linux user.
+
+Use `--requirements all`, `--requirements none` or a comma-separated list such as
+`--requirements desktop,tools`. A new system-mode computer always includes its browser and screen.
+The setup checks again after installation. If a program is missing, it keeps the chat address in the
+result, exits with code 1 and lists the groups to retry in `missingRequirements` with `--json`.
+Run it again in the same directory to repair the missing programs. A Claude Code or Codex that is there
+but doesn't start (`--version` fails, or takes over 10 seconds) counts as missing.
 
 ## For scripts and AI agents
 

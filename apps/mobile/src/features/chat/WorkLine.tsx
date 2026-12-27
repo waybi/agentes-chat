@@ -2,11 +2,13 @@ import {
   type Channel,
   channelsQuery,
   type Issue,
+  type LiveRun,
   type Message,
   useApi,
   useRoutineAction,
   useRoutineRun,
   type WorkView,
+  workRunOf,
 } from "@agenteschat/client";
 import { managesAgent } from "@agenteschat/client/lib/audience";
 import { type ConsultPairItem, workPairItem } from "@agenteschat/client/lib/consult-group";
@@ -17,6 +19,9 @@ import {
   blockedText,
   handedLine,
   handedRows,
+  inWorkThread,
+  workDestination,
+  workIsOver,
   workLine,
   workPlanProgress,
   workWaitsOnPerson,
@@ -25,13 +30,14 @@ import { can } from "@agenteschat/client/lib/permissions";
 import { type RoutineRunRef, routineRunLine } from "@agenteschat/client/lib/routine-run-line";
 import { isRunAtWork } from "@agenteschat/client/lib/routine-view";
 import { plainWords, talkCardFailedFoot, talkCardWorkFoot, talkStateOfWork } from "@agenteschat/client/lib/talk-line";
+import { workNow } from "@agenteschat/client/lib/work";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
 import { createContext, type ReactNode, useCallback, useContext, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { Alert, Pressable, type StyleProp, StyleSheet, useWindowDimensions, View, type ViewStyle } from "react-native";
+import { Alert, type StyleProp, StyleSheet, useWindowDimensions, View, type ViewStyle } from "react-native";
 import { useOrg } from "@/providers/org";
-import { Button, haptics, Icon, IconButton, LineIcon, Text, useToast } from "@/ui";
+import { Button, haptics, Icon, IconButton, LineIcon, Pressable, Text, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { CHAT_CARD_EDGES, SPACE, TOUCH } from "@/ui/rhythm";
 import { chatHref, routineHref } from "../links/logic";
@@ -41,12 +47,15 @@ import { ownsIn } from "../shared/owner";
 import { tapHaptic, useSurface } from "../shared/parts";
 import { AgentTalkCard } from "./AgentTalkCard";
 import { openConsultLine } from "./ConsultGroup";
-import { CHAT_TEXT_MAX_SCALE, chatQuietOf, chatTitleOf, workCardTop } from "./logic";
-import { RowPartContext, useCardTop, useMessageCardFrame, useRowLook } from "./look";
+import { CHAT_TEXT_MAX_SCALE, chatQuietOf, chatTitleOf, workBubbleText, workCardTop } from "./logic";
+import { RowPartContext, useCardTop, useIsPage, useMessageCardFrame, useRowLook } from "./look";
 import { useRowDirectory, useRowMeId } from "./row-data";
 
 /** The conversation's list scrolls to one of its messages (false: it doesn't show it). */
 export const JumpToMessageContext = createContext<((messageId: string) => boolean) | null>(null);
+
+/** Long work's runs as this conversation hears them (`ChatLive.working`): what each work's line says it does now. */
+export const WorkingRunsContext = createContext<Readonly<Record<string, LiveRun>> | null>(null);
 
 /** A live work's minutes move every half minute; a finished one's line barely needs the clock (`useNow`). */
 const LIVE_TICK_MS = 30_000;
@@ -83,12 +92,20 @@ function useLine(work: WorkView, inUpdatesThread = false) {
     inUpdatesThread,
   };
   const view = workLine(t, work, context);
-  return { view, handed: () => handedLine(t, work, context), agentName: agent?.name ?? "", stop, t };
+  // At work: what it does now, from its run as this app hears it, in place of its last update (ADR 0121).
+  const runs = useContext(WorkingRunsContext);
+  const steps =
+    work.status === "live" && work.state === "working"
+      ? workNow(t, runs ? workRunOf({ runs: {}, finished: {}, aside: runs }, work.runId) : undefined, context.locale)
+      : null;
+  return { view, steps, handed: () => handedLine(t, work, context), agentName: agent?.name ?? "", stop, t };
 }
 
-/** The work's thread, where its updates are, on the question it waits on. */
-const threadHref = (work: WorkView) =>
-  chatHref(work.channelId, work.threadId ?? work.anchorMessageId, work.question?.messageId);
+/** A message in the main timeline stays there when opened from a task or a progress card. */
+export const workHref = (work: WorkView) => {
+  const { threadId, messageId } = workDestination(work);
+  return chatHref(work.channelId, threadId, messageId);
+};
 
 /** At most this many actions under the line: one row at the default text size, never a ragged second one. */
 const MAX_ACTIONS = 3;
@@ -138,11 +155,22 @@ function Line({
           : { icon: "clock" as const, color: c.warn };
   // Ver resultado: the report where it was asked, scrolled to when this conversation shows it.
   const seeResult = (messageId: string) => {
-    if (!jump?.(messageId)) router.push(chatHref(work.channelId, work.homeThreadId));
+    if (!jump?.(messageId)) router.push(chatHref(work.channelId, work.homeThreadId, messageId));
   };
   // Priority when more than MAX_ACTIONS apply: stopping, then the result, the task, the thread; shown in reading order.
   const all: (WorkAction & { rank: number })[] = [];
-  if (onThread && view.threadId) all.push({ key: "thread", rank: 3, label: t("work.openThread"), onPress: onThread });
+  const destination = workDestination(work, inUpdatesThread);
+  const pendingHere = !view.threadId || inUpdatesThread ? destination.pending : null;
+  if (onThread)
+    all.push({
+      key: "thread",
+      rank: destination.pending || inWorkThread(work) ? 1 : 3,
+      label: t(destination.label),
+      onPress: () => {
+        if (inBody && pendingHere && jump?.(pendingHere)) return;
+        onThread();
+      },
+    });
   if (onSee) all.push({ key: "see", rank: 1, label: t("run.strip.see"), onPress: onSee });
   if (view.task) {
     const number = view.task.number;
@@ -218,13 +246,22 @@ function Line({
     const state = h ?? line.handed();
     const go = actions.filter((a) => !a.danger).sort((a, b) => a.rank - b.rank)[0];
     const halt = actions.find((a) => a.danger);
-    const g = agentGrammar(line.agentName);
     const after = h
       ? (h.why ?? h.facts.at(-1) ?? "")
       : [state.why, ...state.facts, go?.label].filter(Boolean).join(" · ");
-    const title = h ? t("mobile.chat.handedTo", { name: g.name, context: g.context }) : t("mobile.chat.inBackground");
-    // The agent's own work: what it last said (or asks).
-    const detail = h ? null : (view.question?.text ?? view.update);
+    // The agent's own work: what it asks, else what it does now, else what it last said.
+    const now = line.steps?.now ?? line.steps?.recent.at(-1) ?? view.update;
+    const shown = { ...view, update: now };
+    const { title, detail } = workBubbleText(t, work, shown, {
+      handedTo: h ? line.agentName : null,
+      pendingHere: Boolean(pendingHere),
+    });
+    const recent =
+      !detail || view.question || !line.steps
+        ? []
+        : line.steps.now
+          ? line.steps.recent
+          : line.steps.recent.slice(0, -1);
     return (
       <WorkBubble
         title={title}
@@ -232,7 +269,7 @@ function Line({
         after={after}
         go={go}
         halt={halt}
-        detail={detail ? { text: detail, asks: Boolean(view.question) } : null}
+        detail={!inUpdatesThread && inWorkThread(work) ? null : detail && { ...detail, recent }}
       />
     );
   }
@@ -246,13 +283,13 @@ function Line({
             {said("small")}
           </Text>
           {view.question ? (
-            <Text variant="small" tone="ink" numberOfLines={2}>
+            <Text variant="small" tone="ink">
               {view.question.text}
             </Text>
           ) : null}
-          {view.update ? (
+          {(line.steps?.now ?? view.update) ? (
             <Text variant="small" tone="muted">
-              {view.update}
+              {line.steps?.now ?? view.update}
             </Text>
           ) : null}
           {actions.length > 0 ? (
@@ -292,16 +329,21 @@ function WorkBubble({
   after: string;
   go?: WorkAction;
   halt?: WorkAction;
-  detail?: { text: string; asks: boolean } | null;
+  /** `recent`: the steps before what it does now, oldest first; the line opens them, newest first. */
+  detail?: { text: string; asks: boolean; recent?: string[] } | null;
 }) {
   const c = useColors();
   const { i18n } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const recent = detail?.recent ?? [];
   const cardTop = useCardTop();
   const card = useMessageCardFrame();
   const text = useRowLook().text;
   const edges = CHAT_CARD_EDGES[card.bubble ? "bubbles" : "lines"];
   const { fontScale } = useWindowDimensions();
-  const titleSize = text && chatTitleOf(text);
+  const page = useIsPage();
+  const titleSize = text && chatTitleOf(text, page);
+  const quietSize = text && chatQuietOf(text, page);
   const lineHeight = (titleSize?.lineHeight ?? 20) * Math.min(fontScale, CHAT_TEXT_MAX_SCALE);
   const top = workCardTop(lineHeight, edges.y, halt ? TOUCH : 0);
   const frame = [styles.handed, card.style];
@@ -310,51 +352,92 @@ function WorkBubble({
     <View style={cardTop}>
       {card.face}
       <View style={frame}>
-        <Pressable
-          onPress={go?.onPress}
-          disabled={!go}
-          accessibilityRole={go ? "button" : "summary"}
-          accessibilityHint={go && !after.includes(go.label) ? go.label : undefined}
-          style={({ pressed }) => [
-            styles.handedWords,
-            {
-              paddingLeft: edges.x,
-              paddingRight: halt ? SPACE[1] : edges.x,
-              paddingTop: top.title,
-              paddingBottom: edges.y,
-            },
-            pressed && go && styles.pressed,
-          ]}
-        >
-          <View style={styles.handedTitle}>
-            <Text variant="cardTitle" style={[styles.workTitle, titleSize]} maxFontSizeMultiplier={CHAT_TEXT_MAX_SCALE}>
-              {title}
-            </Text>
-            {go && !halt ? (
-              <View style={[styles.workChevron, { height: lineHeight }]}>
-                <Icon name="right" size={16} color={c.faint} />
-              </View>
-            ) : null}
-          </View>
-          <Text
-            variant="footnote"
-            tone="muted"
-            style={text && chatQuietOf(text)}
-            maxFontSizeMultiplier={CHAT_TEXT_MAX_SCALE}
+        <View style={styles.handedWords}>
+          <Pressable
+            onPress={go?.onPress}
+            disabled={!go}
+            accessibilityRole={go ? "button" : "summary"}
+            accessibilityHint={go && !after.includes(go.label) ? go.label : undefined}
+            style={({ pressed }) => [
+              styles.workInfo,
+              {
+                paddingLeft: edges.x,
+                paddingRight: halt ? SPACE[1] : edges.x,
+                paddingTop: top.title,
+                paddingBottom: edges.y,
+              },
+              pressed && go && styles.pressed,
+            ]}
           >
-            {summary}
-          </Text>
-          {detail ? (
-            <Text
-              variant="small"
-              tone={detail.asks ? "ink" : "ink2"}
-              style={text && chatQuietOf(text)}
-              maxFontSizeMultiplier={CHAT_TEXT_MAX_SCALE}
-            >
-              {detail.text}
+            <View style={styles.handedTitle}>
+              <Text
+                variant="cardTitle"
+                style={[styles.workTitle, titleSize]}
+                maxFontSizeMultiplier={CHAT_TEXT_MAX_SCALE}
+              >
+                {title}
+              </Text>
+              {go && !halt ? (
+                <View style={[styles.workChevron, { height: lineHeight }]}>
+                  <Icon name="right" size={16} color={c.faint} />
+                </View>
+              ) : null}
+            </View>
+            <Text variant="footnote" tone="muted" style={quietSize} maxFontSizeMultiplier={CHAT_TEXT_MAX_SCALE}>
+              {summary}
             </Text>
-          ) : null}
-        </Pressable>
+            {detail && recent.length > 0 ? (
+              <Pressable
+                onPress={() => {
+                  tapHaptic();
+                  setOpen((o) => !o);
+                }}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: open }}
+                hitSlop={SPACE[1]}
+                style={styles.stepsNow}
+              >
+                <Text
+                  variant="small"
+                  tone="ink2"
+                  style={[styles.grow, quietSize]}
+                  maxFontSizeMultiplier={CHAT_TEXT_MAX_SCALE}
+                >
+                  {detail.text}
+                </Text>
+                <LineIcon variant="small" {...(quietSize ? { text: quietSize, grown: true } : {})} size={14}>
+                  <View style={open ? styles.turnUp : styles.turnDown}>
+                    <Icon name="right" size={14} color={c.faint} />
+                  </View>
+                </LineIcon>
+              </Pressable>
+            ) : detail ? (
+              <Text
+                variant="small"
+                tone={detail.asks ? "ink" : "ink2"}
+                style={quietSize}
+                maxFontSizeMultiplier={CHAT_TEXT_MAX_SCALE}
+              >
+                {detail.text}
+              </Text>
+            ) : null}
+            {open
+              ? [...recent].reverse().map((step, i) => (
+                  <Text
+                    // Steps repeat ("Consultou o GitHub"): their place is their key, the list rebuilt whole.
+                    // biome-ignore lint/suspicious/noArrayIndexKey: never reordered
+                    key={i}
+                    variant="small"
+                    tone="muted"
+                    style={quietSize}
+                    maxFontSizeMultiplier={CHAT_TEXT_MAX_SCALE}
+                  >
+                    {step}
+                  </Text>
+                ))
+              : null}
+          </Pressable>
+        </View>
         {halt ? (
           <View style={[styles.workStop, { marginTop: top.stop }]}>
             <IconButton icon="stop" small label={halt.label} disabled={halt.disabled} onPress={halt.onPress} />
@@ -466,10 +549,15 @@ export function MessageWorkLine({ message, threaded }: { message: Message; threa
   const { thread } = useLocalSearchParams<{ thread?: string }>();
   const work = message.longWork;
   if (!work) return null;
-  const inside = thread === (work.threadId ?? work.anchorMessageId);
-  const hidden = inside || (threaded && !workWaitsOnPerson(work));
+  const inside = Boolean(work.threadId && thread === work.threadId);
+  const hidden =
+    work.threadId && !inside
+      ? inWorkThread(work)
+        ? workIsOver(work)
+        : threaded && !workWaitsOnPerson(work)
+      : !workDestination(work).pending;
   return (
-    <Line work={work} inUpdatesThread={inside} onThread={hidden ? undefined : () => router.push(threadHref(work))} />
+    <Line work={work} inUpdatesThread={inside} onThread={hidden ? undefined : () => router.push(workHref(work))} />
   );
 }
 
@@ -553,7 +641,7 @@ export function IssueWorkLine({ issue, style }: { issue: Issue; style?: StylePro
       {work ? (
         <Line
           work={work}
-          onThread={() => router.push(threadHref(work))}
+          onThread={() => router.push(workHref(work))}
           below={
             progress ? (
               <View style={styles.plan}>
@@ -679,6 +767,7 @@ const styles = StyleSheet.create({
   // The shared frame owns the edge. Give the words all the room that remains next to Stop.
   handed: { alignSelf: "flex-start", maxWidth: "100%", flexDirection: "row", alignItems: "flex-start" },
   handedWords: { flexShrink: 1, flexGrow: 1, minWidth: 0, gap: SPACE[1] },
+  workInfo: { gap: SPACE[1] },
   handedTitle: { flexDirection: "row", gap: SPACE[2], alignItems: "flex-start" },
   workTitle: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
   workChevron: { justifyContent: "center" },
@@ -695,6 +784,10 @@ const styles = StyleSheet.create({
   plan: { gap: 6, marginTop: 8 },
   step: { flexDirection: "row", gap: 8, alignItems: "flex-start" },
   grow: { flex: 1, minWidth: 0 },
+  // A long work's live line that opens its last steps: its chevron after the words, on their first line.
+  stepsNow: { flexDirection: "row", gap: SPACE[1], alignItems: "flex-start" },
+  turnDown: { transform: [{ rotate: "90deg" }] },
+  turnUp: { transform: [{ rotate: "-90deg" }] },
   bold: { fontWeight: "600" },
   done: { gap: 4, padding: 14, borderRadius: 20 },
   ask: { gap: 10, marginTop: 10 },

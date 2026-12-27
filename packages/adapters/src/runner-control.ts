@@ -14,6 +14,7 @@ import type {
   AccountLoginState,
   CliInstall,
   CliName,
+  FormFactor,
   InstallableCli,
   OsPermission,
   PermissionNeed,
@@ -31,6 +32,20 @@ import type {
 
 /** Bumped on breaking changes; the app refuses a runner whose `hello.control` it doesn't know. */
 export const CONTROL_PROTOCOL_VERSION = 1;
+
+/** `app-programs`: local to the app layer, even before the first workspace. No command line comes from a window. */
+export type AppProgram = CliName | "tools" | "browser" | "desktop";
+export interface AppProgramInfo {
+  id: AppProgram;
+  /** The computer's package manager or an app-managed download. Manual when there isn't an installer here. */
+  state: "ready" | "download" | "apt" | "brew" | "winget" | "manual";
+  /** For the tools group: just the ones still missing. */
+  missing?: ("git" | "rg" | "python3" | "node")[];
+  /** On Windows the app can supply Claude Code's shell even if Claude is already installed. */
+  needsGitBash?: true;
+  /** A fixed package list to copy to a terminal when Linux can't ask for permission graphically. */
+  aptCommand?: string;
+}
 
 /** Largest line either side accepts (characters). */
 export const CONTROL_MAX_LINE = 1024 * 1024;
@@ -100,6 +115,8 @@ export interface ControlStatus {
    */
   org?: { id: string; name: string; logoEtag?: string };
   machine?: { id: string; name: string };
+  /** This computer's model and kind of box (`MachineSize.model`, `formFactor`), once read; absent: older runner. */
+  device?: { model: string; formFactor?: FormFactor };
   /**
    * `unpaired`: no config yet; `connecting`/`online`/`offline`: the socket;
    * `refused`: the server closed it for good (`refusedReason`); `outdated`:
@@ -129,6 +146,11 @@ export interface ControlStatus {
   permissions?: PermissionNeed[];
   /** The OS user agents' commands run as here (absent: older runner). */
   user?: string;
+  /**
+   * Something quitting would cut goes on here that is no job (a terminal, someone watching a screen, a sign-in, a
+   * program being installed or built): the app doesn't update itself meanwhile. As of this status, never sent on its own.
+   */
+  live?: true;
   /**
    * Grows by one for every status the runner reports (events and `status` replies alike), from 1
    * when the process starts; the app keeps the newest and drops anything older. Absent: older runner.
@@ -294,11 +316,13 @@ export type ControlRequest =
   /**
    * ADR 0041: the computer brains' accounts on this computer. `accounts.list`
    * asks each CLI (cached). `account.begin` starts the CLI's sign-in here: it
-   * opens this computer's browser and finishes by itself; poll `account.status`.
+   * prints the provider's link (the app opens it) and finishes by itself, or, for Claude Code, once `account.code`
+   * hands it the code Claude's page shows; poll `account.status`.
    * The server learns about the new account from the next `hello`/status.
    */
   | { type: "accounts.list" }
   | { type: "account.begin"; kind: AccountKind }
+  | { type: "account.code"; loginId: string; code: string }
   | { type: "account.status"; loginId: string }
   | { type: "account.cancel"; loginId: string }
   | { type: "account.remove"; kind: AccountKind; accountId: string }
@@ -356,6 +380,7 @@ export interface ControlReplies {
   "accounts.list": { accounts: RunnerAccountInfo[] };
   /** The URL the CLI opened (shown in case the browser didn't open) and, for Codex, the code to type there. */
   "account.begin": { loginId: string; url: string; userCode?: string };
+  "account.code": { sent: true };
   "account.status": { state: AccountLoginState; account?: RunnerAccountInfo; error?: string };
   "account.cancel": { canceled: boolean };
   "account.remove": { removed: boolean };

@@ -212,7 +212,7 @@ describe("the prompt's rules", () => {
     const perTurn = ctx.system.slice(turnAt).map((b) => b.text.split("\n")[0]);
     expect(perTurn).toEqual([
       "# Now",
-      "The person's app language: pt-BR, Portuguese (Brazil). Still reply in the language they write in.",
+      "The person's app language: pt-BR, Portuguese (Brazil). Unless your instructions say which language to write in, still reply in the language they write in: the language of their message, which a word or two of another one in it (a product's name, a term, a status the app showed) doesn't change.",
       "# Where you are",
     ]);
   });
@@ -668,7 +668,7 @@ describe("a routine's background run", () => {
     const { text } = await routineRun();
     expect(text).toContain("# Where your report goes");
     expect(text).toContain("What was said there lately, so you know what people already know (read-only");
-    expect(text).toMatch(/- \d+ min ago, ana: O checkout caiu de novo\?/);
+    expect(text).toMatch(/- \d+ min ago, ana \(@ana\): O checkout caiu de novo\?/);
     expect(text).toMatch(/- \d+ min ago, you: Vou olhar os e-mails de suporte\./);
     expect(text).not.toContain("relatório interno");
   });
@@ -686,16 +686,10 @@ describe("a routine's background run", () => {
     expect(text).toContain("(UTC), 5 h 10 min late; cover everything since your last run at ");
   });
 
-  test("its first run, asked for now, speaks even without news (a routine made on connecting an app, ADR 0242)", async () => {
+  test("a run started by hand says it speaks this time; one on its schedule, the first too, only with news", async () => {
     f = await setup();
-    const { text } = await routineRun({ first: true, trigger: "manual" });
+    const { text } = await routineRun({ trigger: "manual", report: "always" });
     expect(text).toContain("When it speaks: this run. Call hand_off once with the message, even when nothing changed");
-    expect(text).not.toContain("routine record");
-  });
-
-  test("asked for again once it ran, or on its schedule the first time: it speaks only with news", async () => {
-    f = await setup();
-    expect((await routineRun({ trigger: "manual" })).text).toContain("When it speaks: only when there is news.");
     f = await setup();
     expect((await routineRun({ first: true })).text).toContain("When it speaks: only when there is news.");
   });

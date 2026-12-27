@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { linkPill } from "@agenteschat/client/lib/link-pills";
 import { messagePath, parseMessageLink } from "@agenteschat/client/lib/message-links";
-import { messageRefWords, parseBlocks, parseInline } from "../../src/features/chat/logic";
+import { bubbleInk, messageRefWords, parseBlocks, parseInline, pillLook, refLook } from "../../src/features/chat/logic";
 import { messageRefHref } from "../../src/features/links/app-links";
 import { chatHref } from "../../src/features/links/logic";
+import { appColors } from "../../src/ui/palette";
 import { translator } from "./fixtures";
 
 const ORG = "00000000-0000-4000-8000-000000000001";
@@ -34,6 +35,8 @@ describe("a message link in the phone's chat", () => {
     expect(messageRefWords(t, card)).toBe("#general › ");
     expect(messageRefWords(t, { ...card, threadId: TH })).toBe("#general › Thread › ");
     expect(messageRefWords(t, { ...card, kind: "dm", name: "Ana" })).toBe("@Ana › ");
+    // A file's or a task's conversation: its title, always on its thread.
+    expect(messageRefWords(t, { ...card, kind: "file", name: "Plano.pdf", threadId: TH })).toBe("Plano.pdf › ");
     expect(chatHref(CH, TH, M)).toBe(`/chat/${CH}?thread=${TH}&m=${M}`);
     // "Copiar link da mensagem": a reply's link is its thread's.
     expect(messagePath(ORG, { id: M, channelId: CH, threadId: TH })).toBe(`/org/${ORG}/threads/${TH}?m=${M}`);
@@ -73,6 +76,39 @@ describe("a link pill on the phone (`Spans`: a link whose words are its address)
       { kind: "bold", text: ", hoje" },
     ]);
   });
+});
+
+describe("a pill's colors where it stands (`pillLook`, `refLook`)", () => {
+  for (const scheme of ["light", "dark"] as const) {
+    const c = appColors(scheme);
+
+    test(`${scheme}: off a bubble an address sits on the sunken plate, on a bubble its words are underlined instead`, () => {
+      expect(pillLook(false, c)).toEqual({
+        pill: { backgroundColor: c.sunken, color: c.ink },
+        words: null,
+        icon: c.muted,
+      });
+      expect(pillLook(true, c)).toEqual({
+        pill: { backgroundColor: "transparent", color: c.ink },
+        words: { textDecorationLine: "underline", textDecorationColor: c.faint },
+        icon: c.muted,
+      });
+    });
+
+    test(`${scheme}: on my solid bubble (the ink one) every pill takes the bubble's words, never the page's`, () => {
+      // The page's ink is my ink bubble's own color: an address drawn in it vanished there.
+      expect(c.ink).toBe(c.action);
+      const ink = bubbleInk("ink", c) ?? "";
+      expect(ink).toBe(c.onAction);
+      const address = pillLook(true, c, ink);
+      expect([address.pill.color, address.icon]).toEqual([ink, ink]);
+      // Its underline: the bubble's words at half, as the web's `--line-strong` there.
+      expect(address.words?.textDecorationColor).toBe(`${ink}80`);
+      expect(address.pill.backgroundColor).toBe("transparent");
+      expect(refLook(c)).toEqual({ backgroundColor: c.sunken, color: c.ink });
+      expect(refLook(c, ink)).toEqual({ backgroundColor: `${ink}26`, color: ink });
+    });
+  }
 });
 
 describe("a confidential thread's message, as the server stores it (`inertLinks`, ADR 0190)", () => {

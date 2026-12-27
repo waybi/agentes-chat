@@ -6,7 +6,7 @@ import { caches } from "./cache";
 import type { DeviceAudience } from "./devices";
 import { ForbiddenError, isUniqueViolation, NotFoundError, ValidationError } from "./errors";
 import { publishOrgEvent } from "./events";
-import { defaultMachineName, distinctMachineName, hostnameLike, machineOwner } from "./machine-names";
+import { defaultMachineName, distinctMachineName, hostnameLike, knownModel, machineOwner } from "./machine-names";
 import {
   cleanMachineName,
   generateMachineToken,
@@ -353,6 +353,9 @@ async function dropUncollected(deps: DeviceDeps, row: DeviceCodeRow, now: Date) 
     )
     .returning({ id: machines.id });
   if (!dropped) return;
+  await deps.pubsub
+    ?.publish(MACHINE_CONTROL_TOPIC, { type: "machine.revoke", machineId: dropped.id })
+    .catch(() => undefined);
   await publishOrgEvent(deps.pubsub, {
     type: "org.broadcast",
     orgId: row.orgId,
@@ -472,6 +475,7 @@ export function deviceCodeView(row: DeviceCodeRow): DeviceCodeView {
     os: row.os,
     arch: row.arch,
     hostname: row.hostname,
+    model: knownModel(row) || null,
     version: row.runnerVersion,
     approxLocation: row.approxLocation ?? null,
     createdAt: row.createdAt.toISOString(),
@@ -485,6 +489,8 @@ export interface DeviceCodeView {
   os: string;
   arch: string;
   hostname: string;
+  /** Its model as its runner read it at pairing (`knownModel`), which the apps draw it by; null: unknown. */
+  model: string | null;
   version: string;
   approxLocation: string | null;
   createdAt: string;
@@ -637,7 +643,8 @@ export async function confirmPendingCode(
   };
   if (previous) {
     for (const agentId of restored) caches.agents.delete(`${orgId}:${agentId}`);
-    // A socket still open with the old token (another copy of the runner) is closed.
+    // A socket still open with the old token (another copy of the runner) is closed, and where its internet is the only
+    // one used (ADR 0237), the borrowing computers hear it is again.
     await deps.pubsub
       ?.publish(MACHINE_CONTROL_TOPIC, { type: "machine.revoke", machineId: row.id })
       .catch(() => undefined);

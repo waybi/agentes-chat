@@ -1,7 +1,8 @@
-import { type Executor, rowsOf, type SQL, schema, sql } from "@agenteschat/db";
+import { type Executor, planOnce, rowsOf, type SQL, schema, sql } from "@agenteschat/db";
 import { askedOfSql } from "./approvals";
 import { managesAgentSql, ownsAgentSql } from "./audience";
 import { caches } from "./cache";
+import { AGENTS_PAUSED_WAIT } from "./run-state";
 import { replyThreadOf } from "./runs";
 import { MAX_HANDOFF_LINKS } from "./stretch";
 import { channelReaderSql } from "./task-access";
@@ -56,8 +57,8 @@ const OPEN = sql.raw("('queued', 'running', 'waiting_approval', 'waiting_input')
  * For each run still on (of `orgId`, or only `runIds`), the run people see it from, as the CTEs `up` and `anchors`
  * (`run_id`, `anchor_id`, `for_agent`, `handed_at`) after a `with`: up the hand-offs it answers (`agent_consultations`,
  * the latest at each step, at most `MAX_HANDOFF_LINKS`) to the first run outside two agents' DM. A run nobody handed
- * anything is its own anchor, and so is a routine's run (its room is its own). `for_agent` and `handed_at` are the
- * first hand-off's: the agent that asked this run, and when.
+ * anything is its own anchor, and so is a routine's or an email's run (its room is its own). `for_agent` and
+ * `handed_at` are the first hand-off's: the agent that asked this run, and when.
  */
 export const anchorsSql = (orgId: string, runIds?: readonly string[]): SQL => sql`recursive up(run_id, cur, depth,
     for_agent, handed_at) as (
@@ -71,6 +72,7 @@ export const anchorsSql = (orgId: string, runIds?: readonly string[]): SQL => sq
     join agent_runs ur on ur.id = up.cur and not ur.background
     join channels uc on uc.id = ur.channel_id and uc.kind = 'dm' and uc.dm_key is not null
       and uc.dm_key not like '%u:%' and uc.dm_key not like 'routine|%'
+      and uc.dm_key not like 'mail|%'
     cross join lateral (
       select ac.asker_run_id, ac.asker_agent_id, ac.created_at from agent_consultations ac
       where ac.org_id = ${orgId}::uuid and ac.target_run_id = up.cur
@@ -193,7 +195,9 @@ export async function viewerFacts(
       cross join lateral (values ('owns', ${ownsAgentSql("g", viewer)}), ('manages', ${managesAgentSql("g", viewer)})) f(fact, yes)
       where g.org_id = ${orgId}::uuid and g.id = any(${uuids(agentIds)}) and f.yes`);
   if (parts.length === 0) return facts;
-  const rows = rowsOf<{ fact: keyof typeof facts; id: string }>(await db.execute(sql.join(parts, sql` union all `)));
+  const rows = rowsOf<{ fact: keyof typeof facts; id: string }>(
+    await db.execute(planOnce(sql.join(parts, sql` union all `))),
+  );
   for (const r of rows) facts[r.fact].add(r.id);
   return facts;
 }
@@ -201,10 +205,10 @@ export async function viewerFacts(
 const truthy = (v: boolean | string | null | undefined) => v === true || v === "t";
 const iso = (v: string | Date) => new Date(v).toISOString();
 
-/** Waits whose word is the agent's out of office, not its work's. */
-const LIMIT_WAITS = new Set(["plan_limit", "budget", "usage_pause"]);
+/** Waits whose word is the agent's out of office or the whole workspace's pause, not its work's. */
+const LIMIT_WAITS = new Set(["plan_limit", "budget", "usage_pause", AGENTS_PAUSED_WAIT]);
 
-/** How one run stands for the viewer, or null for none worth a line (a wait on its plan or budget). */
+/** How one run stands for the viewer, or null for none worth a line (a wait on its plan or budget, a pause of all agents). */
 export function workStateOf(r: {
   status: string;
   onMachine: boolean;
@@ -312,7 +316,8 @@ export async function agentWorkFor(
 const orgWork = (db: Executor, orgId: string) =>
   caches.orgReads.getOrLoad(`${orgId}:work`, async () =>
     rowsOf<Row>(
-      await db.execute(sql`with ${anchorsSql(orgId)}
+      await db.execute(
+        planOnce(sql`with ${anchorsSql(orgId)}
         select r.id as run_id, r.agent_id, r.status, r.waiting_machine_id is not null as on_machine,
           ${outageIn("r")} as outage, coalesce(r.state, r.transcript)->'waitingForBrain'->>'code' as wait_code,
           coalesce(t.handed_at, r.started_at, r.created_at) as work_since, ${waitSinceIn("r")} as wait_since,
@@ -325,6 +330,7 @@ const orgWork = (db: Executor, orgId: string) =>
         join agents g on g.id = r.agent_id
         join agent_runs a on a.id = t.anchor_id
         join channels c on c.id = a.channel_id`),
+      ),
     ),
   ) as Promise<Row[]>;
 

@@ -93,7 +93,9 @@ test("wrong, used and expired codes answer the same", async () => {
   await f.db
     .update(schema.verifications)
     .set({ expiresAt: new Date(Date.now() - 1000) })
-    .where(eq(schema.verifications.value, JSON.stringify({ userId: f.owner.id, orgId: f.org.id })));
+    .where(
+      eq(schema.verifications.value, JSON.stringify({ userId: f.owner.id, orgId: f.org.id, surface: "example chat" })),
+    );
   for (const code of [used, expired, "AAAA-AAAA", "nonsense!"]) {
     expect(await errorOf(claim(code, "sender-other"))).toBe("surface.code_gone");
   }
@@ -323,7 +325,11 @@ test("an identity change emails the account and posts one line in its DM with th
   expect(more).toEqual([]);
   expect(sent).toMatchObject({
     to: [f.owner.email],
-    template: { surface: "Example Chat", display: "+1 555 0100", url: "https://chat.example.com/" },
+    template: {
+      surface: "Example Chat",
+      display: "+1 555 0100",
+      url: `https://chat.example.com/org/${f.org.id}/settings/links`,
+    },
   });
   expect(sent?.template.assistant).toEqual({ color: "sky", eyes: "round", accessory: "headset" });
   const lines = (await f.db.select().from(schema.messages)).filter((m) => m.meta.bodyCode === "surfaceUnlinked");

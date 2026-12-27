@@ -5,6 +5,7 @@ import {
   ComposioSignatureError,
   createComposioClient,
   createComposioMailConnector,
+  createFakeComposioClient,
   FileTooLargeError,
   gmailMessage,
   gmailQueryFromFilter,
@@ -13,7 +14,7 @@ import {
   MailAuthError,
   MailError,
 } from "../src";
-import { htmlToText, parseAddressList } from "../src/composio-mail";
+import { htmlToText, looksLikeHtml, parseAddressList } from "../src/composio-mail";
 
 const BASE = "https://backend.composio.dev/api/v3.1";
 
@@ -141,6 +142,14 @@ test("a Gmail message says where it was delivered (every Delivered-To and X-Orig
   const message = gmailMessage({ ...gmailFull, payload: { ...gmailFull.payload, headers } });
   expect(message.deliveredTo).toEqual(["suporte@acme.com", "ana@acme.com"]);
   expect(gmailMessage(gmailFull).deliveredTo).toBeUndefined();
+});
+
+test("a Gmail message is in each of its labels, user labels included, and in All Mail unless spam or trash", () => {
+  const labelled = gmailMessage({ ...gmailFull, labelIds: ["Label_7", "UNREAD"] });
+  expect(labelled.folder).toBeUndefined();
+  expect(labelled.folders).toEqual(["Label_7", "UNREAD", "ALL"]);
+  expect(gmailMessage({ ...gmailFull, labelIds: ["INBOX", "Label_7"] }).folders).toEqual(["INBOX", "Label_7", "ALL"]);
+  expect(gmailMessage({ ...gmailFull, labelIds: ["SPAM"] }).folders).toEqual(["SPAM"]);
 });
 
 describe("gmail queries", () => {
@@ -298,7 +307,7 @@ describe("Composio client", () => {
     expect(profile?.body).toEqual({ connected_account_id: "ca_gmail", user_id: "org_1", arguments: { user_id: "me" } });
   });
 
-  test("triggers: Gmail query pushed to the source (inbox by default), Outlook unfiltered; deletes tolerate 404", async () => {
+  test("triggers: Gmail watches the routine's folder (query for inbox and All Mail, label id for a label), Outlook unfiltered; deletes tolerate 404", async () => {
     const { fetch, calls } = fakeFetch(
       (c) =>
         c.url.includes("/trigger_instances/") && c.url.endsWith("/upsert")
@@ -307,27 +316,37 @@ describe("Composio client", () => {
       (c) => (c.method === "DELETE" ? Response.json({ error: { message: "not found" } }, { status: 404 }) : undefined),
     );
     const client = createComposioClient({ apiKey: "k", fetch });
-    const gmail = { toolkit: "gmail" as const, connectedAccountId: "ca_g", userId: "org_1" };
+    const gmail = { toolkit: "gmail" as const, connectedAccountId: "ca_g", userId: "org_1", folder: "INBOX" };
     await client.createMailTrigger({ ...gmail, query: "from:(a@x.com OR @b.com)" });
     await client.createMailTrigger({ ...gmail, query: null });
-    await client.createMailTrigger({ ...gmail, query: "label:clientes" });
-    const outlook = { toolkit: "outlook" as const, connectedAccountId: "ca_o", userId: "org_1" };
+    // A quoted phrase that reads like an operator still keeps the inbox.
+    await client.createMailTrigger({ ...gmail, query: 'subject:"sign in: code"' });
+    await client.createMailTrigger({ ...gmail, folder: "Label_42", query: null });
+    await client.createMailTrigger({ ...gmail, folder: "Label_42", query: "from:a@x.com" });
+    await client.createMailTrigger({ ...gmail, folder: "ALL", query: null });
+    await client.createMailTrigger({ ...gmail, folder: "ALL", query: "from:a@x.com" });
+    const outlook = { toolkit: "outlook" as const, connectedAccountId: "ca_o", userId: "org_1", folder: "INBOX" };
     expect(await client.createMailTrigger({ ...outlook, query: "x" })).toEqual({
       triggerId: "ti_1",
     });
     const upserts = calls.filter((c) => c.url.endsWith("/upsert"));
     expect(upserts[0]?.url).toBe(`${BASE}/trigger_instances/GMAIL_NEW_GMAIL_MESSAGE/upsert`);
+    const g = (trigger_config: Record<string, string>) => ({
+      connected_account_id: "ca_g",
+      user_id: "org_1",
+      trigger_config,
+    });
     expect(upserts.map((c) => c.body)).toEqual([
-      {
-        connected_account_id: "ca_g",
-        user_id: "org_1",
-        trigger_config: { query: "in:inbox from:(a@x.com OR @b.com)" },
-      },
-      { connected_account_id: "ca_g", user_id: "org_1", trigger_config: { labelIds: "INBOX" } },
-      { connected_account_id: "ca_g", user_id: "org_1", trigger_config: { query: "label:clientes" } },
+      g({ query: "in:inbox from:(a@x.com OR @b.com)" }),
+      g({ labelIds: "INBOX" }),
+      g({ query: 'in:inbox subject:"sign in: code"' }),
+      g({ labelIds: "Label_42" }),
+      g({ labelIds: "Label_42" }),
+      g({ query: "-in:sent -in:drafts -in:spam -in:trash" }),
+      g({ query: "from:a@x.com -in:sent -in:drafts -in:spam -in:trash" }),
       { connected_account_id: "ca_o", user_id: "org_1", trigger_config: {} },
     ]);
-    expect(upserts[3]?.url).toBe(`${BASE}/trigger_instances/OUTLOOK_MESSAGE_TRIGGER/upsert`);
+    expect(upserts.at(-1)?.url).toBe(`${BASE}/trigger_instances/OUTLOOK_MESSAGE_TRIGGER/upsert`);
     await client.deleteTrigger("ti_1");
     await client.deleteConnectedAccount("ca_g");
     await client.deleteConnectedAccount("ca_o", { revoke: false });
@@ -592,6 +611,7 @@ describe("Composio webhooks", () => {
       id: "18f1a2b3c4d5e6f7",
       threadId: "18f1a2b3c4d5e6f0",
       folder: "INBOX",
+      folders: ["INBOX", "UNREAD", "ALL"],
       from: { name: "Bia", address: "bia@cliente.com.br" },
       to: [{ address: "ana@acme.com" }, { address: "ops@acme.com" }],
       cc: [],
@@ -949,6 +969,15 @@ describe("Composio mail connector: Outlook", () => {
               size: 5,
               isInline: true,
             },
+            {
+              "@odata.type": "#microsoft.graph.fileAttachment",
+              id: "pdf1",
+              name: "planta.pdf",
+              contentType: "application/pdf",
+              size: 7,
+              isInline: true,
+            },
+            { "@odata.type": "#microsoft.graph.itemAttachment", id: "item1", name: "Conversa antiga", size: 9 },
           ],
         },
       }),
@@ -977,6 +1006,11 @@ describe("Composio mail connector: Outlook", () => {
       messageIdHeader: "<m1@contoso.com>",
       references: ["<a@x>", "<b@x>"],
       attachments: [{ id: "att1", filename: "pauta.docx", contentType: "application/msword", size: 10 }],
+      // What a forward takes along and no tool fetches; a picture in the text is part of the text.
+      attachedToo: [
+        { filename: "planta.pdf", size: 7 },
+        { filename: "Conversa antiga", size: 9 },
+      ],
     });
   });
 
@@ -1143,5 +1177,88 @@ describe("mail helpers", () => {
     expect(parseAddressList([{ emailAddress: { name: "Ana", address: "ANA@x.com" } }])).toEqual([
       { name: "Ana", address: "ana@x.com" },
     ]);
+  });
+
+  test("long bodies and headers are read in linear time", () => {
+    const started = performance.now();
+    expect(looksLikeHtml("<a\t".repeat(100_000))).toBe(false);
+    expect(looksLikeHtml("<b ".repeat(100_000))).toBe(false);
+    expect(looksLikeHtml('<p>Hi</p><a href="https://example.com">x</a>')).toBe(true);
+    parseAddressList(`<!@${"!@".repeat(100_000)}`);
+    expect(parseAddressList("!".repeat(200_000))).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+});
+
+describe("files on an email through Composio", () => {
+  const files = [
+    { filename: "a.pdf", contentType: "application/pdf", data: new Uint8Array([1]) },
+    { filename: "b.csv", contentType: "", data: new Uint8Array([2]) },
+  ];
+  const base = { to: ["ana@example.com"], cc: [], bcc: [], subject: "Files", text: "Here.", attachments: files };
+  async function open(provider: "gmail" | "outlook") {
+    const fake = createFakeComposioClient();
+    const link = await fake.client.createConnectLink({ toolkit: provider, userId: "org_1", callbackUrl: "https://x" });
+    fake.activate(link.connectedAccountId, "me@example.com");
+    fake.state.answers.set("GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID", { messageId: "m1", threadId: "t1" });
+    for (const slug of ["GMAIL_CREATE_EMAIL_DRAFT", "OUTLOOK_CREATE_DRAFT", "OUTLOOK_CREATE_DRAFT_REPLY"])
+      fake.state.answers.set(slug, { id: "d1" });
+    fake.state.answers.set("OUTLOOK_CREATE_ME_FORWARD_DRAFT", { id: "d1" });
+    const mailbox = await createComposioMailConnector(fake.client).open({
+      id: "a",
+      orgId: "1",
+      provider,
+      via: "composio",
+      address: "me@example.com",
+      externalAccountId: link.connectedAccountId,
+      externalUserId: "org_1",
+    });
+    const attached = (slug: string) =>
+      fake.state.executions.filter((e) => e.slug === slug).map((e) => e.args.attachment);
+    return { mailbox, fake, attached };
+  }
+  const put = (n: number, i: number) => ({
+    name: files[i]?.filename,
+    mimetype: files[i]?.contentType || "application/octet-stream",
+    s3key: `uploads/${n}/${files[i]?.filename}`,
+  });
+
+  test("Gmail's send, reply and draft take one file or a list; its forward takes none, and nothing goes without them", async () => {
+    const { mailbox, fake, attached } = await open("gmail");
+    await mailbox.send(base);
+    expect(attached("GMAIL_SEND_EMAIL")).toEqual([[put(1, 0), put(2, 1)]]);
+    await mailbox.send({ ...base, inReplyTo: "m1", attachments: files.slice(0, 1) });
+    expect(attached("GMAIL_REPLY_TO_THREAD")).toEqual([put(3, 0)]);
+    await mailbox.createDraft({ ...base, attachments: files.slice(0, 1) });
+    expect(attached("GMAIL_CREATE_EMAIL_DRAFT")).toEqual([put(4, 0)]);
+    expect(fake.state.uploads.map((u) => [u.toolkit, u.slug])).toEqual([
+      ["gmail", "GMAIL_SEND_EMAIL"],
+      ["gmail", "GMAIL_SEND_EMAIL"],
+      ["gmail", "GMAIL_REPLY_TO_THREAD"],
+      ["gmail", "GMAIL_CREATE_EMAIL_DRAFT"],
+    ]);
+    await expect(mailbox.send({ ...base, forwardOf: "m1" })).rejects.toThrow("takes no other files");
+    expect(attached("GMAIL_FORWARD_MESSAGE")).toEqual([]);
+  });
+
+  test("Outlook's send and draft take them at once; a reply and a forward get each on its draft before it leaves", async () => {
+    const { mailbox, fake, attached } = await open("outlook");
+    await mailbox.send(base);
+    expect(attached("OUTLOOK_SEND_EMAIL")).toEqual([[put(1, 0), put(2, 1)]]);
+    await mailbox.createDraft({ ...base, attachments: files.slice(0, 1) });
+    expect(attached("OUTLOOK_CREATE_DRAFT")).toEqual([put(3, 0)]);
+    for (const answers of [{ inReplyTo: "m1" }, { forwardOf: "m1" }]) {
+      fake.state.executions.length = 0;
+      await mailbox.send({ ...base, ...answers });
+      expect(fake.state.executions.slice(-3).map((e) => [e.slug, e.args.message_id])).toEqual([
+        ["OUTLOOK_ADD_MAIL_ATTACHMENT", "d1"],
+        ["OUTLOOK_ADD_MAIL_ATTACHMENT", "d1"],
+        ["OUTLOOK_SEND_DRAFT", "d1"],
+      ]);
+    }
+    fake.state.executions.length = 0;
+    fake.state.answers.set("OUTLOOK_ADD_MAIL_ATTACHMENT", new Error("no room"));
+    await expect(mailbox.send({ ...base, inReplyTo: "m1" })).rejects.toThrow("no room");
+    expect(fake.state.executions.some((e) => e.slug === "OUTLOOK_SEND_DRAFT")).toBe(false);
   });
 });

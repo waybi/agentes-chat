@@ -10,12 +10,21 @@ import {
   soundGroupOf,
   soundsOffOf,
 } from "@agenteschat/client/lib/sounds";
-import { DEFAULT_SOUND_STYLE, isSoundStyle, renderSound, SOUNDS, type SoundStyle, wavBytes } from "@agenteschat/ui/sfx";
+import {
+  DEFAULT_SOUND_STYLE,
+  isSoundStyle,
+  renderSound,
+  SOUNDS,
+  type SoundStyle,
+  wavBytes,
+  withLeadIn,
+} from "@agenteschat/ui/sfx";
 import { type AudioPlayer, createAudioPlayer } from "expo-audio";
 import { File, Paths } from "expo-file-system";
 import { useEffect, useSyncExternalStore } from "react";
 import { afterLaunch } from "./after-launch";
 import { appAudio, inCall } from "./audio-mode";
+import { playInCall } from "./call-audio";
 import { readValueSync, STORED, writeValue } from "./storage";
 import { playSystemSound, systemSounds } from "./voice-session";
 
@@ -27,7 +36,12 @@ import { playSystemSound, systemSounds } from "./voice-session";
 export type SoundChoice = SoundStyle | "off";
 
 /** Bump when the synth changes: new files instead of the old sounds. */
-const VERSION = 1;
+const VERSION = 2;
+/**
+ * Silence before each sound in its file. Playing after a quiet spell, the phone turns its audio session and output
+ * back on as the sound starts (longer on Bluetooth) and drops what plays meanwhile: that is silence, not the attack.
+ */
+const LEAD_IN_S = 0.04;
 const VOLUME = 0.45;
 const REPEAT_MS = 150;
 
@@ -100,7 +114,7 @@ const AS_SYSTEM: ReadonlySet<SoundName> = new Set(["record"]);
 function fileFor(style: SoundStyle, name: SoundName, system = false) {
   const file = new File(Paths.cache, `sound-${VERSION}-${style}-${name}${system ? "-system" : ""}.wav`);
   if (!file.exists) {
-    const samples = renderSound(style, name);
+    const samples = withLeadIn(renderSound(style, name), LEAD_IN_S);
     file.write(wavBytes(system ? samples.map((v) => v * VOLUME) : samples));
   }
   return file;
@@ -159,6 +173,7 @@ function playNow(name: SoundName) {
       playSystemSound(fileFor(choice, name, true).uri);
       return;
     }
+    if (inCall() && playInCall(fileFor(choice, name).uri, volumeNow())) return;
     const player = playerFor(choice, name);
     // Back at the start before it plays, never both at once: `seekTo` lands later (it is async) and, landing after the
     // sound began, played its start a second time, heard as the sound twice. A player that never played is there.
@@ -186,6 +201,9 @@ function warm(style: SoundStyle) {
   };
   setTimeout(next, 0);
 }
+
+/** The call's sounds play with none of the app's screens up too: a call answered over the lock screen (`useSounds`). */
+export const playSoundsInCall = () => setSoundPlayer(play);
 
 /**
  * In the signed-in app: the player for the shared code at once; the audio session and the files once the app is in

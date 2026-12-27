@@ -80,8 +80,11 @@ test("the anchor carries its work's view; agent.work goes out live; Parar is ref
   expect(work?.status).toBe("canceled");
   const after = await timeline();
   const end = after.find((m) => (m.meta.workEnd as { id?: string } | undefined)?.id === work?.id);
-  expect(end?.threadId).toBeNull();
-  expect(end?.meta.workEnd).toMatchObject({ status: "canceled" });
+  if (!end) throw new Error("Missing work end");
+  expect(end.threadId).toBeNull();
+  expect(end.meta.workEnd).toMatchObject({ status: "canceled" });
+  expect(after.filter((m) => m.meta.workEnd || m.meta.canceled).map((m) => m.id)).toEqual([end.id]);
+  expect(end.meta.replyTo).toMatchObject({ messageId: list.find((m) => !m.longWork)?.id });
   expect(after.find((m) => m.longWork)?.longWork).toMatchObject({ status: "canceled" });
 });
 
@@ -107,4 +110,23 @@ test("the task manager counts today's done tasks only when asked", async () => {
     (await (await owner(`/api/app/organizations/${orgId}/task-manager${query}`)).json()) as { doneToday?: number };
   expect("doneToday" in (await view(""))).toBe(false);
   expect((await view("?doneToday=true")).doneToday).toBe(0);
+});
+
+test("an admin pauses every agent over HTTP and lets them go on; a member may read it and do neither", async () => {
+  t = await createTestServer();
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId } = await seedOrg(owner);
+  const member = await joinByInvitation(t, owner, orgId, "member@example.com");
+  const at = `/api/app/organizations/${orgId}`;
+  const paused = async (who: typeof owner) =>
+    ((await (await who(`${at}/task-manager`)).json()) as { paused: { by: { name: string } } | null }).paused;
+  expect((await member(`${at}/agents-pause`, { json: {} })).status).toBe(403);
+  expect(await paused(owner)).toBeNull();
+  expect((await owner(`${at}/agents-pause`, { json: {} })).status).toBe(200);
+  expect((await paused(member))?.by.name).toBeString();
+  expect((await member(`${at}/agents-pause`, { method: "DELETE" })).status).toBe(403);
+  const on = await owner(`${at}/agents-pause`, { method: "DELETE" });
+  expect(await on.json()).toEqual({ resumed: 0 });
+  expect(await paused(member)).toBeNull();
 });

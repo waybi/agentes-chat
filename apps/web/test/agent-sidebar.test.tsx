@@ -97,6 +97,247 @@ const openDm = async ({
   return { api, calls };
 };
 
+describe("coding in a DM", () => {
+  test("Details lists all kinds of open threads below the computer, with the question first", async () => {
+    widthIs(DM_SIDE_WIDE_QUERY);
+    const state = seedState();
+    const dm = seedDm(state, { type: "agent", id: ADA_ID });
+    const message = state.messages.find((m) => m.channelId === dm);
+    if (!message) throw new Error("missing DM root");
+    const sessions = [
+      { id: "pdf", title: "Export PDF", provider: "orca", state: "working", text: "Testing the PDF on mobile." },
+      { id: "cart", title: "Cart", provider: "t3", state: "waiting", text: "Which browser?" },
+    ] as const;
+    for (const id of ["cart", "pdf", "ordinary", "closed", "archived"]) {
+      state.messages.push({
+        ...message,
+        id,
+        threadId: null,
+        body: id === "cart" ? "Vou conferir o desconto." : id === "pdf" ? "Vou exportar os recibos." : id,
+        author: { type: "agent", id: ADA_ID },
+        meta: sessions.some((s) => s.id === id) ? { codingTask: { id, acknowledged: true } } : {},
+      });
+    }
+    state.messages.push({
+      ...message,
+      id: "cart-question",
+      threadId: "cart",
+      body: "Which browser?",
+      author: { type: "agent", id: ADA_ID },
+      meta: { readOutside: true, codingUpdate: { id: "cart", provider: "t3" } },
+    });
+    let reads = 0;
+    let writes = 0;
+    await openDm({
+      state,
+      prepare: async (api) => {
+        for (const id of ["cart", "pdf", "ordinary", "closed", "archived"])
+          await state.openThread?.(ORG_ID, id, new Date().toISOString());
+        await api.threads.act(ORG_ID, "closed", "close");
+        await api.threads.act(ORG_ID, "archived", "archive");
+        await api.threads.update(ORG_ID, "cart", { title: "Cart discount" });
+        await api.threads.update(ORG_ID, "pdf", { title: "Export PDF" });
+        api.code.conversationTasks = async (org, channel) => {
+          expect([org, channel]).toEqual([ORG_ID, dm]);
+          reads++;
+          return sessions.map(({ id, provider, title, state }) => ({
+            id,
+            provider,
+            state,
+            title,
+            agentId: ADA_ID,
+            threadId: id,
+            threadState: "open",
+            waitingFor: state === "waiting" ? "answer" : null,
+          }));
+        };
+        api.code.task = async (_, id) => ({
+          ...(id === "cart" ? sessions[1] : sessions[0]),
+          threadId: id,
+          project: "shop",
+          canControl: true,
+          updatedAt: new Date().toISOString(),
+          url: null,
+          prState: null,
+          ci: null,
+          prUrl: null,
+        });
+        api.code.act = async () => {
+          writes++;
+          throw new Error("opening a thread must not send or approve anything");
+        };
+      },
+    });
+    const list = section("Threads abertas") as HTMLElement;
+    expect(list.previousElementSibling?.getAttribute("aria-label")).toBe("Computador");
+    expect(list.querySelector(".side-sec__count")?.textContent).toBe("3");
+    expect(within(list).getByRole("link", { name: "Ver todas" }).getAttribute("href")).toContain(dm);
+    const rows = [...list.querySelectorAll(".side-row")];
+    expect(rows.map((row) => row.querySelector("[data-mark]")?.getAttribute("data-mark"))).toEqual([
+      "t3",
+      "orca",
+      undefined,
+    ]);
+    expect(rows[0]?.textContent).toContain("Cart discount");
+    expect(rows[0]?.querySelector(".side-row__sub")?.textContent).toBe("T3 Code · Aguardando resposta");
+    expect(rows[1]?.querySelector(".side-row__sub")?.textContent).toBe("Orca · Em andamento");
+    expect(rows[2]?.textContent).toContain("ordinary");
+    expect(list.querySelectorAll(".side-row > .ac-brand--md")).toHaveLength(3);
+    expect(rows[2]?.querySelector(".ac-brand > .ac-icon")).toBeTruthy();
+    expect(list.querySelector(".ac-avatar")).toBeNull();
+    expect(rows[2]?.querySelector(".side-row__sub time")).toBeTruthy();
+    expect(list.querySelectorAll(".side-row__sub svg")).toHaveLength(0);
+    expect(reads).toBe(1);
+    const main = within(screen().getByRole("main"));
+    // Each session is one card under the words that started it, never a second thread line.
+    for (const text of ["Vou conferir o desconto.", "Vou exportar os recibos."]) {
+      const row = main.getByText(text).closest("[data-message-id]");
+      expect(row?.querySelectorAll(".coding-card")).toHaveLength(1);
+      expect(row?.querySelectorAll(".thread-line")).toHaveLength(0);
+    }
+    await act(async () => fireEvent.click(within(list).getByRole("button", { name: /Cart discount/ })));
+    await settle(10);
+    const thread = within(screen().getByRole("complementary", { name: "Thread" }));
+    expect(thread.getByRole("combobox", { name: "Responder na thread" })).toBeTruthy();
+    expect(main.getByText("Vou exportar os recibos.")).toBeTruthy();
+    expect(thread.getByText("Which browser?")).toBeTruthy();
+    const messageList = thread.getByText("Vou conferir o desconto.").closest(".channel__messages");
+    expect(messageList?.hasAttribute("data-faces")).toBe(false);
+    expect(messageList?.querySelector(".ac-msg__avatar")).toBeTruthy();
+    await act(async () => fireEvent.click(thread.getByRole("button", { name: "Fechar painel" })));
+    await settle(10);
+    await act(async () =>
+      fireEvent.click(within(screen().getByRole("main")).getByRole("button", { name: /Export PDF/ })),
+    );
+    await settle(10);
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Abrir a thread" })));
+    await settle(10);
+    const pdf = within(screen().getByRole("complementary", { name: "Thread" }));
+    expect(pdf.getByText("Vou exportar os recibos.")).toBeTruthy();
+    expect(pdf.getByText("Testing the PDF on mobile.")).toBeTruthy();
+    expect(pdf.queryByText("Which browser?")).toBeNull();
+    expect(writes).toBe(0);
+  });
+
+  test("closing a coding thread in Details leaves the DM open and can be undone", async () => {
+    widthIs(DM_SIDE_WIDE_QUERY);
+    const state = seedState();
+    const dm = seedDm(state, { type: "agent", id: ADA_ID });
+    const root = state.messages.find((m) => m.channelId === dm);
+    if (!root) throw new Error("missing DM root");
+    const { api } = await openDm({
+      state,
+      prepare: async (api) => {
+        await state.openThread?.(ORG_ID, root.id, new Date().toISOString());
+        api.code.conversationTasks = async () => [
+          {
+            id: "task",
+            provider: "t3",
+            state: "failed",
+            agentId: ADA_ID,
+            threadId: root.id,
+            threadState: "open",
+            title: "Export PDF",
+          },
+        ];
+      },
+    });
+    const list = within(section("Threads abertas") as HTMLElement);
+    expect(list.getByText(/T3 Code/)).toBeTruthy();
+    await act(async () => fireEvent.click(list.getByRole("button", { name: "Fechar" })));
+    await settle(8);
+    expect((await api.threads.get(ORG_ID, root.id)).state).toBe("closed");
+    expect(section("Threads abertas")).toBeNull();
+    expect(screen().queryByRole("complementary", { name: "Thread" })).toBeNull();
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Desfazer" })));
+    await settle(8);
+    expect(section("Threads abertas")).toBeTruthy();
+  });
+
+  test("the floating list still opens ordinary conversations when status lookup is unavailable", async () => {
+    widthIs(DM_SIDE_NARROW_QUERY);
+    const state = seedState();
+    const dm = seedDm(state, { type: "agent", id: ADA_ID });
+    const root = state.messages.find((m) => m.channelId === dm);
+    if (!root) throw new Error("missing DM root");
+    await openDm({
+      state,
+      prepare: async (api) => {
+        await state.openThread?.(ORG_ID, root.id, new Date().toISOString());
+        await api.threads.update(ORG_ID, root.id, { title: "Next steps" });
+        api.code.conversationTasks = async () => {
+          throw new Error("unavailable");
+        };
+      },
+    });
+    await act(async () => fireEvent.click(toggle() as HTMLElement));
+    await settle(8);
+    const list = section("Threads abertas") as HTMLElement;
+    await act(async () => fireEvent.click(within(list).getByRole("button", { name: /Next steps/ })));
+    await settle(10);
+    expect(side()).toBeNull();
+    expect(screen().getByRole("complementary", { name: "Thread" })).toBeTruthy();
+  });
+
+  test("each session opens over the DM with its own links, and only real web addresses", async () => {
+    widthIs(DM_SIDE_WIDE_QUERY);
+    const state = seedState();
+    const dm = seedDm(state, { type: "agent", id: ADA_ID });
+    const message = state.messages.find((m) => m.channelId === dm);
+    if (!message) throw new Error("missing DM root");
+    for (const id of ["first", "second"])
+      state.messages.push({
+        ...message,
+        id,
+        body: id,
+        author: { type: "agent", id: ADA_ID },
+        meta: { codingTask: { id } },
+      });
+    await openDm({
+      state,
+      prepare: async (api) => {
+        api.code.task = async (_, id) => ({
+          id,
+          threadId: id,
+          title: id === "first" ? "Fix totals" : "Add tests",
+          provider: id === "first" ? "t3" : "orca",
+          project: "acme/shop",
+          state: "working",
+          branch: id === "first" ? "fix/cart-coupon" : null,
+          changes: id === "first" ? { files: 3, additions: 42, deletions: 11 } : null,
+          url: id === "first" ? "t3-thread://v2/dev/launch:abc" : "file:///private",
+          prUrl: id === "first" ? "https://github.com/acme/shop/pull/17" : "javascript:alert(1)",
+          prState: id === "first" ? "open" : null,
+          ci: null,
+          text: null,
+          canControl: false,
+          updatedAt: new Date().toISOString(),
+        });
+      },
+    });
+    const session = (app: string) => within(screen().getByRole("complementary", { name: `Sessão no ${app}` }));
+    const open = async (title: RegExp) => {
+      await act(async () => fireEvent.click(screen().getByRole("button", { name: title })));
+      await settle(8);
+    };
+    expect(section("Programação")).toBeNull();
+    await open(/Fix totals/);
+    const t3 = session("T3 Code");
+    expect(t3.getByRole("link", { name: /#17/ }).getAttribute("href")).toBe("https://github.com/acme/shop/pull/17");
+    expect(t3.getByRole("link", { name: /T3 Code/ }).getAttribute("href")).toBe(
+      "https://app.t3.codes/threads/dev/launch%3Aabc",
+    );
+    await act(async () => fireEvent.click(t3.getByRole("button", { name: "Fechar" })));
+    await settle(6);
+    // The other one's addresses aren't web pages: neither becomes a link.
+    await open(/Add tests/);
+    expect(session("Orca").queryAllByRole("link")).toHaveLength(0);
+    await act(async () => fireEvent.click(session("Orca").getByRole("button", { name: "Fechar" })));
+    await settle(6);
+    expect(side()).toBeTruthy();
+  });
+});
+
 describe("the computer section", () => {
   test("offline with no picture kept: the agent on its sky, dimmed, and since when under it", async () => {
     widthIs(DM_SIDE_WIDE_QUERY);
@@ -119,6 +360,7 @@ describe("the computer section", () => {
     widthIs(DM_SIDE_WIDE_QUERY);
     await openDm({ desktop: { available: false, reason: "no_desktop", running: false } });
     expect(section("Computador")).toBeNull();
+    expect(section("Programação")).toBeNull();
   });
 
   test("a computer with nothing to show: its one line saying why, the way to it, and the computer at rest", async () => {
@@ -420,6 +662,15 @@ describe("what the viewer sees", () => {
     expect(computer.textContent).toContain("Configure este servidor");
     expect(computer.querySelector("a")).toBeTruthy();
     expect(within(computer).queryByRole("button", { name: "Escolher um computador" })).toBeNull();
+  });
+
+  test("its right hand on no computer says the same where its screen gives no reason", async () => {
+    widthIs(DM_SIDE_WIDE_QUERY);
+    const state = withRightHand(seedState());
+    const lodi = state.agents.find((a) => a.builtin === "right_hand");
+    await renderApp(`/org/${ORG_ID}/dm/agent/${lodi?.id}`, { api: createFakeApi(state) });
+    await settle(12);
+    expect(section("Computador")?.textContent).toContain("Configure este servidor");
   });
 
   test("on Automático its header names the maker of the key it thinks with; the column doesn't repeat it", async () => {

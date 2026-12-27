@@ -2,34 +2,33 @@ import { channelTopic, recorderTopic } from "@agenteschat/adapters";
 import {
   avatarFile,
   type CallsEngine,
+  desktopStatus,
   listMembers,
   NotFoundError,
   RECORDER_STOP,
+  recorderAgentViewer,
   recorderAuth,
+  recorderFile,
   recorderMediaStep,
   recorderSession,
 } from "@agenteschat/engine";
 import type { OpenAPIHono } from "@hono/zod-openapi";
-import type { Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import { apiError, issueParams } from "../http/errors";
 import { agentList } from "./app/agents";
 import { CallMediaRequest } from "./app/call-schemas";
 import type { AppDeps } from "./app/context";
+import { bearer, registerViewFiles, secretKey } from "./view-files";
 
-/** A photo inlined in the session (the view reaches no other route); a bigger one leaves initials. */
-const AVATAR_INLINE_BYTES = 64 * 1024;
 const PING_MS = 15_000;
 const SESSIONS = { limit: 30, windowMs: 60_000 };
 /** The same as a person's `…/calls/{callId}/media/steps`. */
 const MEDIA_STEPS = { limit: 20, windowMs: 1000 };
 
-const bearer = (c: Context) => /^Bearer\s+(\S+)$/i.exec(c.req.header("authorization") ?? "")?.[1] ?? "";
-
 /**
  * The hidden viewer that films a call (`/record/<callId>` in the web app, opened by the voice service's recorder):
- * its own routes under `/api/recorder/v1`, opened only by the recording's secret (`Authorization: Bearer`). Cookies
- * open nothing here, and the secret opens nothing else. It stops working once the recording stops or the call ends.
+ * its own routes under `/api/recorder/v1`, opened only by the recording's secret (`Authorization: Bearer`). The app's
+ * cookies open nothing here, and the secret opens nothing else. It stops working once the recording stops or the call ends.
  */
 export function registerRecorderRoutes(api: OpenAPIHono, deps: AppDeps) {
   const engine = (): CallsEngine => {
@@ -41,7 +40,7 @@ export function registerRecorderRoutes(api: OpenAPIHono, deps: AppDeps) {
   api.get("/recorder/v1/session", async (c) => {
     c.header("Cache-Control", "no-store");
     const token = bearer(c);
-    if (!(await deps.adapters.rateLimiter.consume(`recorder:${token.slice(0, 36)}`, SESSIONS)).allowed) {
+    if (!(await deps.adapters.rateLimiter.consume(`recorder:${secretKey(token)}`, SESSIONS)).allowed) {
       return apiError(c, 429, "rate_limited", "Slow down");
     }
     const { recording, session, userIds, agentIds } = await recorderSession(engine(), token);
@@ -65,7 +64,7 @@ export function registerRecorderRoutes(api: OpenAPIHono, deps: AppDeps) {
   api.post("/recorder/v1/media", async (c) => {
     c.header("Cache-Control", "no-store");
     const token = bearer(c);
-    if (!(await deps.adapters.rateLimiter.consume(`recorder-media:${token.slice(0, 36)}`, MEDIA_STEPS)).allowed) {
+    if (!(await deps.adapters.rateLimiter.consume(`recorder-media:${secretKey(token)}`, MEDIA_STEPS)).allowed) {
       return apiError(c, 429, "rate_limited", "Slow down");
     }
     const parsed = CallMediaRequest.safeParse(await c.req.json().catch(() => null));
@@ -74,6 +73,27 @@ export function registerRecorderRoutes(api: OpenAPIHono, deps: AppDeps) {
       return apiError(c, 400, "invalid_request", issue?.message ?? "Invalid request", issueParams(issue));
     }
     return c.json(await recorderMediaStep(engine(), token, parsed.data), 200);
+  });
+
+  // An agent's computer the call shows, watch only (`/api/desktop` takes the same secret): its state, as the person
+  // who started the recording would see it.
+  api.get("/recorder/v1/desktop/:agentId", async (c) => {
+    c.header("Cache-Control", "no-store");
+    const token = bearer(c);
+    if (!(await deps.adapters.rateLimiter.consume(`recorder-desktop:${secretKey(token)}`, SESSIONS)).allowed) {
+      return apiError(c, 429, "rate_limited", "Slow down");
+    }
+    const agentId = c.req.param("agentId");
+    const { userId, orgId, recording, shared, busy } = await recorderAgentViewer(engine(), token, agentId);
+    const desktop = { db: deps.db, hub: deps.extras?.sandbox?.machines?.hub, streams: deps.extras?.streams };
+    const status = await desktopStatus(desktop, userId, orgId, agentId, shared, false, recording);
+    return c.json(busy ? { ...status, available: false, reason: "busy_elsewhere" } : status, 200);
+  });
+
+  // The live file on the call's stage: found only while an agent shows it there (`recorderFile`).
+  registerViewFiles(api, deps, "recorder", async (token, fileId) => {
+    const { call, file } = await recorderFile(engine(), token, fileId);
+    return { orgId: call.orgId, file };
   });
 
   api.get("/recorder/v1/events", async (c) => {
@@ -120,14 +140,18 @@ export function registerRecorderRoutes(api: OpenAPIHono, deps: AppDeps) {
   });
 }
 
-/** A person's uploaded photo as a `data:` URL; a sign-in provider's address stays as it is. */
+/**
+ * A person's uploaded photo as a `data:` URL; a sign-in provider's address stays as it is. A drawn portrait's recipe
+ * (`#px=…`) stays after it, for the tile to draw the portrait as the app does.
+ */
 async function inlineAvatar(deps: AppDeps, viewer: string | null, userId: string, image: string | null) {
-  const file = image?.startsWith("/api/app/avatars/") ? image.split("/").pop() : null;
-  if (!file) return image?.startsWith("https://") ? image : null;
+  if (!image?.startsWith("/api/app/avatars/")) return image?.startsWith("https://") ? image : null;
   if (!viewer) return null;
+  const [path = "", recipe] = image.split("#", 2);
+  const file = path.split("/").pop() ?? "";
   const photo = await avatarFile({ db: deps.db, blobs: deps.adapters.platformBlobs }, viewer, userId, file).catch(
     () => null,
   );
-  if (!photo || photo.body.byteLength > AVATAR_INLINE_BYTES) return null;
-  return `data:${photo.contentType};base64,${Buffer.from(photo.body).toString("base64")}`;
+  if (!photo) return null;
+  return `data:${photo.contentType};base64,${Buffer.from(photo.body).toString("base64")}${recipe ? `#${recipe}` : ""}`;
 }
