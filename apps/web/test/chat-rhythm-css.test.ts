@@ -97,7 +97,7 @@ test("a card under a message stands the card gap off it, in its row or in one of
   // The agent's own long work under its "Vou cuidar disso" is one of them.
   expect(
     gapped(
-      ".ac-msg__text,.ac-msg-media)~:is(.rq,.mi-card,.iw-card,.brw-ac,.work-slot)",
+      ".ac-msg__body>:is(.ac-msg__text,.ac-msg-media)~:is(.rq,.rq-open,.mi-card,.iw-card,.brw-ac,.work-slot)",
       "margin-top",
       "var(--msg-card-gap)",
     ),
@@ -148,9 +148,9 @@ test("the list's gap is what stands above a row, whatever the row sets outside t
 test("a row is as tall as what it shows", () => {
   // The hidden time beside a grouped row's one short line, and a line box around an inline card, both added height.
   expect(last(".ac-msg__gutter", "height")).toBe("0");
-  // Unseen, the time takes no room: its line hung past a row with nothing in it yet, and scrolled the list by it.
-  expect(last(".ac-msg__gutter-time", "content-visibility")).toBe("hidden");
-  expect(last(".ac-msg--grouped:hover .ac-msg__gutter-time", "content-visibility")).toBe("visible");
+  // A grouped row's time lives in its hover bar (upstream replaced the old gutter time).
+  expect(last(".ac-msg__bar-time", "white-space")).toBe("nowrap");
+  expect(last(".ac-msg--grouped:hover .ac-msg__bar-alone", "opacity")).toBe("1");
   expect(last(".choice-reply", "display")).toBe("flex");
   // A reply's quote stays 2px over its row at a phone's width: the narrow rule leaves the rows' gap alone.
   expect(atRule(css, "@media (max-width: 760px)")).not.toMatch(/\.channel__messages \.ac-msg\{[^}]*(?<!-)gap:/);
@@ -158,7 +158,9 @@ test("a row is as tall as what it shows", () => {
 
 test("a message's body sets what stands between its parts, and no part sets it for itself", () => {
   expect(last(".ac-msg .ac-msg__body>*", "margin-block")).toBe("0");
-  const gap = rules(css).find((r) => r.selectors.some((s) => s.includes(".ac-msg__body>:not(") && s.includes("~")));
+  const gap = rules(css).find((r) =>
+    r.selectors.some((s) => s.includes(".ac-msg__body") && s.includes(":nth-child(n+2 of :not(")),
+  );
   expect(gap?.declarations).toContainEqual(["margin-top", "var(--msg-part-gap)"]);
   const own = rules(css)
     .filter((r) => r.declarations.some(setsVertical))

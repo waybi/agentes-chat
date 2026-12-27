@@ -127,7 +127,7 @@ export function createWikiToolSource(deps: Omit<WikiDeps, "db">): ToolSource {
   };
 
   /** Only a read suggests titles: an agent may hold `wiki:write` without `wiki:read`. */
-  const _readFailed = async (error: unknown, ctx: ToolContext, ref: string): Promise<ToolOutput> => {
+  const readFailed = async (error: unknown, ctx: ToolContext, ref: string): Promise<ToolOutput> => {
     const refused = await pageFailed(error, ctx, ref);
     const missing = error instanceof NotFoundError && error.code === "wiki.page_not_found";
     if (!missing || refused.content !== WIKI_PAGE_NOT_FOUND) return refused;
@@ -276,7 +276,7 @@ export function createWikiToolSource(deps: Omit<WikiDeps, "db">): ToolSource {
               .join("\n\n"),
           };
         } catch (error) {
-          return pageFailed(error, ctx, ref);
+          return readFailed(error, ctx, ref);
         }
       },
     },

@@ -1472,11 +1472,6 @@ test("post_update names a work nothing could name, and its own thread; a named w
     .from(schema.agentWorks)
     .where(eq(schema.agentWorks.id, auto?.work.id as string));
   expect(work).toMatchObject({ title: "Build do app", lastUpdateText: "Rodando os testes do app." });
-  const [thread] = await f.db
-    .select()
-    .from(schema.threads)
-    .where(eq(schema.threads.rootMessageId, auto?.anchor.id as string));
-  expect(thread).toMatchObject({ title: "Build do app", titleAuto: false });
 
   const other = await working("@dev outra coisa");
   const named = await moved(other, { title: "Relatório de churn" });

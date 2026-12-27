@@ -43,11 +43,12 @@ const COMPUTER: AiComputer = {
     antigravity: true,
     devin: true,
     pi: true,
+    doubao: true,
   },
 };
 
 const EVERY_PROGRAM = (
-  ["claude_code", "codex", "cursor", "opencode", "grok", "antigravity", "devin", "pi"] as const
+  ["claude_code", "codex", "cursor", "opencode", "grok", "antigravity", "devin", "pi", "doubao"] as const
 ).map((kind) => ({
   kind,
   available: true,
@@ -134,6 +135,7 @@ const CARD: Partial<Record<PlanChoice, string>> = {
   gemini: "Gemini",
   devin: "Devin",
   pi: "Pi",
+  doubao: "Doubao",
   zen: "Começar grátis",
 };
 

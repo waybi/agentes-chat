@@ -64,7 +64,9 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   ".newag .onb__steps": "strip",
   // The onboarding's row of assistants (ADR 0264), the most used first.
   ".onb-ask__ais": "strip",
-  ".threads-tabs": "strip",
+  ".ac-pics__track": "strip",
+  ".sourcing-rows": "content",
+  ".sourcing-table-wrap": "content",
   ".topic-workbench__tabs": "strip",
   ".digest-pane__tabs": "strip",
   ".nt-segwrap": "strip",
@@ -118,7 +120,7 @@ describe("our scrollbars, never the browser's", () => {
     expect(value(kit, "::-webkit-scrollbar-corner", "background")).toBe("transparent");
     expect(value(kit, "::-webkit-scrollbar-button", "display")).toBe("none");
     expect(value(kit, "::-webkit-scrollbar-thumb", "border-radius")).toBe("var(--radius-full)");
-    expect(value(kit, "::-webkit-scrollbar-thumb", "background")).toStartWith("var(--scroll-thumb) ");
+    expect(value(kit, "::-webkit-scrollbar-thumb", "background")).toStartWith("var(--scroll-thumb");
     expect(value(kit, "::-webkit-scrollbar-thumb:hover", "background-color")).toBe("var(--scroll-thumb-hover)");
     // Mixed from the ink on the page's root and on any subtree with its own theme; stronger under the pointer.
     const tokens = topLevel(source);
@@ -127,11 +129,11 @@ describe("our scrollbars, never the browser's", () => {
       expect(value(tokens, ":root", token)).toBe(mix);
       return Number(mix.match(/^color-mix\(in srgb, var\(--ink\) (\d+)%, transparent\)$/)?.[1]);
     };
-    expect(share("--scroll-thumb")).toBeGreaterThan(0);
-    expect(share("--scroll-thumb-hover")).toBeGreaterThan(share("--scroll-thumb"));
+    expect(share("--scroll-thumb-rest")).toBeGreaterThan(0);
+    expect(share("--scroll-thumb-hover")).toBeGreaterThan(share("--scroll-thumb-rest"));
     expect(declarations(atRule(kit, FIREFOX), "*")).toEqual([
       ["scrollbar-width", "thin"],
-      ["scrollbar-color", "var(--scroll-thumb) transparent"],
+      ["scrollbar-color", "var(--scroll-thumb, var(--scroll-thumb-rest)) transparent"],
     ]);
   });
 
@@ -151,7 +153,11 @@ describe("our scrollbars, never the browser's", () => {
       for (const rule of rules(css))
         for (const s of rule.selectors.filter((s) => s.includes("::-webkit-scrollbar")))
           for (const [p, v] of rule.declarations)
-            if (!(p === "display" && v === "none") && !(file === KIT && s.startsWith("::-webkit-scrollbar")))
+            if (
+              !(p === "display" && v === "none") &&
+              !(p === "background-color" && v === "transparent") &&
+              !(file === KIT && s.startsWith("::-webkit-scrollbar"))
+            )
               found.push(`${file}: ${s} {${p}: ${v}}`);
     }
     expect(found).toEqual([]);
@@ -363,8 +369,7 @@ describe("columns that scroll on their own", () => {
     ".thread-panel__page",
     ".wiki-nav",
     ".wiki__center",
-    ".cal-side",
-    ".cal-agenda",
+    ".cal-list",
     ".cal-week__scroll",
     ".onb",
   ];
