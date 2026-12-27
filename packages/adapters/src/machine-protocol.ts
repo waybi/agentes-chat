@@ -3523,8 +3523,8 @@ export interface BrainTurnRequest {
   runId: string;
   /**
    * `cursor`: protocol 36 (`CURSOR_PROTOCOL`); `opencode`: protocol 39 (`OPENCODE_PROTOCOL`); `grok`: 43
-   * (`GROK_PROTOCOL`); `antigravity`: 44 (`ANTIGRAVITY_PROTOCOL`); `devin`: 89 (`DEVIN_PROTOCOL`); `pi`: 101
-   * (`PI_PROTOCOL`); `doubao`: 114 (`DOUBAO_PROTOCOL`).
+   * (`GROK_PROTOCOL`); `antigravity`: 44 (`ANTIGRAVITY_PROTOCOL`); `devin`: 89 (`DEVIN_PROTOCOL`); `pi`: 128
+   * (`PI_PROTOCOL`); `doubao`: 130 (`DOUBAO_PROTOCOL`).
    */
   kind: "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "doubao";
   /** The executor's session (a UUID, stable per thread); `resume`: the server knows it ran before (a hint). */

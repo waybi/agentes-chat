@@ -61,6 +61,15 @@ test("a channel named in another script links, words written on to it included",
     await expect(createChannel(f.db, f.owner.id, f.org.id, { name })).rejects.toBeInstanceOf(ValidationError);
 });
 
+test("a Chinese channel name is kept as typed (trimmed, lower-cased, NFC)", async () => {
+  const zh = await createChannel(f.db, f.owner.id, f.org.id, { name: " 店铺运营 " });
+  expect(zh.name).toBe("店铺运营");
+  expect((await createChannel(f.db, f.owner.id, f.org.id, { name: "noon-店铺增长" })).name).toBe("noon-店铺增长");
+  await expect(createChannel(f.db, f.owner.id, f.org.id, { name: "店铺 增长" })).rejects.toBeInstanceOf(
+    ValidationError,
+  );
+});
+
 test("a private channel is stored only in a message posted in it; archived ones are stored", async () => {
   const secret = await createChannel(f.db, f.owner.id, f.org.id, { name: "diretoria", visibility: "private" });
   const old = await createChannel(f.db, f.owner.id, f.org.id, { name: "antigo" });

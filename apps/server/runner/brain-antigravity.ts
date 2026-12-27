@@ -711,7 +711,7 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
       let breach: string | null = null;
       let result: Record<string, unknown> | undefined;
       let model = input.model;
-      const used = { input: 0, output: 0, cacheRead: 0, steps: 0 };
+      const used = { input: 0, output: 0, cacheRead: 0, steps: 0, calls: 0, maxContext: 0, lastContext: 0 };
       const heartbeatMs =
         opts.heartbeatMs !== undefined && Number.isFinite(opts.heartbeatMs) && opts.heartbeatMs >= 0
           ? Math.floor(opts.heartbeatMs)
@@ -794,6 +794,11 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
             used.output += u.output;
             used.cacheRead += u.cacheRead;
             used.steps++;
+            used.calls++;
+            if (u.input > 0) {
+              used.lastContext = u.input;
+              used.maxContext = Math.max(used.maxContext, u.input);
+            }
           }
           return;
         }
@@ -909,7 +914,17 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
       }
       flush("", true);
       const r = result ?? {};
-      const u = used.steps === 0 && !chat && isRecord(r.usage) ? usageOf(r.usage) : used;
+      const fallback = used.steps === 0 && !chat && isRecord(r.usage) ? usageOf(r.usage) : null;
+      const fallbackCalls = fallback ? tokens(r.num_turns) || (fallback.input > 0 ? 1 : 0) : 0;
+      const u = fallback
+        ? {
+            ...fallback,
+            calls: fallbackCalls,
+            maxContext: fallbackCalls === 1 ? fallback.input : 0,
+            lastContext: fallbackCalls === 1 ? fallback.input : 0,
+          }
+        : used;
+      const reportContext = process.env.AGY_USAGE_CONTEXT !== "0";
       if (u.input || u.output) {
         opts.emit({
           type: "usage",
@@ -918,6 +933,9 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
           source: "plan",
           ...(model ? { model } : {}),
           ...(u.cacheRead ? { cacheRead: u.cacheRead } : {}),
+          ...(reportContext && u.calls > 0 ? { calls: u.calls } : {}),
+          ...(reportContext && u.maxContext > 0 ? { maxContext: u.maxContext } : {}),
+          ...(reportContext && u.lastContext > 0 ? { lastContext: u.lastContext } : {}),
         });
       }
       const response = typeof r.response === "string" ? r.response : "";

@@ -208,7 +208,7 @@ describe("the agents' DM reads only what was made for the same person (consultat
     const expand = async (ctx: ToolContext) =>
       (await toolsOf(createContextToolSource(f.context), ctx))("expand", { item_id: item.id });
     expect((await expand(forAna.infra)).isError).toBeFalsy();
-    expect((await expand(forBob.infra))?.content).toStartWith("Nothing you can open here has that id");
+    expect((await expand(forBob.infra))?.content).toStartWith("Not found or not readable in this conversation's scope");
 
     const memory = (personId: string) =>
       retrieveForRun(f.context, {

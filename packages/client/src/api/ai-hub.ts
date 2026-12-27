@@ -179,7 +179,6 @@ export function useAiChoice(orgId: string, target: AiChoiceTarget): AiChoiceStat
     false,
     target.kind === "lodi" ? target.scope : undefined,
   );
-  const aiAccounts = useAiAccounts(orgId, brainTarget);
   const machines = useBrainMachines(orgId);
   const newSetup = useNewAgentSetup(orgId, target.kind === "newAgent");
   const mission = useMissionBrain(orgId, missionId(target), target.kind === "mission");
@@ -198,10 +197,6 @@ export function useAiChoice(orgId: string, target: AiChoiceTarget): AiChoiceStat
     ...(target.kind === "agent" ? { apiModel: listed?.find((a) => a.id === target.agentId)?.model } : {}),
   });
   const view = brain.data;
-  const own =
-    target.kind === "agent" && view?.computer
-      ? aiAccounts.data?.computers.find((c) => c.machineId === view.computer?.machineId)?.own
-      : undefined;
   const rows = aiChoiceRows(hub, {
     target,
     viewerId,
@@ -209,12 +204,7 @@ export function useAiChoice(orgId: string, target: AiChoiceTarget): AiChoiceStat
     // An agent's plan thinks on its computer; Lodi's on any.
     ...(target.kind === "agent" ? { machineId: view?.computer?.machineId ?? null } : {}),
     ...(target.kind === "agent" && view
-      ? {
-          usable: new Set(view.accounts.filter((a) => a.usable ?? a.serves !== "owner").map((a) => a.id)),
-          brains: view.options,
-          ownSignIn: view.ownSignIn,
-          ...(own ? { own } : {}),
-        }
+      ? { usable: new Set(view.accounts.filter((a) => a.usable ?? a.serves !== "owner").map((a) => a.id)) }
       : {}),
     ...(mission.data ? { brains: mission.data.options } : {}),
   });

@@ -272,6 +272,9 @@ test("a conversation whose messages don't come says so, not that it has none, an
         };
       },
     });
+    // The opening read retries a failed answer twice before its error lands (retryOpening: 1s, then 2s).
+    for (let i = 0; i < 60 && !words().includes("Couldn't load this"); i++)
+      await act(() => new Promise((r) => setTimeout(r, 100)));
     expect(words()).toContain("Couldn't load this");
     expect(words()).not.toContain("Say hi");
     refuses = null;

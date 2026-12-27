@@ -57,6 +57,7 @@ export type ActivityKind =
   | "askingDecision"
   | "requestingReview"
   | "requestingApproval"
+  | "listingApprovals"
   | "startingTask"
   | "listingTasks"
   | "checkingTask"
@@ -296,6 +297,7 @@ const BUILTIN: Record<string, ActivityKind> = {
   ask_decision: "askingDecision",
   request_review: "requestingReview",
   request_approval: "requestingApproval",
+  list_pending_approvals: "listingApprovals",
   start_task: "startingTask",
   list_tasks: "listingTasks",
   task_status: "checkingTask",

@@ -3163,6 +3163,9 @@ async function recheckQuotes(
 
 /** What tells one state of a message from another: its last edit, and whether it, or what it passed on, was deleted. */
 
+/** What tells one state of a message from another: its last edit, and whether it, or what it passed on, was deleted. */
+const saysOf = (m: Message) => `${m.editedAt ?? ""} ${Boolean(m.deleted)} ${lostForward(m.meta)}`;
+
 /**
  * Reads a channel's open lists again once its events reach us (`subscribed`: what happened there before was
  * never sent to us) and adds what they lack, taking nothing away: a message heard live while this read was on
@@ -3227,6 +3230,12 @@ export async function catchUpChannel(
   const knownBefore = idsInLists(qc, prefix);
   await qc.refetchQueries({ queryKey: prefix, fetchStatus: "fetching" }, { cancelRefetch: false });
   const held = recent ? idsInLists(qc, prefix) : null;
+  // The first list that holds one speaks for it, as in `cachedMessage`.
+  const before = new Map(
+    listedMessages(qc, prefix)
+      .reverse()
+      .map((m) => [m.id, saysOf(m)]),
+  );
   const read = (rootId: string | null, page: number) => {
     const ask = (limit: number) =>
       api.chat.messages(orgId, channelId, {
@@ -3281,6 +3290,12 @@ export async function catchUpChannel(
     return true;
   });
   for (const m of added) cacheMessage(qc, orgId, m, { fromRead: true });
+  // Edited, deleted or brought back since this client heard of it (its event had no room for the words): what it says
+  // now takes its place. Not over what came live while this read was on its way.
+  for (const m of got) {
+    const now = cachedMessage(qc, orgId, channelId, m.id);
+    if (now && saysOf(now) !== saysOf(m) && saysOf(now) === before.get(m.id)) changeMessage(qc, orgId, m);
+  }
   // Only what it added: this runs on every channel opened, and a reconnect reads the thread lists on its own.
   for (const threadId of new Set(added.flatMap((m) => m.threadId ?? []))) refreshRepliedThread(qc, orgId, threadId);
   const threads = qc.getQueryCache().findAll({ queryKey: [...prefix, "thread"], type: "active" });
