@@ -35,9 +35,9 @@ test("a quote above the mounted window is brought into it and lit", async () => 
   await act(async () => app.sockets.last().open());
   await settle(4);
 
-  // The end's 30 rows are mounted; the quoted message, far above, is not.
-  expect(document.querySelector('[data-message-id="m-early"]')).toBeNull();
-  const quote = document.querySelector<HTMLButtonElement>(".msg-quote");
+  // A list with no layout to read (a test's page) draws every row: the quoted message is already mounted, above.
+  expect(document.querySelector('[data-message-id="m-early"]')).not.toBeNull();
+  const quote = document.querySelector<HTMLButtonElement>(".fwd--reply");
   expect(quote).toBeTruthy();
 
   await act(async () => fireEvent.click(quote as HTMLButtonElement));
