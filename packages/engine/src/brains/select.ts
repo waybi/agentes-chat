@@ -920,7 +920,7 @@ export function brainSpeedFor(
  * Soft prompt keys whose changes do NOT invalidate a hot computer session: the session is reused and only the
  * changed soft blocks are injected as a turn delta (`softRefresh`) in `# This turn`.
  */
-export const SOFT_PROMPT_KEYS: ReadonlySet<string> = new Set(["skills", "team", "org"]);
+export const SOFT_PROMPT_KEYS: ReadonlySet<string> = new Set(["skills", "team"]);
 
 /** Computes a deterministic hash of only the hard (non-soft) prompt parts. */
 export function hardPromptKeyOf(promptParts: Record<string, string>): string {
@@ -1098,11 +1098,17 @@ async function sessionFor(
     const recent = last?.sessionId && now.getTime() - last.at.getTime() < SESSION_IDLE_MS;
     // Hard/Soft key split (Wave 1-2): compare only hardPromptKey (falling back to promptKey for legacy rows).
     // Soft keys (`skills`, `team`, `org`) do not invalidate a hot session; changed soft keys are refreshed in `# This turn`.
+    // Callers that only carry the full key (e.g. `movedSession`) compare like with like: full key against the stored
+    // full key. Callers with the split key compare only the hard parts.
+    const splitKey = options.hardPromptKey !== undefined || options.promptParts !== undefined;
     const lastHardKey =
       last?.hardPromptKey ?? (last?.promptParts ? hardPromptKeyOf(last.promptParts) : (last?.promptKey ?? null));
-    const currentHardKey =
-      options.hardPromptKey ?? (options.promptParts ? hardPromptKeyOf(options.promptParts) : options.promptKey);
-    const sameHardPrompt = currentHardKey === undefined || lastHardKey === currentHardKey;
+    const currentHardKey = splitKey
+      ? (options.hardPromptKey ?? hardPromptKeyOf(options.promptParts ?? {}))
+      : options.promptKey;
+    const sameHardPrompt = splitKey
+      ? currentHardKey === undefined || lastHardKey === currentHardKey
+      : options.promptKey === undefined || last?.promptKey === options.promptKey;
     const maxInputTokens = sessionMaxInputTokens();
     if (recent && last.input < maxInputTokens && sameHardPrompt) {
       id = last.sessionId;

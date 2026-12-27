@@ -1556,11 +1556,11 @@ export function cachedExecutors(
   let running: Promise<Executors> | null = null;
   let again = false;
   const strikes: Partial<Record<string, number>> = {};
-  const look = (): Promise<Executors> => {
-    // A look asked for while one is in flight (a CLI copy just became ready) must not be folded into the older look:
-    // remember it and run once more when this one ends, or its pick would wait for the whole TTL.
+  const look = (force = false): Promise<Executors> => {
+    // A forced look (a CLI copy just became ready) asked for while one is in flight must not be folded into the older
+    // look: remember it and run once more when this one ends. A plain TTL check during a look just shares it.
     if (running) {
-      again = true;
+      if (force) again = true;
       return running;
     }
     running = Promise.resolve()
@@ -1608,7 +1608,7 @@ export function cachedExecutors(
   // share the next one, which starts after the last copy was picked.
   get.fresh = async () => {
     if (running) await running;
-    return look();
+    return look(true);
   };
   Object.defineProperty(get, "known", { get: () => known });
   return get;

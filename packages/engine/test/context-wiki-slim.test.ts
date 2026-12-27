@@ -287,8 +287,8 @@ describe("2. Dynamic blocks 8KB total budget + resumed session found dedup", () 
 });
 
 describe("3. Safe Hard/Soft Key split", () => {
-  test("hardPromptKeyOf ignores soft keys (skills, team, org) and changes on hard keys", () => {
-    expect([...SOFT_PROMPT_KEYS].sort()).toEqual(["org", "skills", "team"]);
+  test("hardPromptKeyOf ignores soft keys (skills, team) and changes on hard keys (agent, org)", () => {
+    expect([...SOFT_PROMPT_KEYS].sort()).toEqual(["skills", "team"]);
     const base = {
       rules: "r1",
       org: "o1",
@@ -298,20 +298,22 @@ describe("3. Safe Hard/Soft Key split", () => {
       repositories: "repo1",
       grants: "g1",
     };
-    const softChanged = { ...base, org: "o2", team: "t2", skills: "s2" };
+    const softChanged = { ...base, team: "t2", skills: "s2" };
     const hardChanged = { ...base, agent: "a2" };
+    const orgChanged = { ...base, org: "o2" };
     expect(hardPromptKeyOf(softChanged)).toBe(hardPromptKeyOf(base));
     expect(hardPromptKeyOf(hardChanged)).not.toBe(hardPromptKeyOf(base));
+    expect(hardPromptKeyOf(orgChanged)).not.toBe(hardPromptKeyOf(base));
 
     const delta = softRefreshForSession(
       [
         { text: "Org info updated", softKey: "org" },
         { text: "# Available skills\n- deploy: Run deploys", softKey: "skills" },
       ],
-      ["org", "skills"],
+      ["skills"],
     );
     expect(delta).toContain("# Updated context");
-    expect(delta).toContain("Org info updated");
+    expect(delta).not.toContain("Org info updated");
     expect(delta).toContain("### Available skills");
   });
 
@@ -340,10 +342,10 @@ describe("3. Safe Hard/Soft Key split", () => {
     });
     await drainOutbox(f.db, handlers);
     expect(seen).toHaveLength(2);
-    expect(seen[1]?.resume).toBe(true);
-    expect(seen[1]?.sessionId).toBe(seen[0]?.sessionId);
-    expect(seen[1]?.thisTurn).toContain("## Updated context");
-    expect(seen[1]?.thisTurn).toContain("We now build electric bikes.");
+    // org is a hard key: a changed org context starts a fresh session, and the new one reads it.
+    expect(seen[1]?.resume).toBe(false);
+    expect(seen[1]?.sessionId).not.toBe(seen[0]?.sessionId);
+    expect(seen[1]?.thisTurn).not.toContain("## Updated context");
 
     // Soft key change: new teammate agent added -> session still reused!
     await createAgent(
@@ -360,7 +362,7 @@ describe("3. Safe Hard/Soft Key split", () => {
     await drainOutbox(f.db, handlers);
     expect(seen).toHaveLength(3);
     expect(seen[2]?.resume).toBe(true);
-    expect(seen[2]?.sessionId).toBe(seen[0]?.sessionId);
+    expect(seen[2]?.sessionId).toBe(seen[1]?.sessionId);
 
     // Hard key change: agent.instructions edited -> MUST cold start with notPickedUp: ["agent"]!
     await f.db
@@ -374,7 +376,7 @@ describe("3. Safe Hard/Soft Key split", () => {
     await drainOutbox(f.db, handlers);
     expect(seen).toHaveLength(4);
     expect(seen[3]?.resume).toBe(false);
-    expect(seen[3]?.sessionId).not.toBe(seen[0]?.sessionId);
+    expect(seen[3]?.sessionId).not.toBe(seen[2]?.sessionId);
     const [coldRun] = await f.db
       .select({ transcript: schema.agentRuns.transcript })
       .from(schema.agentRuns)

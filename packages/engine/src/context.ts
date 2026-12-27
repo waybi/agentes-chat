@@ -2275,7 +2275,8 @@ export async function buildRunContext(
   // Most stable first, so prompt-cache prefixes are shared: the rules are the same for every agent with the same
   // tools, the organization's block for every agent of the organization (a breakpoint after it, token-trim B5),
   // the agent's block per agent.
-  const slimForAgents = agentsDm && !isWidgetRun;
+  // Slim the agents-DM rules only for the API model brain: computer brains keep one system text across conversations.
+  const slimForAgents = agentsDm && !isWidgetRun && agent.brain === "model";
   const system: ContextBlock[] = [
     {
       promptSlot: "rules",

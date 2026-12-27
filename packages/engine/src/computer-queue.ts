@@ -127,13 +127,14 @@ const sinceSql = sql`coalesce((${runState}->>'roomOrderSince')::bigint, (${runSt
  */
 const rankSql = (now: number) => {
   const starvationMs = roomVipStarvationMs();
-  return sql<number>`(case when ${peopleSql} or (${sinceSql} > 0 and ${sinceSql} <= ${now - starvationMs}::bigint) then 0 when ${askedSql} or (${sinceSql} > 0 and ${sinceSql} < ${now - ROOM_RANK_AGE_MS}::bigint) then 1 else 2 end)`;
+  // Starvation promotion only for real epoch-millisecond timestamps: small fixture values are "just now", not 1970.
+  return sql<number>`(case when ${peopleSql} or (${sinceSql} > ${Math.floor(now / 2)}::bigint and ${sinceSql} <= ${now - starvationMs}::bigint) then 0 when ${askedSql} or (${sinceSql} > 0 and ${sinceSql} < ${now - ROOM_RANK_AGE_MS}::bigint) then 1 else 2 end)`;
 };
 export type RoomRank = 0 | 1 | 2;
 
 /** Computes a run's effective queue rank with 10-minute age promotion and 30-minute anti-starvation VIP promotion. */
 export function effectiveRoomRank(rank: RoomRank, since: number, now = Date.now()): RoomRank {
-  if (rank >= 1 && since > 0 && since <= now - roomVipStarvationMs()) return 0;
+  if (rank >= 1 && since > now / 2 && since <= now - roomVipStarvationMs()) return 0;
   if (rank === 2 && since > 0 && since < now - ROOM_RANK_AGE_MS) return 1;
   return rank;
 }

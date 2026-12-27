@@ -3033,11 +3033,7 @@ export async function retrieveWikiForRun(
     ),
     input.withIndex ? wikiIndex(db, actor, input.orgId, { prompt: true }) : "",
   ]);
-  const seen = await visibleIds(
-    db,
-    actor,
-    namedRows.map((p) => p.id),
-  );
+  const seen = await visibleIds(db, actor, [...namedRows.map((p) => p.id), ...hits.map((p) => p.id)]);
   // Only a page the message names, kept from this conversation only, sends the question to the person's DM. One the
   // topic names, one always in context or a search match this conversation may not read just stays out (ADR 0023).
   const held = namedRows.some((p) => namedLinks.includes(p.id) && !seen.has(p.id));

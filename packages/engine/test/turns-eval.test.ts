@@ -161,7 +161,7 @@ const size = (r: ModelRequest) =>
  * lists agents by department (`PRODUCT_TOUR`) adds 93, and where roles, the Vault, the language and the theme are adds
  * about 50; the ceiling leaves a little room above them.
  */
-const OI_CEILING_CHARS = 59_000;
+const OI_CEILING_CHARS = 59_400; // local additions: read_wiki_page slug/title aliases (+177), approvals:read in request_permission (+59), richer work_in_background say wording (+139)
 
 test("a DM 'oi' stays under the size ceiling", async () => {
   const [request] = await play(TURNS.find((t) => t.id === "greet-dm") as ScriptedTurn);

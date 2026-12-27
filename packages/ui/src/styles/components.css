@@ -70,7 +70,7 @@ html[data-pointer] :focus-visible {
 }
 /* Whatever has no ring of its own takes the design system's, never the browser's (no weight: any rule wins). */
 :where(html:not([data-pointer])) :where(:focus-visible) {
-  outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline: 3px solid var(--focus-color);
   outline-offset: 1px;
 }
 /*
@@ -1388,6 +1388,7 @@ textarea.ac-input:not(:hover, :focus-visible) {
   --presence: var(--faint);
   display: block;
   flex: none;
+  shape-rendering: crispEdges;
 }
 .ac-presence[data-presence="online"] {
   --presence: var(--ok);
@@ -1413,23 +1414,14 @@ textarea.ac-input:not(:hover, :focus-visible) {
 .ac-presence__base {
   fill: var(--presence);
 }
-.ac-presence__outline {
-  fill: none;
-  stroke: var(--presence);
-  stroke-width: 1.6;
+.ac-presence__light {
+  fill: color-mix(in srgb, var(--presence) 60%, #ffffff);
 }
-.ac-presence__outline--dashed {
-  stroke-dasharray: 2.2 1.8;
-  stroke-linecap: round;
+.ac-presence__deep {
+  fill: color-mix(in srgb, var(--presence) 75%, #000000);
 }
 .ac-presence__mark {
   fill: #ffffff;
-}
-.ac-presence__mark--stroke {
-  fill: none;
-  stroke: #ffffff;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 .ac-presence__ring {
   fill: var(--presence-ring, var(--raised));

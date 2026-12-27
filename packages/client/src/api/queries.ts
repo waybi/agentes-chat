@@ -10284,7 +10284,7 @@ export function applyNotificationEvent(qc: QC, orgId: string, event: Notificatio
     event.type === "notification.removed" &&
     ((qc.getQueryData<UnreadThreads>(threadsBadge)?.waiting ?? 0) > 0 || qc.isFetching({ queryKey: threadsBadge }) > 0)
   )
-    readOncePerBurst(`${orgId}:threads-badge`, () => void qc.invalidateQueries({ queryKey: threadsBadge }));
+    readOncePerBurst(qc, `${orgId}:threads-badge`, () => void qc.invalidateQueries({ queryKey: threadsBadge }));
   // What waits on me changes with a waiting row coming or any row leaving (a count alone says nothing new).
   // `cancelRefetch: false`: "Concluir todas" sends one event per row, all after its single update, so the fetch already
   // under way serves the whole burst.
@@ -10898,6 +10898,7 @@ export const THREAD_READ_REFRESH_MS = 150;
  */
 function refreshThreadUnread(qc: QueryClient, orgId: string) {
   readOncePerBurst(
+    qc,
     `${orgId}:thread-read`,
     () => {
       void qc.invalidateQueries({ queryKey: keys.threads(orgId), predicate: (q) => q.queryKey[3] !== "one" });
@@ -11005,15 +11006,30 @@ export function useTasksUnread(orgId: string) {
 export const UNREAD_REFRESH_MS = 2000;
 /** And up to this much more, at random: every member hears the same message, and their reads must not land at once. */
 export const UNREAD_SPREAD_MS = 3000;
-const activityTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const activityTimers = new WeakMap<QueryClient, Map<string, ReturnType<typeof setTimeout>>>();
 
-/** Runs `read` once, `wait` after the first call for `key`; calls meanwhile join it. */
-function readOncePerBurst(key: string, read: () => void, wait = UNREAD_REFRESH_MS + Math.random() * UNREAD_SPREAD_MS) {
-  if (activityTimers.has(key)) return;
-  activityTimers.set(
+function activityTimersOf(qc: QueryClient) {
+  let timers = activityTimers.get(qc);
+  if (!timers) {
+    timers = new Map();
+    activityTimers.set(qc, timers);
+  }
+  return timers;
+}
+
+/** Runs `read` once, `wait` after the first call for `key`; calls meanwhile join it. Timers belong to one client. */
+function readOncePerBurst(
+  qc: QueryClient,
+  key: string,
+  read: () => void,
+  wait = UNREAD_REFRESH_MS + Math.random() * UNREAD_SPREAD_MS,
+) {
+  const timers = activityTimersOf(qc);
+  if (timers.has(key)) return;
+  timers.set(
     key,
     setTimeout(() => {
-      activityTimers.delete(key);
+      timers.delete(key);
       read();
     }, wait),
   );
@@ -11025,8 +11041,9 @@ function readOncePerBurst(key: string, read: () => void, wait = UNREAD_REFRESH_M
  * its messages, and everything drawn from them (the tab bar, the home, every conversation open) drew again each time.
  */
 export function readConversationListsOncePerBurst(qc: QueryClient, orgId: string) {
-  readOncePerBurst(`${orgId}:dms`, () => void qc.invalidateQueries({ queryKey: keys.dms(orgId) }));
+  readOncePerBurst(qc, `${orgId}:dms`, () => void qc.invalidateQueries({ queryKey: keys.dms(orgId) }));
   readOncePerBurst(
+    qc,
     `${orgId}:channels`,
     () => void qc.invalidateQueries({ queryKey: keys.channels(orgId), exact: true }),
   );
@@ -11046,10 +11063,11 @@ export function readConversationListsNow(qc: QueryClient, orgId: string, message
   ] as const) {
     const underWay = qc.isFetching({ queryKey }) > 0;
     void qc.invalidateQueries({ queryKey, exact: true }, { cancelRefetch: false });
-    const timer = activityTimers.get(`${orgId}:${list}`);
+    const timers = activityTimersOf(qc);
+    const timer = timers.get(`${orgId}:${list}`);
     if (underWay || timer === undefined) continue;
     clearTimeout(timer);
-    activityTimers.delete(`${orgId}:${list}`);
+    timers.delete(`${orgId}:${list}`);
   }
 }
 
@@ -11064,16 +11082,25 @@ export function applyIssueEvent(qc: QueryClient, orgId: string, event: { type: s
     event.type === "issue.deleted" ||
     event.type === "issue.audience"
   )
-    readOncePerBurst(`${orgId}:issues`, () => void qc.invalidateQueries({ queryKey: keys.issues(orgId) }));
+    readOncePerBurst(qc, `${orgId}:issues`, () => void qc.invalidateQueries({ queryKey: keys.issues(orgId) }));
   // A task's conversation has no members to hear `channel.activity`: a notice about the task is my news of it.
   else if (event.type === "notification.upserted" && taskNoticeOf(event))
-    readOncePerBurst(`${orgId}:unread-tasks`, () => void qc.invalidateQueries({ queryKey: keys.unreadTasks(orgId) }));
+    readOncePerBurst(
+      qc,
+      `${orgId}:unread-tasks`,
+      () => void qc.invalidateQueries({ queryKey: keys.unreadTasks(orgId) }),
+    );
   // So has a live file's (ADR 0199): a notice about the file refreshes its unread marks and its conversation's line.
   else if (event.type === "notification.upserted") {
     const fileId = fileNoticeOf(event);
     if (!fileId) return;
-    readOncePerBurst(`${orgId}:unread-files`, () => void qc.invalidateQueries({ queryKey: keys.unreadFiles(orgId) }));
     readOncePerBurst(
+      qc,
+      `${orgId}:unread-files`,
+      () => void qc.invalidateQueries({ queryKey: keys.unreadFiles(orgId) }),
+    );
+    readOncePerBurst(
+      qc,
       `${orgId}:file:${fileId}`,
       () => void qc.invalidateQueries({ queryKey: keys.artifact(orgId, fileId), exact: true }),
     );
@@ -11102,9 +11129,10 @@ export function applyUnreadEvent(qc: QueryClient, orgId: string, event: { type: 
       void qc.invalidateQueries({ queryKey: ["org", orgId, "channel", e.channelId], refetchType: "none" });
     // Its line goes into the list's row; without one (or when the list can't tell), the list reads once per burst.
     if (!patchConversationRow(qc, orgId, e)) {
-      if (e.dm) readOncePerBurst(`${orgId}:dms`, () => void qc.invalidateQueries({ queryKey: keys.dms(orgId) }));
+      if (e.dm) readOncePerBurst(qc, `${orgId}:dms`, () => void qc.invalidateQueries({ queryKey: keys.dms(orgId) }));
       else
         readOncePerBurst(
+          qc,
           `${orgId}:channels`,
           () => void qc.invalidateQueries({ queryKey: keys.channels(orgId), exact: true }),
         );
@@ -11115,6 +11143,7 @@ export function applyUnreadEvent(qc: QueryClient, orgId: string, event: { type: 
       store.counts.set(key, (store.counts.get(key) ?? 0) + 1);
       for (const heard of store.heard) heard();
       readOncePerBurst(
+        qc,
         `${orgId}:threads`,
         () => void qc.invalidateQueries({ queryKey: keys.threads(orgId), predicate: (q) => q.queryKey[3] !== "one" }),
       );
@@ -11133,7 +11162,7 @@ export function applyUnreadEvent(qc: QueryClient, orgId: string, event: { type: 
     refreshThreadUnread(qc, orgId);
   } else if (e.type === "surface_link.changed") void qc.invalidateQueries({ queryKey: keys.surfaceLinks });
   else if (e.type === "place.visited")
-    readOncePerBurst(`${orgId}:recents`, () => void qc.invalidateQueries({ queryKey: keys.recents(orgId) }));
+    readOncePerBurst(qc, `${orgId}:recents`, () => void qc.invalidateQueries({ queryKey: keys.recents(orgId) }));
 }
 
 /**

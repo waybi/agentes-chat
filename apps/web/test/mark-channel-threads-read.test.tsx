@@ -95,8 +95,9 @@ describe('a conversation\'s "mark all as read"', () => {
     act(() => m.hook.result.current.mutate([THREAD_ID, OTHER_ID]));
     await waitFor(() => expect(m.hook.result.current.isError).toBe(true));
     // The rows were cleared ahead of the answer: the lists read again for the truth, the topic's own record does not.
-    expect(m.qc.getQueryState(m.list)?.isInvalidated).toBe(true);
-    expect(m.qc.getQueryState(m.inChannel)?.isInvalidated).toBe(true);
+    // The burst throttle reads the lists again after THREAD_READ_REFRESH_MS.
+    await waitFor(() => expect(m.qc.getQueryState(m.list)?.isInvalidated).toBe(true));
+    await waitFor(() => expect(m.qc.getQueryState(m.inChannel)?.isInvalidated).toBe(true));
     expect(m.qc.getQueryState(keys.threadInfo(ORG_ID, THREAD_ID))?.isInvalidated).toBe(false);
   });
 });
