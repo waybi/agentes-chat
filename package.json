@@ -88,6 +88,6 @@
     "@shopify/react-native-skia@2.14.0": "patches/@shopify%2Freact-native-skia@2.14.0.patch",
     "i18next@26.4.5": "patches/i18next@26.4.5.patch"
   },
-  "packageManager": "bun@1.4.5",
+  "packageManager": "bun@1.4.4",
   "license": "AGPL-3.0-only"
 }
