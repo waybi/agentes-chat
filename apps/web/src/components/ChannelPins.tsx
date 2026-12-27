@@ -3,7 +3,7 @@ import { clockAt } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
 import { pinPreview, pinsIn } from "@agenteschat/client/lib/pins";
 import { appAuthor } from "@agenteschat/client/lib/via";
-import { AppMark, CloseButton, CountChip, Icon } from "@agenteschat/ui";
+import { AppMark, Button, CloseButton, CountChip, Icon } from "@agenteschat/ui";
 import { type ReactElement, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
@@ -18,23 +18,76 @@ import { ErrorState, LoadingList } from "@/components/Loading";
  * The pinned bar under a conversation's header (channel, DM or thread), only while something is pinned there: the
  * latest pin (who wrote it, its first line) and how many there are. A click opens every pin (`PinsPopover`).
  */
-export function ChannelPinnedBar(props: { channelId: string; channelName?: string; threadId?: string }) {
+export function ChannelPinnedBar(props: {
+  channelId: string;
+  channelName?: string;
+  threadId?: string;
+  /** The conversation's rows are on screen: the bar is not what the opening waits for. */
+  enabled?: boolean;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  const pins = pinsIn(usePins(org.id, props.channelId).data ?? [], props.threadId);
-  const latest = pins[0];
-  if (!latest) return null;
+  const pins = pinsIn(usePins(org.id, props.channelId, props.enabled !== false).data ?? [], props.threadId);
+  const [index, setIndex] = useState(0);
+  if (pins.length === 0) return null;
+  const activeIndex = index < pins.length ? index : 0;
+  const current = pins[activeIndex] ?? pins[0];
+  if (!current) return null;
+  const multi = pins.length > 1;
+  const railCount = Math.min(pins.length, 4);
+  const activeRail =
+    pins.length <= 4 ? activeIndex : Math.min(railCount - 1, Math.floor((activeIndex / pins.length) * railCount));
   return (
-    <PinsPopover {...props} align="start">
-      <button type="button" className="pinbar" aria-label={t("channel.pins.button", { count: pins.length })}>
-        <Icon name="pin" size={14} />
-        <span className="pinbar__text">
-          <b>{dir.authorName(latest.message.author, latest.message.meta)}</b> {pinPreview(t, latest)}
-        </span>
-        {pins.length > 1 && <CountChip>{pins.length}</CountChip>}
-      </button>
-    </PinsPopover>
+    <div className="pinbar-wrap" data-multi={multi ? "true" : undefined}>
+      <div className="pinbar-shell">
+        <div className="pinbar-card">
+          {multi && (
+            <span className="pinbar__rails" aria-hidden="true">
+              {Array.from({ length: railCount }, (_, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: fixed visual step segments
+                <span key={i} className="pinbar__rail" data-active={i === activeRail || undefined} />
+              ))}
+            </span>
+          )}
+          <PinsPopover {...props} align="start">
+            <button type="button" className="pinbar" aria-label={t("channel.pins.button", { count: pins.length })}>
+              <Icon name="pin" size={14} />
+              <span className="pinbar__text">
+                <b>{dir.authorName(current.message.author, current.message.meta)}</b> {pinPreview(t, current)}
+              </span>
+              {multi && (
+                <CountChip>
+                  {activeIndex + 1}/{pins.length}
+                </CountChip>
+              )}
+            </button>
+          </PinsPopover>
+          {multi && (
+            <div className="pinbar__nav">
+              <Button
+                variant="tool"
+                size="xs"
+                iconOnly
+                icon="chevronLeft"
+                className="pinbar__step"
+                aria-label={t("common.previous", "上一条置顶")}
+                onClick={() => setIndex((i) => (i - 1 + pins.length) % pins.length)}
+              />
+              <Button
+                variant="tool"
+                size="xs"
+                iconOnly
+                icon="chevronRight"
+                className="pinbar__step"
+                aria-label={t("common.next", "下一条置顶")}
+                onClick={() => setIndex((i) => (i + 1) % pins.length)}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -43,22 +96,38 @@ export function ChannelPinsButton({
   channelId,
   channelName,
   sheet,
+  open,
+  onOpenChange,
+  hideTrigger,
 }: {
   channelId: string;
   channelName: string;
   sheet?: boolean;
+  /** Controlled from a compact header's overflow menu: the popover opens without a button of its own. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  hideTrigger?: boolean;
 }) {
   const { t } = useTranslation();
   return (
-    <PinsPopover channelId={channelId} channelName={channelName} align="end" sheet={sheet}>
-      <button
-        type="button"
-        className="ac-btn ac-btn--ghost ac-btn--icon channel__icon channel__pin"
-        aria-label={t("channel.header.pins")}
-        title={t("channel.header.pins")}
-      >
-        <Icon name="pin" />
-      </button>
+    <PinsPopover
+      channelId={channelId}
+      channelName={channelName}
+      align="end"
+      sheet={sheet}
+      open={open}
+      onOpenChange={onOpenChange}
+    >
+      {hideTrigger ? null : (
+        <button
+          type="button"
+          className="ac-btn ac-btn--ghost ac-btn--icon channel__icon channel__pin"
+          aria-label={t("channel.header.pins")}
+          title={t("channel.header.pins")}
+        >
+          <Icon name="pin" />
+        </button>
+      )}
     </PinsPopover>
   );
 }
@@ -74,6 +143,8 @@ function PinsPopover({
   threadId,
   align,
   sheet,
+  open: controlledOpen,
+  onOpenChange: controlledOnOpenChange,
   children,
 }: {
   channelId: string;
@@ -82,14 +153,18 @@ function PinsPopover({
   threadId?: string;
   align: "start" | "end";
   sheet?: boolean;
-  children: ReactElement<{ onClick?: () => void }>;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  children?: ReactElement<{ onClick?: () => void }> | null;
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const actions = useChannelActions();
   const pin = usePinMessage(org.id);
-  const [open, setOpen] = useState(false);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const open = controlledOpen ?? uncontrolledOpen;
+  const setOpen = controlledOnOpenChange ?? setUncontrolledOpen;
   const read = usePins(org.id, channelId);
   const pins = pinsIn(read.data ?? [], threadId);
   const mayUnpin = can(org, "post");

@@ -519,7 +519,7 @@ import {
 } from "@/components/missions/MissionCards";
 import { MissionCommandCard } from "@/components/missions/MissionCommandCard";
 import { NewMissionDialog } from "@/components/missions/MissionDialogs";
-import { NavToggle } from "@/components/NavDrawer";
+import { NavToggle, useMediaQuery } from "@/components/NavDrawer";
 import { ChannelAccessChoice, channelNameError, typedName } from "@/components/NewChannelDialog";
 import { FailedRunFix, KeyGuardDialog, NoAiBanner, NoAiCard, useNoAiAutoOpen } from "@/components/NoAi";
 import { NoInternetFoot } from "@/components/NoInternet";
@@ -556,6 +556,7 @@ import { ChannelWelcome, colorOf } from "@/components/Sky";
 import { isStoppable, StopButton, useContinueRun, useStopRun, useWasContinued } from "@/components/StopRun";
 import { SearchResultsPanel } from "@/components/search/SearchResultsPanel";
 import { skillLine, skillTitle } from "@/components/skills/common";
+import { useRegisterMainPane } from "@/components/split-pane-dock";
 import {
   NobodyAnswersHint,
   nobodyAnswers,
@@ -584,6 +585,7 @@ import {
   useChannelThreadsView,
 } from "@/components/threads/ThreadLines";
 import type { ThreadSession } from "@/components/threads/ThreadView";
+import { TopicWorkbench } from "@/components/threads/TopicWorkbench";
 import { UsageWaitCancel, UsageWaitClosed } from "@/components/UsagePauseCard";
 import { useVoiceSetup } from "@/components/VoiceSetupDialog";
 import { ApprovalSource, WaitingLine } from "@/components/WaitingLine";
@@ -595,6 +597,7 @@ import { ReplyWidgets } from "@/components/widgets/ReplyWidgets";
 import { useChannelSearch } from "@/hooks/useChannelSearch";
 import { type DraftStore, useComposerDraft, useDraftText } from "@/hooks/useComposerDraft";
 import { MAX_ATTACHMENTS, useComposerFiles } from "@/hooks/useComposerFiles";
+import { type ConversationView, useConversationView } from "@/hooks/useConversationView";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useEscAgain } from "@/hooks/useEscAgain";
 import { useFileDrop } from "@/hooks/useFileDrop";
@@ -717,13 +720,17 @@ export interface DmSideControl {
 export interface ChannelChrome {
   /** A panel can reveal the original chat without opening a second copy of it. */
   onSeeInChannel?: (messageId: string, channelId: string) => boolean;
-  /** A page's own header; a function gets the header search's way into its results and the sidebar (a DM's). */
+  /** A page's own header; a function gets the header search's way into its results, the sidebar (a DM's) and the
+   * conversation's two views (a DM's, as a channel's own header has them). */
   header?:
     | ReactNode
     | ((h: {
         onSearch: () => void;
         side: DmSideControl | null;
         searching: boolean;
+        view: ConversationView;
+        onView?: (view: ConversationView) => void;
+        topicCount?: number;
         session?: ThreadSession | undefined;
       }) => ReactNode);
   emptyText?: ReactNode;
@@ -789,6 +796,10 @@ const GESTURE_MS = 1500;
 const IDLE_CATCH_UP_MS = 20_000;
 /** Older messages per scroll-up page. */
 const OLDER_PAGE = 50;
+/** After an older page fails, the first screen waits this long before asking again: never a frame's pace. */
+const OLDER_RETRY_MS = 1_000;
+/** Failed older pages in a row after which the first screen stops asking on its own and says so. */
+const OLDER_RETRY_MAX = 3;
 /** Rows drawn above the ones on screen each time the person nears them (`revealAbove`). */
 const REVEAL_ROWS = 25;
 /** Messages a conversation pinned to its end keeps (`trimNow`): older ones come back as pages on scrolling up. */
@@ -797,11 +808,18 @@ export const MESSAGES_KEPT = 300;
 const TRIM_SLACK = 50;
 /** Pinned this long, it lets go of what is far above. Returns how to call the wait off; a test ends it by hand. */
 export const trimming = {
+  afterMs: 10_000,
   wait(run: () => void): () => void {
-    const timer = setTimeout(run, 10_000);
+    const timer = setTimeout(run, trimming.afterMs);
     return () => clearTimeout(timer);
   },
 };
+/**
+ * Whether a trim may clear the older pages: the first screen's own asking keeps them (clearing them would only ask
+ * for the same page again), and so does a list that cannot scroll. With no list on screen there is nothing to protect.
+ */
+export const olderPagesMayGo = (autoFilled: boolean, el: { scrollHeight: number; clientHeight: number } | null) =>
+  !autoFilled && (!el || el.scrollHeight > el.clientHeight + 1);
 /** Older pages a channel already loaded, whether there are no more, and the message they lead into (`joins`). */
 type OlderPages = { pages: MessageType[]; done: boolean; joins?: string };
 /** Scrolls to a message on screen and gives it the soft highlight; false when it isn't there. */
@@ -1032,6 +1050,8 @@ export function ChannelPage({
     // "Arquivos", "Ver plano", "Ver no arquivo": any mission card here opens the same files panel.
     <MissionPanelProvider>
       {/* A routine or a task an agent names here opens in its dialog over the conversation; leaving it closes it. */}
+      {/* A conversation's own tree: switching channels or threads mounts a fresh view, so the first-rows fence
+          (`painted` → `rowsPainted`) starts over instead of letting the next conversation's asks ride the old one. */}
       <InPlaceProvider key={`${channel.id}:${thread?.id ?? ""}:${adjustThreadId ?? ""}`}>
         <ChannelView
           channel={channel}
@@ -1175,8 +1195,24 @@ function ChannelView({
   const kind = thread?.channelKind ?? (listed ? "channel" : "dm");
   // Hydrate tier-2 per-chat snapshot synchronously (<1ms from Rust RAM / IndexedDB mirror) before query hooks mount.
   if (readable) hydrateSavedChat(org.id, channel.id);
-  const members = useChannelMembers(org.id, channel.id, readable);
+  // The frame with the conversation's rows (or its empty state) on screen. Everything the header does not need waits
+  // for it: the workspace reads one query at a time (`FolderPGlite#inTurn`), and a page that asks for ten things at
+  // mount makes the messages wait behind them. This is one frame, not a spinner: nothing the reader sees is deferred.
+  const [painted, setPainted] = useState(false);
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setPainted(true));
+    return () => cancelAnimationFrame(id);
+  }, []);
   const channelMessages = useMessages(org.id, channel.id, readable);
+  // The frame with the rows on it, not just the page: the messages are the one ask the opening waits for, and every
+  // other ask (members, threads, pins, the workspace's waiting list) starts after that frame has been drawn.
+  const [rowsPainted, setRowsPainted] = useState(false);
+  useEffect(() => {
+    if (rowsPainted || !painted || !channelMessages.isSuccess) return;
+    const id = requestAnimationFrame(() => setRowsPainted(true));
+    return () => cancelAnimationFrame(id);
+  }, [painted, channelMessages.isSuccess, rowsPainted]);
+  const members = useChannelMembers(org.id, channel.id, readable && rowsPainted);
   // A DM with a person: their face on my latest message once they read it (live: `channel.read`).
   const reads = useDmReads(org.id, channel.id, Boolean(chrome?.dmPersonId) && isMember);
   const seenId = useMemo(
@@ -1206,8 +1242,10 @@ function ChannelView({
   const introPending = Boolean(!thread && (chrome?.introPending || (chrome?.intro && messages.isLoading)));
   // The channel's threads: closed lines, context marks, markers (not in a thread view or while adjusting).
   const listsThreads = readable && !thread;
-  const openThreads = useChannelThreads(org.id, channel.id, "all", listsThreads);
-  const archivedThreads = useChannelThreads(org.id, channel.id, "archived", listsThreads);
+  // Asked after the rows are on screen: the lines the markers draw are not what the opening waits for.
+  const openThreads = useChannelThreads(org.id, channel.id, "all", listsThreads && rowsPainted);
+  // The archived count under the timeline (`ArchivedThreadsNote`), read late for the same reason.
+  const archivedThreads = useChannelThreads(org.id, channel.id, "archived", listsThreads && rowsPainted);
   const threadList = useMemo(
     () => [...(openThreads.data?.threads ?? []), ...(archivedThreads.data?.threads ?? [])],
     [openThreads.data, archivedThreads.data],
@@ -1323,6 +1361,32 @@ function ChannelView({
   }, [quote, editing]);
   // The header search's results, in the same panel (one panel at a time; a thread a hit opened goes over them).
   const [searchOpen, setSearchOpen] = useState(Boolean(carried));
+  // The conversation's own topics, as a pane beside the messages (which stay mounted, out of sight). The open topic
+  // stands beside the list on the widest windows (1280 and up, the prototype's desktop); on the tablet (761–1279) it
+  // takes the list's place, and on the phone (760 and under) the list, the topic and its drawer are one column, each a
+  // step after the last.
+  const [view, setView] = useConversationView(channel.id);
+  const phone = useMediaQuery("(max-width: 760px)");
+  // A conversation with the two views (its messages and its topics): a channel's page or a DM's, never a page of its
+  // own (a thread), a thread in the panel, a task's or file's conversation, or a code session.
+  const twoViews = readable && !thread && !chrome?.panel && !chrome?.task;
+  const topicsView = twoViews && view === "topics";
+  // In the topics view the open topic is always the workbench's own (docked beside the list or in its place), never the
+  // floating panel: that one is the messages view's thread and the search's results.
+  const docked = topicsView && Boolean(panel) && !searchOpen;
+  // The phone's topics are a step after the messages: Esc on the list (as its back button) returns to them, unless
+  // something nearer takes the key (a dialog, a menu, a field holding words).
+  useEffect(() => {
+    if (!phone || !topicsView || panel || searchOpen || !readable) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (document.querySelector(OPEN_LAYER) || typingInField(e.target)) return;
+      e.preventDefault();
+      setView("messages");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [phone, topicsView, panel, searchOpen, readable, setView]);
   // The thread a hit opened: it goes over the results, where any other thread takes their place.
   const hitThread = useRef(carried?.thread);
   // Sync carried search results when a pooled `<Activity>` conversation re-activates (or clear stale ones on return).
@@ -1731,6 +1795,17 @@ function ChannelView({
   const [olderState, setOlderState] = useState<"idle" | "loading" | "done">(() =>
     qc.getQueryData<OlderPages>(olderKey)?.done ? "done" : "idle",
   );
+  // A failed older page waits before the first-screen fill asks again (`OLDER_RETRY_MS`), and a first screen that
+  // needed older pages keeps them through a trim: clearing them would only ask for the same page again.
+  const olderRetryAt = useRef(0);
+  const [olderRetryTick, setOlderRetryTick] = useState(0);
+  // Failed older pages since the last one that landed: at `OLDER_RETRY_MAX` the asking stops and the page says so,
+  // instead of asking once a second for as long as the conversation stays open.
+  const olderRetries = useRef(0);
+  const [olderFailed, setOlderFailed] = useState(false);
+  /** What the last failed ask said, for the pill that waits for the person. */
+  const [olderError, setOlderError] = useState("");
+  const autoFillOlder = useRef(false);
   // The time of the latest page's first message when the older pages were read against it: they hold every message
   // before it, back to their own first. A latest page read whole since can start past it.
   const [joins, setJoins] = useState(() => qc.getQueryData<OlderPages>(olderKey)?.joins);
@@ -1776,7 +1851,7 @@ function ChannelView({
   const [wasFull, setWasFull] = useState(false);
   if (!wasFull && (messages.data?.length ?? 0) >= MESSAGES_PAGE) setWasFull(true);
   const shortPage = !wasFull && messages.data !== undefined && messages.data.length < MESSAGES_PAGE;
-  const loadOlder = (limit = OLDER_PAGE) => {
+  const loadOlder = (limit = OLDER_PAGE, auto = false) => {
     // A thread view loads its whole conversation at once.
     if (thread || olderState !== "idle" || olderAsked.current || !messages.data) return;
     const oldest = above[0] ?? messages.data[0];
@@ -1795,6 +1870,10 @@ function ChannelView({
       })
       .then((page) => {
         if (epoch !== olderEpoch.current) return;
+        olderRetryAt.current = 0;
+        olderRetries.current = 0;
+        setOlderFailed(false);
+        setOlderError("");
         keepPlace();
         olderComing.current = true;
         // Drawn in slices: fifty rows in one task would hold the page still while the person scrolls on.
@@ -1810,9 +1889,35 @@ function ChannelView({
           setOlderState(page.length < limit ? "done" : "idle");
         });
       })
-      .catch(() => {
-        if (epoch === olderEpoch.current) setOlderState("idle");
+      .catch((error: unknown) => {
+        if (epoch !== olderEpoch.current) return;
+        setOlderState("idle");
+        // A person scrolling up asks again by scrolling: only the first screen's own asking counts toward giving up,
+        // and only that asking backs off (a scroll that failed would otherwise hold the fill back for a second).
+        if (!auto) return;
+        olderRetries.current += 1;
+        // A first screen that cannot scroll has no scroll to ask again: a few tries a second apart, then it stops
+        // and says so, rather than asking for as long as the conversation stays open.
+        if (olderRetries.current >= OLDER_RETRY_MAX) {
+          olderRetryAt.current = 0;
+          setOlderError(errorText(t, error));
+          setOlderFailed(true);
+          return;
+        }
+        olderRetryAt.current = Date.now() + OLDER_RETRY_MS;
+        setOlderRetryTick((n) => n + 1);
+      })
+      .finally(() => {
+        if (epoch === olderEpoch.current) olderAsked.current = false;
       });
+  };
+  /** The pill's way out after the asking stopped: one more try, counted from the start. */
+  const retryOlder = () => {
+    olderRetries.current = 0;
+    olderRetryAt.current = 0;
+    setOlderFailed(false);
+    setOlderError("");
+    loadOlder(OLDER_PAGE, true);
   };
   /** The pages above leave (back to the latest page, a trim): a page on its way for them is dropped (`olderEpoch`). */
   const dropOlder = () => {
@@ -2136,6 +2241,29 @@ function ChannelView({
   // Otherwise every conversation opens at its last message (coming back to one included).
   // Opened at a message: not pinned to the bottom until the person scrolls down.
   const [opensAtEnd] = useState(() => !focusMessageId && !readFrom);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new conversation opens at its end, its retries reset
+  useEffect(() => {
+    olderRetryAt.current = 0;
+    olderRetries.current = 0;
+    setOlderFailed(false);
+    setOlderError("");
+    autoFillOlder.current = false;
+    olderAsked.current = false;
+  }, [channel.id, thread?.id]);
+  // The asking stopped while the connection was down, and nothing else would start it again: a list read that comes
+  // back gives the first screen another few tries. That is wider than a reconnect or a refetch — a message that
+  // arrives over the socket writes the same cache — and it is meant to be: the list is being read again, so the
+  // reads may work again.
+  const lastListRead = useRef(messages.dataUpdatedAt);
+  useEffect(() => {
+    const came = messages.dataUpdatedAt !== lastListRead.current;
+    lastListRead.current = messages.dataUpdatedAt;
+    if (!came || !olderFailed) return;
+    olderRetries.current = 0;
+    olderRetryAt.current = 0;
+    setOlderFailed(false);
+    setOlderError("");
+  }, [messages.dataUpdatedAt, olderFailed]);
   const stick = useRef(opensAtEnd);
   // The person moved the list away from its end themselves since it last reached there (a wheel, a finger, the
   // scrollbar, a key; up, or down through what they had not read yet).
@@ -2177,11 +2305,17 @@ function ChannelView({
     // and a glide down waits for frames: a pinned list stays short of its end there.
     if (thread || gap || olderState === "loading" || !stick.current || (el && !document.hidden && !nearBottom(el)))
       return;
-    // The rows drawn above go too: the last ones are drawn again, the others as the person scrolls up to them.
-    revealTo.current = null;
-    anchor.current = null;
-    setDrawnTop(null);
-    if (older.length > 0) dropOlder();
+    // Clearing older pages from a list that cannot scroll only makes the first-screen fill ask for them again.
+    // A first screen that older pages filled keeps them until the person scrolls: the latest page alone is shorter.
+    // The latest list still trims, so a long session at the bottom does not grow because of this guard.
+    const canDropOlder = olderPagesMayGo(autoFillOlder.current, el);
+    if (older.length > 0 && canDropOlder) {
+      // The rows drawn above go too: the last ones are drawn again, the others as the person scrolls up to them.
+      revealTo.current = null;
+      anchor.current = null;
+      setDrawnTop(null);
+      dropOlder();
+    }
     qc.setQueryData<MessageType[]>(keys.messages(org.id, channel.id), (list) =>
       list && list.length > MESSAGES_KEPT ? list.slice(-MESSAGES_KEPT) : list,
     );
@@ -2215,6 +2349,7 @@ function ChannelView({
   // Scrolling up always lets go at once: no waiting to leave the "near bottom" band or for a glide to end.
   const letGo = () => {
     stick.current = false;
+    autoFillOlder.current = false;
     movedByPerson.current = true;
     autoScrollUntil.current = 0;
     trimPending.current?.();
@@ -2336,6 +2471,7 @@ function ChannelView({
       if (land.held) {
         landed.current.add(id);
         stick.current = false;
+        autoFillOlder.current = false;
         setHold(true);
         clearUnseen();
         if (smooth && !reducedMotionRef.current && typeof el.scrollTo === "function") {
@@ -2643,8 +2779,9 @@ function ChannelView({
   // workspace's tasks, and an agent's DM is the screen most often left open.
   const taskView = useTaskManager(org.id, {
     since: todayStart(),
-    enabled: Boolean(tasksAgentId) && isMember,
-    pollMs: 15_000,
+    enabled: Boolean(tasksAgentId) && isMember && rowsPainted,
+    // The pill only counts: a minute is enough, and every ask reads the whole workspace's tasks.
+    pollMs: 60_000,
     staleTime: 15_000,
   });
   const agentTasks = useMemo(
@@ -2659,9 +2796,19 @@ function ChannelView({
     if (timeline.length > 0 || serverRead) reportPainted(channel.id, channel.name, fromCache.current);
   }, [timeline.length > 0, serverRead, channel.id, channel.name]);
 
-  // `[[` in the composer links wiki pages.
-  const wikiPages = useWikiTree(org.id);
+  // `[[` in the composer links wiki pages; the tree is not what the opening waits for.
+  const wikiPages = useWikiTree(org.id, rowsPainted);
   const dmAgent = chrome?.dmAgentId ? dir.agentById.get(chrome.dmAgentId) : undefined;
+  useRegisterMainPane(
+    chrome?.panel
+      ? null
+      : {
+          label: dmAgent ? dmAgent.name : channel.name,
+          kind: dmAgent || chrome?.dmPersonId ? "dm" : "channel",
+          agentId: dmAgent?.id,
+          avatarName: dmAgent?.name,
+        },
+  );
   const conversationLook = useConversationLook(
     Boolean(chrome?.dmAgentId || chrome?.dmPersonId || thread?.channelKind === "dm"),
     dmAgent ? colorOf(dmAgent) : undefined,
@@ -2905,6 +3052,50 @@ function ChannelView({
     else if (stick.current && el.scrollHeight - el.clientHeight < el.clientHeight) revealAbove(false);
   }, [rowsReady, drawnTop, rowsAbove]);
   // Before paint: the rows show at the message in the frame they first draw.
+  // A conversation whose first page is shorter than the list cannot scroll, so the scroll that reveals the rows
+  // above or reads the older page never happens. Fill the first screen instead: mount what is loaded, then read
+  // older pages until the list scrolls or its history ends.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the mounted window, its rows or the older page change
+  useEffect(() => {
+    if (!opensAtEnd || !serverRead || !rowsPainted || gap) return;
+    const el = scroller.current;
+    if (!el) return;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const id = requestAnimationFrame(() => {
+      const now = scroller.current;
+      // No layout to read (a test's page, a hidden pane): never a short screen to fill.
+      if (!now || now.clientHeight === 0 || now.scrollHeight > now.clientHeight + 1) return;
+      if (firstRow > 0) {
+        revealAbove();
+        return;
+      }
+      if (olderState !== "idle") return;
+      // It gave up asking: only the pill's button asks again.
+      if (olderFailed) return;
+      const wait = olderRetryAt.current - Date.now();
+      if (wait > 0) {
+        retry = setTimeout(() => setOlderRetryTick((n) => n + 1), wait);
+        return;
+      }
+      autoFillOlder.current = true;
+      loadOlder(OLDER_PAGE, true);
+    });
+    return () => {
+      cancelAnimationFrame(id);
+      if (retry) clearTimeout(retry);
+    };
+  }, [
+    opensAtEnd,
+    serverRead,
+    rowsPainted,
+    gap,
+    firstRow,
+    olderState,
+    older.length,
+    timeline.length,
+    olderRetryTick,
+    olderFailed,
+  ]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: steps while the timeline grows
   useLayoutEffect(() => {
     // Lands once the rows are drawn (a new agent's DM holds them under its intro until its checklist's data is in).
@@ -2916,6 +3107,7 @@ function ChannelView({
       if (jumping.current && !panel) setSearchOpen(false);
       jumping.current = false;
       stick.current = false;
+      autoFillOlder.current = false;
       highlightMessage(scroller.current, focusTarget);
       // Found in a saved copy that the server's page is on its way to replace: its rows stay as the page around the
       // message, or the message would leave with them when that page starts after it.
@@ -3007,6 +3199,7 @@ function ChannelView({
       jumping.current = false;
       setFocusDone(true);
       stick.current = false;
+      autoFillOlder.current = false;
       if (!panel) setSearchOpen(false);
       return;
     }
@@ -3018,6 +3211,18 @@ function ChannelView({
     // One of the rows above the ones drawn (`revealAbove`): all of them, and the focus below lights it once they are.
     setDrawAll(true);
   };
+  // "See it in the channel" from the topics view: the messages come back into sight first, and only then does the
+  // jump land (the layout change of the view switch would undo a jump made while they were still out of sight).
+  const jumpWhenMessagesBack = useRef<string | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the view changes
+  useEffect(() => {
+    const id = jumpWhenMessagesBack.current;
+    if (topicsView || !id) return;
+    jumpWhenMessagesBack.current = null;
+    jumpTo(id);
+  }, [topicsView]);
+  // Opened with something unread that isn't at its end: a reply in a thread, one line under its root, maybe far
+  // above. That root comes into view, highlighted, instead of an end with nothing new. Once, with what was unread
   // Opened with something unread that isn't at its end: a reply in a thread, one line under its root in the latest
   // page. That root comes into view, highlighted, instead of an end with nothing new. Once, with what was unread
   // on opening (reading moves it).
@@ -3208,13 +3413,13 @@ function ChannelView({
     });
   };
   const sendMedia = useCallback((media: MessageMedia) => sendMediaNow.current(media), []);
-  const mediaTabs = useMediaTabs(sendMedia);
+  const mediaTabs = useMediaTabs(sendMedia, rowsPainted);
   // Voice messages (ADR 0100), where this person can write and the workspace has them; a reply to a mission goes in
   // text, to the mission. The recording goes in the box's thread with what was typed and the finished files, in one
   // message. A key pasted in the text stays in the box for the person to choose (`KeyGuardDialog`).
   // The microphone follows the workspace's switch; where voice doesn't become text yet, the first press asks first
   // (`useVoiceSetup`). A server older than `speechState` shows it only with an engine.
-  const voiceSettings = useSettings(org.id);
+  const voiceSettings = useSettings(org.id, rowsPainted);
   const voiceOn = micShown(voiceSettings.data);
   const voiceSetup = useVoiceSetup(voiceSettings.data);
   // One owner of the microphone: no voice notes while this tab is in a call.
@@ -3409,6 +3614,7 @@ function ChannelView({
     }
     atReadDone.current = true;
     stick.current = false;
+    autoFillOlder.current = false;
     landingAtRead.current = true;
     catchUp.current = true;
     markUnseen(key);
@@ -3467,11 +3673,23 @@ function ChannelView({
   // The range starts further back than what is loaded: page back to it (like `?m=`).
   const adjustFirst = adjusting?.context?.firstMessageId;
   const adjustFound = adjustList.some((m) => m.id === adjustFirst);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: steps while older pages arrive
+  // biome-ignore lint/correctness/useExhaustiveDependencies: steps while older pages arrive, and again after a wait
   useEffect(() => {
     if (!adjustFirst || adjustFound || !serverRead || olderState !== "idle") return;
-    loadOlder();
-  }, [adjustFirst, adjustFound, serverRead, olderState, older.length]);
+    // Nobody is scrolling here, so this ask is the fill's own: it counts toward giving up, and once it gave up
+    // (`olderFailed`) only the pill's button asks again. Without both, a range whose first message keeps failing
+    // would ask again on every failed read, as fast as the network answers, with nothing to show for it.
+    if (olderFailed) return;
+    // It waits its own turn. The first screen's fill is what normally backs off and asks again, and it has nothing
+    // to do here when the conversation didn't open at its end (`?m=`): without this the chain would stop at the
+    // first failed ask, with no pill to say so.
+    const wait = olderRetryAt.current - Date.now();
+    if (wait > 0) {
+      const retry = setTimeout(() => setOlderRetryTick((n) => n + 1), wait);
+      return () => clearTimeout(retry);
+    }
+    loadOlder(OLDER_PAGE, true);
+  }, [adjustFirst, adjustFound, serverRead, olderState, older.length, olderFailed, olderRetryTick]);
   // Esc leaves the selection (back to the thread).
   const adjustCancelRef = useRef(adjust.cancel);
   adjustCancelRef.current = adjust.cancel;
@@ -3712,7 +3930,8 @@ function ChannelView({
   // Beside the conversation: a DM's details, else a channel's members, unless a file docked there takes the room.
   const dmDocked = Boolean(side && dmAgent && side.docked && !dmSidebar.sheet);
   const membersDocked = !chrome && membersColumn.column;
-  const columnDocked = !filePlace && (dmDocked || membersDocked);
+  // The column makes room for the topics, which are a pane of their own.
+  const columnDocked = !filePlace && !topicsView && (dmDocked || membersDocked);
   const codeReadOnly = Boolean(chrome?.composerReplacement || !isMember || channel.can?.post === false || org.deletion);
   // Attach the next action to the update that prompted it. With no update yet, keep it available below the history.
   const codingAction = useMemo(() => {
@@ -3775,8 +3994,11 @@ function ChannelView({
                       {typeof chrome.header === "function"
                         ? chrome.header({
                             onSearch: openSearch,
-                            side,
+                            side: topicsView ? null : side,
                             searching: searchOpen,
+                            view,
+                            ...(twoViews ? { onView: setView } : {}),
+                            topicCount: openThreads.data?.threads.length,
                             session: session
                               ? {
                                   identity: <CodingSessionIdentity reference={session} readOnly={codeReadOnly} />,
@@ -3796,8 +4018,14 @@ function ChannelView({
                     agents={channelAgents}
                     columnOpen={!paneOpen && membersColumn.open}
                     onColumn={() => toggleColumn(membersColumn)}
+                    membersOpen={!paneOpen && membersColumn.open}
+                    onMembers={() => toggleColumn(membersColumn)}
+                    onDetails={() => setDetailsOpen(true)}
                     onSearch={openSearch}
                     searching={searchOpen}
+                    view={view}
+                    onView={twoViews ? setView : undefined}
+                    topicCount={openThreads.data?.threads.length}
                   />
                 )}
                 {/* Under the header: the conversation. */}
@@ -3807,6 +4035,7 @@ function ChannelView({
                     className="channel__col"
                     data-width={session ? undefined : chatWidthOf(org.chatPrefs)}
                     data-wallpaper={wallpaper?.wallpaper.kind}
+                    data-offscreen={topicsView || undefined}
                     style={wallpaper?.vars}
                     {...fileDrop.props}
                   >
@@ -3828,6 +4057,7 @@ function ChannelView({
                         channelId={channel.id}
                         channelName={chrome ? undefined : channel.name}
                         threadId={thread?.id}
+                        enabled={rowsPainted}
                       />
                     )}
                     {!chrome && isMember && arriving && (
@@ -3867,7 +4097,17 @@ function ChannelView({
                             </span>
                           </div>
                         )}
-                        {olderState !== "loading" && <DatePill scroller={scroller} ref={datePill} />}
+                        {olderFailed && olderState !== "loading" && (
+                          <div className="channel__older" role="status">
+                            <span className="channel__older-pill">
+                              {olderError}
+                              <Button variant="link" onClick={retryOlder}>
+                                {t("common.retry")}
+                              </Button>
+                            </span>
+                          </div>
+                        )}
+                        {!olderFailed && olderState !== "loading" && <DatePill scroller={scroller} ref={datePill} />}
                         <RowsProvider
                           asks={askRegistry}
                           emoji={emojiPicker}
@@ -3927,6 +4167,7 @@ function ChannelView({
                               const ahead = e.currentTarget.clientHeight * PAGE_AHEAD_SCREENS;
                               // Where the person reads, a shift held during a fling included: else each page landing asks for the next.
                               const readTop = e.currentTarget.scrollTop + listMover(e.currentTarget).held;
+                              // The rows above the window mount before a page is read: what is already loaded is drawn first.
                               if (byPerson && readTop <= ahead && !revealAbove()) loadOlder();
                               if (upByPerson && previousTop !== null && e.currentTarget.scrollTop < previousTop) {
                                 letGo();
@@ -4054,6 +4295,7 @@ function ChannelView({
                                   codingRoot={session}
                                   codingAction={codingAction}
                                   openThreadId={panel?.id ?? null}
+                                  painted={rowsPainted}
                                 />
                                 {codingAction && !codingAction.messageId && codingAction.content}
                                 {repliesPending && (
@@ -4085,6 +4327,7 @@ function ChannelView({
                                 onSeeAsk={seeAsk}
                                 consultBlocks={consultGroups.nearEnd}
                                 handoffsInView={handoffsInView}
+                                painted={rowsPainted}
                                 messages={consultRows}
                               />
                             )}
@@ -4138,6 +4381,7 @@ function ChannelView({
                             handoffsInView={handoffsInView}
                             messages={consultRows}
                             member={isMember}
+                            painted={rowsPainted}
                           />
                           {/* Requests from elsewhere have no row to leave a stub in. They share the local dock. */}
                           <RequestDockProvider value={requestDock}>
@@ -4405,11 +4649,57 @@ function ChannelView({
                         open
                         onOpenChange={(o) => !o && setMissionDraft(null)}
                         initialGoal={missionDraft}
-                        initialChannelId={chrome?.dmAgentId ? undefined : channel.id}
+                        initialChannelId={channel.id}
+                        initialChannelName={chrome?.dmAgentId || chrome?.dmPersonId ? channel.name : undefined}
                         initialAgentId={suggestedAgent?.id}
                       />
                     )}
                   </div>
+                  {/* The conversation's own topics, as a pane of their own; the open one stands beside them on the
+                  widest windows, takes their place on the tablet, and is the phone's next step (with the drawer's). */}
+                  {topicsView && (
+                    <TopicWorkbench
+                      channelId={channel.id}
+                      channelName={channel.name}
+                      openId={panel?.id ?? null}
+                      onOpen={(id) => setPanel({ id, reply: false })}
+                      onNewMission={() => setMissionDraft("")}
+                      detailOpen={docked && Boolean(panel)}
+                      onBackFromDetail={() => setPanel(null)}
+                      onBackToMessages={() => setView("messages")}
+                      // The list waits for the messages' frame, so it never competes with the conversation opening;
+                      // messages that failed to load are another matter: the topics are all this view shows.
+                      ready={rowsPainted || channelMessages.isError}
+                    >
+                      {docked && panel && (
+                        <aside
+                          className="thread-panel thread-panel--docked"
+                          aria-label={t("threads.side.label")}
+                          data-in-address=""
+                        >
+                          <ThreadPage
+                            key={`${panel.id}:${panel.focus ?? ""}`}
+                            threadId={panel.id}
+                            reply={panel.reply}
+                            focusMessageId={panel.focus}
+                            onClose={() => setPanel(null)}
+                            onGone={() => {
+                              setPanel(null, { replace: true });
+                              toast.show(t("threads.view.notFoundTitle"));
+                            }}
+                            onSeeInChannel={(messageId, channelId) => {
+                              if (channelId !== channel.id) return false;
+                              setPanel(null);
+                              // The messages are the other view: "see it in the channel" brings them back first.
+                              setView("messages");
+                              jumpWhenMessagesBack.current = messageId;
+                              return true;
+                            }}
+                          />
+                        </aside>
+                      )}
+                    </TopicWorkbench>
+                  )}
                   {/* A thread, the search's results or an agent's page floats over the conversation (`SidePanel`), one
                   at a time; the members column stays under it. */}
                   {profile ? (
@@ -4430,10 +4720,11 @@ function ChannelView({
                       hidden={hiddenCount(taskView.data?.hidden, tasksAgentId)}
                       onClose={() => setTasksOpen(false)}
                     />
-                  ) : panel || searchOpen ? (
+                  ) : (panel && !docked) || searchOpen ? (
                     <SidePanel
                       resizable
                       inAddress={Boolean(panel)}
+                      docked={Boolean(panel && !searchOpen)}
                       label={t(panel ? "threads.side.label" : "searchPage.panel.label")}
                       onClose={() => {
                         setPanel(null);
@@ -4483,6 +4774,7 @@ function ChannelView({
                     </SidePanel>
                   ) : (
                     side &&
+                    !topicsView &&
                     dmAgent &&
                     dmSidebar.sheet && (
                       <AgentSidebar agent={dmAgent} channelId={channel.id} floating onClose={dmSidebar.closeSheet} />
@@ -4619,6 +4911,7 @@ const Timeline = memo(function Timeline({
   codingRoot,
   codingAction,
   openThreadId = null,
+  painted = true,
 }: {
   items: ReturnType<typeof buildTimeline>;
   /** The first page loaded: rows from then on slide in. */
@@ -4644,9 +4937,11 @@ const Timeline = memo(function Timeline({
   codingAction?: { messageId: string | null; content: ReactNode } | null;
   /** The thread open in the panel beside the channel: only its line reads it (`OpenThreadContext`). */
   openThreadId?: string | null;
+  /** The conversation's first frame is drawn: the model names (a label per row) can be read. */
+  painted?: boolean;
 }) {
   const { t, i18n } = useTranslation();
-  const models = useModels();
+  const models = useModels(painted);
   const modelLabels = useMemo(
     () => new Map((models.data?.models ?? []).map((m) => [m.id, m.label] as const)),
     [models.data],
@@ -5497,6 +5792,8 @@ interface WorkHere {
   consultBlocks: ReadonlySet<string>;
   /** Hand-offs whose line under the reply that handed them is on screen: it says them, with its own Ver. */
   handoffsInView: ReadonlySet<string>;
+  /** The conversation's first frame is on screen: what only its bar needs can be read now. */
+  painted: boolean;
   /** The conversation's messages: the long works among them whose card is further up (`worksBelow`). */
   messages: readonly MessageType[];
 }
@@ -5506,7 +5803,16 @@ interface WorkHere {
  * then agents at work), and apart from them the people typing or recording, for the line above the composer. A person
  * stays there `TYPING_LINGER_MS` past their last frame. Ticks each second while someone is.
  */
-function useWorkHere({ channelId, threadId, visible, pendingAsks, consultBlocks, handoffsInView, messages }: WorkHere) {
+function useWorkHere({
+  channelId,
+  threadId,
+  visible,
+  pendingAsks,
+  consultBlocks,
+  handoffsInView,
+  painted,
+  messages,
+}: WorkHere) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
@@ -5531,7 +5837,7 @@ function useWorkHere({ channelId, threadId, visible, pendingAsks, consultBlocks,
   // handed off (ADR 0095 addendum) stays for as long as it is out, wherever its divider is. Neither shows here while
   // its work's line under the reply that handed it is on screen: that line says the same with its own Ver. One whose card waits on the reader
   // stays, since its Ver goes to that card.
-  const consultList = useConsultations(org.id, channelId).data;
+  const consultList = useConsultations(org.id, channelId, painted).data;
   const agentLines = useAgentLines();
   const consults = [
     ...consultsForLine(
@@ -5588,9 +5894,9 @@ function ActivityBar({
   const { t } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  const { channelId, threadId } = here;
+  const { channelId, threadId, painted } = here;
   // The returns agents set here (a thread's own, else the main timeline's): the bar holds them while nobody works.
-  const returns = returnsHere(useFollowUps(org.id, channelId).data, threadId);
+  const returns = returnsHere(useFollowUps(org.id, channelId, painted).data, threadId);
   const { entries, people } = useWorkHere(here);
   // A request waiting for you, out of view: the bar says that instead (waiting beats working).
   const ask = asks[0];

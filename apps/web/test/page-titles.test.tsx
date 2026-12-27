@@ -79,6 +79,7 @@ const PAGES: Record<string, Titled | Keeps | Elsewhere> = {
   "/org/$orgId/routines": { path: at("routines"), title: "Rotinas · Acme" },
   "/org/$orgId/calendar": { path: at("calendar"), title: "Calendário · Acme" },
   "/org/$orgId/team": { path: at("team"), title: "Equipe · Acme" },
+  "/org/$orgId/sourcing": { path: at("sourcing"), title: "Seleção e cadeia de suprimentos · Acme" },
   "/org/$orgId/skills/": { path: at("skills"), title: "Skills · Acme" },
   "/org/$orgId/skills/$skillId": {
     path: async (api) => at(`skills/${(await api.skills.list(ORG_ID)).find((s) => s.name === "Revisão de PR")?.id}`),

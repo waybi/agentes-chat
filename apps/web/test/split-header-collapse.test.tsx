@@ -195,7 +195,6 @@ describe("compact channel header & collapsible split messages pane", () => {
     const css = await builtCss(
       "src/components/channel-header.css",
       "src/components/computer-queue.css",
-      "src/components/stretch-status-pill.css",
       "src/over-pages.css",
     );
     // Single-line ellipsis inside 32px glass pill channel header.
@@ -207,11 +206,9 @@ describe("compact channel header & collapsible split messages pane", () => {
     expect(pillNameDecls).toContainEqual(["text-overflow", "ellipsis"]);
     expect(pillNameDecls).toContainEqual(["overflow", "hidden"]);
 
-    // QueueButton and StretchStatusPill compact cleanly inside narrow @container ch-head.
+    // The header's tools compact cleanly inside narrow @container ch-head.
     expect(css).toMatch(/@container ch-head \((?:max-width:820px|width<=820px)\)/);
     expect(css).toMatch(/@container ch-head \((?:max-width:680px|width<=680px)\)/);
-    expect(declarations(css, ".stretch-pill")).toContainEqual(["overflow", "hidden"]);
-    expect(declarations(css, ".stretch-pill")).toContainEqual(["flex-shrink", "0"]);
 
     // Collapsed left messages pane hides .shell__main and expands the split thread pane to 100%.
     expect(css).toContain(".shell__pages:has(>.thread-panel--split[data-main-collapsed=true])>.shell__main");

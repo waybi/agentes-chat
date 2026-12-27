@@ -7,6 +7,7 @@ import {
   isStalePlaceholderThread,
   stopThreadWork,
   type ThreadStatus,
+  threadDisplayTitle,
   threadStatus,
   threadTitle,
 } from "@agenteschat/client/lib/threads";
@@ -70,6 +71,8 @@ const WAIT_ICON: Partial<Record<ThreadWorkState, IconName>> = {
 /** The topics pane's palette for a topic's state: the system's, by the kit's chip tones. */
 const SYSTEM_TONE = { you: "accent", work: "purple", go: "green", wait: "orange", closed: "quiet" } as const;
 
+type ThreadStatusThread = Pick<ThreadInfo, "state" | "working" | "needsYou" | "wait" | "laterAt" | "worker">;
+
 export function ThreadStatusChip({
   thread,
   className,
@@ -77,7 +80,7 @@ export function ThreadStatusChip({
   size,
   system = false,
 }: {
-  thread: Pick<ThreadInfo, "state" | "working" | "needsYou" | "wait" | "laterAt" | "worker"> &
+  thread: ThreadStatusThread &
     Partial<Pick<ThreadInfo, "title" | "rootText" | "replyCount" | "lastMessage" | "mission">>;
   className?: string;
   face?: boolean;
@@ -141,17 +144,18 @@ export type TopicLeadTone = "mission" | "resolve" | "you" | "wait" | "work" | "g
  * The semantic leading tile (28×28 in a topic row, 20×20 compact in the docked topic header) beside a topic's title:
  * soft-tinted background + high-contrast status glyph, with the unread badge dot anchored at the top-right corner.
  */
+type TopicLeadThread = Pick<
+  ThreadInfo,
+  "state" | "working" | "needsYou" | "wait" | "laterAt" | "worker" | "mission" | "suggestedResolved" | "canManage"
+>;
+
 export function TopicLeadMark({
   thread,
   unread = 0,
   resolved,
   compact = false,
 }: {
-  thread: Pick<
-    ThreadInfo,
-    "state" | "working" | "needsYou" | "wait" | "laterAt" | "worker" | "mission" | "suggestedResolved" | "canManage"
-  > &
-    Partial<Pick<ThreadInfo, "title" | "rootText" | "replyCount" | "lastMessage">>;
+  thread: TopicLeadThread & Partial<Pick<ThreadInfo, "title" | "rootText" | "replyCount" | "lastMessage">>;
   unread?: number;
   resolved?: boolean;
   compact?: boolean;
@@ -340,7 +344,11 @@ export function useThreadControls() {
       open={Boolean(asking)}
       onOpenChange={(o) => !o && setAsking(null)}
       title={
-        asking?.threads.length === 1 ? t("threads.work.title") : t("threads.work.titleMany", { count: working.length })
+        working.length === 1 && working[0]
+          ? t("threads.work.titleOne", {
+              title: threadDisplayTitle(working[0], t("threads.untitledBackground"), dir.mentionName),
+            })
+          : t("threads.work.titleMany", { count: working.length })
       }
       closeLabel={t("common.close")}
     >

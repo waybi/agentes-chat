@@ -26,10 +26,12 @@ import { ActorAvatar } from "@/components/AgentAvatar";
 import { actorKey, useActors } from "@/components/actors";
 import { NavToggle } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
+import { useSplitPane } from "@/components/SidePanel";
+import { SplitPanelIcon } from "@/components/split-pane-dock";
 import { useDirectory } from "@/hooks/useDirectory";
 import { publicOrigin } from "@/lib/public-origin";
 import { useToast } from "@/lib/toast";
-import { useFollowToggle, useThreadControls, useThreadFlows, useThreadWork } from "./ThreadBits";
+import { TopicLeadMark, useFollowToggle, useThreadControls, useThreadFlows, useThreadWork } from "./ThreadBits";
 import "./threads.css";
 import { ErrorState } from "@/components/Loading";
 
@@ -136,12 +138,15 @@ export function ThreadHeader({
   onClose,
   onBack,
   onSeeInChannel,
+  allowExpand = false,
 }: {
   session?: ThreadSession | undefined;
   thread: ThreadInfo;
   onClose?: () => void;
   onBack?: (() => void) | undefined;
   onSeeInChannel?: (messageId: string, channelId: string) => boolean;
+  /** Workbench mode: the docked reading pane offers its way out to the thread's own page for every thread. */
+  allowExpand?: boolean;
 }) {
   const { t } = useTranslation();
   const actors = useActors();
@@ -149,6 +154,7 @@ export function ThreadHeader({
   const toast = useToast();
   const controls = useThreadControls();
   const flows = useThreadFlows();
+  const splitPane = useSplitPane();
   const setFollowing = useFollowToggle();
   const navigate = useNavigate();
   const channelParams = { orgId: org.id, channelId: thread.channelId };
@@ -159,6 +165,7 @@ export function ThreadHeader({
   const more = t("threads.view.more");
   const title = (
     <h1 className="channel__title thread-title">
+      <TopicLeadMark thread={thread} compact />
       <ThreadTitle thread={thread} />
     </h1>
   );
@@ -189,6 +196,19 @@ export function ThreadHeader({
             title={t("threads.view.backToResults")}
             onClick={onBack}
           />
+        )}
+        {onClose && splitPane?.canCollapse && (
+          <Button
+            size="xs"
+            variant="tool"
+            iconOnly
+            className="thread-head__split-toggle"
+            aria-label={t("threads.side.collapse", "折叠当前话题栏")}
+            title={t("threads.side.collapse", "折叠当前话题栏")}
+            onClick={splitPane.toggleCollapsed}
+          >
+            <SplitPanelIcon side="right" />
+          </Button>
         )}
         {session ? (
           session.identity
@@ -250,7 +270,7 @@ export function ThreadHeader({
             }}
           >
             {thread.channelKind === "dm"
-              ? t("threads.view.backTo", { where })
+              ? t("threads.view.seeInDm")
               : t("threads.view.seeInChannel", { channel: thread.channelName })}
           </MenuItem>
           <MenuItem
@@ -297,7 +317,7 @@ export function ThreadHeader({
         {onClose && (
           <>
             {/* A mission's thread has a page of its own (its plan on top); any other opens right here. */}
-            {!opensInConversation(thread) && (
+            {(allowExpand || !opensInConversation(thread)) && (
               <Button
                 size="sm"
                 variant="ghost"

@@ -11820,9 +11820,6 @@ html:not([data-pointer]) button.agp-roletag:focus-visible .agp-roletag__pen {
   font-size: var(--text-md);
   line-height: 18px;
 }
-.sidebar:not([data-rail="true"]) .sidebar__foot {
-  gap: 4px;
-}
 .sidebar:not([data-rail="true"]) .sidebar__item > .ac-icon {
   width: 14px;
   height: 14px;
@@ -14505,18 +14502,6 @@ html:not([data-pointer]) .store-back:focus-visible {
   border-radius: 2px;
   background: var(--ink);
 }
-.org-mark--mono {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  background: var(--ink);
-  color: var(--raised);
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: -0.02em;
-  user-select: none;
-}
 html:not([data-pointer]) .sidebar__tile:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
@@ -15035,18 +15020,4 @@ html .sidebar__item-label {
 .sidebar__lines-sub {
   font-size: var(--text-fine);
   line-height: 16px;
-}
-html .sidebar__user {
-  padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius-item);
-  background: var(--raised);
-  box-shadow: var(--e1);
-}
-html .sidebar__user-name {
-  font-size: var(--text-mid);
-  font-weight: 600;
-}
-.sidebar__feedback .sidebar__item {
-  font-size: var(--text-sm);
-  color: var(--muted);
 }

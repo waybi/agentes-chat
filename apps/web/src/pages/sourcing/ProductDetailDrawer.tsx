@@ -198,13 +198,18 @@ export function ProductDetailDrawer({
               </h2>
               {product ? (
                 <div className="sourcing-drawer__sku-row">
-                  <button type="button" className="sourcing-sku-copy" onClick={copySku} title="点击复制 SKU">
+                  <button
+                    type="button"
+                    className="sourcing-sku-copy"
+                    onClick={copySku}
+                    title={t("sourcing.drawer.copySku", "点击复制 SKU")}
+                  >
                     {product.noonSku}
                   </button>
                   {product.category ? <span className="sourcing-product__cat">{product.category}</span> : null}
                   {product.noonUrl ? (
                     <a className="sourcing-link" href={product.noonUrl} target="_blank" rel="noreferrer">
-                      Noon 商品页 ↗
+                      {t("sourcing.drawer.openNoonPage", "Noon 商品页 ↗")}
                     </a>
                   ) : null}
                 </div>

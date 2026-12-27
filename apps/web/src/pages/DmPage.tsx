@@ -1,5 +1,5 @@
 import type { DmTarget } from "@agenteschat/client";
-import { addDm } from "@agenteschat/client";
+import { addDm, type DirectMessage, keys } from "@agenteschat/client";
 import { ownsAgentAs } from "@agenteschat/client/lib/agent-owner";
 import {
   audienceNotice,
@@ -11,6 +11,7 @@ import {
   seesDetails,
   writesDm,
 } from "@agenteschat/client/lib/audience";
+import { openingRetryDelay, retryOpening } from "@agenteschat/client/lib/busy-retry";
 import { greetingSuggestions } from "@agenteschat/client/lib/chat";
 import { errorCode, isGone } from "@agenteschat/client/lib/errors";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
@@ -18,7 +19,7 @@ import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { Avatar, Button, EmptyState, OPEN_LAYER } from "@agenteschat/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useEffectEvent, useRef } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { CallButton } from "@/calls/CallButton";
@@ -37,7 +38,10 @@ import { LetMeTalkButton, NoDmNote, WorksForNote } from "@/components/ReachLines
 import { RightHandIntro } from "@/components/RightHandIntro";
 import { RightHandMinePicker } from "@/components/RightHandSettings";
 import { HeaderSearch } from "@/components/search/HeaderSearch";
+import { MainPaneCollapseButton } from "@/components/split-pane-dock";
 import { AgentTasksPill } from "@/components/tasks/AgentTasksPanel";
+import { ConversationViewSwitch } from "@/components/threads/ConversationViewSwitch";
+import type { ConversationView } from "@/hooks/useConversationView";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useLineFit } from "@/hooks/useLineFit";
 import { useAgentPresence } from "@/hooks/usePresence";
@@ -55,8 +59,17 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
   const dir = useDirectory(org.id);
   const kind = "agentId" in target ? "agent" : "person";
   const id = "agentId" in target ? target.agentId : target.userId;
+  // A DM already in the list needs no `POST /dms` to know its conversation, even on a cold start: its list may be
+  // here (a reload of this page) while the hover's seed (`prefetchDm`) never ran.
+  const [seeded] = useState(() => {
+    const known = qc
+      .getQueryData<DirectMessage[]>(keys.dms(org.id))
+      ?.find((d) => d.with.type === kind && d.with.id === id);
+    return known ? { channelId: known.channelId } : undefined;
+  });
   const dm = useQuery({
     queryKey: ["org", org.id, "dm", kind, id],
+    initialData: seeded,
     queryFn: async () => {
       const res = await api.dms.open(org.id, target);
       // A DM opened for the first time is in the DM list from its own answer: its search holds to it.
@@ -66,6 +79,8 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
       return res;
     },
     staleTime: Number.POSITIVE_INFINITY,
+    retry: retryOpening,
+    retryDelay: openingRetryDelay,
   });
 
   const agent = "agentId" in target ? dir.agentById.get(target.agentId) : undefined;
@@ -145,106 +160,129 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
     onSearch,
     side,
     searching,
+    view,
+    onView,
+    topicCount,
   }: {
     onSearch: () => void;
     side: DmSideControl | null;
     searching: boolean;
-  }) => (
-    <header className="channel__header">
-      <NavToggle />
-      {agent && canOpenSettings && <AgentSettingsShortcut agentId={agent.id} />}
-      {/* Who it is with and the header's glyphs, on one row while the glyphs' words can give way (`DmHeadLine`). */}
-      <DmHeadLine
-        fit={Boolean(agent)}
-        fitKey={`${name}|${agentLine ?? ""}`}
-        who={
-          <DmWho agentId={agent?.id} userId={person?.userId} label={t("profile.of", { name })} tip={agentLine}>
-            <div className="dm-who__text">
-              {agent ? (
-                <AgentAvatar agentId={agent.id} name={agent.name} running={working} />
-              ) : (
-                <Avatar name={name} imageUrl={person?.image} />
-              )}
-              <h1 className={agent || person ? "channel__title ac-captop" : "channel__title"}>
-                <span className="channel__name">{name}</span>
-              </h1>
-              {agent && (
-                <span className="channel__topic channel__topic--line" data-right-hand={rightHand || undefined}>
-                  {lineTail === undefined ? (
-                    agentLine
-                  ) : (
-                    <>
-                      {lineHead}
-                      <span className="channel__topic-tail">{lineTail}</span>
-                    </>
-                  )}
-                </span>
-              )}
-              {person && <span className="channel__topic">{person.email}</span>}
-            </div>
-          </DmWho>
-        }
-        acts={(form) => (
-          <>
-            {/* Its tasks (ADR 0128), while it has any: they open in the side panel. */}
-            {agent && <AgentTasksPill counts={form.counts} />}
-            {agent &&
-              (rightHand ? (
-                <RightHandMinePicker agent={agent} header form={form.brain} opener={form.menu?.model} />
-              ) : (
-                <ModelPickerButton
-                  agent={agent}
-                  className="channel__brain"
-                  saysNoAi
-                  form={form.brain}
-                  opener={form.menu?.model}
-                />
-              ))}
-            {/* The sidebar has the computer: only a line of turns waiting for it still shows here. A viewer of its
+    view: ConversationView;
+    onView?: (view: ConversationView) => void;
+    topicCount?: number;
+  }) => {
+    // In the topics view the conversation's own buttons (tasks, model, computer) and its details have nothing to act
+    // on: they go, and the search and ⋯ stay, as the prototype's DM tools do. Switching back brings them back whole.
+    const topics = Boolean(onView) && view === "topics";
+    return (
+      <header className="channel__header">
+        <NavToggle />
+        {agent && canOpenSettings && <AgentSettingsShortcut agentId={agent.id} />}
+        {/* Who it is with and the header's glyphs, on one row while the glyphs' words can give way (`DmHeadLine`). */}
+        <DmHeadLine
+          fit={Boolean(agent)}
+          fitKey={`${name}|${agentLine ?? ""}`}
+          who={
+            <DmWho agentId={agent?.id} userId={person?.userId} label={t("profile.of", { name })} tip={agentLine}>
+              <div className="dm-who__text">
+                {agent ? (
+                  <AgentAvatar agentId={agent.id} name={agent.name} running={working} />
+                ) : (
+                  <Avatar name={name} imageUrl={person?.image} />
+                )}
+                <h1 className={agent || person ? "channel__title ac-captop" : "channel__title"}>
+                  <span className="channel__name">{name}</span>
+                </h1>
+                {agent && (
+                  <span className="channel__topic channel__topic--line" data-right-hand={rightHand || undefined}>
+                    {lineTail === undefined ? (
+                      agentLine
+                    ) : (
+                      <>
+                        {lineHead}
+                        <span className="channel__topic-tail">{lineTail}</span>
+                      </>
+                    )}
+                  </span>
+                )}
+                {person && <span className="channel__topic">{person.email}</span>}
+              </div>
+            </DmWho>
+          }
+          views={
+            onView && (
+              <div className="channel__views">
+                <ConversationViewSwitch view={view} onView={onView} topicCount={topicCount} />
+              </div>
+            )
+          }
+          acts={(form) => (
+            <>
+              {/* Its tasks (ADR 0128), while it has any: they open in the side panel. */}
+              {!topics && agent && <AgentTasksPill counts={form.counts} />}
+              {!topics &&
+                agent &&
+                (rightHand ? (
+                  <RightHandMinePicker agent={agent} header form={form.brain} opener={form.menu?.model} />
+                ) : (
+                  <ModelPickerButton
+                    agent={agent}
+                    className="channel__brain"
+                    saysNoAi
+                    showEffort
+                    form={form.brain}
+                    opener={form.menu?.model}
+                  />
+                ))}
+              {/* The sidebar has the computer: only a line of turns waiting for it still shows here. A viewer of its
                 public card gets the sidebar's head alone, so the way in stays for one who may still watch it. */}
-            {agent && (
-              <ComputerButton
+              {!topics && agent && (
+                <ComputerButton
+                  agent={agent}
+                  queueOnly={side?.docked && seesDetails(agent)}
+                  opener={form.menu?.computer}
+                />
+              )}
+              {!topics && !noDm && canTalk(agent) && (
+                <CallButton channelId={dm.data.channelId} name={name} agentId={agent?.id} />
+              )}
+              {/* The same field as a channel's, held to this DM. */}
+              <HeaderSearch
+                channelId={dm.data.channelId}
+                onOpen={onSearch}
+                searching={searching}
+                dm
+                inMenu={Boolean(agent && form.menu)}
+              />
+              {/* Its own list, as its right click elsewhere, with this conversation's background. */}
+              <DmMoreMenu
+                channelId={dm.data.channelId}
+                name={name}
                 agent={agent}
-                queueOnly={side?.docked && seesDetails(agent)}
-                opener={form.menu?.computer}
+                person={person}
+                header={agent ? form.menu : undefined}
+                side={side}
               />
-            )}
-            {!noDm && canTalk(agent) && <CallButton channelId={dm.data.channelId} name={name} agentId={agent?.id} />}
-            {/* The same field as a channel's, held to this DM. */}
-            <HeaderSearch
-              channelId={dm.data.channelId}
-              onOpen={onSearch}
-              searching={searching}
-              dm
-              inMenu={Boolean(agent && form.menu)}
-            />
-            {/* Its own list, as its right click elsewhere, with this conversation's background. */}
-            <DmMoreMenu
-              channelId={dm.data.channelId}
-              name={name}
-              agent={agent}
-              person={person}
-              header={agent ? form.menu : undefined}
-              side={side}
-            />
-            {side && !(agent && form.menu) && (
-              <Button
-                size="sm"
-                variant="ghost"
-                iconOnly
-                icon="sidebar"
-                className="channel__icon dm-side-toggle"
-                aria-label={t("agentSide.label")}
-                aria-pressed={side.open}
-                title={t(side.open ? "agentSide.hide" : "agentSide.show")}
-                onClick={side.toggle}
-              />
-            )}
-          </>
-        )}
-      />
-    </header>
-  );
+              {!topics && side && !(agent && form.menu) && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  iconOnly
+                  icon="sidebar"
+                  className="channel__icon dm-side-toggle"
+                  aria-label={t("agentSide.label")}
+                  aria-pressed={side.open}
+                  title={t(side.open ? "agentSide.hide" : "agentSide.show")}
+                  onClick={side.toggle}
+                />
+              )}
+              <MainPaneCollapseButton label={name} />
+            </>
+          )}
+        />
+      </header>
+    );
+  };
   return (
     <ChannelPage
       channelId={dm.data.channelId}
@@ -343,12 +381,15 @@ function DmHeadLine({
   fit,
   fitKey,
   who,
+  views,
   acts,
 }: {
   fit: boolean;
   /** The words beside the glyphs: new ones start the forms over. */
   fitKey: string;
   who: ReactNode;
+  /** The conversation's two views (a DM's): beside the name, before the glyphs. */
+  views?: ReactNode;
   acts: (form: HeadForm) => ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -360,6 +401,7 @@ function DmHeadLine({
   return (
     <div ref={ref} className="ac-actline channel__line">
       {who}
+      {views}
       <div className="channel__acts">
         {acts({
           brain: form.brain,

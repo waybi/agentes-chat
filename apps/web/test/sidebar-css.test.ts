@@ -56,9 +56,12 @@ test("an agent's face is the sidebar's own beside its name, a larger one in the 
 
 test("a row's hover buttons get their own room instead of covering the name and role, and Tab shows them", () => {
   // Each button is 24px, from 4px before the row's end.
-  const open = '.sidebar__row[data-acts]:is(:hover, :focus-within, :has([data-state="open"]))';
-  expect(value(`${open} > .sidebar__row-acts`, "opacity")).toBe("1");
+  const states = [":hover", ":focus-within", ':has([data-state="open"])'];
+  for (const state of states) {
+    expect(value(`.sidebar__row[data-acts]${state} > .sidebar__row-acts`, "opacity")).toBe("1");
+  }
   // Not in the rail, which has no such buttons: room kept there would push the mark out of its plate.
+  const open = '.sidebar__row[data-acts]:is(:hover, :focus-within, :has([data-state="open"]))';
   const wide = `.sidebar:not([data-rail="true"]) ${open} > .sidebar__item`;
   expect(value(wide, "padding-right")).toBe("var(--acts-room, 32px)");
   expect(value(`${open} > .sidebar__item`, "padding-right")).toBeUndefined();
@@ -121,8 +124,9 @@ test("a conversation's time shows only on the row under the pointer or the focus
 });
 
 test("a row's hidden hover buttons don't catch the pointer, so a drag over a row's end lands before or after it", () => {
-  const shown = '.sidebar__row[data-acts]:is(:hover, :focus-within, :has([data-state="open"])) > .sidebar__row-acts';
-  expect([value(".sidebar__row-acts", "pointer-events"), value(shown, "pointer-events")]).toEqual(["none", "auto"]);
+  expect(value(".sidebar__row-acts", "pointer-events")).toBe("none");
+  for (const state of [":hover", ":focus-within", ':has([data-state="open"])'])
+    expect(value(`.sidebar__row[data-acts]${state} > .sidebar__row-acts`, "pointer-events")).toBe("auto");
 });
 
 test("over a row's hover button the row keeps its plate, and the button lights its ink only, no square of its own", () => {
@@ -145,56 +149,33 @@ test("the open row is one solid plate (no sky, no glow), hover its lighter step,
   expect(value('.sidebar__row:has(> [data-status="active"]) > .sidebar__row-acts', "opacity")).toBe("1");
 });
 
-test("a channel: gray when read, full ink and bold with the edge pill when unread, the red count only for mentions", () => {
+test("a channel: crisp dark ink when read, full ink and bold when unread, the red count only for mentions", () => {
   const channel = '.sidebar__item[data-kind="channel"]';
-  expect(value(`${channel} .sidebar__item-label`, "color")).toBe("var(--faint)");
+  expect(value(`${channel} .sidebar__item-label`, "color")).toBe("var(--ink2)");
   const unread = `${channel}[data-unread="true"]`;
   expect([
     value(`${unread} .sidebar__item-label`, "color"),
     value(`${unread} .sidebar__item-label`, "font-weight"),
   ]).toEqual(["var(--ink)", "650"]);
-  const pill = `${unread}::before`;
-  // A whole pill 4 in from the sidebar's edge (the rows sit 12 in), never cut by the window or a drawer's frame.
-  expect([
-    value(pill, "left"),
-    value(pill, "width"),
-    value(pill, "height"),
-    value(pill, "border-radius"),
-    value(pill, "background"),
-  ]).toEqual(["-8px", "4px", "8px", "2px", "var(--ink)"]);
   expect([value(".sidebar__unread", "background"), value(".sidebar__unread", "color")]).toEqual(["var(--red)", "#fff"]);
   // A category's name is in normal case, 13px and muted, quieter than any unread channel; a part's title too.
   const label = ".sidebar__section--category .sidebar__section-head .sidebar__label";
-  expect([value(label, "font-size"), value(label, "color")]).toEqual(["13px", "var(--muted)"]);
+  expect([value(label, "font-size"), value(label, "color")]).toEqual(["var(--text-sm)", "var(--muted)"]);
   const part = ".sidebar__section--part .sidebar__section-head .sidebar__label";
   expect([value(part, "text-transform"), value(part, "font-size"), value(part, "color")]).toEqual([
     "none",
-    "13px",
+    "var(--text-sm)",
     "var(--muted)",
   ]);
 });
 
-test("you in one raised card, a plate inside its curve", async () => {
-  // Raised, e1, its corner 14 and its padding 4: each plate's corner is 14 less 4, so it follows the card's curve.
-  const card = ".sidebar__me";
-  expect(["padding", "border-radius", "background", "box-shadow"].map((p) => value(card, p))).toEqual([
-    "4px",
-    "14px",
-    "var(--raised)",
-    "var(--e1)",
-  ]);
-  expect(value(".sidebar__me > .sidebar__user", "border-radius")).toBe("10px");
+test("you: the 28px face on the workspace menu's tile, and the rail's counts on their tile's corner", async () => {
+  expect([value(".sidebar__me-face", "width"), value(".sidebar__me-face", "height")]).toEqual(["28px", "28px"]);
   // The rail's counts sit on their tile's corner.
   const corner = ["position", "top", "right"];
   expect(corner.map((p) => value('.sidebar[data-rail="true"] .sidebar__unread', p))).toEqual(["absolute", "2px", "0"]);
-  // The rail keeps two of its 40px tiles on the sidebar's paper, and the face's presence ring in the paper's color.
-  const rail = '.sidebar[data-rail="true"] .sidebar__me';
-  expect(["background", "box-shadow", "padding"].map((p) => value(rail, p))).toEqual(["transparent", "none", "0"]);
-  expect(value('.sidebar[data-rail="true"] .sidebar__user', "border-radius")).toBe("var(--control-r-md)");
   const presence = await Bun.file(join(import.meta.dir, "../src/components/presence.css")).text();
-  expect(declarations(presence, '.sidebar:not([data-rail="true"]) .sidebar__me')).toEqual([
-    ["--presence-ring", "var(--raised)"],
-  ]);
+  expect(declarations(presence, '.sidebar__me-tile:is(:hover, [data-state="open"])').length).toBeGreaterThan(0);
 });
 
 test("every role mark is a full circle", async () => {
@@ -247,7 +228,9 @@ test("New agent's empty face is the agents' own: their size token in each mode a
   ]);
   // The framed tile's shape (radius 30% of the side), and as far from its name as an agent's face is from theirs.
   const kit = await Bun.file(join(import.meta.dir, "../../../packages/ui/src/styles/components.css")).text();
-  const framed = declarations(kit, ".ac-avatar.ac-avatar--framed").findLast(([p]) => p === "border-radius")?.[1];
+  const framed = declarations(kit, ".ac-avatar.ac-avatar--framed:not(.ac-avatar--agent)").findLast(
+    ([p]) => p === "border-radius",
+  )?.[1];
   expect(value(tile, "border-radius")).toBe(framed);
   expect(value('.sidebar:not([data-rail="true"]) .sidebar__new-agent', "gap")).toBe("var(--sidebar-agent-gap)");
   expect(

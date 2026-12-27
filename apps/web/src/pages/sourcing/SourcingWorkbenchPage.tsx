@@ -408,7 +408,7 @@ export function SourcingWorkbenchPage() {
                   <SearchField
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
-                    placeholder="搜索中文名、SKU 或类目..."
+                    placeholder={t("sourcing.workbench.searchPlaceholder")}
                     aria-label={t("sourcing.workbench.searchPlaceholder")}
                     onClear={() => setSearch("")}
                     clearLabel={t("common.close")}
@@ -476,7 +476,7 @@ export function SourcingWorkbenchPage() {
                         </th>
                         <th scope="col">商品信息（中文名优先）</th>
                         <th scope="col" className="sourcing-num">
-                          Noon 售价
+                          {t("sourcing.columns.noonPrice", "Noon 售价")}
                         </th>
                         <th scope="col" className="sourcing-num">
                           采购底价
@@ -783,9 +783,9 @@ function WorkbenchRow({
                   target="_blank"
                   rel="noreferrer"
                   data-no-drawer
-                  title="在新标签页打开 Noon 商品页"
+                  title={t("sourcing.drawer.openNoonTitle", "在新标签页打开 Noon 商品页")}
                 >
-                  Noon ↗
+                  {t("sourcing.drawer.openNoon", "Noon ↗")}
                 </a>
               ) : null}
             </div>

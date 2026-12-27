@@ -32,6 +32,7 @@ export function ThreadPage({
   onGone,
   onBack,
   onSeeInChannel,
+  allowExpand,
   escInside,
   headless,
 }: {
@@ -47,6 +48,8 @@ export function ThreadPage({
   /** In the panel: "Ver em #canal" jumps to this message in the channel beside it instead of navigating (false: not
    * that channel's thread). */
   onSeeInChannel?: (messageId: string, channelId: string) => boolean;
+  /** Workbench mode: the docked reading pane offers its way out to the thread's own page for every thread. */
+  allowExpand?: boolean;
   /** Docked beside what it is about (a live file's conversation, ADR 0199): Esc closes it only from inside it. */
   escInside?: boolean;
   /** No header of its own: the viewer around a file's comments (ADR 0208) has the file's name and its toggle. */
@@ -149,6 +152,7 @@ export function ThreadPage({
               onClose={onClose}
               onBack={onBack}
               onSeeInChannel={onSeeInChannel}
+              allowExpand={allowExpand}
             />
           )
         ),

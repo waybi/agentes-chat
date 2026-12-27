@@ -1,14 +1,17 @@
-import type { Agent, Message } from "@agenteschat/client";
-import { useAiAccounts, useAiStatus } from "@agenteschat/client";
+import type { Agent, AgentBrain, Message, Model } from "@agenteschat/client";
+import { useAgentBrain, useAiAccounts, useAiStatus, useModels } from "@agenteschat/client";
 import { managesAgent } from "@agenteschat/client/lib/audience";
+import { effortChoiceOf, effortLevelsFor } from "@agenteschat/client/lib/brain-advanced";
 import { mayPickModel } from "@agenteschat/client/lib/brain-picker";
 import { aiStateOf } from "@agenteschat/client/lib/no-ai";
 
 import { modelStandInKey } from "@agenteschat/client/lib/plan-usage";
 import { planOf } from "@agenteschat/client/lib/plans";
+import { isAuto } from "@agenteschat/client/lib/providers";
 
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { BrainIcon, Button, cx, EventPill, EventPillAction, Icon, ProviderLogo } from "@agenteschat/ui";
+import type { TFunction } from "i18next";
 
 import { type ReactElement, type ReactNode, type RefObject, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -21,6 +24,22 @@ import { useAgentThinks } from "@/hooks/useAgentThinks";
 import { UseOnAgentsDialog } from "./UseOnAgents";
 import { WhoThinksDialog } from "./WhoThinksDialog";
 import "./model-picker.css";
+
+/** Compact reasoning-effort label for a brain view (e.g. "高", "自动"), or null when the model takes no effort. */
+export function brainEffortLabel(
+  t: TFunction,
+  view: AgentBrain | undefined,
+  catalog?: readonly Pick<Model, "id" | "efforts">[],
+): string | null {
+  if (!view) return null;
+  const autoModel = isAuto(view.model);
+  const provider = view.accounts.find((a) => a.id === view.account)?.provider;
+  const levels = autoModel ? [] : effortLevelsFor(view.brain, view.model, view.options, { catalog, provider });
+  if (!autoModel && levels.length === 0) return null;
+  const choice = effortChoiceOf(view.brain, autoModel, levels, view.effort);
+  // No level chosen (or the model's own default): say nothing rather than "model default" beside the model's name.
+  return choice ? t(`agentPage.work.brain.efforts.${choice}`) : null;
+}
 
 /**
  * How much the button says where its line is short of room (a DM's header, `DmHeadLine`): its whole line, its model
@@ -68,18 +87,23 @@ export function ModelPickerButton(
     saysNoAi?: boolean;
     /** Opened from elsewhere (a phone header's ⋯): it draws no button and hands over how it opens. */
     opener?: RefObject<(() => void) | null> | undefined;
+    /** Append the configured reasoning effort in compact form (e.g. ` · 高`), when the model supports effort. */
+    showEffort?: boolean;
   },
 ) {
   const { opener, ...button } = props;
-  const { agent, size = "sm", className, after, saysNoAi = false, form = "full" } = button;
+  const { agent, size = "sm", className, after, saysNoAi = false, form = "full", showEffort = false } = button;
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const thinks = useAgentThinks(agent);
   const status = useAiStatus(org.id).data;
   const held = usePlanHold() !== null;
   const connect = useConnectAi();
-  if (!thinks?.text) return null;
+  const may = mayPickModel(agent, me.user.id, managesAgent(agent));
   const none = saysNoAi && !held && aiStateOf(status, agent.id) === "no_ai";
+  const brain = useAgentBrain(org.id, agent.id, showEffort && may && !none).data;
+  const models = useModels(showEffort);
+  if (!thinks?.text) return null;
   const mark = none ? (
     <Icon name="plug" size={14} className="mp-trigger__none" />
   ) : thinks.mark ? (
@@ -87,10 +111,11 @@ export function ModelPickerButton(
   ) : (
     <BrainIcon kind={thinks.kind} size={14} />
   );
-  const text = none ? t("noAi.chip") : thinks.text;
+  const baseText = none ? t("noAi.chip") : thinks.text;
+  const effort = showEffort && may && !none ? brainEffortLabel(t, brain, models.data?.models) : null;
+  const text = effort ? `${baseText} · ${effort}` : baseText;
   const short = none ? null : thinks.short;
   // The right hand's DM uses the viewer's own picker instead of changing the agent for everyone.
-  const may = mayPickModel(agent, me.user.id, managesAgent(agent));
   if (opener && !may) return null;
   if (!may)
     return (

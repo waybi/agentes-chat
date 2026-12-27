@@ -57,6 +57,11 @@ test("a pressable button is never a pill: no app sheet rounds an .ac-btn fully, 
     ".thread-panel .thread-head__tools > .ac-btn.ac-btn--icon",
     ".topic-workbench .thread-head__tools > .ac-btn.ac-btn--icon",
     ".digest-pane__tools > .ac-btn",
+    // prototype v2's circular controls on the split rails, the split thread toggle and the consultation pane
+    ".split-rail__close.ac-btn.ac-btn--icon",
+    ".thread-panel .thread-head__split-toggle.ac-btn",
+    ".consult-pane__collapse.ac-btn.ac-btn--icon",
+    ".consult-pane__close > .ac-btn.ac-btn--icon",
   ]);
   const pills: string[] = [];
   for (const file of new Glob("src/**/*.css").scanSync({ cwd: `${import.meta.dir}/..` })) {

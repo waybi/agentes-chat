@@ -76,7 +76,7 @@ import { AgentAvatar } from "@/components/AgentAvatar";
 import { LookRows, modelOptions } from "@/components/AgentFields";
 import { RightHandApprovalsCard } from "@/components/ApprovalCover";
 import { AiChoiceDialog } from "@/components/ai/AiChoiceDialog";
-import { type ModelPickerForm, ModelPickerTrigger } from "@/components/ai/ModelPicker";
+import { brainEffortLabel, type ModelPickerForm, ModelPickerTrigger } from "@/components/ai/ModelPicker";
 import { PlanHold, usePlanHold } from "@/components/ai/plan-hold";
 import { useAgentComputer } from "@/components/computer/facts";
 import { useOpenComputer } from "@/components/computer/open";
@@ -156,7 +156,7 @@ const usePlanModel = (view: AgentBrain | undefined) => {
   return view && view.brain !== "model" ? modelRows(t, view, brainPlan(view)).find((r) => r.checked) : undefined;
 };
 
-type PlanKind = "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin";
+type PlanKind = "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "doubao";
 const planKind = (kind: string | undefined): PlanKind | null => (kind && kind !== "model" ? (kind as PlanKind) : null);
 
 /**
@@ -243,6 +243,9 @@ export function RightHandMinePicker({
     </span>
   );
   const g = agentGrammar(agent.name);
+  // The DM header names its reasoning effort when the model takes one ("Opus 5.5 · 高"); its wider forms carry it.
+  const effort = header && status ? brainEffortLabel(t, view, models.data?.models) : null;
+  const headerText = effort ? `${text} · ${effort}` : text;
   if (opener) opener.current = () => setOpen(true);
   return (
     <>
@@ -253,7 +256,8 @@ export function RightHandMinePicker({
           open={open}
           onOpen={() => setOpen(true)}
           mark={face ?? <BrainIcon kind="agent" size={14} />}
-          text={text}
+          text={headerText}
+          short={text}
           {...(form ? { form } : {})}
         />
       ) : (

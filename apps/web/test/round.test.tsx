@@ -149,6 +149,9 @@ describe("Criar canal", () => {
     expect(toChannelName("Ação!")).toBe("acao");
     expect(toChannelName("마케팅 회의!")).toBe("마케팅-회의");
     expect(channelNameError("마케팅-회의", new Set())).toBeNull();
+    expect(typedName("Noon 店铺增长", null, false)).toBe("noon-店铺增长");
+    expect(channelNameError("noon-店铺增长", new Set())).toBeNull();
+    expect(channelNameError("店铺运营", new Set())).toBeNull();
     // Mid-composition the text stays: "か" is typed as "ｋ" first.
     const composing = new InputEvent("input", { isComposing: true });
     expect(typedName("ｋ", composing, false)).toBe("ｋ");
