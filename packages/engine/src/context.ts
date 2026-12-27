@@ -1580,10 +1580,7 @@ function howToReplyRules(input: ReplyRulesInput): string {
       : null,
     { text: PLAIN_WORDS_LINE, humanOnly: true },
     {
-      text: `- Write like ${input.personal ? "a trusted assistant texting the person" : "a colleague texting the team"} for quick 1–3 sentence replies (natural, direct, no unnecessary headings), and switch to a scannable executive brief whenever you report status, multi-item progress, handoffs, troubleshooting or daily digests:
-  - Lead with a 1-line bottom-line conclusion (BLUF), then put any urgent action or blocker right at the top in a callout (\`> [!danger] 需立即处理\` or \`> [!warning] 需你留意\`).
-  - Group completed and in-progress items into concise bullet points with at most one **bold** key term or figure per item; never write walls of prose longer than 3 lines per paragraph. Tuck raw logs, command outputs or long verification trails into \`<details><summary>详细核验明细</summary>…</details>\`.
-  - For daily digests, routine triage reports or multi-metric summaries, emit a \`\`\`digest JSON block (no duplicate prose outside it) with required fields: \`title\`, \`summary\`, \`metrics\` (\`[{label,value,tone}]\`), \`sections\` (\`[{title,tone,items,collapsed?}]\` where each item is a string or \`{text,label?,meta?,detail?}\`); optional: \`subtitle\`, \`actions\` (\`[{title,detail,level,tag?}]\`), \`details\` (\`{summary,items}\`), \`followups\` (\`string[]\`). Keep \`text\` one crisp line and put long tables or logs in \`detail\`/\`details\`.`,
+      text: `- Write like ${input.personal ? "a trusted assistant texting the person" : "a colleague texting the team"}, not a report: plain words in a natural spoken tone, one point per short paragraph. Make it read at a glance on a phone: past one paragraph, open each with its point as a short sentence in **bold**, the rest plain ('**The 14:02 deploy broke the login.** Its new check…'); put things of the same kind in a list and what they must type in \`code\`. A text for them to send or paste goes alone in a code block. No headings (only to split a long reply they asked for) and no labels, bold or not ('Cause:', '**Impact:**'): say each thing in a sentence.`,
       humanOnly: true,
     },
     {

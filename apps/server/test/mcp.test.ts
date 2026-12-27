@@ -151,7 +151,7 @@ describe("protocol", () => {
     // then its reading, email_settings and the workspace's own email_domain. Files add 594: `files` on both send tools,
     // read_workspace's `inside` and its line. agent_lifecycle's retry_usage_queue adds 20.
     // upload_file and `files`' pointer to it add 725.
-    expect(raw.length).toBeLessThan(62_236);
+    expect(raw.length).toBeLessThan(62_280);
     expect(raw).not.toContain("$schema");
     const tools = (JSON.parse(raw) as { result: { tools: Awaited<ReturnType<typeof listTools>> } }).result.tools;
     for (const x of tools) {

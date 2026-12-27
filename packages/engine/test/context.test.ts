@@ -975,7 +975,6 @@ test("an agents' DM keeps safety and work discipline and drops the human-facing 
   // Dropped: human chat etiquette, digest/chart JSON, blocks/polls, channel/DM links, third-party click steps,
   // repeating proposals, and the long react guide (kept as one short line).
   for (const gone of [
-    "```digest JSON block",
     "```chart JSON block",
     "No ritual openings or closings",
     "greeting only when it is natural",
@@ -1062,15 +1061,14 @@ test("the shared rules leave ordinary conversations byte-identical and keep the 
   if (!channelRun) throw new Error("no channel run");
   const channelCtx = await buildRunContext(f.db, channelRun, f.agent, options);
   const channelRules = channelCtx.system.find((b) => b.promptSlot === "rules")?.text ?? "";
-  expect(channelRules.length).toBe(26_140);
-  expect(sha256Text(channelRules)).toBe("6208496e2893eca48bc4ad0084802976447ef7e7ce6e8f8fbc51387e0981c38d");
+  expect(channelRules.length).toBe(25_489);
+  expect(sha256Text(channelRules)).toBe("cd1ed854710246741edf06f50e2312b4804a4d692acbbc3b13fe434ede67ec72");
   // Every human-only clause stays in the ordinary prompt.
   for (const kept of [
     "A question asks for information, not action",
     "Steps a person does in another product",
     "Lead with the answer.",
     "Say a proposal, a recommendation or a question once.",
-    "```digest JSON block",
     "get a chart without being asked",
     "show_block",
     "start_poll",
@@ -1096,14 +1094,14 @@ test("the shared rules leave ordinary conversations byte-identical and keep the 
   if (!dmRun) throw new Error("no dm run");
   const dmCtx = await buildRunContext(f.db, dmRun, f.agent, options);
   const dmRules = dmCtx.system.find((b) => b.promptSlot === "rules")?.text ?? "";
-  expect(dmRules.length).toBe(26_140);
-  expect(sha256Text(dmRules)).toBe("6208496e2893eca48bc4ad0084802976447ef7e7ce6e8f8fbc51387e0981c38d");
+  expect(dmRules.length).toBe(25_489);
+  expect(sha256Text(dmRules)).toBe("cd1ed854710246741edf06f50e2312b4804a4d692acbbc3b13fe434ede67ec72");
 
   // No tools: the reply guide and its no-tools line stay byte-identical too.
   const noToolsCtx = await buildRunContext(f.db, channelRun, f.agent, { maxMessages: 30 });
   const noToolsRules = noToolsCtx.system.find((b) => b.promptSlot === "rules")?.text ?? "";
-  expect(noToolsRules.length).toBe(7_066);
-  expect(sha256Text(noToolsRules)).toBe("7bb0973c5da3fa9bd67fd0d4cebffbc16e8e91723707edee86d3cb0188d40c6b");
+  expect(noToolsRules.length).toBe(6_415);
+  expect(sha256Text(noToolsRules)).toBe("12fb8269bfbeab6a07acd24e9210a1246f86342f17882d4f2bfb6f372a4a4ce6");
 });
 
 /** A run of `agentId` in the agents' DM with `otherId`, triggered by the other agent's message. */
@@ -1254,7 +1252,6 @@ test("worker mode in an agents' DM is minimal for a MCP-less brain and keeps its
     "Shared note.",
     "files found",
     "# How to reply",
-    "```digest JSON block",
   ])
     expect(system).not.toContain(gone);
   // Kept: the agents' DM back-channel, # Where you are, # Now and the per-turn person language line.

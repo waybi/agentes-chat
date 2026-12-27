@@ -4060,7 +4060,7 @@
                 },
                 "brain": {
                   "type": "string",
-                  "description": "The brain by its name (`model`, `claude_code`, `codex`, `cursor`, `opencode`, `grok`, `antigravity`, `devin`, `pi`, `other`; `model` is a provider's API, `other` no turn yet). `all`: every brain."
+                  "description": "The brain by its name (`model`, `claude_code`, `codex`, `cursor`, `opencode`, `grok`, `antigravity`, `devin`, `pi`, `doubao`, `other`; `model` is a provider's API, `other` no turn yet). `all`: every brain."
                 },
                 "trigger": {
                   "type": "string",
@@ -14329,7 +14329,7 @@
           {
             "schema": {
               "type": "string",
-              "enum": ["claude_code", "codex", "cursor", "opencode", "grok", "antigravity", "devin", "pi"]
+              "enum": ["claude_code", "codex", "cursor", "opencode", "grok", "antigravity", "devin", "pi", "doubao"]
             },
             "required": false,
             "name": "kind",

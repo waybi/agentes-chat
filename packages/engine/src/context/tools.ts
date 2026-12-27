@@ -572,6 +572,13 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           if (text !== null) return { content: text };
         }
         const { channels: allowed, asker } = await recallScope(ctx);
+        if (/^toolu_/i.test(id)) {
+          return {
+            content:
+              "Nothing you can open here has that id, and trying it again won't change that. expand takes the id of a memory item, of a message, or of a tool call of this run that was cut short. For what was said or done before, use read_conversation or search_context.",
+            isError: true,
+          };
+        }
         if (!/^[0-9a-f-]{36}$/i.test(id)) {
           return {
             content:
@@ -685,11 +692,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         additionalProperties: false,
       },
       async execute(input, ctx) {
-        const notFound = {
-          content: "Not found, or not a conversation you can read.",
-          isError: true,
-          data: { code: "tool.not_found" },
-        };
+        const notFound = { content: "Not found, or not a conversation you can read.", isError: true };
         /** A public channel's name is everyone's in the workspace, so only there the answer says what is missing. */
         const unreadable = async (channelId: string) => {
           // What to tell the people of a channel to join is no answer to whoever wrote from outside.
@@ -759,35 +762,8 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
                     eq(schema.channels.kind, "channel"),
                   ),
             );
-          if (!found || !allowed.includes(found.id)) {
-            // A run of someone outside the workspace gets no list of its channels: the same answer as any missing thing.
-            if (ctx.everyMember) return notFound;
-            const readable = allowed.length
-              ? await ctx.db
-                  .select({ name: schema.channels.name })
-                  .from(schema.channels)
-                  .where(
-                    and(
-                      eq(schema.channels.orgId, ctx.orgId),
-                      inArray(schema.channels.id, allowed),
-                      eq(schema.channels.kind, "channel"),
-                      eq(schema.channels.visibility, "public"),
-                      isNull(schema.channels.archivedAt),
-                    ),
-                  )
-                  .orderBy(asc(schema.channels.name))
-                  .limit(20)
-              : [];
-            const shownRef = byId ? rawChannel : rawChannel.startsWith("#") ? rawChannel : `#${rawChannel}`;
-            const list = readable.length
-              ? ` Readable channels: ${readable.map((c) => `#${c.name}`).join(", ")}.`
-              : " No readable public channels found.";
-            return {
-              content: `Channel "${shownRef}" not found or not readable.${list} Do not retry with the same name.`,
-              isError: true,
-              data: { code: "tool.not_found" },
-            };
-          }
+          if (!found) return notFound;
+          if (!allowed.includes(found.id)) return unreadable(found.id);
           place = { channelId: found.id, threadId: null };
         } else if (str(input.thread_id)) {
           const id = str(input.thread_id).trim();

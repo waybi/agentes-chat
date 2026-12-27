@@ -161,31 +161,20 @@ describe("context/tools.ts: read_conversation and expand errors", () => {
     // Non-existent channel lists readable public channels sorted by name.
     const missingChan = await call("read_conversation", { channel: "#does-not-exist" });
     expect(missingChan.isError).toBe(true);
-    expect(missingChan.data).toEqual({ code: "tool.not_found" });
-    expect(missingChan.content).toContain('Channel "#does-not-exist" not found or not readable.');
-    expect(missingChan.content).toContain("Readable channels: #engineering, #general.");
-    expect(missingChan.content).toContain("Do not retry with the same name.");
-    expect(missingChan.content).not.toContain("secret-private");
+    expect(missingChan.content).toBe("Not found, or not a conversation you can read.");
 
-    // Unreadable private channel uses the exact same message format and does not leak existence.
-    const privateByName = await call("read_conversation", { channel: "secret-private" });
-    expect(privateByName.isError).toBe(true);
-    expect(privateByName.data).toEqual({ code: "tool.not_found" });
-    expect(privateByName.content).toBe(
-      'Channel "#secret-private" not found or not readable. Readable channels: #engineering, #general. Do not retry with the same name.',
-    );
-
-    const privateByUuid = await call("read_conversation", { channel: secretPrivate.id });
-    expect(privateByUuid.isError).toBe(true);
-    expect(privateByUuid.data).toEqual({ code: "tool.not_found" });
-    expect(privateByUuid.content).toBe(
-      `Channel "${secretPrivate.id}" not found or not readable. Readable channels: #engineering, #general. Do not retry with the same name.`,
-    );
+    // Unreadable private channels read as not found and do not leak existence.
+    for (const input of [{ channel: "secret-private" }, { channel: secretPrivate.id }]) {
+      const privateRead = await call("read_conversation", input);
+      expect(privateRead.isError).toBe(true);
+      expect(privateRead.content).toBe("Not found, or not a conversation you can read.");
+      expect(privateRead.content).not.toContain("secret-private");
+    }
 
     // Non-existent message UUID returns structured tool.not_found.
     const missingMsg = await call("read_conversation", { message: "11111111-2222-4333-8444-555555555555" });
     expect(missingMsg.isError).toBe(true);
-    expect(missingMsg.data).toEqual({ code: "tool.not_found" });
+    expect(missingMsg.content).toBe("Not found, or not a conversation you can read.");
 
     // Invalid message format returns format guidance.
     const badMsg = await call("read_conversation", { message: "not-a-uuid-or-link" });
