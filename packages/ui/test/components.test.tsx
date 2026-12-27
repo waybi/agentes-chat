@@ -220,9 +220,9 @@ describe("Avatar", () => {
     expect(person?.textContent).toBe("M");
     expect(agent?.className).toContain("ac-avatar--agent");
     expect(agent?.className).toContain("ac-avatar--running");
-    // The agent renders a Swiss typographic monogram badge (Scheme D); running = thinking.
-    expect(agent?.textContent).toBe("A");
-    expect(agent?.querySelector(".ac-avatar__monogram")).not.toBeNull();
+    // The agent symbol is drawn by the engine (no initials); running = thinking.
+    expect(agent?.textContent).toBe("");
+    expect(agent?.querySelector("canvas.ac-avatar__canvas")).not.toBeNull();
     expect(agent?.getAttribute("data-state")).toBe("thinking");
     expect(notAgent?.className).not.toContain("ac-avatar--running");
     expect(person?.getAttribute("aria-hidden")).toBe("true");
@@ -683,7 +683,7 @@ describe("Message", () => {
     // The gutter only keeps the edge: the row's bar says its time, screen readers get it from the hidden header.
     const gutter = second?.querySelector(".ac-msg__gutter");
     expect(gutter?.getAttribute("aria-hidden")).toBe("true");
-    expect(gutter?.textContent).toBe("10:03");
+    expect(gutter?.textContent).toBe("");
     // CSS: top-aligned row, and the avatar column and the gutter have the same fixed width.
     const css = await Bun.file(new URL("../src/styles/components.css", import.meta.url).pathname).text();
     const rule = (selector: string) => css.split(`${selector} {`)[1]?.split("}")[0] ?? "";

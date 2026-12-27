@@ -121,7 +121,7 @@ export function ChannelPinsButton({
       {hideTrigger ? null : (
         <button
           type="button"
-          className="ac-btn ac-btn--ghost ac-btn--icon channel__icon channel__pin"
+          className="ac-btn ac-btn--ghost ac-btn--tool ac-btn--icon channel__icon channel__pin"
           aria-label={t("channel.header.pins")}
           title={t("channel.header.pins")}
         >

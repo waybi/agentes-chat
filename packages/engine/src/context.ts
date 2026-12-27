@@ -350,7 +350,7 @@ const NEVER_ONLY_PREPARE = [
 ] as const;
 
 /** "# How you work" as this agent reads it: by its workspace's kind, how much it asks (ADR 0173) and to whom it answers. */
-export function howYouWork(level: ApprovalsLevel, personal: boolean, agentsDm = false, posts = false): string {
+export function howYouWork(level: ApprovalsLevel, personal: boolean, posts = false, agentsDm = false): string {
   const base = agentsDm ? renderPromptRules(HOW_YOU_WORK_RULES, true) : HOW_YOU_WORK;
   const asks = posts ? ASK_ONLY_LINE.replace(...NEVER_ONLY_PREPARE) : ASK_ONLY_LINE;
   const text = level === "never" ? base.replace(ASK_ONLY_LINE, ASK_ONLY_LINE_NEVER) : base.replace(ASK_ONLY_LINE, asks);
@@ -1333,7 +1333,7 @@ function rulesText(
 ): string {
   const text = [
     options.toolsAvailable
-      ? `${howYouWork(level, personal, false, options.posts)}\n${finishWhatYouStart(Boolean(options.followUp))}${late.sayNow ? `\n${SAY_NOW_LINE}` : ""}${late.work ? `\n${WORK_IN_BACKGROUND_LINE}` : ""}`
+      ? `${howYouWork(level, personal, options.posts)}\n${finishWhatYouStart(Boolean(options.followUp))}${late.sayNow ? `\n${SAY_NOW_LINE}` : ""}${late.work ? `\n${WORK_IN_BACKGROUND_LINE}` : ""}`
       : "",
     [
       "# How to reply",
@@ -1563,8 +1563,14 @@ function howToReplyRules(input: ReplyRulesInput): string {
         }
       : null,
     {
-      text: `- Reply in the language of the person you work for (their messages, else their app language, else the ${input.personal ? "workspace" : "organization"}'s), approvals and questions too. Other agents, notices and tools never change it. Ids and code stay as they are.`,
+      // Agents' DMs keep the compact line and drop the human-facing reply guidance (budget of the slim DM prompt).
+      text: input.agentsDm
+        ? `- Reply in the language of the person you work for (their messages, else their app language, else the ${input.personal ? "workspace" : "organization"}'s), approvals and questions too. Other agents, notices and tools never change it. Ids and code stay as they are.`
+        : `- If your instructions say which language to write in, follow them. Otherwise reply in the language of the person you work for (their messages, else their app language, else the ${input.personal ? "workspace" : "organization"}'s), approvals and questions too; a turn no person started, in the language people write in where it posts. Other agents, notices, your own notes and tools never change it. Ids and code stay as they are.`,
     },
+    !input.agentsDm && input.toolsAvailable
+      ? { text: "- Text you write while still working isn't posted: put the whole answer in your final message." }
+      : null,
     { text: PLAIN_WORDS_LINE, humanOnly: true },
     {
       text: `- Write like ${input.personal ? "a trusted assistant texting the person" : "a colleague texting the team"} for quick 1–3 sentence replies (natural, direct, no unnecessary headings), and switch to a scannable executive brief whenever you report status, multi-item progress, handoffs, troubleshooting or daily digests:
@@ -1642,7 +1648,7 @@ function howToReplyRules(input: ReplyRulesInput): string {
       humanOnly: true,
     },
     {
-      text: "- Reply with the message text only, without an author prefix. Mention another agent with @handle only to ask it to act; to credit or cite it, write its name.",
+      text: "- Reply with the message text only, without an author prefix. A person's @handle rings their phone. When you need them to decide, approve, answer or do something (a merge, a sign-in), warn them of a problem, or bring what they asked to be told, write their @handle in that sentence: a plain name doesn't reach them, so when unsure use the @. Work that waits on them counts, also when someone else asked how it is going: '@ana, 2.4 waits on your ok'. Where they have nothing to do (a thank-you, credit, a status nobody is holding up), write their name without the @. Mention another agent with @handle only to ask it to act; to credit or cite it, write its name. Whoever has the next step, person or agent, gets the @: a plain name starts nothing.",
     },
   ];
   return renderPromptRules(
@@ -2282,7 +2288,7 @@ export async function buildRunContext(
             })
           : [
               options.toolsAvailable
-                ? `${howYouWork(agent.approvalsLevel, personal, slimForAgents, options.posts === true)}\n${finishWhatYouStart(Boolean(options.followUp))}${late.sayNow ? `\n${SAY_NOW_LINE}` : ""}${late.work ? `\n${WORK_IN_BACKGROUND_LINE}` : ""}`
+                ? `${howYouWork(agent.approvalsLevel, personal, options.posts === true, slimForAgents)}\n${finishWhatYouStart(Boolean(options.followUp))}${late.sayNow ? `\n${SAY_NOW_LINE}` : ""}${late.work ? `\n${WORK_IN_BACKGROUND_LINE}` : ""}`
                 : "",
               `# How to reply\n${howToReplyRules({
                 toolsAvailable: options.toolsAvailable === true,
@@ -2465,7 +2471,8 @@ export async function buildRunContext(
       now: nowFor,
     },
     ...(routine ? [{ turn: true, text: routine.timeLine }] : []),
-    ...(isWidgetRun || worker ? [] : personBlocks),
+    // Worker mode drops the style note, but a person's app-language line stays when they steered the run.
+    ...(isWidgetRun ? [] : worker ? personBlocks.filter((b) => b.language === true) : personBlocks),
     // Brought in without being named, by another agent or by a mention of everyone (reply-policy.ts): staying quiet
     // is an answer. Woken to go on with work that came back, or given the room as its responsible agent, it is told so.
     ...(options.mayPass && !isWidgetRun

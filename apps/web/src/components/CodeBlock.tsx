@@ -217,7 +217,7 @@ function DiagramCanvas({ src, alt, naturalWidthHint }: { src: string; alt: strin
       <div
         ref={stageRef}
         className={cx("diagram-canvas__stage", dragging && "diagram-canvas__stage--dragging")}
-        role="img"
+        role="application"
         aria-label={alt}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -379,12 +379,7 @@ export function CodeBlock({
         </span>
       </div>
       {drawing ? (
-        <Button
-          variant="bare"
-          className="code-card__preview code-card__preview--clickable"
-          aria-label={t("common.fullScreen")}
-          onClick={expand}
-        >
+        <Button variant="bare" className="code-card__preview code-card__preview--clickable" onClick={expand}>
           {drawing}
           <span className="code-card__preview-hint" aria-hidden="true">
             {t("common.fullScreen")}

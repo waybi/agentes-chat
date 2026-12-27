@@ -13216,6 +13216,13 @@ html:not([data-pointer]) .ac-tools__via:focus-visible {
   --aura-glow: var(--aura-glow-d);
   --aura-sweep: var(--aura-sweep-d);
 }
+/* On the face, not its aura: a stack cuts the face out past it (`.ac-avatar-stack`). */
+.ac-avatar--running {
+  --aura-width: 2px;
+}
+.ac-avatar--running:is(.ac-avatar--xs, .ac-avatar--sm) {
+  --aura-width: 1.5px;
+}
 .ac-avatar--xs > .ac-aura {
   --aura-width: 1.5px;
   --aura-gap: 1px;

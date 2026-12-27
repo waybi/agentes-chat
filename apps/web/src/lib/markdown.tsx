@@ -558,7 +558,7 @@ export function Markdown({
             />
           );
         }
-        if (lang === "mermaid" && !excerpt) return <MermaidOrCode key={k} text={b.text} />;
+        if (lang === "mermaid" && !excerpt) return <MermaidOrCode key={k} text={b.text} autoDraw={autoDrawDiagrams} />;
         return <CodeBlock key={k} lang={b.lang} text={b.text} />;
       }
       case "list": {

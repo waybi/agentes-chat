@@ -1027,15 +1027,15 @@ test("an agents' DM keeps safety and work discipline and drops the human-facing 
 
 test("the shared rules leave ordinary conversations byte-identical and keep the widget rules", async () => {
   // Fingerprints of the rules before the agents'-DM slimming: ordinary channels, DMs and routines keep them.
-  expect(sha256Text(HOW_YOU_WORK)).toBe("c4721f7c6fff2d299cae9be549e4ee31f9b4379c8c56d43ecf01fc4a998510e9");
-  expect(sha256Text(HOW_YOU_WORK_PERSONAL)).toBe("482d86d336a29c6000ec218aa611b3a08748b8693c3eaf97cd26bd1b23e597ff");
+  expect(sha256Text(HOW_YOU_WORK)).toBe("6d1a55aba72992ecee22486ef2fbb6873bfeec1fe01bbd49887fa0274d0c56fd");
+  expect(sha256Text(HOW_YOU_WORK_PERSONAL)).toBe("cb78163040a2fea550e2257bf72a3119528312f50cde70a4c852d4e9a83879e9");
   expect(sha256Text(howYouWork("risky", false))).toBe(sha256Text(HOW_YOU_WORK));
   expect(sha256Text(howYouWork("risky", true))).toBe(sha256Text(HOW_YOU_WORK_PERSONAL));
   expect(sha256Text(howYouWork("never", false))).toBe(
-    "20c0641c7356457b1f32c127cf609a8334728fecf411ace520cae4d93d60f46b",
+    "5b6290d81f2f54bd869e7e9678d06891744685e07bb6448b36551329da62374e",
   );
   expect(sha256Text(howYouWork("never", true))).toBe(
-    "343e4aabd45ae998148e928efa589d79c5f22b41c416100443f593163b105633",
+    "62a3d698297d242b4a29c2535691cabbebdf5e1270902d8bc289e77c0e0c9c6d",
   );
   expect(WIDGET_HOW_YOU_WORK.length).toBe(640);
 
@@ -1062,8 +1062,8 @@ test("the shared rules leave ordinary conversations byte-identical and keep the 
   if (!channelRun) throw new Error("no channel run");
   const channelCtx = await buildRunContext(f.db, channelRun, f.agent, options);
   const channelRules = channelCtx.system.find((b) => b.promptSlot === "rules")?.text ?? "";
-  expect(channelRules.length).toBe(24_153);
-  expect(sha256Text(channelRules)).toBe("213157f6f9a9c48df1fd187e2fa355fa60f577cc0c9b652b7dea77aaba4d626f");
+  expect(channelRules.length).toBe(25_210);
+  expect(sha256Text(channelRules)).toBe("c845a10056694e0133b51f46384cba38a3ce663ac5440b810c68b69c5d165553");
   // Every human-only clause stays in the ordinary prompt.
   for (const kept of [
     "A question asks for information, not action",
@@ -1096,14 +1096,14 @@ test("the shared rules leave ordinary conversations byte-identical and keep the 
   if (!dmRun) throw new Error("no dm run");
   const dmCtx = await buildRunContext(f.db, dmRun, f.agent, options);
   const dmRules = dmCtx.system.find((b) => b.promptSlot === "rules")?.text ?? "";
-  expect(dmRules.length).toBe(24_153);
-  expect(sha256Text(dmRules)).toBe("213157f6f9a9c48df1fd187e2fa355fa60f577cc0c9b652b7dea77aaba4d626f");
+  expect(dmRules.length).toBe(25_210);
+  expect(sha256Text(dmRules)).toBe("c845a10056694e0133b51f46384cba38a3ce663ac5440b810c68b69c5d165553");
 
   // No tools: the reply guide and its no-tools line stay byte-identical too.
   const noToolsCtx = await buildRunContext(f.db, channelRun, f.agent, { maxMessages: 30 });
   const noToolsRules = noToolsCtx.system.find((b) => b.promptSlot === "rules")?.text ?? "";
-  expect(noToolsRules.length).toBe(5_755);
-  expect(sha256Text(noToolsRules)).toBe("fee7aac63ee0b506e50338f9461b2db16047622d0766c11bbc6aff6e500dfd3a");
+  expect(noToolsRules.length).toBe(6_510);
+  expect(sha256Text(noToolsRules)).toBe("132d213bc94b39efab2d4d2d305994945f0baf7d651a2a06f86131d7596fae33");
 });
 
 /** A run of `agentId` in the agents' DM with `otherId`, triggered by the other agent's message. */
@@ -1261,8 +1261,10 @@ test("worker mode in an agents' DM is minimal for a MCP-less brain and keeps its
   expect(system).toContain("# Where you are\nA private conversation between agents:");
   expect(system).toContain("Your last message is your answer: it goes back up to that agent");
   expect(system).toContain("# Now\n");
-  const language = ctx.system.find((b) => b.text.startsWith("Another agent or a notice started this turn"));
-  expect(language?.text).toContain("Their app language: pt-BR, Portuguese (Brazil).");
+  const language = ctx.system.find((b) =>
+    b.text.startsWith("Another agent, a notice or your own note started this turn"),
+  );
+  expect(language?.text).toContain("their app language: pt-BR, Portuguese (Brazil)");
   expect((language as { turn?: boolean } | undefined)?.turn).toBe(true);
 
   // Slots stay explicit and in the same order and length: rules, org, agent, team roster, skills.
@@ -1353,8 +1355,8 @@ test("worker mode with real tools keeps the safety line, approvals (including ne
   expect(neverRules).toContain(approvalsLine("never", false));
   expect(neverRules).toContain("You are set to never ask before acting");
   expect(neverRules.length).toBeGreaterThanOrEqual(2_500);
-  expect(neverRules.length).toBeLessThanOrEqual(4_000);
-  expect(never.sessionPrompt.slice(0, 3).join("\n\n").length).toBeLessThanOrEqual(4_000);
+  expect(neverRules.length).toBeLessThanOrEqual(4_300);
+  expect(never.sessionPrompt.slice(0, 3).join("\n\n").length).toBeLessThanOrEqual(4_400);
 });
 
 test("worker mode leaves every other conversation byte-identical and non-worker agents' DMs unchanged", async () => {
@@ -1403,7 +1405,7 @@ test("worker mode leaves every other conversation byte-identical and non-worker 
     expect(full.worker).toBe(false);
     expect(full.system.find((b) => b.promptSlot === "rules")?.text).toContain("# How to reply");
     expect(sha256Text(systemText(full.system.filter((b) => !(b as { now?: unknown }).now)))).toBe(
-      "0a7480c35872316bbb738d2db5ef168a21b02c7aea324406d845bfe2fb5327d2",
+      "c08d50bdb3480964027fe7f048fe02289b7c8284d30289b20d006291b12ee65e",
     );
 
     // Widget refresh: same.
