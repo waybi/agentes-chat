@@ -4,10 +4,11 @@ import { type ThreadWorkState, threadWorkState, threadWorkWord } from "@agentesc
 import { errorText } from "@agenteschat/client/lib/errors";
 import {
   hasThreadWork,
+  isStalePlaceholderThread,
   stopThreadWork,
   type ThreadStatus,
+  threadDisplayTitle,
   threadStatus,
-  threadTitle,
 } from "@agenteschat/client/lib/threads";
 import { Button, Chip, cx, Dialog, DialogFooter, type IconName } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
@@ -76,7 +77,8 @@ export function ThreadStatusChip({
   size,
   system = false,
 }: {
-  thread: Pick<ThreadInfo, "state" | "working" | "needsYou" | "wait" | "laterAt" | "worker">;
+  thread: Pick<ThreadInfo, "state" | "working" | "needsYou" | "wait" | "laterAt" | "worker"> &
+    Partial<Pick<ThreadInfo, "title" | "rootText" | "replyCount" | "lastMessage" | "mission">>;
   className?: string;
   face?: boolean;
   /** `sm`: the compact chip of a list's row. */
@@ -89,6 +91,7 @@ export function ThreadStatusChip({
   // One state with the chip under its root (`threadWorkState`): a run in line counts as at work but reads "Na fila".
   const wait = status === "open" || status === "working" ? threadWorkState(thread) : null;
   const icon = wait ? WAIT_ICON[wait] : undefined;
+  const stale = status === "open" && !wait && isStalePlaceholderThread(thread);
   // The state as a class of its own, so a list can give the chips its own palette (the topics workbench's dots and
   // bars, a conversation's own colors): what it says stays the same everywhere.
   const state =
@@ -98,15 +101,24 @@ export function ThreadStatusChip({
         ? "you"
         : status === "working"
           ? "work"
-          : status === "open"
-            ? "go"
-            : "closed";
+          : stale
+            ? "closed"
+            : status === "open"
+              ? "go"
+              : "closed";
   const stateClass = system ? undefined : `thread-chip--${state}`;
   const tone = system ? SYSTEM_TONE[state] : status === "needsYou" ? "waiting" : "neutral";
   if (wait && icon) {
     return (
       <Chip icon={icon} tone={tone} size={size} className={cx("thread-chip", stateClass, className)}>
         {threadWorkWord(t, wait, { at: thread.laterAt, locale: i18n.language })}
+      </Chip>
+    );
+  }
+  if (stale) {
+    return (
+      <Chip icon="clock" tone={tone} size={size} className={cx("thread-chip", stateClass, className)}>
+        {t("threads.status.stale")}
       </Chip>
     );
   }
@@ -123,7 +135,7 @@ export function ThreadStatusChip({
   );
 }
 
-export type TopicLeadTone = "mission" | "resolve" | "you" | "wait" | "work" | "go" | "done";
+export type TopicLeadTone = "mission" | "resolve" | "you" | "wait" | "work" | "go" | "stale" | "done";
 
 /**
  * The semantic leading tile (28×28 in a topic row, 20×20 compact in the docked topic header) beside a topic's title:
@@ -138,7 +150,8 @@ export function TopicLeadMark({
   thread: Pick<
     ThreadInfo,
     "state" | "working" | "needsYou" | "wait" | "laterAt" | "worker" | "mission" | "suggestedResolved" | "canManage"
-  >;
+  > &
+    Partial<Pick<ThreadInfo, "title" | "rootText" | "replyCount" | "lastMessage">>;
   unread?: number;
   resolved?: boolean;
   compact?: boolean;
@@ -146,6 +159,7 @@ export function TopicLeadMark({
   const status = threadStatus(thread);
   const wait = status === "open" || status === "working" ? threadWorkState(thread) : null;
   const isResolved = resolved ?? Boolean(thread.state === "open" && thread.suggestedResolved && thread.canManage);
+  const stale = status === "open" && !wait && !isResolved && isStalePlaceholderThread(thread);
   const tone: TopicLeadTone = thread.mission
     ? "mission"
     : isResolved
@@ -156,9 +170,11 @@ export function TopicLeadMark({
           ? "wait"
           : status === "working"
             ? "work"
-            : status === "open"
-              ? "go"
-              : "done";
+            : stale
+              ? "stale"
+              : status === "open"
+                ? "go"
+                : "done";
   const archived = status === "archived";
 
   return (
@@ -200,6 +216,11 @@ export function TopicLeadMark({
             <circle cx="10" cy="10" r="6.8" strokeOpacity="0.32" />
             <path d="M10 3.2A6.8 6.8 0 0 1 16.8 10" />
             <circle cx="10" cy="10" r="2.2" fill="currentColor" stroke="none" />
+          </>
+        ) : tone === "stale" ? (
+          <>
+            <circle cx="10" cy="10" r="6.8" strokeDasharray="3 2.5" />
+            <path d="M7.6 10h4.8" />
           </>
         ) : tone === "go" ? (
           <>
@@ -279,7 +300,10 @@ export function useThreadControls() {
     const back = UNDO[action];
     toast.show(
       one
-        ? t(`threads.toast.${action}`, { title: threadTitle(one, dir.mentionName), channel: one.channelName })
+        ? t(`threads.toast.${action}`, {
+            title: threadDisplayTitle(one, t("threads.untitledBackground"), dir.mentionName),
+            channel: one.channelName,
+          })
         : t(`threads.toast.${action}Many`, { count: done.length }),
       "info",
       back ? { label: t("threads.undo"), run: () => void run(done, back, { undo: false }) } : undefined,
@@ -303,7 +327,9 @@ export function useThreadControls() {
       onOpenChange={(o) => !o && setAsking(null)}
       title={
         working.length === 1 && working[0]
-          ? t("threads.work.titleOne", { title: threadTitle(working[0], dir.mentionName) })
+          ? t("threads.work.titleOne", {
+              title: threadDisplayTitle(working[0], t("threads.untitledBackground"), dir.mentionName),
+            })
           : t("threads.work.titleMany", { count: working.length })
       }
       closeLabel={t("common.close")}

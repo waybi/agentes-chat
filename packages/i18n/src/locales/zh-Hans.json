@@ -10634,8 +10634,14 @@
       "queued": "排队中",
       "later": "跟进 {{when}}",
       "open": "进行中",
+      "stale": "无后续进展",
       "closed": "已关闭",
       "archived": "已归档"
+    },
+    "untitledBackground": "未命名后台话题",
+    "staleTray": {
+      "label_other": "已折叠 {{count}} 条无后续进展的空话题",
+      "archiveAll": "一键归档"
     },
     "actions": {
       "close": "关闭",

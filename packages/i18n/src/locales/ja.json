@@ -10579,7 +10579,8 @@
       "later": "フォローアップ {{when}}",
       "open": "オープン",
       "closed": "終了",
-      "archived": "アーカイブ済み"
+      "archived": "アーカイブ済み",
+      "stale": "まだ進捗なし"
     },
     "actions": {
       "close": "閉じる",
@@ -10743,6 +10744,11 @@
       "blockedText_other": "{{names}}は#{{channel}}にいません。コンテキストは、スレッドを読む全員がすでに読めるものに限られます。",
       "someone": "誰か",
       "someAgent": "エージェント"
+    },
+    "untitledBackground": "無題のバックグラウンドトピック",
+    "staleTray": {
+      "label_other": "{{count}}件の空のバックグラウンドトピックを折りたたみ済み",
+      "archiveAll": "すべてアーカイブ"
     }
   },
   "filters": {

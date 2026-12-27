@@ -4,7 +4,7 @@ import { errorText } from "@agenteschat/client/lib/errors";
 import { formatTime, joinNames } from "@agenteschat/client/lib/format";
 import { textOrMedia } from "@agenteschat/client/lib/media";
 import { quoteExcerpt } from "@agenteschat/client/lib/reply";
-import { opensInConversation, threadTitle, timeSpan } from "@agenteschat/client/lib/threads";
+import { opensInConversation, threadDisplayTitle, threadTitle, timeSpan } from "@agenteschat/client/lib/threads";
 import { appAuthor } from "@agenteschat/client/lib/via";
 import {
   AppMark,
@@ -73,7 +73,7 @@ function ThreadTitle({ thread }: { thread: ThreadInfo }) {
   const [saving, setSaving] = useState<string | null>(null);
   // Edited as written; shown with its mentions by name, as the message below shows them.
   const title = threadTitle(thread);
-  const shown = threadTitle(thread, dir.mentionName);
+  const shown = threadDisplayTitle(thread, t("threads.untitledBackground"), dir.mentionName);
   const canEdit = thread.canManage && thread.state !== "archived";
   const commit = (typed: string) => {
     const next = typed.replace(/\s+/g, " ");

@@ -126,6 +126,7 @@ import { credentialOut } from "./credential-view";
 import {
   AgentAppearance,
   AgentAudience,
+  AgentContextMode,
   AgentEditors,
   ApprovalsLevel,
   CanceledReturn,
@@ -429,6 +430,7 @@ const AgentDetail = z
       description:
         "It may send a sticker or a GIF (ADR 0091): when someone asks for one, and after a light reply as often as the workspace's `agentMedia` allows.",
     }),
+    contextMode: AgentContextMode,
     voiceId: z.string().nullable().openapi({
       description: "Its voice in calls (ADR 0298), an id of `GET /voices`; null: picked when it first joins a call.",
     }),
@@ -1761,6 +1763,7 @@ export function managementRoutes(deps: AppDeps) {
           factsOnly,
           appearance: v.appearance,
           mediaReplies: v.mediaReplies,
+          contextMode: v.contextMode,
           voiceId: v.voiceId,
           callLook: v.callLook,
           cameraScene: camera?.scene ?? null,

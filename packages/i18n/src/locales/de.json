@@ -11018,7 +11018,8 @@
       "later": "Rückmeldung {{when}}",
       "open": "Offen",
       "closed": "Geschlossen",
-      "archived": "Archiviert"
+      "archived": "Archiviert",
+      "stale": "Noch keine Updates"
     },
     "actions": {
       "close": "Schließen",
@@ -11203,6 +11204,12 @@
       "blockedText_other": "{{names}} sind nicht in #{{channel}}. Kontext geht nur dorthin, wo alle, die den Thread lesen, ihn schon lesen konnten.",
       "someone": "Jemand",
       "someAgent": "Ein Agent"
+    },
+    "untitledBackground": "Unbenanntes Hintergrundthema",
+    "staleTray": {
+      "label_one": "{{count}} leeres Hintergrundthema eingeklappt",
+      "label_other": "{{count}} leere Hintergrundthemen eingeklappt",
+      "archiveAll": "Alle archivieren"
     }
   },
   "filters": {

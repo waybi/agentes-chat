@@ -11757,8 +11757,15 @@ export const ptBR = {
       /** A return an agent set here (`followUps.when`). */
       later: "Retorno {{when}}",
       open: "Aberta",
+      stale: "Sem novidades",
       closed: "Fechada",
       archived: "Arquivada",
+    },
+    untitledBackground: "Tópico em segundo plano sem título",
+    staleTray: {
+      label_one: "{{count}} tópico vazio em segundo plano recolhido",
+      label_other: "{{count}} tópicos vazios em segundo plano recolhidos",
+      archiveAll: "Arquivar tudo",
     },
     actions: {
       close: "Fechar",

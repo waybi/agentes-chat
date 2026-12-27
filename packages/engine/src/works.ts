@@ -17,7 +17,7 @@ import { serverText } from "@agenteschat/i18n";
 import type { AppLocale } from "@agenteschat/i18n/locale";
 import { plainLines } from "@agenteschat/ui/markdown";
 import { type AuthorityRun, runAuthority, samePrincipal } from "./authority";
-import { confidentialThreadSql, threadIsConfidential } from "./confidential";
+import { CONFIDENTIAL_STUB, confidentialThreadSql, isConfidential, threadIsConfidential } from "./confidential";
 import { answersHandOffs, consultationOrigin, settleHandedWorkTrace } from "./consultations";
 import { getChannelCached } from "./context";
 import type { ContextDeps } from "./context/summaries";
@@ -655,11 +655,42 @@ export async function moveToBackground(
       runAt: new Date(work.startedAt.getTime() + WORK_LIMITS.cardAfterMs),
       maxAttempts: 4,
     });
-    // The work's thread is named after the work, not after "Vou cuidar disso…".
+    // The work's thread is named after the work, not after "Vou cuidar disso…". When no model title was produced,
+    // derive a concise auto-title from the triggering ask in the same channel (never deleted or confidential) so the
+    // thread never falls back to boilerplate root text or leaks cross-channel/sealed content.
     if (ownThread) {
+      let threadTitleValue: string | null = title || null;
+      let threadTitleAuto = false;
+      if (!threadTitleValue && run.triggerMessageId) {
+        const [ask] = await tx
+          .select({ body: messages.body, meta: messages.meta })
+          .from(messages)
+          .where(
+            and(
+              eq(messages.orgId, run.orgId),
+              eq(messages.channelId, run.channelId),
+              eq(messages.id, run.triggerMessageId),
+              isNull(messages.deletedAt),
+            ),
+          );
+        const derived =
+          ask && !isConfidential(ask.meta) && ask.body !== CONFIDENTIAL_STUB
+            ? fallbackThreadTitleFromAsk(ask.body)
+            : null;
+        if (derived) {
+          threadTitleValue = derived;
+          threadTitleAuto = true;
+        }
+      }
       await tx
         .insert(schema.threads)
-        .values({ orgId: run.orgId, channelId: run.channelId, rootMessageId: anchor.id, title: title || null })
+        .values({
+          orgId: run.orgId,
+          channelId: run.channelId,
+          rootMessageId: anchor.id,
+          title: threadTitleValue,
+          ...(threadTitleAuto ? { titleAuto: true } : {}),
+        })
         .onConflictDoNothing({ target: [schema.threads.orgId, schema.threads.rootMessageId] });
     }
     // The asker follows the work's thread: its updates count as unread for them, never as a push.
@@ -880,6 +911,33 @@ async function workWords(
     title: title || plainText(named?.title, WORK_LIMITS.titleMax),
     say: say ? plainText(named?.say, WORK_LIMITS.sayMax) : "",
   };
+}
+
+/**
+ * Last-resort concise thread title extracted from the user's triggering ask when `nameWork()` returns empty or is
+ * unavailable. Masks credentials first, strips markdown links, raw URLs, leading `@handles`, and newlines, and
+ * truncates by Unicode code points so emoji surrogate pairs are never split.
+ */
+export function fallbackThreadTitleFromAsk(body: string | null | undefined, max = 48): string | null {
+  if (!body) return null;
+  const cleaned = maskCredentials(body)
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/https?:\/\/\S+/g, " ")
+    .replace(/^[>\s#*-]+/, "")
+    .replace(/^(?:@[\w.-]+\s+)+/, "")
+    .replace(/[*_`~]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned) return null;
+  const firstLine = cleaned.split(/[。\n!?！？]/)[0]?.trim() || cleaned;
+  const candidate = Array.from(firstLine).length >= 4 ? firstLine : cleaned;
+  const chars = Array.from(candidate);
+  if (chars.length <= max) return candidate;
+  return `${chars
+    .slice(0, max - 1)
+    .join("")
+    .trimEnd()}…`;
 }
 
 /**

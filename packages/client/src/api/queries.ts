@@ -1728,6 +1728,7 @@ function agentPatchOf(input: Partial<AgentInput>, agent: Agent): Partial<Agent> 
     patch.approvalsLevel = input.approvalsLevel;
     patch.approvalsLevelOwn = true;
   }
+  if (input.contextMode !== undefined) patch.contextMode = input.contextMode;
   return patch;
 }
 

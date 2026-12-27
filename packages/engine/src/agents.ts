@@ -78,6 +78,10 @@ const { agents, connectorConnections, importItems, machines, organizationMembers
 
 export type Agent = typeof agents.$inferSelect;
 
+/** How an agent reads an agents' DM: the full context (default) or a minimal worker dispatch. */
+export const CONTEXT_MODES = ["full", "worker"] as const;
+export type AgentContextMode = (typeof CONTEXT_MODES)[number];
+
 export const HANDLE_PATTERN = /^[a-z0-9][a-z0-9_-]{1,31}$/;
 
 /** Every handle an agent can't take: the other agents' (archived and deleted ones too), the ones they had, people's. */
@@ -135,6 +139,8 @@ export interface AgentInput {
   autonomyBrakes?: Partial<AutonomySettings>;
   /** How much it asks before acting (ADR 0173): its own choice; null follows the workspace's. */
   approvalsLevel?: ApprovalsLevel | null;
+  /** How it reads an agents' DM: `full` (default) or `worker` (minimal dispatch prompt). */
+  contextMode?: AgentContextMode;
   /** Its voice in calls (ADR 0298), one of the voice service's; null: the service picks one when it first joins. */
   voiceId?: string | null;
   /** How lively its face is in calls (ADR 0298). */
@@ -199,6 +205,9 @@ export async function validateAgentFields(db: Database, orgId: string, input: Pa
   }
   if (input.approvalsLevel != null && !APPROVALS_LEVELS.includes(input.approvalsLevel)) {
     throw new ValidationError(`approvalsLevel must be one of: ${APPROVALS_LEVELS.join(", ")}`);
+  }
+  if (input.contextMode !== undefined && !CONTEXT_MODES.includes(input.contextMode)) {
+    throw new ValidationError(`contextMode must be one of: ${CONTEXT_MODES.join(", ")}`);
   }
   if (input.credentialId) {
     const [cred] = await db
@@ -1147,6 +1156,8 @@ export const agentView = (a: Agent) => ({
   approvalsLevel: a.approvalsLevel,
   /** Whether that level is its own choice; false: it follows the workspace's. */
   approvalsLevelOwn: a.approvalsLevelOwn,
+  /** How it reads an agents' DM: `full` (default) or `worker` (minimal dispatch). */
+  contextMode: a.contextMode,
   /** Its voice in calls (ADR 0298); null: none chosen yet. */
   voiceId: a.voiceId ?? null,
   /** How lively its face is in calls. */

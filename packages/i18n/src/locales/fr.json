@@ -11402,7 +11402,8 @@
       "later": "Suivi {{when}}",
       "open": "Ouvert",
       "closed": "Fermé",
-      "archived": "Archivé"
+      "archived": "Archivé",
+      "stale": "Aucune mise à jour"
     },
     "actions": {
       "close": "Fermer",
@@ -11608,6 +11609,13 @@
       "blockedText_other": "{{names}} ne sont pas dans #{{channel}}. Le contexte ne va que là où tous ceux qui lisent le fil pouvaient déjà lire.",
       "someone": "Quelqu'un",
       "someAgent": "Un agent"
+    },
+    "untitledBackground": "Sujet en arrière-plan sans titre",
+    "staleTray": {
+      "label_one": "{{count}} sujet en arrière-plan vide replié",
+      "label_many": "{{count}} sujets en arrière-plan vides repliés",
+      "label_other": "{{count}} sujets en arrière-plan vides repliés",
+      "archiveAll": "Tout archiver"
     }
   },
   "filters": {

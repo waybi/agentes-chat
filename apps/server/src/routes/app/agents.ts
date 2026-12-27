@@ -116,6 +116,7 @@ import {
   AgentAudience,
   AgentBrain,
   AgentBrakes,
+  AgentContextMode,
   AgentEditors,
   AgentSetup,
   AgentSetupBefore,
@@ -268,6 +269,10 @@ const AgentFields = z.object({
     description:
       "How much it asks before acting (ADR 0173), as its own choice. Null: it follows the workspace's level again. Needs `manage_agents`. A new agent follows the workspace. It never widens what the agent may use.",
   }),
+  contextMode: AgentContextMode.optional().openapi({
+    description:
+      "How it reads an agents' DM: `full` (default) or `worker` (minimal dispatch prompt: short rules, a workspace line, identity and instructions). Needs `manage_agents` to change after creation.",
+  }),
 });
 
 const budget = (usd: number | null | undefined) =>
@@ -333,7 +338,17 @@ const AgentProposal = z
         ai: z.discriminatedUnion("kind", [
           z.object({
             kind: z.literal("account"),
-            brain: z.enum(["claude_code", "codex", "cursor", "opencode", "grok", "antigravity", "devin", "pi", "doubao"]),
+            brain: z.enum([
+              "claude_code",
+              "codex",
+              "cursor",
+              "opencode",
+              "grok",
+              "antigravity",
+              "devin",
+              "pi",
+              "doubao",
+            ]),
             machineId: z.uuid(),
             accountId: z.uuid(),
             label: z.string(),

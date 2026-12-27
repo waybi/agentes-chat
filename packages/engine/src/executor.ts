@@ -392,7 +392,7 @@ import {
   withPersonalBrain,
 } from "./right-hand";
 import { seatState } from "./right-hand-seats";
-import { routineBriefOf } from "./routine-brief";
+import { isRoutineRoomKey, routineBriefOf } from "./routine-brief";
 import { missStaleRoutineRun, routineRunWaitingForComputer, routineRunWaitingForPlan } from "./routine-firing";
 import { closeRoutineRun, type RoutineRunEnd, recordRoutineReportMessage, routineFailureEnd } from "./routine-ledger";
 import {
@@ -2374,16 +2374,32 @@ async function executeRunInner(
   let behind: ReturnType<typeof runAuthority> | undefined;
   const authority = () => (behind ??= runAuthority(db, run));
   /**
+   * The same worker condition `buildRunContext` uses (`worker` in context.ts): an agents' DM of an agent set to
+   * `contextMode: "worker"`, never a widget (a background routine) or the right hand. Worker runs skip memory, wiki,
+   * summaries, standing rules, archived/renamed agents and places.
+   */
+  const inWorkerContext = () =>
+    Boolean(
+      agent &&
+        agent.contextMode === "worker" &&
+        !run.background &&
+        !isRightHand(agent) &&
+        channelRow &&
+        isAgentOnlyDm(channelRow) &&
+        !isRoutineRoomKey(channelRow.dmKey),
+    );
+  /**
    * The trigger's query vector is asked as soon as the trigger is read, so the provider's answer comes while the reads
    * below run; memory and the wiki search ask the same words later and share the call (`gateway.embed`). Not for a
    * run an app's message started: nothing of memory or the wiki comes in by itself there. Memory's kind alone: with
-   * vectors for the wiki alone, a run that doesn't search it pays for none.
+   * vectors for the wiki alone, a run that doesn't search it pays for none. Worker runs retrieve none of them.
    */
   const embedEarly = <T extends { body: string; authorType: string; meta: Record<string, unknown> }>(rows: T[]) => {
     const body = rows[0]?.body.trim().slice(0, RUN_QUERY_CHARS);
     const contextDeps = deps.context;
     // A thin trigger searches with the messages before it (`runQueryText`): its words alone would be a wasted vector.
-    if (!body || !contextDeps?.gateway.hasEmbeddings() || (rows[0] && thinTrigger(rows[0]))) return rows;
+    if (!body || !contextDeps?.gateway.hasEmbeddings() || (rows[0] && thinTrigger(rows[0])) || inWorkerContext())
+      return rows;
     const viaApp = rows[0]?.authorType === "person" ? Promise.resolve(false) : authority().then(fromApp);
     void viaApp
       .then((app) =>
@@ -3126,21 +3142,25 @@ async function executeRunInner(
     // Someone outside reads what a run an app's message started replies (ADR 0252): nothing of memory or the wiki
     // comes in by itself, found by their words; each read of them asks a person. A person's message roots in them.
     const appRun = trigger?.authorType !== "person" && fromApp(await authority().catch(() => null));
+    const workerRun = inWorkerContext();
     // A routine's instructions name what it checks; the wiki stays one `read_wiki_page` away.
-    const searchesWiki = tools.some((t) => t.name === "read_wiki_page" && !t.connectionId) && !viaRoutine && !appRun;
+    const searchesWiki =
+      tools.some((t) => t.name === "read_wiki_page" && !t.connectionId) && !viaRoutine && !appRun && !workerRun;
     // Read beside the context, not before it: a thin trigger's earlier messages are a round trip of their own.
-    const queryText = contextDeps && trigger && !appRun ? runQueryText(db, trigger) : Promise.resolve("");
+    // Worker runs retrieve no memory or wiki, so they spend no query read either.
+    const queryText = contextDeps && trigger && !appRun && !workerRun ? runQueryText(db, trigger) : Promise.resolve("");
     // Only the kinds searched below: with vectors for the wiki alone, a run that doesn't search it pays for none.
-    const embedQuery = contextDeps
-      ? queryText.then((text) =>
-          sharedQueryEmbedding(
-            contextDeps,
-            run.orgId,
-            text.slice(0, RUN_QUERY_CHARS),
-            searchesWiki ? ["context_item", "wiki"] : ["context_item"],
-          ),
-        )
-      : undefined;
+    const embedQuery =
+      contextDeps && !workerRun
+        ? queryText.then((text) =>
+            sharedQueryEmbedding(
+              contextDeps,
+              run.orgId,
+              text.slice(0, RUN_QUERY_CHARS),
+              searchesWiki ? ["context_item", "wiki"] : ["context_item"],
+            ),
+          )
+        : undefined;
     const queryEmbedding = embedQuery ? () => embedQuery.then((embed) => embed()) : undefined;
     const [pending, skillList, repositories, browsers, workApplies, choicesApply, sayNowHere, voiceNow] =
       await Promise.all([
@@ -3218,7 +3238,7 @@ async function executeRunInner(
         voice: voiceNow,
         unseal: brainOf(agent.brain) === "model",
       }),
-      contextDeps && !appRun
+      contextDeps && !appRun && !workerRun
         ? // A person's own message already names who is behind the run: no read for it. A routine's brief names its
           // creator, whose preferences a webhook's calls never get (`fedByWebhook`).
           (trigger?.authorUserId && !run.background
@@ -3276,7 +3296,9 @@ async function executeRunInner(
             pageVersions: {} as Record<string, number>,
             held: false,
           }),
-      rulesForRun(db, run, agent).catch(() => ({ text: "", itemIds: [] as string[] })),
+      workerRun
+        ? Promise.resolve({ text: "", itemIds: [] as string[] })
+        : rulesForRun(db, run, agent).catch(() => ({ text: "", itemIds: [] as string[] })),
     ]);
     prof.part("build");
     contextBuilt();
@@ -3292,7 +3314,7 @@ async function executeRunInner(
     const issueId = context.issueId;
     if (issueId) later(() => linkRunToIssue({ db, pubsub: deps.pubsub }, run, issueId));
     const system: ContextBlock[] = [...context.system];
-    if (contextDeps && context.stats.truncated) {
+    if (contextDeps && !context.worker && context.stats.truncated) {
       // Long thread: a kept version that covers what the history leaves out stands in at once, the same one while
       // the history's anchor holds so the cached history after it is read again (ADR 0050); one covering the newest
       // messages is written beside the turn, for the next (`get_summary` waits for it when this turn needs it).
@@ -3318,7 +3340,7 @@ async function executeRunInner(
         });
       else if (asks) system.push({ conversation: true, text: SUMMARY_COMING_NOTE });
       prof.part("summary");
-    } else if (context.stats.earlierCut && !appRun) {
+    } else if (!context.worker && context.stats.earlierCut && !appRun) {
       // Older channel messages left out: the summary the nightly sweep keeps of its last days stands in. Read, never
       // written here: a model call on every run of a long DM costs more than it saves. Not for an app's run: the
       // week of every thread in its channel would go out with the reply (ADR 0252).
@@ -3333,12 +3355,12 @@ async function executeRunInner(
         });
     }
     // Per turn like memory: who the run acts for picks the rules, so they never move the cached prompt.
-    if (rules.text) {
+    if (!context.worker && rules.text) {
       system.push({ turn: true, found: true, text: rules.text });
       const ids = rules.itemIds;
       later(() => recordContextUse(db, run.orgId, run.id, ids, []));
     }
-    if (memory.text) {
+    if (!context.worker && memory.text) {
       // Found for this trigger: per turn (a computer brain reads it in "# This turn").
       system.push({
         turn: true,
@@ -3349,7 +3371,7 @@ async function executeRunInner(
       const matched = memory.matchedIds;
       later(() => recordContextUse(db, run.orgId, run.id, ids, matched));
     }
-    if (wikiPages.held) {
+    if (!context.worker && wikiPages.held) {
       const held = await sendHeldToDm(
         { db, pubsub: deps.pubsub },
         {
@@ -3362,7 +3384,7 @@ async function executeRunInner(
       ).catch(() => false);
       if (held) system.push({ turn: true, found: true, text: `# Restricted content\n${RESTRICTED_HERE}` });
     }
-    if (wikiPages.text) {
+    if (!context.worker && wikiPages.text) {
       const pageIds = wikiPages.pageIds;
       later(() =>
         recordWikiReads(db, {
@@ -3384,7 +3406,7 @@ async function executeRunInner(
       });
     }
     // Loaded, not only granted: on demand, the wiki tools' own descriptions say it (token-trim B4).
-    if (tools.some((t) => t.name === "create_wiki_page" || t.name === "update_wiki_page")) {
+    if (!context.worker && tools.some((t) => t.name === "create_wiki_page" || t.name === "update_wiki_page")) {
       // Follows the tools loaded for the run's message: for a computer brain, read once per session.
       system.push({
         conversation: true,
@@ -3396,19 +3418,20 @@ async function executeRunInner(
       ...system.map((b) => b.text),
       ...context.messages.map((m) => (typeof m.content === "string" ? m.content : "")),
     ];
-    const [archived, renamed] = await Promise.all([
-      archivedAgentsPrompt(db, run.orgId, read),
-      renamedAgentsPrompt(db, run.orgId, read),
-    ]);
+    const [archived, renamed] = context.worker
+      ? ["", ""]
+      : await Promise.all([archivedAgentsPrompt(db, run.orgId, read), renamedAgentsPrompt(db, run.orgId, read)]);
     // Per turn, like memory: a live computer session reads "# This turn", never a later system prompt.
-    if (archived) system.push({ turn: true, found: true, text: archived });
-    if (renamed) system.push({ turn: true, found: true, text: renamed });
-    const places = placesNote(system.map((b) => b.text).join("\n"), context.appLocale, {
-      orgId: run.orgId,
-      agentId: run.agentId,
-      personal: context.personal,
-    });
-    if (places) system.push({ turn: true, found: true, text: places });
+    if (!context.worker && archived) system.push({ turn: true, found: true, text: archived });
+    if (!context.worker && renamed) system.push({ turn: true, found: true, text: renamed });
+    const places = context.worker
+      ? ""
+      : placesNote(system.map((b) => b.text).join("\n"), context.appLocale, {
+          orgId: run.orgId,
+          agentId: run.agentId,
+          personal: context.personal,
+        });
+    if (!context.worker && places) system.push({ turn: true, found: true, text: places });
     const stats = {
       ...context.stats,
       model: agent.model,
@@ -6735,7 +6758,14 @@ async function executeRunInner(
                 // window resets, not `UNKNOWN_LIMIT_MS`, so no new work asks the plan again every half hour.
                 const full = resetsAt ? null : storedPlanLimit(turnPlan.usage ?? null)?.until;
                 const until = resetsAt ?? (full ? new Date(full).toISOString() : undefined);
-                notePlanLimit(machineId, turnPlan.kind, until, Date.now(), turnPlan.account?.id, turnPlan.model ?? null);
+                notePlanLimit(
+                  machineId,
+                  turnPlan.kind,
+                  until,
+                  Date.now(),
+                  turnPlan.account?.id,
+                  turnPlan.model ?? null,
+                );
               }
             },
             ...(deps.planLimitGraceMs !== undefined ? { limitGraceMs: deps.planLimitGraceMs } : {}),

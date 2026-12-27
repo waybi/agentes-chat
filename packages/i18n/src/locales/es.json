@@ -11353,7 +11353,8 @@
       "later": "Seguimiento {{when}}",
       "open": "Abierto",
       "closed": "Cerrado",
-      "archived": "Archivado"
+      "archived": "Archivado",
+      "stale": "Sin novedades aún"
     },
     "actions": {
       "close": "Cerrar",
@@ -11559,6 +11560,12 @@
       "blockedText_other": "{{names}} no están en #{{channel}}. El contexto solo va adonde todos los que leen el hilo ya podían leer.",
       "someone": "Alguien",
       "someAgent": "Un agente"
+    },
+    "untitledBackground": "Tema en segundo plano sin título",
+    "staleTray": {
+      "label_one": "{{count}} tema en segundo plano vacío plegado",
+      "label_other": "{{count}} temas en segundo plano vacíos plegados",
+      "archiveAll": "Archivar todo"
     }
   },
   "filters": {
