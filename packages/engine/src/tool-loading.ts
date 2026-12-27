@@ -327,6 +327,16 @@ async function askToolGroups(
       },
     ]),
   );
+  /**
+   * No judge answer: `keep` plus the agent's role-default groups when any match; when none do (unfamiliar groups), the
+   * first groups in directory order, still bounded by the hard group cap so a failure never dumps all of them.
+   */
+  const fallbackGroups = (defaults: string[]): string[] => {
+    if (input.lean) return kept;
+    if (defaults.length > 0) return capLoadedGroups(kept, defaults, all, input.tools);
+    // No role hint matched these groups: keep the previous behaviour (every group; the executor caps for the endpoint).
+    return [...kept, ...groups.map((g) => g.key)];
+  };
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<"timeout">((resolve) => {
     timer = setTimeout(() => resolve("timeout"), input.timeoutMs ?? TOOL_GROUPS_TIMEOUT_MS);
@@ -359,8 +369,8 @@ async function askToolGroups(
         const more = groups.filter((g) => !had || input.previous?.includes(g.key)).map((g) => g.key);
         return { groups: [...kept, ...more], scores: {}, source: "timeout", kept };
       }
-      const defaults = input.lean ? [] : roleDefaultGroups(input.agent, groups, ROLE_FALLBACK_MAX_GROUPS);
-      return { groups: capLoadedGroups(kept, defaults, all, input.tools), scores: {}, source: "timeout", kept };
+      const defaults = input.lean ? [] : roleDefaultGroups(input.agent, all, ROLE_FALLBACK_MAX_GROUPS);
+      return { groups: fallbackGroups(defaults), scores: {}, source: "timeout", kept };
     }
     const scores: Record<string, number> = {};
     const passed: { key: string; score: number; index: number }[] = [];
@@ -390,8 +400,8 @@ async function askToolGroups(
     if (legacyFallbackAll()) {
       return { groups: [...kept, ...groups.map((g) => g.key)], scores: {}, source: "error", kept, reason };
     }
-    const defaults = roleDefaultGroups(input.agent, groups, ROLE_FALLBACK_MAX_GROUPS);
-    return { groups: capLoadedGroups(kept, defaults, all, input.tools), scores: {}, source: "error", kept, reason };
+    const defaults = roleDefaultGroups(input.agent, all, ROLE_FALLBACK_MAX_GROUPS);
+    return { groups: fallbackGroups(defaults), scores: {}, source: "error", kept, reason };
   } finally {
     clearTimeout(timer);
   }

@@ -60,11 +60,13 @@ test("a saved layout holding a removed tool and an unknown one reads as the tool
   expect(
     sidebarItemsOf({ approvals: "always", proposals: "always", from_a_newer_server: "more", wiki: "always" }),
   ).toEqual({
+    approvals: "always",
     wiki: "always",
   });
   expect(sidebarToolOrderOf(["approvals", "drive", "proposals", "from_a_newer_server"])).toEqual([
+    "approvals",
     "drive",
-    ...SIDEBAR_ITEMS.filter((i) => i !== "drive"),
+    ...SIDEBAR_ITEMS.filter((i) => i !== "approvals" && i !== "drive"),
   ]);
   expect(sidebarOrderOf(["approvals", "tools", "channels", "agents", "people"])).toEqual([...SIDEBAR_SECTIONS]);
 });
@@ -115,7 +117,7 @@ test("the sidebar's tools: each person's own, per workspace, known tools and pla
   // Approvals and agent improvements are now part of the inbox.
   for (const bad of [
     { settings: "always" },
-    { approvals: "more" },
+    { approvals: "hidden" },
     { wiki: "hidden" },
     { wiki: "auto" },
     { proposals: "always" },
@@ -171,7 +173,7 @@ test("one tool at a time: the server keeps the other choices, so a device that n
   // A tool or a place the app doesn't know, "when there's something" for a tool with no count, no place: refused, kept.
   for (const bad of [
     { item: "settings", place: "always" },
-    { item: "approvals", place: "always" },
+    { item: "approvals", place: "hidden" },
     { item: "wiki", place: "hidden" },
     { item: "wiki", place: "auto" },
     { item: "proposals", place: "always" },
@@ -246,6 +248,7 @@ test("the tools' order: each person's own, per workspace, every tool once, besid
   const driveFirst = [
     "drive",
     "waiting",
+    "approvals",
     "threads",
     "issues",
     "wiki",

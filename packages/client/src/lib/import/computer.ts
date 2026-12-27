@@ -36,7 +36,7 @@ export const migrateFile = (card: ComputerCard): string => `agentes-chat-import-
 export type ComputerOs = "windows" | "unix";
 
 /** From `navigator.platform` or a user agent: Windows, else a POSIX shell (macOS, Linux). */
-export const computerOs = (platform: string): ComputerOs => (/win/i.test(platform) ? "windows" : "unix");
+export const computerOs = (platform: string): ComputerOs => (/^win/i.test(platform.trim()) ? "windows" : "unix");
 
 const origin = (server: string) => server.replace(/\/+$/, "");
 

@@ -137,7 +137,6 @@ function withPhones(text: string, key: string): ReactNode[] {
 }
 
 /** 32 or more characters with no space and a digit among them: a key, a hash or an id, never a word of a language. */
-const TASK = /^\[( |x|X)\]\s+(.*)$/;
 const RUN = /\S{32,}/g;
 
 /**
@@ -568,39 +567,10 @@ export function Markdown({
         const from =
           message && b.ordered && b.start !== undefined ? { counterReset: `md-ol ${b.start - 1}` } : undefined;
         const isStepHead = role === "step-head";
+        // Nested items come back inside their parent item (`_items`), each task getting its own box and tick.
         return (
           <L key={k} start={b.start} style={from} className={isStepHead ? "md__step-head" : undefined}>
-            {b.items.map((item, j) => {
-              // "- [ ] tarefa" / "- [x] feita": a task with our own (read-only) box.
-              const task = item.match(TASK);
-              if (task) {
-                const done = task[1] !== " ";
-                return (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: static list
-                  <li key={j} className="md__task" data-done={done || undefined}>
-                    <span className="md__task-box" role="img" aria-label={done ? "✓" : "○"} />
-                    <span>{inline(task[2] ?? "", `${k}-${j}`)}</span>
-                  </li>
-                );
-              }
-              if (message && b.ordered && !isStepHead) {
-                const nl = item.indexOf("\n");
-                if (nl > 0 && nl <= 96) {
-                  const headLine = item.slice(0, nl);
-                  const restLines = item.slice(nl + 1);
-                  return (
-                    // biome-ignore lint/suspicious/noArrayIndexKey: static list
-                    <li key={j}>
-                      <span className="md__li-title">{inline(headLine, `${k}-${j}h`)}</span>
-                      {"\n"}
-                      {inline(restLines, `${k}-${j}b`)}
-                    </li>
-                  );
-                }
-              }
-              // biome-ignore lint/suspicious/noArrayIndexKey: static list
-              return <li key={j}>{inline(item, `${k}-${j}`)}</li>;
-            })}
+            {_items(b, k, 0, b.items.length, 0)}
           </L>
         );
       }

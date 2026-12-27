@@ -120,6 +120,7 @@ test("agent brain: defaults, who may, letting others talk to a plan, what the co
     ["antigravity", false, "no_computer"],
     ["devin", false, "no_computer"],
     ["pi", false, "no_computer"],
+    ["doubao", false, "no_computer"],
   ]);
   expect(fresh.options.find((o) => o.kind === "claude_code")?.models.map((m) => m.value)).toEqual([
     "fable",

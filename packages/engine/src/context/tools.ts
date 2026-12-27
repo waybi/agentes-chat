@@ -759,17 +759,44 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
                     eq(schema.channels.kind, "channel"),
                   ),
             );
-          if (!found) return notFound;
-          if (!allowed.includes(found.id)) return unreadable(found.id);
+          if (!found || !allowed.includes(found.id)) {
+            const readable = allowed.length
+              ? await ctx.db
+                  .select({ name: schema.channels.name })
+                  .from(schema.channels)
+                  .where(
+                    and(
+                      eq(schema.channels.orgId, ctx.orgId),
+                      inArray(schema.channels.id, allowed),
+                      eq(schema.channels.kind, "channel"),
+                      eq(schema.channels.visibility, "public"),
+                      isNull(schema.channels.archivedAt),
+                    ),
+                  )
+                  .orderBy(asc(schema.channels.name))
+                  .limit(20)
+              : [];
+            const shownRef = byId ? rawChannel : rawChannel.startsWith("#") ? rawChannel : `#${rawChannel}`;
+            const list = readable.length
+              ? ` Readable channels: ${readable.map((c) => `#${c.name}`).join(", ")}.`
+              : " No readable public channels found.";
+            return {
+              content: `Channel "${shownRef}" not found or not readable.${list} Do not retry with the same name.`,
+              isError: true,
+              data: { code: "tool.not_found" },
+            };
+          }
           place = { channelId: found.id, threadId: null };
         } else if (str(input.thread_id)) {
           const id = str(input.thread_id).trim();
-          const [root] = await describeMessages(
-            ctx.db,
-            ctx.orgId,
-            [id].filter((v) => UUID.test(v)),
-            { roots: true },
-          );
+          if (!UUID.test(id)) {
+            return {
+              content: "Invalid thread_id: pass a 36-char message UUID.",
+              isError: true,
+              data: { code: "tool.invalid_input" },
+            };
+          }
+          const [root] = await describeMessages(ctx.db, ctx.orgId, [id], { roots: true });
           if (root) {
             if (!allowed.includes(root.channelId) && (await originReadable(ctx, root)) !== "conversation")
               return unreadable(root.channelId);

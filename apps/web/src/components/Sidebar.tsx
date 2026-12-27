@@ -380,10 +380,11 @@ export const Sidebar = memo(function Sidebar() {
       aria-current={id === "calendar" && calendarActive ? "page" : undefined}
       title={id === "threads" && unreadThreads > 0 ? t("shell.unreadThreads", { count: unreadThreads }) : undefined}
       data-unread={
-        (id === "waiting" && unreadNotifications > 0) ||
-        (id === "threads" && unreadThreads > 0) ||
-        (id === "issues" && unreadTasks > 0) ||
-        undefined
+        id === "approvals"
+          ? undefined
+          : (id === "waiting" && unreadNotifications > 0) ||
+            (id === "threads" && unreadThreads > 0) ||
+            (id === "issues" && unreadTasks > 0)
       }
     >
       <Icon name={SIDEBAR_TOOLS[id].icon} />

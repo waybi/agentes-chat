@@ -643,10 +643,11 @@ export const isPiProvider = (id: unknown): id is PiProvider["id"] =>
   typeof id === "string" && PI_PROVIDERS.some((p) => p.id === id);
 
 /**
- * The kinds whose subscriptions a run may go on with at a plan's limit, each within its own kind (ADR 0041 §6). Never
- * Antigravity: Google forbids automating account rotation (ADR 0143). Not Grok, Cursor or OpenCode.
+ * The kinds whose subscriptions a run may go on with at a plan's limit, each within its own kind (ADR 0041 §6).
+ * Antigravity only while the run used no Gemini account yet (Google forbids automating its rotation, ADR 0143).
+ * Not Grok, Cursor or OpenCode.
  */
-export const NEXT_ACCOUNT_KINDS: readonly string[] = ["claude_code", "codex"];
+export const NEXT_ACCOUNT_KINDS: readonly string[] = ["claude_code", "codex", "antigravity"];
 const NO_ROTATION_KIND = "antigravity";
 
 /**
