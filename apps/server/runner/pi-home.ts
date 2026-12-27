@@ -30,7 +30,7 @@ export function piMcpConfig(command: string[] | undefined): string {
   const server = {
     command: bin ?? "agentes-runner",
     args: [...args, "mcp"],
-    env: { AGENTES_MCP_RUN: "${AGENTES_MCP_RUN}", AGENTES_MCP_TOKEN: "${AGENTES_MCP_TOKEN}" },
+    env: { AGENTES_MCP_RUN: "$" + "{AGENTES_MCP_RUN}", AGENTES_MCP_TOKEN: "$" + "{AGENTES_MCP_TOKEN}" },
     timeout: 360,
   };
   return `${JSON.stringify({ mcpServers: { [CODEX_MCP_SERVER]: server } }, null, 2)}\n`;

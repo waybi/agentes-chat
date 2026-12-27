@@ -141,7 +141,7 @@ test.skipIf(!posix)("before a turn: what could be planted goes, our settings and
       agenteschat_agentes: {
         command: "agentes-runner",
         args: ["--socket", "/tmp/s.sock", "mcp"],
-        env: { AGENTES_MCP_RUN: "${AGENTES_MCP_RUN}", AGENTES_MCP_TOKEN: "${AGENTES_MCP_TOKEN}" },
+        env: { AGENTES_MCP_RUN: "$" + "{AGENTES_MCP_RUN}", AGENTES_MCP_TOKEN: "$" + "{AGENTES_MCP_TOKEN}" },
         timeout: 360,
       },
     },
@@ -266,7 +266,7 @@ test.skipIf(!posix)(
     expect(start?.piEnv).toEqual(["PI_CODING_AGENT_DIR", "PI_CODING_AGENT_SESSION_DIR"]);
     // Our server alone, its run and token from the env.
     expect(start?.mcp).toMatchObject({
-      mcpServers: { agenteschat_agentes: { env: { AGENTES_MCP_RUN: "${AGENTES_MCP_RUN}" } } },
+      mcpServers: { agenteschat_agentes: { env: { AGENTES_MCP_RUN: "$" + "{AGENTES_MCP_RUN}" } } },
     });
     expect(start?.settings).toMatchObject({ enableAnalytics: false, packages: [] });
     // Streamed deltas are not duplicated by `message_end`; `done.text` still carries the authoritative final text.

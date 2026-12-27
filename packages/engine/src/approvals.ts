@@ -82,15 +82,7 @@ import { accountInUse, pauseRefusal } from "./standing";
 import { fileConversationReaderSql, taskReaderSql } from "./task-access";
 import { ensureTaskConversation } from "./task-conversation";
 import { redactCredentials, shownInput } from "./tool-detail";
-import {
-  AHEAD_GRACE_MS,
-  type Approval,
-  asksByChoice,
-  isSensitive,
-  readsSqlOnly,
-  routineCall,
-  unaskedAtNever,
-} from "./tools/gateway";
+import { AHEAD_GRACE_MS, type Approval, isSensitive, readsSqlOnly, routineCall, unaskedAtNever } from "./tools/gateway";
 import { canonicalJson } from "./tools/json-schema";
 import { REQUEST_PERMISSION_TOOL } from "./tools/permission";
 import { type ApprovalOrigin, type ApprovalsLevel, isOwnMail } from "./tools/run-policy";

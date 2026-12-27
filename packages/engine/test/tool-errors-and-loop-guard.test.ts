@@ -327,9 +327,9 @@ describe("loop-guard.ts: pure unit tests", () => {
     expect(isDeterministicToolFailure({ content: "File not found: abc is no file", isError: true })).toBe(
       "tool.not_found",
     );
-    expect(
-      isDeterministicToolFailure({ content: "This address points to an internal network", isError: true }),
-    ).toBe("tool.not_allowed");
+    expect(isDeterministicToolFailure({ content: "This address points to an internal network", isError: true })).toBe(
+      "tool.not_allowed",
+    );
 
     // Transient / unknown / non-error -> always null
     expect(isDeterministicToolFailure({ content: "ok", isError: false, data: { code: "tool.invalid_input" } })).toBe(

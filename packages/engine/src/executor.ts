@@ -3993,8 +3993,18 @@ async function executeRunInner(
                 channelId: run.channelId,
               }),
             },
-          ).catch(() => ({ text: "", pageIds: [] as string[], pageVersions: {} as Record<string, number>, held: false }))
-        : Promise.resolve({ text: "", pageIds: [] as string[], pageVersions: {} as Record<string, number>, held: false }),
+          ).catch(() => ({
+            text: "",
+            pageIds: [] as string[],
+            pageVersions: {} as Record<string, number>,
+            held: false,
+          }))
+        : Promise.resolve({
+            text: "",
+            pageIds: [] as string[],
+            pageVersions: {} as Record<string, number>,
+            held: false,
+          }),
       workerRun || stranger
         ? Promise.resolve({ text: "", itemIds: [] as string[] })
         : rulesForRun(db, run, agent).catch(() => ({ text: "", itemIds: [] as string[] })),

@@ -103,12 +103,12 @@ async function threadWithWork() {
   return { ask, stops, current: () => api.threads.get(ORG_ID, thread.id) };
 }
 
-  await act(async () => fireEvent.click(screen().getByRole("checkbox", { name: "Selecionar Deploy da sexta" })));
-  const bar = screen().getByRole("toolbar", { name: "Threads selecionadas" });
-  await act(async () => fireEvent.click(within(bar).getByRole("button", { name: /^Fechar/ })));
-  // Prototype v2 names the one thread still working (titleOne) in the confirmation.
-  const ask = screen().getByRole("dialog", { name: "Tem um agente trabalhando em “Deploy da sexta”" });
-  await act(async () => fireEvent.click(within(ask).getByRole("button", { name: "Deixar terminar e fechar" })));
+await act(async () => fireEvent.click(screen().getByRole("checkbox", { name: "Selecionar Deploy da sexta" })));
+const bar = screen().getByRole("toolbar", { name: "Threads selecionadas" });
+await act(async () => fireEvent.click(within(bar).getByRole("button", { name: /^Fechar/ })));
+// Prototype v2 names the one thread still working (titleOne) in the confirmation.
+const ask = screen().getByRole("dialog", { name: "Tem um agente trabalhando em “Deploy da sexta”" });
+await act(async () => fireEvent.click(within(ask).getByRole("button", { name: "Deixar terminar e fechar" })));
 test("Threads: closing one whose agent waits on an answer asks about its work first: Cancel leaves it open, and it can close with the work running", async () => {
   const { ask, stops, current } = await threadWithWork();
   const asked = await ask(/^Fechar/);

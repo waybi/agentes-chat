@@ -22,6 +22,7 @@ html[data-theme-switching] *::after {
 body {
   /* Radix writes `pointer-events: none` here behind an open menu, select or dialog, and every element on the page is
      restyled for it. Their own sheet takes those presses instead (`.ac-menu__scrim`, the dialog's backdrop). */
+  /* biome-ignore lint/complexity/noImportantStyles: prototype v2 dialog scrim must win over kit sheets */
   pointer-events: auto !important;
   margin: 0;
   font-family: var(--font-sans);

@@ -2898,7 +2898,8 @@ export function createToolGateway(deps: {
               ownerUserId: owner.ownerUserId,
               ownerRoleId: owner.ownerRoleId,
               expiresAt: new Date(
-                now().getTime() + (stranger && isOwnMail(tool) ? EMAIL_APPROVAL_TTL_MS : approvalTtlMs(tool.name, params, risky)),
+                now().getTime() +
+                  (stranger && isOwnMail(tool) ? EMAIL_APPROVAL_TTL_MS : approvalTtlMs(tool.name, params, risky)),
               ),
               approveAlways: remember,
               highRisk: risky,

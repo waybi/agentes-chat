@@ -118,9 +118,19 @@ export function storedExecutors(stored: schema.MachineExecutors | null | undefin
   if (!stored) return {};
   const { claude, codex, cursor, opencode, grok, antigravity, devin, pi, doubao, broken, detectedAt } = stored;
   return Object.fromEntries(
-    Object.entries({ claude, codex, cursor, opencode, grok, antigravity, devin, pi, doubao, broken, detectedAt }).filter(
-      ([, v]) => v !== undefined,
-    ),
+    Object.entries({
+      claude,
+      codex,
+      cursor,
+      opencode,
+      grok,
+      antigravity,
+      devin,
+      pi,
+      doubao,
+      broken,
+      detectedAt,
+    }).filter(([, v]) => v !== undefined),
   );
 }
 

@@ -44,7 +44,7 @@ function readOpenData(raw) {
 
 /** The address a new tab opens for a click: as the account the push is for, when it names one. */
 function asAccount(url, open) {
-  if (!open || !open.user) return url;
+  if (!open?.user) return url;
   return `${url}${url.includes("?") ? "&" : "?"}as=${encodeURIComponent(open.user)}`;
 }
 

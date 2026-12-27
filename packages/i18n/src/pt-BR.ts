@@ -1,5 +1,5 @@
-import { ptBRDoubao } from "./pt-BR-doubao";
 import type { LocaleStrings } from "./plurals";
+import { ptBRDoubao } from "./pt-BR-doubao";
 
 /**
  * Português do Brasil. English (`en.ts`) is the source: `test/locales.test.ts` checks this file holds every key,

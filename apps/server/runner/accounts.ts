@@ -2192,7 +2192,10 @@ export class AccountManager {
     // The CLI it signs in with, before anything is written or emptied: the runner may bring it itself (ADR 0228 §6), and
     // the server lets a computer without it sign in for that reason. A turn would bring it too, but needs an account
     // first. A key's sign-in runs no CLI.
-    if (!cliKey && (!provider || enterprise || kind === "antigravity" || kind === "devin" || kind === "pi" || kind === "doubao"))
+    if (
+      !cliKey &&
+      (!provider || enterprise || kind === "antigravity" || kind === "devin" || kind === "pi" || kind === "doubao")
+    )
       await this.opts.prepare?.(kind);
     // Asked again, since that can take minutes: a runner that is stopping, or another sign-in on this account that got
     // here first, must not have the folder emptied under it.
@@ -2362,8 +2365,8 @@ export class AccountManager {
                   : kind === "doubao"
                     ? toUrl(parseDoubaoLoginUrl(login.output, final))
                     : kind === "cursor"
-                    ? toUrl(parseCursorLoginUrl(login.output, final))
-                    : toUrl(parseClaudeLoginUrl(this.shown(login), final));
+                      ? toUrl(parseCursorLoginUrl(login.output, final))
+                      : toUrl(parseClaudeLoginUrl(this.shown(login), final));
       let done = false;
       const finish = (v: { url: string; userCode?: string } | null) => {
         if (done) return;

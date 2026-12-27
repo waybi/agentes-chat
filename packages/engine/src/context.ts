@@ -263,7 +263,9 @@ const HOW_YOU_WORK_RULES: readonly PromptRule[] = [
   {
     text: "- Internal changes you can undo need no permission. Do them and say what you did. Create or edit issues (status, priority, assignee, labels, due date), assign work, save lessons (corrections, preferences, rules, a fact about the company, how-tos), create or edit routines, add agents to channels, write the wiki when asked, rename or close threads. Each shows an Undo button under your reply. For unowned work you were asked about, don't just say someone must take it. Do it or assign it to yourself or an agent or person whose role fits.",
   },
-  { text: "- For lasting corrections from a person, fix the source now with propose_instruction_change (exact old text in replaces) or update_skill." },
+  {
+    text: "- For lasting corrections from a person, fix the source now with propose_instruction_change (exact old text in replaces) or update_skill.",
+  },
   { text: ASK_ONLY_LINE },
   {
     text: "- Never rule on what a provider's terms allow: link its own terms and leave the choice to the person.",
@@ -2549,14 +2551,28 @@ export async function buildRunContext(
     ...(teammatesNow && !isWidgetRun ? [{ turn: true, found: true, text: teammatesNow, teammates: listed }] : []),
     // Per turn and read whole, like memory: it changes between runs, and a live computer session keeps the
     // system prompt it started with.
-    ...(openTasks && !apart && !worker ? await openTasks.then((text) => (text ? [{ turn: true, found: true, text }] : [])) : []),
-    ...(sessionsHere && !worker ? await sessionsHere.then((text) => (text ? [{ turn: true, found: true, text }] : [])) : []),
+    ...(openTasks && !apart && !worker
+      ? await openTasks.then((text) => (text ? [{ turn: true, found: true, text }] : []))
+      : []),
+    ...(sessionsHere && !worker
+      ? await sessionsHere.then((text) => (text ? [{ turn: true, found: true, text }] : []))
+      : []),
     ...(works && !worker ? await works.then((text) => (text ? [{ turn: true, found: true, text }] : [])) : []),
-    ...(returns && !apart && !worker ? await returns.then((text) => (text ? [{ turn: true, found: true, text }] : [])) : []),
-    ...(heldElsewhere && !worker ? await heldElsewhere.then((text) => (text ? [{ turn: true, found: true, text }] : [])) : []),
-    ...(openRequests && !worker ? await openRequests.then((text) => (text ? [{ turn: true, found: true, text }] : [])) : []),
-    ...(waitingOnThem && !worker ? await waitingOnThem.then((text) => (text ? [{ turn: true, found: true, text }] : [])) : []),
-    ...(parkedHere && !worker ? await parkedHere.then((text) => (text ? [{ turn: true, found: true, text }] : [])) : []),
+    ...(returns && !apart && !worker
+      ? await returns.then((text) => (text ? [{ turn: true, found: true, text }] : []))
+      : []),
+    ...(heldElsewhere && !worker
+      ? await heldElsewhere.then((text) => (text ? [{ turn: true, found: true, text }] : []))
+      : []),
+    ...(openRequests && !worker
+      ? await openRequests.then((text) => (text ? [{ turn: true, found: true, text }] : []))
+      : []),
+    ...(waitingOnThem && !worker
+      ? await waitingOnThem.then((text) => (text ? [{ turn: true, found: true, text }] : []))
+      : []),
+    ...(parkedHere && !worker
+      ? await parkedHere.then((text) => (text ? [{ turn: true, found: true, text }] : []))
+      : []),
     ...(handOffs
       ? await handOffs.then((rows) => {
           const text = rows && handOffsBlock(rows, zone, new Date(), personal);

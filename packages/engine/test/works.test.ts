@@ -9,7 +9,6 @@ import {
   addRunStep,
   answerQuestion,
   autoMovedText,
-  type CardDelegate,
   bridgeToolsFor,
   cancelRun,
   checkInWork,
@@ -1486,7 +1485,6 @@ test("post_update names a work nothing could name, and its own thread; a named w
   const [kept] = await f.db.select().from(schema.agentWorks).where(eq(schema.agentWorks.id, named.work.id));
   expect(kept?.title).toBe("Relatório de churn");
 });
-
 
 test("a progress note too long is cut, and the tool says so", async () => {
   const length = WORK_LIMITS.noteMax + 10;

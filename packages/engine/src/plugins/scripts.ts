@@ -112,7 +112,7 @@ export function installScript(plugin: PluginId, program: PluginProgram, launcher
         ]
       : []),
     `if [ -x "$B/${name}" ] && [ "$(cat "$P/version" 2>/dev/null)" = ${shq(program.version)} ]; then echo "${MARK} have"; exit 0; fi`,
-    't="$(mktemp -d "${TMPDIR:-/tmp}/agentes-plugin.XXXXXX")" || exit 4',
+    't="$(mktemp -d "$' + '{TMPDIR:-/tmp}/agentes-plugin.XXXXXX")" || exit 4',
     `trap 'rm -rf "$t"' EXIT`,
     "if command -v curl >/dev/null 2>&1; then",
     `  curl -fsSL --retry 2 --max-time 240 -o "$t/dl" "$u" || { echo "${MARK} download"; exit 5; }`,

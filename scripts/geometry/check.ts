@@ -60,16 +60,6 @@ export function lasting(found: Finding[], taller: Finding[], width: number) {
   return found.filter((f) => f.rule !== "sliver" || stays.has(keyOf(f, width)));
 }
 
-/** A `good-…` twin is flagged only when the finding's own element (`el`) is it; a shared `box` panel doesn't count. */
-export function flagsElement(found: Finding[], rule: string, cls: string) {
-  return found.some((f) => f.rule === rule && f.el.split(/[.\s]/).includes(cls));
-}
-
-/** A `bad-…` fixture is caught when a finding names it as its element, its box or its place. */
-export function catchesFixture(found: Finding[], rule: string, cls: string) {
-  return found.some((f) => f.rule === rule && `${f.el} ${f.box ?? ""} ${f.at ?? ""}`.split(/[.\s]/).includes(cls));
-}
-
 /** Offenders the baseline doesn't know, and baseline entries nothing hit any more. */
 export function compare(found: Iterable<string>, baseline: string[]) {
   const now = new Set(found);
@@ -351,46 +341,7 @@ export async function launch(bin: string, profile: string, touch = false, wholeF
   /** A DevTools event, from any tab, with the tab's session (`shifts.ts` counts each tab's requests in flight). */
   const on = (method: string, fn: (params: Record<string, unknown>, sessionId?: string) => void) =>
     listeners.set(method, [...(listeners.get(method) ?? []), fn]);
-  let closed = false;
-  const close = (signal = 9) => {
-    if (closed) return;
-    closed = true;
-    liveBrowsers.delete(close);
-    try {
-      ws.close();
-    } catch {}
-    void reader.cancel().catch(() => {});
-    try {
-      chrome.kill(signal);
-    } catch {}
-  };
-  liveBrowsers.add(close);
-  ensureBrowserExitHooks();
-  return { send, on, close };
-}
-
-/**
- * Headless Chrome must not outlive the script that started it. A caller that exits, crashes or is interrupted
- * without calling `close()` used to leave the browser (and its temp profile) running as an orphan — which also
- * keeps LaunchServices from opening the normal Chrome app. These hooks close anything still open on the way out.
- */
-const liveBrowsers = new Set<(signal?: number) => void>();
-let exitHooksInstalled = false;
-function ensureBrowserExitHooks() {
-  if (exitHooksInstalled) return;
-  exitHooksInstalled = true;
-  process.once("exit", () => {
-    for (const close of [...liveBrowsers]) close();
-  });
-  for (const [signal, code] of [
-    ["SIGINT", 130],
-    ["SIGTERM", 143],
-  ] as const) {
-    process.once(signal, () => {
-      for (const close of [...liveBrowsers]) close();
-      process.exit(code);
-    });
-  }
+  return { send, on, stderr: () => log.trim(), close: (signal?: number) => chrome.kill(signal), exited: chrome.exited };
 }
 
 type Send = Awaited<ReturnType<typeof launch>>["send"];
@@ -595,11 +546,13 @@ async function selfTest(tab: Tab, reverse: Tab) {
     await Promise.all([tab.resize(width), reverse.resize(width)]);
     // The two orders first: `findingsAt` may leave the tab taller than its twin.
     const found = [...(await orderFindings(tab, reverse)), ...(await findingsAt(tab, width))];
+    const hit = (rule: string, cls: string) =>
+      found.some((f) => f.rule === rule && `${f.el} ${f.box ?? ""} ${f.at ?? ""}`.split(/[.\s]/).includes(cls));
     const here = (r: string) => (width >= 640 ? !PHONE_ONLY.includes(r) : !DESKTOP_ONLY.includes(r));
     for (const rule of SELF_TESTED.filter(here)) {
       for (const cls of twins.filter((c) => c.replace(/^(bad|good)-|--.*$/g, "") === rule)) {
-        if (cls.startsWith("bad-") && !catchesFixture(found, rule, cls)) wrong.push(`${rule}@${width} missed ${cls}`);
-        if (cls.startsWith("good-") && flagsElement(found, rule, cls)) wrong.push(`${rule}@${width} flagged ${cls}`);
+        if (cls.startsWith("bad-") && !hit(rule, cls)) wrong.push(`${rule}@${width} missed ${cls}`);
+        if (cls.startsWith("good-") && hit(rule, cls)) wrong.push(`${rule}@${width} flagged ${cls}`);
       }
     }
   }

@@ -17,7 +17,16 @@ import { isOfflineNotice } from "./outages";
  */
 
 /** The brains a computer runs. */
-export type ComputerBrain = "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "doubao";
+export type ComputerBrain =
+  | "claude_code"
+  | "codex"
+  | "cursor"
+  | "opencode"
+  | "grok"
+  | "antigravity"
+  | "devin"
+  | "pi"
+  | "doubao";
 
 export interface OutageAgentLike {
   agentId: string;

@@ -1602,7 +1602,7 @@ html:not([data-pointer]) .wiki-link:focus-visible {
 }
 .digest-pane[data-floating] {
   position: fixed;
-  inset: 0 0 0 auto;
+  inset: var(--window-top) 0 0 auto;
   z-index: 60;
   flex: none;
   width: min(560px, 92vw);

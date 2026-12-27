@@ -59,8 +59,7 @@ export interface DoubaoBrainTurnRequest {
 /** Where our session → Doubao session ids live in the runner home. */
 export const doubaoChatsFile = (runnerHome: string) => path.join(runnerHome, "brain", "doubao-chats.json");
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** The permission mode the CLI takes: `work` may act without asking; `plan` and `chat` ask first. */
 export const doubaoPermissionMode = (mode?: string): "always_allow" | "ask_always" =>

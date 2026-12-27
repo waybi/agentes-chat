@@ -3113,7 +3113,17 @@ export interface TaskStart {
 }
 
 /** The coding CLIs `hello.executors` reports. */
-export const CLI_NAMES = ["claude", "codex", "cursor", "opencode", "grok", "antigravity", "devin", "pi", "doubao"] as const;
+export const CLI_NAMES = [
+  "claude",
+  "codex",
+  "cursor",
+  "opencode",
+  "grok",
+  "antigravity",
+  "devin",
+  "pi",
+  "doubao",
+] as const;
 export type CliName = (typeof CLI_NAMES)[number];
 
 /**
@@ -3516,16 +3526,7 @@ export interface BrainTurnRequest {
    * (`GROK_PROTOCOL`); `antigravity`: 44 (`ANTIGRAVITY_PROTOCOL`); `devin`: 89 (`DEVIN_PROTOCOL`); `pi`: 101
    * (`PI_PROTOCOL`); `doubao`: 114 (`DOUBAO_PROTOCOL`).
    */
-  kind:
-    | "claude_code"
-    | "codex"
-    | "cursor"
-    | "opencode"
-    | "grok"
-    | "antigravity"
-    | "devin"
-    | "pi"
-    | "doubao";
+  kind: "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "doubao";
   /** The executor's session (a UUID, stable per thread); `resume`: the server knows it ran before (a hint). */
   session: { id: string; resume: boolean };
   /** Relative to the agent's folder ("" = the folder). */

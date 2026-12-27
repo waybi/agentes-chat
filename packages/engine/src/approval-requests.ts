@@ -1,7 +1,7 @@
 import { and, asc, eq, gt, inArray, schema, sql } from "@agenteschat/db";
 import { recordAgentActions } from "./agent-actions";
-import { type ApprovalInventoryOptions, createListPendingApprovalsTool } from "./approval-inventory";
 import { FOR_YOU_ALONE } from "./agent-mail/prompt";
+import { type ApprovalInventoryOptions, createListPendingApprovalsTool } from "./approval-inventory";
 import { decidesAgentApprovals } from "./approval-rules";
 import { approverIds, deciderName, namesLabel, namesOf } from "./approvals";
 import { agentOwnerIds } from "./audience";

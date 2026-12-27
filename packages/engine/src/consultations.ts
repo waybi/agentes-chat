@@ -3203,7 +3203,9 @@ function stuckOn(
     return hung(
       "it stayed at its plan's or budget's limit",
       "waited_plan",
-      pause ? Math.min(after, Number.isFinite(reset) ? CONSULTATION_PLAN_RESET_MAX_WAIT_MS : CONSULTATION_KNOWN_WAIT_MS) : after,
+      pause
+        ? Math.min(after, Number.isFinite(reset) ? CONSULTATION_PLAN_RESET_MAX_WAIT_MS : CONSULTATION_KNOWN_WAIT_MS)
+        : after,
     );
   }
   return hung("its computer stayed away", "waited_computer");

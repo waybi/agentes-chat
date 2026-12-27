@@ -154,10 +154,7 @@ export interface MachineExecutors {
   doubao?: { version: string; loggedIn?: boolean; models?: { id: string; label?: string; efforts?: string[] }[] };
   /** A CLI that is there and can't start (`--version` keeps failing), with its own error line; `git_missing`: see `CLI_GIT_MISSING`. */
   broken?: Partial<
-    Record<
-      "claude" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "doubao",
-      string
-    >
+    Record<"claude" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "doubao", string>
   >;
   /** `hello.browser` (ADR 0040): whether the agent browser can run there; absent = not reported. */
   browser?: {
@@ -201,16 +198,7 @@ export interface MachineExecutors {
     )[];
     fetch?: Partial<
       Record<
-        | "claude"
-        | "codex"
-        | "cursor"
-        | "opencode"
-        | "grok"
-        | "antigravity"
-        | "devin"
-        | "pi"
-        | "doubao"
-        | "git",
+        "claude" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "doubao" | "git",
         | { state: "fetching"; version: string; done: number; total: number | null }
         | { state: "ready"; version: string }
         | {

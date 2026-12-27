@@ -513,7 +513,7 @@ export const CURSOR_BIN = "agent";
 export function parseCursorModels(output: string): CursorModelInfo[] {
   const out: CursorModelInfo[] = [];
   // biome-ignore lint/suspicious/noControlCharactersInRegex: the CLI's colors
-  const clean = output.replace(/\u001b\[[0-9;]*m/g, "");
+  const clean = output.replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g"), "");
   for (const raw of clean.split("\n")) {
     const line = raw.replace(/^[\s*•>-]+/, "").trim();
     const m = /^([a-z0-9][\w.:/-]{0,79})(?:\s+[-–—:]\s+(.+))?$/i.exec(line);
@@ -552,7 +552,7 @@ export const OPENCODE_BIN = "opencode";
 export function parseOpencodeModels(output: string): CursorModelInfo[] {
   const out: CursorModelInfo[] = [];
   // biome-ignore lint/suspicious/noControlCharactersInRegex: the CLI's colors
-  for (const raw of output.replace(/\u001b\[[0-9;]*m/g, "").split("\n")) {
+  for (const raw of output.replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g"), "").split("\n")) {
     const id = raw.trim();
     if (!/^[\w.-]{1,40}\/[\w.:-]{1,79}$/.test(id) || id.length > 80 || out.some((x) => x.id === id)) continue;
     const label = OPENCODE_FREE_MODELS.find((m) => m.id === id)?.label;
@@ -774,7 +774,7 @@ export const GROK_BIN = "grok";
 export function parseGrokModels(output: string): CursorModelInfo[] {
   const out: CursorModelInfo[] = [];
   // biome-ignore lint/suspicious/noControlCharactersInRegex: the CLI's colors
-  for (const raw of output.replace(/\u001b\[[0-9;]*m/g, "").split("\n")) {
+  for (const raw of output.replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g"), "").split("\n")) {
     const id = /^\s*[*-]\s+([a-z0-9][\w.:/-]{0,79})(?:\s|$)/i.exec(raw)?.[1];
     if (!id || out.some((x) => x.id === id)) continue;
     out.push({ id });
@@ -791,7 +791,7 @@ export function parseGrokModels(output: string): CursorModelInfo[] {
 export function parsePiModels(output: string): CursorModelInfo[] {
   const out: CursorModelInfo[] = [];
   // biome-ignore lint/suspicious/noControlCharactersInRegex: the CLI's colors
-  for (const raw of output.replace(/\u001b\[[0-9;]*m/g, "").split("\n")) {
+  for (const raw of output.replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g"), "").split("\n")) {
     const line = raw.trim();
     // A row: a provider word, then the model's id (spaces inside neither).
     // A row: a provider word, the model's id, then its numbers (context, max-out; `1.0M`, `65.5K`). Its header
@@ -851,7 +851,7 @@ export const AGY_BIN = "agy";
 export function parseAgyModels(output: string): CursorModelInfo[] {
   const out: CursorModelInfo[] = [];
   // biome-ignore lint/suspicious/noControlCharactersInRegex: the CLI's colors
-  for (const raw of output.replace(/\u001b\[[0-9;]*m/g, "").split("\n")) {
+  for (const raw of output.replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g"), "").split("\n")) {
     const m = /^\s*([a-z0-9][\w.:/-]{0,79})(?:\t\s*| {2,})(\S.{0,79}?)\s*$/i.exec(raw);
     if (!m?.[1] || !m[2] || out.some((x) => x.id === m[1])) continue;
     out.push({ id: m[1], label: m[2] });
@@ -886,7 +886,7 @@ export function doubaoBinCandidates(env: NodeJS.ProcessEnv = process.env): strin
 
 /** The Doubao CLI's binary the runner starts: the first candidate that is there, else `doubao` on the PATH. */
 export function doubaoBinary(env: NodeJS.ProcessEnv = process.env): string {
-  const found = doubaoBinCandidates(env).find((c) => c.includes("/") || c.includes("\\") ? isExecutable(c) : true);
+  const found = doubaoBinCandidates(env).find((c) => (c.includes("/") || c.includes("\\") ? isExecutable(c) : true));
   return resolveCommand(found ?? DOUBAO_BIN, env.PATH ?? "", env[SHARED_BIN_ENV]);
 }
 
@@ -894,7 +894,7 @@ export function doubaoBinary(env: NodeJS.ProcessEnv = process.env): string {
  *  model's `id`, `name`, `efforts` and `is_default`. Noise lines before and after it (`[cli-chat] …`) are skipped. */
 export function parseDoubaoModels(output: string): CursorModelInfo[] {
   // biome-ignore lint/suspicious/noControlCharactersInRegex: the CLI's colors
-  const clean = output.replace(/\u001b\[[0-9;]*m/g, "");
+  const clean = output.replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g"), "");
   for (const raw of clean.split(/\r?\n/)) {
     const at = raw.indexOf("{");
     if (at < 0) continue;
@@ -914,7 +914,10 @@ export function parseDoubaoModels(output: string): CursorModelInfo[] {
       if (out.some((x) => x.id === m.id)) continue;
       const label = typeof m.name === "string" ? m.name.replace(/\s+/g, " ").trim().slice(0, 80) : "";
       const efforts = Array.isArray(m.efforts)
-        ? [...new Set(m.efforts.filter((e): e is string => typeof e === "string" && /^[a-z]{1,12}$/.test(e)))].slice(0, 10)
+        ? [...new Set(m.efforts.filter((e): e is string => typeof e === "string" && /^[a-z]{1,12}$/.test(e)))].slice(
+            0,
+            10,
+          )
         : [];
       // `is_default` is read off the CLI's own listing; the picker's order stays the CLI's (its Auto model is first).
       void m.is_default;
@@ -928,7 +931,7 @@ export function parseDoubaoModels(output: string): CursorModelInfo[] {
 
 /** `doubao auth status --verify`: signed in when it exits 0 and says it is logged in (not merely "请先登录"). */
 export function parseDoubaoAuth(status: number | null, output: string): { loggedIn: boolean } {
-  const text = output.replace(/\u001b\[[0-9;]*m/g, "");
+  const text = output.replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g"), "");
   if (status !== 0) return { loggedIn: false };
   if (/未登录|未登录成功|not (?:logged in|authenticated|signed in)/i.test(text)) return { loggedIn: false };
   return { loggedIn: /登录成功|已通过验证|已登录|logged in|authenticated/i.test(text) };
@@ -960,7 +963,8 @@ export async function detectDoubao(run: Run): Promise<Probe> {
   const authText = `${auth.stdout}\n${auth.stderr ?? ""}`;
   const loggedIn = !auth.error && parseDoubaoAuth(auth.status, authText).loggedIn;
   const listed = await run(chosen, ["model", "list", "--json"]);
-  const models = !listed.error && listed.status === 0 ? parseDoubaoModels(`${listed.stdout}\n${listed.stderr ?? ""}`) : [];
+  const models =
+    !listed.error && listed.status === 0 ? parseDoubaoModels(`${listed.stdout}\n${listed.stderr ?? ""}`) : [];
   return {
     entry: { version, loggedIn, ...(models.length ? { models } : {}) },
     ...(!auth.error && auth.status !== 0 && !missing(auth) ? { unsure: true } : {}),

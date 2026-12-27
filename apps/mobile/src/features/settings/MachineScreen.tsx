@@ -25,7 +25,6 @@ import { maintenanceDetails, maintenanceOf, maintenanceShort } from "@agentescha
 import {
   computerLine,
   doctorShown,
-  mayChangeTasks,
   offlineCauseText,
   processorText,
   RUNNER_DOCTOR_COMMAND,

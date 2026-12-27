@@ -465,7 +465,7 @@ export function Markdown({
     );
   };
   /** A list's items from `from` to `to` at `depth`, each with the deeper ones after it nested inside it. */
-  const items = (b: Extract<MdBlock, { type: "list" }>, k: string, from: number, to: number, depth: number) => {
+  const _items = (b: Extract<MdBlock, { type: "list" }>, k: string, from: number, to: number, depth: number) => {
     const level = (j: number) => b.nest?.[j]?.level ?? 0;
     const out: ReactNode[] = [];
     for (let j = from; j < to; ) {
@@ -483,7 +483,7 @@ export function Markdown({
               start={start}
               style={message && start !== undefined ? { counterReset: `md-ol ${start - 1}` } : undefined}
             >
-              {items(b, k, sub, last, depth + 1)}
+              {_items(b, k, sub, last, depth + 1)}
             </L>
           );
         }),

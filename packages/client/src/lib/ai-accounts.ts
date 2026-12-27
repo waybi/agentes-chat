@@ -15,8 +15,8 @@ import type {
 } from "../api/types";
 import { firstName, joinNames, NAMES_SHOWN, namesText, whenAt } from "./format";
 import { isPlanId, loginPerAgent, planName, withPlan } from "./plans";
-import { isRightHand } from "./right-hand";
 import { shownKeys } from "./providers";
+import { isRightHand } from "./right-hand";
 
 /** One account as a row shows it: its logins, one per agent where its plan allows it (`LOGIN_PER_AGENT`). */
 export interface PlanAccount<A extends MachineAccount> {

@@ -25,12 +25,15 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
-import { sql } from "drizzle-orm";
-import { type Database, createDatabase, pgliteFolder, pgliteUrl, rowsOf } from "@agenteschat/db";
+import { createDatabase, type Database, pgliteFolder, pgliteUrl, rowsOf, sql } from "../packages/db/src/index";
 
 /** The legacy local migration, byte for byte (git 68d35ab6a1:packages/db/migrations/0470_agent_context_mode.sql). */
-export const LEGACY_0470_SQL = `ALTER TABLE "agents" ADD COLUMN "context_mode" text DEFAULT 'full' NOT NULL;\n`;
+/** The legacy file had no trailing newline (76 bytes, 68d35ab6a1:packages/db/migrations/0470_agent_context_mode.sql). */
+export const LEGACY_0470_SQL = `ALTER TABLE "agents" ADD COLUMN "context_mode" text DEFAULT 'full' NOT NULL;`;
 export const LEGACY_0470_HASH = createHash("sha256").update(LEGACY_0470_SQL).digest("hex");
+if (LEGACY_0470_HASH !== "10fd3b511f28ea6a30081d8925a544f7aad5158fb9cf5e23f3b58f151b5b43de") {
+  throw new Error("reconcile-local-0470: legacy SQL hash mismatch with the 68d35ab6a1 file");
+}
 export const LEGACY_0470_CREATED_AT = 1798299956913;
 
 export interface MigrationRecord {
@@ -62,7 +65,9 @@ export function decide(records: MigrationRecord[]): ReconcileDecision {
 type Row = { id: number | string; hash: string; created_at: string | number };
 
 async function readRecords(db: Database): Promise<MigrationRecord[]> {
-  const exists = rowsOf<{ t: string | null }>(await db.execute(sql`select to_regclass('drizzle.__drizzle_migrations') as t`));
+  const exists = rowsOf<{ t: string | null }>(
+    await db.execute(sql`select to_regclass('drizzle.__drizzle_migrations') as t`),
+  );
   if (!exists[0]?.t) return [];
   const rows = rowsOf<Row>(
     await db.execute(sql`select id, hash, created_at from drizzle.__drizzle_migrations order by created_at, id`),
@@ -130,7 +135,9 @@ async function main() {
     console.error(`reconcile-local-0470: PGlite folder does not exist: ${folder}`);
     process.exit(1);
   }
-  console.log(`reconcile-local-0470: mode=${args.mode} target=${folder ? `PGlite ${folder}` : "Postgres (URL hidden)"}`);
+  console.log(
+    `reconcile-local-0470: mode=${args.mode} target=${folder ? `PGlite ${folder}` : "Postgres (URL hidden)"}`,
+  );
   console.log(`legacy 0470 hash expected: ${LEGACY_0470_HASH} @ ${LEGACY_0470_CREATED_AT}`);
 
   const handle = createDatabase({ url, poolMax: 1, applicationName: "reconcile-local-0470" });
@@ -143,7 +150,9 @@ async function main() {
       return;
     }
     if (args.mode === "dry-run") {
-      console.log(`dry-run: would delete legacy 0470 record id=${decision.record.id} only (agents.context_mode untouched)`);
+      console.log(
+        `dry-run: would delete legacy 0470 record id=${decision.record.id} only (agents.context_mode untouched)`,
+      );
       return;
     }
     const target = decision.record;

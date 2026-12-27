@@ -93,7 +93,9 @@ test("command line: stream-json with the prompt on stdin, the resume, model, eff
 });
 
 test("Doubao's result object is flattened to the text the stream parser reads; other lines pass unchanged", () => {
-  const flat = JSON.parse(doubaoResultLine(JSON.stringify({ type: "result", result: { type: "text", content: "Hi" } })));
+  const flat = JSON.parse(
+    doubaoResultLine(JSON.stringify({ type: "result", result: { type: "text", content: "Hi" } })),
+  );
   expect(flat).toEqual({ type: "result", result: "Hi" });
   const blocks = JSON.parse(
     doubaoResultLine(
@@ -121,40 +123,44 @@ test("a turn that went wrong: the plan's quota, a refused sign-in, anything else
 
 // ── A turn, through the fake CLI ───────────────────────────────────────────────
 
-test.skipIf(!posix)("a turn reads the stream-json assistant text and session id, and the next turn resumes it", async () => {
-  const root = tempDir("brain-doubao-");
-  dirs.push(root);
-  const { bin, log } = fakeDoubao(root);
-  const ws = path.join(root, "ws");
-  mkdirSync(ws, { recursive: true });
-  const chats = new CodexThreads(doubaoChatsFile(path.join(root, "runner")));
-  const run = async (resume: boolean, prompt: string) => {
-    const events: CodexBrainEvent[] = [];
-    await runDoubaoTurn(
-      { runId: RUN, sessionId: SESSION, resume, cwd: ws, prompt, mode: "work" },
-      { chats, emit: (e) => events.push(e), signal: new AbortController().signal, bin },
-    );
-    return events;
-  };
+test.skipIf(!posix)(
+  "a turn reads the stream-json assistant text and session id, and the next turn resumes it",
+  async () => {
+    const root = tempDir("brain-doubao-");
+    dirs.push(root);
+    const { bin, log } = fakeDoubao(root);
+    const ws = path.join(root, "ws");
+    mkdirSync(ws, { recursive: true });
+    const chats = new CodexThreads(doubaoChatsFile(path.join(root, "runner")));
+    const run = async (resume: boolean, prompt: string) => {
+      const events: CodexBrainEvent[] = [];
+      await runDoubaoTurn(
+        { runId: RUN, sessionId: SESSION, resume, cwd: ws, prompt, mode: "work" },
+        { chats, emit: (e) => events.push(e), signal: new AbortController().signal, bin },
+      );
+      return events;
+    };
 
-  const first = await run(false, "hello");
-  expect(first.filter((e) => e.type === "text_delta").map((e) => e.text)).toEqual(["Doubao says: hello"]);
-  expect(first.at(-1)).toMatchObject({
-    type: "done",
-    text: "Doubao says: hello",
-    session: { id: "db-0001" },
-  });
-  expect(chats.get(SESSION)).toBe("db-0001");
-  expect(starts(log)[0]?.argv).toContain("-C");
-  const firstArgv = starts(log)[0]?.argv ?? [];
-  expect(firstArgv[firstArgv.indexOf("-C") + 1]).toBe(ws);
-  expect(starts(log)[0]?.prompt).toBe("hello");
+    const first = await run(false, "hello");
+    expect(first.filter((e) => e.type === "text_delta").map((e) => e.text)).toEqual(["Doubao says: hello"]);
+    expect(first.at(-1)).toMatchObject({
+      type: "done",
+      text: "Doubao says: hello",
+      session: { id: "db-0001" },
+    });
+    expect(chats.get(SESSION)).toBe("db-0001");
+    expect(starts(log)[0]?.argv).toContain("-C");
+    const firstArgv = starts(log)[0]?.argv ?? [];
+    expect(firstArgv[firstArgv.indexOf("-C") + 1]).toBe(ws);
+    expect(starts(log)[0]?.prompt).toBe("hello");
 
-  const second = await run(true, "again");
-  expect(second.at(-1)).toMatchObject({ type: "done", text: "Doubao says: again", session: { id: "db-0001" } });
-  const argv = starts(log)[1]?.argv ?? [];
-  expect(argv.slice(argv.indexOf("--resume"), argv.indexOf("--resume") + 2)).toEqual(["--resume", "db-0001"]);
-}, 20_000);
+    const second = await run(true, "again");
+    expect(second.at(-1)).toMatchObject({ type: "done", text: "Doubao says: again", session: { id: "db-0001" } });
+    const argv = starts(log)[1]?.argv ?? [];
+    expect(argv.slice(argv.indexOf("--resume"), argv.indexOf("--resume") + 2)).toEqual(["--resume", "db-0001"]);
+  },
+  20_000,
+);
 
 test.skipIf(!posix)(
   "brain.turn persists the session in doubao-chats.json, passes --resume on the next turn, and serializes concurrent turns",
@@ -186,9 +192,20 @@ test.skipIf(!posix)(
     };
 
     // Two concurrent turns of different sessions: one runs after the other, never overlapping.
-    const [a, b] = await Promise.all([ask(SESSION, false, "one SLOW"), ask(SESSION.replace(/d1$/, "d2"), false, "two")]);
-    expect(a.at(-1)).toMatchObject({ type: "done", text: "Doubao says: You are Doubao. one SLOW", session: { id: "db-0001" } });
-    expect(b.at(-1)).toMatchObject({ type: "done", text: "Doubao says: You are Doubao. two", session: { id: "db-0002" } });
+    const [a, b] = await Promise.all([
+      ask(SESSION, false, "one SLOW"),
+      ask(SESSION.replace(/d1$/, "d2"), false, "two"),
+    ]);
+    expect(a.at(-1)).toMatchObject({
+      type: "done",
+      text: "Doubao says: You are Doubao. one SLOW",
+      session: { id: "db-0001" },
+    });
+    expect(b.at(-1)).toMatchObject({
+      type: "done",
+      text: "Doubao says: You are Doubao. two",
+      session: { id: "db-0002" },
+    });
     expect(logOf(log).map((l) => l.phase)).toEqual(["start", "end", "start", "end"]);
 
     // Persisted on disk: the runner's own session id -> the CLI's session id.

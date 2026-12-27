@@ -367,7 +367,7 @@ function SupplierRow({
                   {detailed.products.map((product, index) => (
                     <li key={product.id ?? product.noonSku ?? index}>
                       {product.id && onOpenProduct ? (
-                        <Button variant="link" size="sm" onClick={() => onOpenProduct(product.id!)}>
+                        <Button variant="link" size="sm" onClick={() => onOpenProduct(product.id as string)}>
                           {product.noonSku ?? "—"} · {product.title ?? "查看详情"}
                         </Button>
                       ) : (

@@ -429,10 +429,7 @@ describe("run-prune", () => {
 
   test("pruneOldRunTranscripts slims old machine_mcp_calls rows without deleting them and respects dryRun/0", async () => {
     f = await setup();
-    const [machine] = await f.db
-      .insert(schema.machines)
-      .values({ orgId: f.org.id, name: "mac-1" })
-      .returning();
+    const [machine] = await f.db.insert(schema.machines).values({ orgId: f.org.id, name: "mac-1" }).returning();
     if (!machine) throw new Error("machine seed failed");
 
     const oldAt = new Date(FIXED_NOW.getTime() - 10 * DAY_MS);
@@ -556,10 +553,7 @@ describe("run-prune", () => {
     expect(stringChunks.some((s) => s.includes("S".repeat(1000)))).toBe(false);
     expect(stringChunks.join("")).not.toContain("S".repeat(1000));
 
-    await f.db
-      .update(schema.agentRuns)
-      .set({ transcript: keepSql })
-      .where(eq(schema.agentRuns.id, run.id));
+    await f.db.update(schema.agentRuns).set({ transcript: keepSql }).where(eq(schema.agentRuns.id, run.id));
 
     const [row] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, run.id));
     const saved = row?.transcript as Record<string, unknown>;

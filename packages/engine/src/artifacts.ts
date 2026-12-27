@@ -2789,7 +2789,7 @@ export async function mediaFileOf(
 ): Promise<{ artifact: ArtifactRow; kind: MediaKind; version: number; contentType: string } | null> {
   if (!UUID.test(fileId) || !UUID.test(orgId)) return null;
   const a = await readable(deps, actor, orgId, fileId).catch(() => null);
-  if (!a || a.kind !== "file" || a.deletedAt) return null;
+  if (a?.kind !== "file" || a.deletedAt) return null;
   const v = await versionRow(deps.db, a).catch(() => null);
   const kind = mediaOfType(v?.contentType);
   return v && kind ? { artifact: a, kind, version: v.version, contentType: v.contentType } : null;

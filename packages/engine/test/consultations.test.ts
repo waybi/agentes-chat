@@ -1564,9 +1564,7 @@ describe("ask_agent", () => {
     expect(await sweepAt(new Date(now + CONSULTATION_KNOWN_WAIT_MS - CONSULTATION_TTL_MS))).toBe(0);
     expect((await consultations())[0]?.status).toBe("open");
     expect(await sweepAt(new Date(now + CONSULTATION_KNOWN_WAIT_MS + CONSULTATION_TTL_MS))).toBe(1);
-    expect((await consultations())[0]?.answer).toContain(
-      "it stayed in line for room on its computer for over 2 hours",
-    );
+    expect((await consultations())[0]?.answer).toContain("it stayed in line for room on its computer for over 2 hours");
   });
 
   test("non-home consult_reply notice truncates injected answer body to <= 2,000 chars while keeping refs", () => {

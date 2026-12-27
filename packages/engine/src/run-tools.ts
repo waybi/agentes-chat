@@ -568,7 +568,9 @@ async function recordBridgeEffects(
 
 /** Lightweight SHA-256 fingerprint of a transcript's `system` blocks to skip redundant writes when unchanged. */
 export function systemBlocksFingerprint(system: unknown): string {
-  return createHash("sha256").update(pgSafeStringify(system ?? null)).digest("hex");
+  return createHash("sha256")
+    .update(pgSafeStringify(system ?? null))
+    .digest("hex");
 }
 
 /**

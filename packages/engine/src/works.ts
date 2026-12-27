@@ -22,7 +22,7 @@ import { linkRunActions, publishMessageActions } from "./agent-actions";
 import { notifiedIds } from "./approvals";
 import { type AuthorityRun, runAuthority, samePrincipal, sentViaApp } from "./authority";
 import { callOfRun } from "./calls/tools";
-import { CONFIDENTIAL_STUB, confidentialThreadSql, isConfidential, threadIsConfidential } from "./confidential";
+import { confidentialThreadSql, threadIsConfidential } from "./confidential";
 import { answersHandOffs, consultationOrigin, settleHandedWorkTrace } from "./consultations";
 import { getChannelCached } from "./context";
 import { type ContextDeps, judgeOf } from "./context/summaries";

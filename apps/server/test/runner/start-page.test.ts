@@ -131,7 +131,7 @@ test("the start page's folder: this user's and closed to others; on Windows the 
 });
 
 test("the start page is written into a blank tab, so no address of this computer shows, and never over a site", () => {
-  const html = startPageHtml({ name: "Ada \u2028 `${1}`", handle: "ada" });
+  const html = startPageHtml({ name: "Ada \u2028 $" + "{1}`", handle: "ada" });
   const shownOn = (href: string) => {
     const wrote: string[] = [];
     const document = { open: () => {}, write: (text: string) => wrote.push(text), close: () => {} };

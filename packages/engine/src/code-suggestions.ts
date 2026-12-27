@@ -1,7 +1,7 @@
 import type { PubSub } from "@agenteschat/adapters";
 import { and, type Database, eq, schema, sql } from "@agenteschat/db";
 import { requireChannelAccess } from "./channels";
-import { type CodeSessionDeps, type CodeSessionView, createCodeSession } from "./code-sessions";
+import { type CodeSessionView, createCodeSession } from "./code-sessions";
 import { publishDelivery } from "./delivery";
 import { ConflictError, ForbiddenError, NotFoundError } from "./errors";
 import { publishChannelEvent } from "./events";

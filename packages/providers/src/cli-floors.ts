@@ -10,16 +10,7 @@ import { cliVersionOf } from "./plans";
  * beside it; `blocked` lists versions with a known problem for agentes.chat, each with its reason. A CLI with neither
  * runs at any version its runner reports.
  */
-export type FloorCli =
-  | "claude"
-  | "codex"
-  | "cursor"
-  | "opencode"
-  | "grok"
-  | "antigravity"
-  | "devin"
-  | "pi"
-  | "doubao";
+export type FloorCli = "claude" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "doubao";
 
 export interface CliFloor {
   /** The oldest version turns run on (`1.2.3`). */

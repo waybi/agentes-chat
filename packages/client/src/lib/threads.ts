@@ -174,8 +174,7 @@ function conciseExcerptTitle(text: string, max = 56): string {
  * says that the first message was deleted, in the reader's language (the server says it in English).
  */
 export const threadTitle = (
-  t: Pick<ThreadInfo, "title" | "rootText" | "rootDeleted"> &
-    Partial<Pick<ThreadInfo, "lastMessage" | "replyCount">>,
+  t: Pick<ThreadInfo, "title" | "rootText" | "rootDeleted"> & Partial<Pick<ThreadInfo, "lastMessage" | "replyCount">>,
   nameOf?: (handle: string) => string | null | undefined,
   gone?: string,
 ) => {

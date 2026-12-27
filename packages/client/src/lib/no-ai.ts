@@ -474,7 +474,17 @@ export const aiStateOf = (status: AiStatus | undefined, agentId: string): AiStat
  * A plan a person signs in with, on the agent's computer: Claude's, ChatGPT's, Cursor's (a sign-in or its API key,
  * ADR 0114), OpenCode's (`zen`, its free tier or an OpenCode key, ADR 0132), or a coding plan's key.
  */
-export type PlanChoice = "claude" | "chatgpt" | "cursor" | "zen" | "grok" | "gemini" | "devin" | "pi" | "doubao" | PlanId;
+export type PlanChoice =
+  | "claude"
+  | "chatgpt"
+  | "cursor"
+  | "zen"
+  | "grok"
+  | "gemini"
+  | "devin"
+  | "pi"
+  | "doubao"
+  | PlanId;
 /** What the picker offers: a plan, or the workspace's API key. */
 export type AiChoice = PlanChoice | "key";
 /**

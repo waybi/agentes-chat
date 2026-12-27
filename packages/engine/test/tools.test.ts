@@ -11,7 +11,6 @@ import {
   approvalTtlMs,
   canonicalJson,
   createApprovalRequestToolSource,
-  createJobHandlers,
   createToolGateway,
   decideApproval,
   decidedByLine,

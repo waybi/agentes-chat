@@ -49,11 +49,10 @@ export interface DetailsDialogProps {
   /** The close's name; "Close" in the person's language by default. */
   closeLabel?: string;
   /**
-   * 720 (reading width, the default), 960 (diffs; an item laid out as its own page), `xl`, most of the window with a
-   * margin all round (a file, a page or a picture to look at), or `full`, the whole window under the app's bar (a page
-   * read on its own).
+   * 720 (reading width, the default), 960 (diffs; an item laid out as its own page) or `xl`, most of the window with a
+   * margin all round (a file, a page or a picture to look at).
    */
-  size?: "md" | "lg" | "xl" | "full";
+  size?: "md" | "lg" | "xl";
   /** Always the full height: tabs or sections that change inside never make it grow or shrink. */
   fill?: boolean;
   /**
