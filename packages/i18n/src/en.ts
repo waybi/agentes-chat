@@ -4532,9 +4532,9 @@ export const en = {
       plan_unattended:
         "{{name}} didn't answer: the request didn't come from a person, and the workspace's plan serves only its owner.",
       runner_outdated: "{{name}} can't answer now: the program on the plan's computer needs an update.",
-      plan_tools: "{{name}} stopped: a tool call wasn't allowed or couldn't be verified in agentes.chat.",
+      plan_tools: "{{name}} stopped: the plan's AI tried to use a tool outside agentes.chat.",
       /** The same, with the tool it reached for (`why`: its name in the plan's program, never translated). */
-      plan_toolsWhy: "{{name}} stopped: a tool call wasn't allowed or couldn't be verified in agentes.chat ({{why}}).",
+      plan_toolsWhy: "{{name}} stopped: the plan's AI tried to use a tool outside agentes.chat ({{why}}).",
       /** `model`: the model whose own limit it is (not the plan's); the plan's other models still work. */
       model_limit:
         "{{name}} can't answer now: {{model}} reached its own limit on the plan. The plan's other models still work.",
@@ -8954,7 +8954,7 @@ export const en = {
         model_unlisted: "OpenRouter no longer offers {{model}}. Pick another model in the agent's settings.",
         no_ai: "The agent had no AI available.",
         /** `no_ai` because a guard stopped the plan's AI (`plan_tools`): it had one. */
-        no_ai_plan_tools: "A tool call wasn't allowed or couldn't be verified in agentes.chat.",
+        no_ai_plan_tools: "The plan's AI tried to use a tool outside agentes.chat.",
         person_limit: "The person who asked reached their usage limit for this month.",
         org_paused: "The workspace's agents are paused.",
         org_agents_paused: "An admin paused all agents.",

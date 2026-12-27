@@ -760,6 +760,8 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
                   ),
             );
           if (!found || !allowed.includes(found.id)) {
+            // A run of someone outside the workspace gets no list of its channels: the same answer as any missing thing.
+            if (ctx.everyMember) return notFound;
             const readable = allowed.length
               ? await ctx.db
                   .select({ name: schema.channels.name })

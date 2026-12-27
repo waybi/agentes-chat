@@ -1,4 +1,4 @@
-import { Button, cx, Icon, type IconName } from "@agenteschat/ui";
+import { Button, CloseButton, cx, Icon, type IconName } from "@agenteschat/ui";
 import { useEffect, useSyncExternalStore } from "react";
 import { AgentAvatar } from "@/components/AgentAvatar";
 
@@ -309,14 +309,11 @@ export function CollapsedPaneRail({
       </button>
       {onClose && (
         <div className="split-rail__bot">
-          <Button
+          <CloseButton
             size="xs"
             variant="tool"
-            iconOnly
-            icon="close"
             className="split-rail__close"
-            aria-label={`关闭「${label}」`}
-            title={`关闭「${label}」`}
+            label={`关闭「${label}」`}
             onClick={(e) => {
               e.stopPropagation();
               onClose();

@@ -4258,10 +4258,8 @@ const ptBRBase = {
         "{{name}} não respondeu: o pedido não veio de uma pessoa, e o plano do workspace só atende o próprio dono.",
       runner_outdated:
         "{{name}} não consegue responder agora: o programa no computador do plano precisa ser atualizado.",
-      plan_tools:
-        "{{name}} parou: uma chamada de ferramenta não foi permitida ou não pôde ser verificada no agentes.chat.",
-      plan_toolsWhy:
-        "{{name}} parou: uma chamada de ferramenta não foi permitida ou não pôde ser verificada no agentes.chat ({{why}}).",
+      plan_tools: "{{name}} parou: a IA do plano tentou usar uma ferramenta fora do agentes.chat.",
+      plan_toolsWhy: "{{name}} parou: a IA do plano tentou usar uma ferramenta fora do agentes.chat ({{why}}).",
       /** `model`: the model whose own limit it is (not the plan's); the plan's other models still work. */
       model_limit:
         "{{name}} não consegue responder agora: o {{model}} chegou ao limite dele no plano. Os outros modelos do plano continuam funcionando.",
@@ -8519,7 +8517,7 @@ const ptBRBase = {
         credential_wrong_provider: "O modelo usa {{modelProvider}}, mas a chave é para {{keyProvider}}.",
         model_unlisted: "A OpenRouter não oferece mais {{model}}. Escolha outro modelo nas configurações do agente.",
         no_ai: "O agente estava sem uma IA disponível.",
-        no_ai_plan_tools: "Uma chamada de ferramenta não foi permitida ou não pôde ser verificada no agentes.chat.",
+        no_ai_plan_tools: "A IA do plano tentou usar uma ferramenta fora do agentes.chat.",
         person_limit: "Quem pediu chegou ao limite de uso deste mês.",
         org_paused: "Os agentes do workspace estão pausados.",
         org_agents_paused: "Um admin pausou todos os agentes.",

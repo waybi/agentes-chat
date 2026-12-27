@@ -112,7 +112,7 @@
   background: color-mix(in srgb, var(--sunken) 55%, var(--raised));
 }
 
-.sourcing-kpi-cell:focus-visible {
+html:not([data-pointer]) .sourcing-kpi-cell:focus-visible {
   outline: none;
   box-shadow: inset var(--focus-ring);
 }

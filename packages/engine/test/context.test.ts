@@ -1062,8 +1062,8 @@ test("the shared rules leave ordinary conversations byte-identical and keep the 
   if (!channelRun) throw new Error("no channel run");
   const channelCtx = await buildRunContext(f.db, channelRun, f.agent, options);
   const channelRules = channelCtx.system.find((b) => b.promptSlot === "rules")?.text ?? "";
-  expect(channelRules.length).toBe(25_210);
-  expect(sha256Text(channelRules)).toBe("c845a10056694e0133b51f46384cba38a3ce663ac5440b810c68b69c5d165553");
+  expect(channelRules.length).toBe(26_140);
+  expect(sha256Text(channelRules)).toBe("6208496e2893eca48bc4ad0084802976447ef7e7ce6e8f8fbc51387e0981c38d");
   // Every human-only clause stays in the ordinary prompt.
   for (const kept of [
     "A question asks for information, not action",
@@ -1071,7 +1071,7 @@ test("the shared rules leave ordinary conversations byte-identical and keep the 
     "Lead with the answer.",
     "Say a proposal, a recommendation or a question once.",
     "```digest JSON block",
-    "```chart JSON block",
+    "get a chart without being asked",
     "show_block",
     "start_poll",
     "write its name with # (#engineering)",
@@ -1096,14 +1096,14 @@ test("the shared rules leave ordinary conversations byte-identical and keep the 
   if (!dmRun) throw new Error("no dm run");
   const dmCtx = await buildRunContext(f.db, dmRun, f.agent, options);
   const dmRules = dmCtx.system.find((b) => b.promptSlot === "rules")?.text ?? "";
-  expect(dmRules.length).toBe(25_210);
-  expect(sha256Text(dmRules)).toBe("c845a10056694e0133b51f46384cba38a3ce663ac5440b810c68b69c5d165553");
+  expect(dmRules.length).toBe(26_140);
+  expect(sha256Text(dmRules)).toBe("6208496e2893eca48bc4ad0084802976447ef7e7ce6e8f8fbc51387e0981c38d");
 
   // No tools: the reply guide and its no-tools line stay byte-identical too.
   const noToolsCtx = await buildRunContext(f.db, channelRun, f.agent, { maxMessages: 30 });
   const noToolsRules = noToolsCtx.system.find((b) => b.promptSlot === "rules")?.text ?? "";
-  expect(noToolsRules.length).toBe(6_510);
-  expect(sha256Text(noToolsRules)).toBe("132d213bc94b39efab2d4d2d305994945f0baf7d651a2a06f86131d7596fae33");
+  expect(noToolsRules.length).toBe(7_066);
+  expect(sha256Text(noToolsRules)).toBe("7bb0973c5da3fa9bd67fd0d4cebffbc16e8e91723707edee86d3cb0188d40c6b");
 });
 
 /** A run of `agentId` in the agents' DM with `otherId`, triggered by the other agent's message. */
@@ -1405,7 +1405,7 @@ test("worker mode leaves every other conversation byte-identical and non-worker 
     expect(full.worker).toBe(false);
     expect(full.system.find((b) => b.promptSlot === "rules")?.text).toContain("# How to reply");
     expect(sha256Text(systemText(full.system.filter((b) => !(b as { now?: unknown }).now)))).toBe(
-      "c08d50bdb3480964027fe7f048fe02289b7c8284d30289b20d006291b12ee65e",
+      "e6d8ff827fdfc3db178f691d44a3eb287315f42bd76a4ac35398da397c8dd0c6",
     );
 
     // Widget refresh: same.

@@ -205,7 +205,7 @@ export function IssueFilters({
         size="lg"
         className="issues-filter-dialog"
       >
-        <div className="issues-filter-dialog__tools">
+        <div className="ac-dialog__tools issues-filter-dialog__tools">
           <div className="issues-filter-dialog__search">
             <SearchField
               size="sm"

@@ -3726,7 +3726,6 @@ export const agentsDmsOf = (db: Executor, agentId: string, options: { tasks?: bo
 export async function handedFor(db: Executor, orgId: string, agentId: string, personId: string): Promise<HandedFor[]> {
   const rows = await db
     .select({
-      id: agentConsultations.id,
       kind: agentConsultations.kind,
       status: agentConsultations.status,
       question: agentConsultations.question,
@@ -3766,27 +3765,20 @@ export async function handedFor(db: Executor, orgId: string, agentId: string, pe
     )
     .orderBy(desc(agentConsultations.createdAt))
     .limit(HANDED_REMEMBERED);
-  const seen = new Set<string>();
-  const deduped: HandedFor[] = [];
-  for (const r of rows) {
-    const key = `${r.askerHandle}::${normalizeNote(r.question)}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
+  return rows.map((r) => {
     const { words, relayed, ...state } = r.work?.status ? handedWorkState(r.work, r.report) : noteState(r);
     const answerHidden = words !== null && relayed;
-    const rawAnswer = words && !answerHidden ? answerForPeople(words) : null;
-    deduped.push({
+    return {
       kind: r.kind,
       ...state,
-      answer: rawAnswer ? delegationSummary(rawAnswer, r.id) : null,
+      answer: words && !answerHidden ? answerForPeople(words) : null,
       answerHidden,
-      question: r.askerReadOutside ? null : delegationSummary(r.question, r.id),
+      question: r.askerReadOutside ? null : r.question,
       askerHandle: r.askerHandle,
       createdAt: r.createdAt,
       ...(r.headsUp ? { headsUp: true as const } : {}),
-    });
-  }
-  return deduped;
+    };
+  });
 }
 
 /**
@@ -3965,6 +3957,7 @@ async function writeTrace(tx: Executor, c: TraceOf, ids: Record<string, string>)
         eq(messages.channelId, dm.id),
         gte(messages.createdAt, new Date(c.createdAt.getTime() - TRACE_FOLD_MS)),
         sql`${messages.meta}->'notice'->>'kind' = 'hand_off'`,
+        sql`${messages.meta}->'notice'->'refs'->>'askerRunId' = ${c.askerRunId}`,
       ),
     )
     .orderBy(desc(messages.createdAt))
