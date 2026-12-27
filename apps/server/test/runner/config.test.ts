@@ -79,6 +79,7 @@ test("config: new fields are read and checked; a home without a token isn't pair
     antigravity: false,
     devin: false,
     pi: false,
+    doubao: false,
     commands: false,
   });
 
@@ -104,6 +105,7 @@ test("a home paired before protocol 10 keeps its behaviour: every tool follows e
       antigravity: true,
       devin: true,
       pi: true,
+      doubao: true,
       commands: true,
     },
   });
@@ -116,6 +118,7 @@ test("a home paired before protocol 10 keeps its behaviour: every tool follows e
     antigravity: false,
     devin: false,
     pi: false,
+    doubao: false,
     commands: false,
   });
   expect(effectiveAccess(null).tools.commands).toBe(false);

@@ -227,13 +227,13 @@ describe("perfSummary (engine read-only telemetry)", () => {
       createdAt: new Date(base.getTime() + 6000),
     });
 
-    // model_call steps: 1 with lastContext=160000 (over 150k limit), 1 legacy without lastContext
+    // model_call steps: 1 with lastContext=260000 (over the 240k session limit), 1 legacy without lastContext
     await seedStep(
       f,
       r1.id,
       1,
       "model_call",
-      { lastContext: 160_000, maxContext: 160_000, calls: 3 },
+      { lastContext: 260_000, maxContext: 260_000, calls: 3 },
       new Date(base.getTime() + 1500),
     );
     await seedStep(f, r2.id, 1, "model_call", { inputTokens: 999_999, calls: 1 }, new Date(base.getTime() + 2500));
@@ -257,7 +257,7 @@ describe("perfSummary (engine read-only telemetry)", () => {
     expect(res.sessions.totals.lastContextCoverage).toBe(0.5);
     expect(res.sessions.totals.lastContextOverLimitCount).toBe(1);
     expect(res.sessions.totals.lastContextTokens.count).toBe(1);
-    expect(res.sessions.totals.lastContextTokens.max).toBe(160_000);
+    expect(res.sessions.totals.lastContextTokens.max).toBe(260_000);
     expect(res.limitations.some((l) => l.includes("lastContext"))).toBe(true);
 
     // Also verify pure 3-run single-session window yields exact 2/3 ≈ 0.667 unaffected by background
