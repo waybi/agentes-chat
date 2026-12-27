@@ -2331,7 +2331,7 @@ export class AccountManager {
         this.spawnInTerminal(login, [
           ...LOGIN_ARGS.pi,
           ...(provider !== undefined ? [provider] : []),
-          ...(method === "api_key" ? ["--api-key"] : []),
+          ...(signsIn === "api_key" ? ["--api-key"] : []),
         ]);
       else if (kind === "doubao") this.spawnInTerminal(login, LOGIN_ARGS.doubao);
       else this.spawnLogin(login, email);

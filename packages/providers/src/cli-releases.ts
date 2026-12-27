@@ -45,6 +45,9 @@ export const CLI_VENDOR_URLS: Readonly<Record<PinCli, readonly string[]>> = {
   grok: ["https://x.ai/cli/"],
   antigravity: ["https://storage.googleapis.com/antigravity-public/antigravity-cli/"],
   devin: ["https://static.devin.ai/cli/"],
+  // Pi and Doubao are not vendor-release CLIs (Pi comes from npm, Doubao is the person's own copy); entries keep the map total.
+  pi: ["https://registry.npmjs.org/@earendil-works/pi-coding-agent/-/"],
+  doubao: ["https://www.doubao.com/"],
   git: ["https://github.com/git-for-windows/git/releases/download/"],
 };
 
@@ -394,6 +397,8 @@ const READERS: Record<PinCli, (r: Reader, o: ReleaseReadOptions) => Promise<Read
   grok,
   antigravity,
   devin,
+  pi: async () => CLI_PINS.pi,
+  doubao: async () => CLI_PINS.doubao,
   git,
 };
 

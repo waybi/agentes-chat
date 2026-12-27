@@ -508,10 +508,6 @@ function createTellAgentTool(deps: { pubsub?: PubSub; ai?: AiCheck; judge?: Judg
       // The person already asked that agent here: no second request on their behalf (ADR 0034 addendum).
       const same = await sameRequestRun(db, ctx, target.id);
       if (same) return same;
-      if (input.heads_up !== true) {
-        const hopBlocked = await refusedAtHopLimit(db, reached.run, chain.length, target.id);
-        if (hopBlocked) return hopBlocked;
-      }
       const lead = await leadAlreadyOn(db, ctx, target.id);
       if (lead) return throughLead(handle, lead, target.id);
       let waitsForRoom = false;
@@ -3974,7 +3970,7 @@ async function writeTrace(tx: Executor, c: TraceOf, ids: Record<string, string>)
   if (folded && (c.status !== "open" || folded.status === "open")) return null;
   const notice: Notice = {
     kind: "hand_off",
-    text: `"${cutText(c.question.replace(/\s+/g, " ").trim(), DELEGATION_SUMMARY_MAX)}" [ref:${c.id}]`,
+    text: `"${cutText(c.question.replace(/\s+/g, " ").trim(), DELEGATION_SUMMARY_MAX)}"${ids.consultationId ? ` [ref:${ids.consultationId}]` : ""}`,
     from: `@${await handleOf(tx, c.orgId, c.askerAgentId)}`,
     refs: {
       ...ids,

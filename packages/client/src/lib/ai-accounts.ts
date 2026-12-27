@@ -2,6 +2,7 @@ import { accountOnlyBrain, compareInOrder, nextAccountKinds, OWN_SIGN_IN } from 
 import type { TFunction } from "i18next";
 import type {
   AccountOrderGroup,
+  Agent,
   AgentBrain,
   AiAccounts,
   AiComputer,
@@ -14,6 +15,7 @@ import type {
 } from "../api/types";
 import { firstName, joinNames, NAMES_SHOWN, namesText, whenAt } from "./format";
 import { isPlanId, loginPerAgent, planName, withPlan } from "./plans";
+import { isRightHand } from "./right-hand";
 import { shownKeys } from "./providers";
 
 /** One account as a row shows it: its logins, one per agent where its plan allows it (`LOGIN_PER_AGENT`). */

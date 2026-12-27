@@ -4,7 +4,7 @@ import { errorText } from "@agenteschat/client/lib/errors";
 import { formatTime, joinNames } from "@agenteschat/client/lib/format";
 import { textOrMedia } from "@agenteschat/client/lib/media";
 import { quoteExcerpt } from "@agenteschat/client/lib/reply";
-import { opensInConversation, threadDisplayTitle, threadTitle, timeSpan } from "@agenteschat/client/lib/threads";
+import { opensInConversation, threadTitle, timeSpan } from "@agenteschat/client/lib/threads";
 import { appAuthor } from "@agenteschat/client/lib/via";
 import {
   AppMark,
@@ -26,12 +26,10 @@ import { ActorAvatar } from "@/components/AgentAvatar";
 import { actorKey, useActors } from "@/components/actors";
 import { NavToggle } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
-import { useSplitPane } from "@/components/SidePanel";
-import { SplitPanelIcon } from "@/components/split-pane-dock";
 import { useDirectory } from "@/hooks/useDirectory";
 import { publicOrigin } from "@/lib/public-origin";
 import { useToast } from "@/lib/toast";
-import { TopicLeadMark, useThreadControls, useThreadFlows, useThreadWork } from "./ThreadBits";
+import { useFollowToggle, useThreadControls, useThreadFlows, useThreadWork } from "./ThreadBits";
 import "./threads.css";
 import { ErrorState } from "@/components/Loading";
 
@@ -73,8 +71,8 @@ function ThreadTitle({ thread }: { thread: ThreadInfo }) {
   // The new title while the server saves it (no flash of the old one).
   const [saving, setSaving] = useState<string | null>(null);
   // Edited as written; shown with its mentions by name, as the message below shows them.
-  const title = threadTitle(thread);
-  const shown = threadDisplayTitle(thread, t("threads.untitledBackground"), dir.mentionName);
+  const title = threadTitle(thread, undefined, t("channel.deleted"));
+  const shown = threadTitle(thread, dir.mentionName, t("channel.deleted"));
   const canEdit = thread.canManage && thread.state !== "archived";
   const commit = (typed: string) => {
     const next = typed.replace(/\s+/g, " ");
@@ -138,14 +136,12 @@ export function ThreadHeader({
   onClose,
   onBack,
   onSeeInChannel,
-  allowExpand,
 }: {
   session?: ThreadSession | undefined;
   thread: ThreadInfo;
   onClose?: () => void;
   onBack?: (() => void) | undefined;
   onSeeInChannel?: (messageId: string, channelId: string) => boolean;
-  allowExpand?: boolean;
 }) {
   const { t } = useTranslation();
   const actors = useActors();
@@ -153,7 +149,7 @@ export function ThreadHeader({
   const toast = useToast();
   const controls = useThreadControls();
   const flows = useThreadFlows();
-  const splitPane = useSplitPane();
+  const setFollowing = useFollowToggle();
   const navigate = useNavigate();
   const channelParams = { orgId: org.id, channelId: thread.channelId };
   const where = useThreadWhere(thread);
@@ -173,8 +169,8 @@ export function ThreadHeader({
           <>
             <NavToggle />
             <Button
-              size="xs"
-              variant="tool"
+              size="sm"
+              variant="ghost"
               iconOnly
               icon="chevronLeft"
               aria-label={t("threads.view.backTo", { where })}
@@ -185,8 +181,8 @@ export function ThreadHeader({
         )}
         {onBack && (
           <Button
-            size="xs"
-            variant="tool"
+            size="sm"
+            variant="ghost"
             iconOnly
             icon="chevronLeft"
             aria-label={t("threads.view.backToResults")}
@@ -194,128 +190,131 @@ export function ThreadHeader({
             onClick={onBack}
           />
         )}
-        {onClose && splitPane?.canCollapse && (
-          <Button
-            size="xs"
-            variant="tool"
-            iconOnly
-            className="thread-head__split-toggle"
-            aria-label="折叠当前话题栏"
-            title="折叠当前话题栏"
-            onClick={splitPane.toggleCollapsed}
-          >
-            <SplitPanelIcon side="right" />
-          </Button>
+        {session ? (
+          session.identity
+        ) : (
+          <span className="thread-head__who" aria-hidden="true">
+            {people.length > 0 ? (
+              <AvatarStack>
+                {people.slice(0, 3).map((p) => (
+                  <ActorAvatar
+                    key={actorKey(p)}
+                    actor={p}
+                    name={actors.name(p)}
+                    size="sm"
+                    running={p.id === work?.agentId}
+                  />
+                ))}
+              </AvatarStack>
+            ) : (
+              <Icon name="thread" size={18} />
+            )}
+          </span>
         )}
-        <span className="thread-head__who" aria-hidden="true">
-          {people.length > 0 ? (
-            <AvatarStack>
-              {people.slice(0, 3).map((p) => (
-                <ActorAvatar
-                  key={actorKey(p)}
-                  actor={p}
-                  name={actors.name(p)}
-                  size="sm"
-                  running={p.id === work?.agentId}
-                />
-              ))}
-            </AvatarStack>
-          ) : (
-            <Icon name="thread" size={18} />
-          )}
-        </span>
-        <span className="channel__topic thread-head__place">
-          <span className="thread-head__where">{where}</span>
-          {thread.state !== "open" && (
-            <>
-              <span aria-hidden="true">·</span>
+        {(!session || thread.state !== "open") && (
+          <span className="channel__topic thread-head__place">
+            {!session && <span className="thread-head__where">{where}</span>}
+            {!session && thread.state !== "open" && <span aria-hidden="true">·</span>}
+            {thread.state !== "open" && (
               <span className={`thread-head__state thread-head__state--${thread.state}`}>
                 {t(`threads.status.${thread.state}`)}
               </span>
-            </>
+            )}
+          </span>
+        )}
+        {/* Following: its replies notify me and count red for me. On, the bell stays pushed in. A coding session's
+            bar has no room for it on a phone: there it is in the menu. */}
+        {!session && (
+          <Button
+            size="sm"
+            variant="ghost"
+            iconOnly
+            icon="bell"
+            aria-label={t("threads.actions.follow")}
+            aria-pressed={Boolean(thread.following)}
+            title={t(thread.following ? "threads.actions.unfollow" : "threads.actions.follow")}
+            onClick={() => setFollowing(thread.id, !thread.following)}
+          />
+        )}
+        <MoreMenu label={more}>
+          {session && (
+            <MenuItem icon="bell" onSelect={() => setFollowing(thread.id, !thread.following)}>
+              {t(thread.following ? "threads.actions.unfollow" : "threads.actions.follow")}
+            </MenuItem>
           )}
-        </span>
-        <span className="thread-head__tools">
-          <MoreMenu label={more} tool>
-            <MenuItem
-              icon="channel"
-              onSelect={() => {
-                if (onSeeInChannel?.(thread.id, thread.channelId)) return;
-                void navigate({ to: "/org/$orgId/c/$channelId", params: channelParams, search: { m: thread.id } });
-              }}
-            >
-              {thread.channelKind === "dm"
-                ? t("threads.view.seeInDm")
-                : t("threads.view.seeInChannel", { channel: thread.channelName })}
+          <MenuItem
+            icon={thread.channelKind === "dm" ? "message" : "channel"}
+            onSelect={() => {
+              if (onSeeInChannel?.(thread.id, thread.channelId)) return;
+              void navigate({ to: "/org/$orgId/c/$channelId", params: channelParams, search: { m: thread.id } });
+            }}
+          >
+            {thread.channelKind === "dm"
+              ? t("threads.view.backTo", { where })
+              : t("threads.view.seeInChannel", { channel: thread.channelName })}
+          </MenuItem>
+          <MenuItem
+            icon="link"
+            onSelect={async () => {
+              await navigator.clipboard?.writeText(`${publicOrigin()}/org/${org.id}/threads/${thread.id}`);
+              toast.show(t("channel.linkCopied"));
+            }}
+          >
+            {t("channel.copyLink")}
+          </MenuItem>
+          {thread.canManage && thread.context && !archived && (
+            <MenuItem icon="edit" onSelect={() => flows.adjust(thread)}>
+              {t("threads.context.adjust")}
             </MenuItem>
-            <MenuItem
-              icon="link"
-              onSelect={async () => {
-                await navigator.clipboard?.writeText(`${publicOrigin()}/org/${org.id}/threads/${thread.id}`);
-                toast.show(t("channel.linkCopied"));
-              }}
-            >
-              {t("channel.copyLink")}
-            </MenuItem>
-            {thread.canManage && thread.context && !archived && (
-              <MenuItem icon="edit" onSelect={() => flows.adjust(thread)}>
-                {t("threads.context.adjust")}
-              </MenuItem>
-            )}
-            {thread.canManage && (
-              <>
-                <MenuSeparator />
-                {archived ? (
-                  <MenuItem icon="unarchive" onSelect={() => controls.request([thread], "unarchive")}>
-                    {t("threads.actions.unarchive")}
-                  </MenuItem>
-                ) : (
-                  <>
-                    {thread.state === "closed" ? (
-                      <MenuItem icon="refresh" onSelect={() => controls.request([thread], "reopen")}>
-                        {t("threads.actions.reopen")}
-                      </MenuItem>
-                    ) : (
-                      <MenuItem icon="check" onSelect={() => controls.request([thread], "close")}>
-                        {t("threads.actions.close")}
-                      </MenuItem>
-                    )}
-                    <MenuItem icon="archiveBox" onSelect={() => controls.request([thread], "archive")}>
-                      {t("threads.actions.archive")}
-                    </MenuItem>
-                  </>
-                )}
-              </>
-            )}
-          </MoreMenu>
-          {onClose && (
+          )}
+          {thread.canManage && (
             <>
-              {/* A mission's thread has a page of its own (its plan on top); workbench mode exposes expand for all threads. */}
-              {(allowExpand || !opensInConversation(thread)) && (
-                <Button
-                  size="xs"
-                  variant="tool"
-                  iconOnly
-                  icon="external"
-                  aria-label={t("threads.side.expand")}
-                  title={t("threads.side.expand")}
-                  onClick={() =>
-                    void navigate({
-                      to: "/org/$orgId/threads/$threadId",
-                      params: { orgId: org.id, threadId: thread.id },
-                    })
-                  }
-                />
+              <MenuSeparator />
+              {archived ? (
+                <MenuItem icon="unarchive" onSelect={() => controls.request([thread], "unarchive")}>
+                  {t("threads.actions.unarchive")}
+                </MenuItem>
+              ) : (
+                <>
+                  {thread.state === "closed" ? (
+                    <MenuItem icon="refresh" onSelect={() => controls.request([thread], "reopen")}>
+                      {t("threads.actions.reopen")}
+                    </MenuItem>
+                  ) : (
+                    <MenuItem icon="check" onSelect={() => controls.request([thread], "close")}>
+                      {t("threads.actions.close")}
+                    </MenuItem>
+                  )}
+                  <MenuItem icon="archiveBox" onSelect={() => controls.request([thread], "archive")}>
+                    {t("threads.actions.archive")}
+                  </MenuItem>
+                </>
               )}
-              <CloseButton label={t("threads.side.close")} onClick={onClose} variant="tool" size="xs" />
             </>
           )}
-        </span>
+        </MoreMenu>
+        {session?.details}
+        {onClose && (
+          <>
+            {/* A mission's thread has a page of its own (its plan on top); any other opens right here. */}
+            {!opensInConversation(thread) && (
+              <Button
+                size="sm"
+                variant="ghost"
+                iconOnly
+                icon="external"
+                aria-label={t("threads.side.expand")}
+                title={t("threads.side.expand")}
+                onClick={() =>
+                  void navigate({ to: "/org/$orgId/threads/$threadId", params: { orgId: org.id, threadId: thread.id } })
+                }
+              />
+            )}
+            <CloseButton label={t("threads.side.close")} onClick={onClose} />
+          </>
+        )}
       </div>
-      <h1 className="channel__title thread-title">
-        <TopicLeadMark thread={thread} compact />
-        <ThreadTitle thread={thread} />
-      </h1>
+      {title}
       {controls.dialog}
     </header>
   );

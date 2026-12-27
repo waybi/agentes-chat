@@ -813,7 +813,7 @@ test("catching up: a list whose read is cancelled while it waits is read directl
     },
     staleTime: 0,
   });
-  const off = observer.subscribe(() => {});
+  observer.subscribe(() => {});
   await tick();
   const catching = catchUpChannel(api, qc, "o1", "c1");
   await qc.cancelQueries({ queryKey: key });
@@ -821,6 +821,8 @@ test("catching up: a list whose read is cancelled while it waits is read directl
   // A cancelled read never landed: the catch-up reads the page itself rather than counting it as read.
   expect(queries).toBe(1);
   expect(directReads).toBe(1);
+});
+
 test("catching up asks for the news itself when the page it waited for was canceled by a change", async () => {
   const qc = new QueryClient();
   const key = keys.messages("o1", "c1");

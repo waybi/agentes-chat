@@ -3733,7 +3733,8 @@
       "devin_female": "Devin belum masuk di komputer ini. Hubungkan akun Devin di halaman {{name}}.",
       "pi": "Pi belum masuk di komputer ini. Hubungkan akun Pi di halaman {{name}}.",
       "opencode": "OpenCode tidak bisa berpikir di komputer ini. Hubungkan kunci OpenCode di halaman {{name}}.",
-      "opencode_female": "OpenCode tidak bisa berpikir di komputer ini. Hubungkan kunci OpenCode di halaman {{name}}."
+      "opencode_female": "OpenCode tidak bisa berpikir di komputer ini. Hubungkan kunci OpenCode di halaman {{name}}.",
+      "doubao": "Doubao belum masuk di komputer ini. Hubungkan akun Doubao di halaman {{name}}."
     },
     "notSignedInOn": {
       "claude_code": "Claude Code belum masuk di {{computer}}. Hubungkan akun Claude di halaman {{name}}.",
@@ -3750,7 +3751,8 @@
       "devin_female": "Devin belum masuk di {{computer}}. Hubungkan akun Devin di halaman {{name}}.",
       "pi": "Pi belum masuk di {{computer}}. Hubungkan akun Pi di halaman {{name}}.",
       "opencode": "OpenCode tidak bisa berpikir di {{computer}}. Hubungkan kunci OpenCode di halaman {{name}}.",
-      "opencode_female": "OpenCode tidak bisa berpikir di {{computer}}. Hubungkan kunci OpenCode di halaman {{name}}."
+      "opencode_female": "OpenCode tidak bisa berpikir di {{computer}}. Hubungkan kunci OpenCode di halaman {{name}}.",
+      "doubao": "Doubao belum masuk di {{computer}}. Hubungkan akun Doubao di halaman {{name}}."
     },
     "card": {
       "connected": "{{name}} sekarang punya AI.",
@@ -3813,7 +3815,8 @@
       "devin": "Hubungkan paket Devin-mu",
       "pi": "Hubungkan akun Pi Anda",
       "zen": "Hubungkan OpenCode",
-      "api_key": "Hubungkan kunci API"
+      "api_key": "Hubungkan kunci API",
+      "doubao": "Hubungkan akun Doubao Anda"
     },
     "cliFetch": {
       "preparing": "Menyiapkan {{program}} di {{computer}}…",
@@ -3961,6 +3964,10 @@
       },
       "opencode": {
         "tiers": "Go atau Go Plus"
+      },
+      "doubao": {
+        "title": "Akun Doubao Anda",
+        "tiers": "Langganan atau kunci API Anda"
       }
     },
     "key": {
@@ -4050,7 +4057,8 @@
       "antigravity": "Gemini masuk sebagai {{email}}, bukan {{account}}. Keluar di halaman Google lalu coba lagi.",
       "devin": "Devin masuk sebagai {{email}}, bukan {{account}}. Keluar di halaman Devin lalu coba lagi.",
       "pi": "Pi masuk sebagai {{email}}, bukan {{account}}. Keluar dari halaman Pi dan coba lagi.",
-      "opencode": "OpenCode masuk sebagai {{email}}, bukan {{account}}. Coba lagi dengan kunci yang benar."
+      "opencode": "OpenCode masuk sebagai {{email}}, bukan {{account}}. Coba lagi dengan kunci yang benar.",
+      "doubao": "Doubao masuk sebagai {{email}}, bukan {{account}}. Keluar di halaman Doubao lalu coba lagi."
     },
     "useAnyway": "Pakai {{email}}",
     "assignFailed": "Akun {{label}} sudah terhubung, tapi {{agent}} tidak bisa beralih ke akun itu.",
@@ -7066,7 +7074,8 @@
             "antigravity": "Tambah akun Gemini",
             "devin": "Tambah akun Devin",
             "pi": "Tambahkan akun Pi",
-            "opencode": "Tambah kunci OpenCode"
+            "opencode": "Tambah kunci OpenCode",
+            "doubao": "Tambahkan akun Doubao"
           },
           "stepOne": {
             "claude_code": "Masuk dengan akun yang punya paketmu",
@@ -7076,7 +7085,8 @@
             "devin": "Masuk dengan akun yang punya paketmu",
             "pi": "Akun yang dipakai Pi",
             "antigravity": "Masuk dengan akun Google yang punya paketmu",
-            "antigravityEnterprise": "Masuk dengan akun Gemini Enterprise-mu"
+            "antigravityEnterprise": "Masuk dengan akun Gemini Enterprise-mu",
+            "doubao": "Akun yang dipakai Doubao untuk berpikir"
           },
           "stepOneHint": "Akun yang salah? Keluar di sana lalu coba lagi. Akun hanya tersimpan di {{computer}}. Kamu mengetik kata sandi di halaman {{brand}}.",
           "open": {
@@ -7086,7 +7096,8 @@
             "grok": "Masuk dengan Grok",
             "antigravity": "Masuk dengan Google",
             "devin": "Masuk dengan Devin",
-            "pi": "Masuk dengan Pi"
+            "pi": "Masuk dengan Pi",
+            "doubao": "Masuk dengan Doubao"
           },
           "opencodeFree": "Model gratis OpenCode tidak perlu kunci. Kunci dari konsol OpenCode menambahkan model berbayarnya.",
           "cursorFinish": "Masuk di halaman Cursor, dan proses masuk selesai sendiri di {{computer}}.",
@@ -7145,13 +7156,15 @@
             "antigravity": "Gemini masuk sebagai {{account}}, akun yang sudah kamu hubungkan. Untuk memakai akun lain, keluar di halaman Google lalu coba lagi.",
             "devin": "Devin masuk sebagai {{account}}, akun yang sudah kamu hubungkan. Untuk memakai akun lain, keluar di halaman Devin lalu coba lagi.",
             "pi": "Pi masuk sebagai {{account}}, akun yang sudah Anda hubungkan. Untuk memakai akun lain, keluar dari halaman Pi dan coba lagi.",
-            "opencode": "Kunci OpenCode itu sudah terhubung sebagai {{account}}."
+            "opencode": "Kunci OpenCode itu sudah terhubung sebagai {{account}}.",
+            "doubao": "Doubao masuk sebagai {{account}}, akun yang sudah Anda hubungkan. Untuk memakai akun lain, keluar di halaman Doubao lalu coba lagi."
           },
           "startFailed": "Tidak ada jawaban dari {{computer}}. Coba lagi sebentar lagi.",
           "notReady": "Login Claude untuk semua agen masih disiapkan di {{computer}}. Coba lagi dalam beberapa menit.",
           "loginOff": "Login Claude untuk semua agen tidak bisa berjalan di {{computer}} saat ini. Hapus akun ini di Akun AI, lalu hubungkan Claude lagi.",
           "sendFailed": "Tidak bisa mengirim kode. Periksa lalu coba lagi.",
-          "done": "Akun {{account}} sudah masuk lagi di {{computer}}. Sekarang sedang dipakai."
+          "done": "Akun {{account}} sudah masuk lagi di {{computer}}. Sekarang sedang dipakai.",
+          "doubaoFinish": "Masuk di halaman Doubao, dan proses masuk di {{computer}} selesai sendiri."
         },
         "offCloud": "{{computer}} tidak merespons",
         "v2": {
@@ -12251,7 +12264,8 @@
         "stuck": "{{program}} masih belum siap di {{computer}}, dan ini tidak akan berubah sendiri. Pakai kunci API untuk sementara dan coba paket ini lagi nanti.",
         "away": "{{computer}} sudah pergi lebih lama dari waktu mulai ulang. Pakai kunci API untuk sementara dan coba paket ini lagi nanti.",
         "notInstalled": "{{program}} tidak terpasang di {{computer}}. Itu urusan kami, bukan paket Anda. Pakai kunci API untuk sementara dan coba paket ini lagi nanti."
-      }
+      },
+      "doubao": "Doubao"
     },
     "done": {
       "name": "Semua orang di ruang kerja melihat nama ini.",
@@ -14189,7 +14203,11 @@
       "piAutoOf": "Akun Pi milik {{owner}}",
       "zenAutoOf": "OpenCode milik {{owner}}",
       "codingAutoOf": "{{plan}} milik {{owner}}",
-      "on": "{{line}} di {{computer}}"
+      "on": "{{line}} di {{computer}}",
+      "doubao": "{{model}} di akun Doubao Anda",
+      "doubaoOf": "{{model}} di akun Doubao milik {{owner}}",
+      "doubaoAuto": "Akun Doubao",
+      "doubaoAutoOf": "Akun Doubao milik {{owner}}"
     },
     "model": "Model (API)",
     "modelText": "Model AI lewat API, dengan kunci ruang kerja.",
@@ -14202,7 +14220,8 @@
       "grok": "Grok Build",
       "antigravity": "Antigravity CLI",
       "devin": "Devin CLI",
-      "pi": "Pi CLI"
+      "pi": "Pi CLI",
+      "doubao": "Doubao CLI"
     },
     "foot": {
       "api": "Lewat API",
@@ -14282,13 +14301,15 @@
       "antigravity": "Antigravity CLI · {{model}}",
       "devin": "Devin CLI · {{model}}",
       "pi": "Pi CLI · {{model}}",
-      "opencode": "OpenCode · {{model}}"
+      "opencode": "OpenCode · {{model}}",
+      "doubao": "Doubao CLI · {{model}}"
     },
     "mission": {
       "modelLabel": "Model",
       "modelHint": "Kamu bisa mengubahnya kapan saja. Berlaku mulai langkah berikutnya.",
       "saved": "Model: {{model}}"
-    }
+    },
+    "doubaoText": "Memakai akun Doubao milik orang yang menghubungkan komputer."
   },
   "computer": {
     "title": "PC {{name}}",
@@ -18662,7 +18683,8 @@
         "commands": "perintah",
         "browser": "browser",
         "desktop": "layar",
-        "terminal": "terminal"
+        "terminal": "terminal",
+        "doubao": "Doubao CLI"
       },
       "allow": "Nyalakan {{tool}}",
       "ask": "Minta {{name}}",
@@ -18829,7 +18851,8 @@
         "pi": "Pi CLI",
         "opencode": "OpenCode",
         "commands": "Perintah",
-        "browser": "Browser"
+        "browser": "Browser",
+        "doubao": "Doubao CLI"
       },
       "toolText": {
         "claude": "Menulis dan mengubah file, hanya di folder yang diizinkan.",
@@ -18840,7 +18863,8 @@
         "devin": "Seperti Claude Code, dengan akun Devin. Hanya di folder yang diizinkan.",
         "pi": "Seperti Claude Code, dengan akun Pi Anda. Hanya di folder yang diizinkan.",
         "opencode": "Seperti Claude Code, dengan model gratis OpenCode atau kunci OpenCode. Hanya di folder yang diizinkan.",
-        "commands": "Menjalankan perintah Terminal, seperti tes dan build."
+        "commands": "Menjalankan perintah Terminal, seperti tes dan build.",
+        "doubao": "Seperti Claude Code, dengan akun Doubao Anda. Hanya di folder yang diizinkan."
       },
       "commandsWarn": "Perintah bisa menjangkau bagian lain komputer, tidak hanya folder yang diizinkan.",
       "on": "Aktif",

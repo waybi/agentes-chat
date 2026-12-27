@@ -3890,7 +3890,8 @@
       "devin_female": "Devin is niet ingelogd op deze computer. Koppel een Devin-account op de pagina van {{name}}.",
       "pi": "Pi is niet aangemeld op deze computer. Verbind een Pi-account op de pagina van {{name}}.",
       "opencode": "OpenCode kan niet denken op deze computer. Koppel een OpenCode-sleutel op de pagina van {{name}}.",
-      "opencode_female": "OpenCode kan niet denken op deze computer. Koppel een OpenCode-sleutel op de pagina van {{name}}."
+      "opencode_female": "OpenCode kan niet denken op deze computer. Koppel een OpenCode-sleutel op de pagina van {{name}}.",
+      "doubao": "Doubao is niet aangemeld op deze computer. Verbind een Doubao-account op de pagina van {{name}}."
     },
     "notSignedInOn": {
       "claude_code": "Claude Code is niet ingelogd op {{computer}}. Koppel een Claude-account op de pagina van {{name}}.",
@@ -3907,7 +3908,8 @@
       "devin_female": "Devin is niet ingelogd op {{computer}}. Koppel een Devin-account op de pagina van {{name}}.",
       "pi": "Pi is niet aangemeld op {{computer}}. Verbind een Pi-account op de pagina van {{name}}.",
       "opencode": "OpenCode kan niet denken op {{computer}}. Koppel een OpenCode-sleutel op de pagina van {{name}}.",
-      "opencode_female": "OpenCode kan niet denken op {{computer}}. Koppel een OpenCode-sleutel op de pagina van {{name}}."
+      "opencode_female": "OpenCode kan niet denken op {{computer}}. Koppel een OpenCode-sleutel op de pagina van {{name}}.",
+      "doubao": "Doubao is niet aangemeld op {{computer}}. Verbind een Doubao-account op de pagina van {{name}}."
     },
     "card": {
       "connected": "{{name}} heeft nu een AI.",
@@ -3970,7 +3972,8 @@
       "devin": "Koppel je Devin-abonnement",
       "pi": "Verbind je Pi-account",
       "zen": "Koppel OpenCode",
-      "api_key": "Een API-sleutel koppelen"
+      "api_key": "Een API-sleutel koppelen",
+      "doubao": "Verbind je Doubao-account"
     },
     "cliFetch": {
       "preparing": "{{program}} wordt klaargezet op {{computer}}…",
@@ -4125,6 +4128,10 @@
       },
       "opencode": {
         "tiers": "Go of Go Plus"
+      },
+      "doubao": {
+        "title": "Je Doubao-account",
+        "tiers": "Een abonnement of je API-sleutel"
       }
     },
     "key": {
@@ -4214,7 +4221,8 @@
       "antigravity": "Gemini is ingelogd als {{email}}, niet als {{account}}. Log uit op de pagina van Google en probeer het opnieuw.",
       "devin": "Devin is ingelogd als {{email}}, niet als {{account}}. Log uit op de pagina van Devin en probeer het opnieuw.",
       "pi": "Pi is aangemeld als {{email}}, niet als {{account}}. Meld af op de pagina van Pi en probeer het opnieuw.",
-      "opencode": "OpenCode is ingelogd als {{email}}, niet als {{account}}. Probeer het opnieuw met de juiste sleutel."
+      "opencode": "OpenCode is ingelogd als {{email}}, niet als {{account}}. Probeer het opnieuw met de juiste sleutel.",
+      "doubao": "Doubao is aangemeld als {{email}}, niet als {{account}}. Meld af op de pagina van Doubao en probeer het opnieuw."
     },
     "useAnyway": "{{email}} gebruiken",
     "assignFailed": "Het account {{label}} is gekoppeld, maar {{agent}} kon er niet naar overstappen.",
@@ -7353,7 +7361,8 @@
             "antigravity": "Gemini-account toevoegen",
             "devin": "Devin-account toevoegen",
             "pi": "Een Pi-account toevoegen",
-            "opencode": "Een OpenCode-sleutel toevoegen"
+            "opencode": "Een OpenCode-sleutel toevoegen",
+            "doubao": "Een Doubao-account toevoegen"
           },
           "stepOne": {
             "claude_code": "Log in met het account met je abonnement",
@@ -7363,7 +7372,8 @@
             "devin": "Log in met het account met je abonnement",
             "pi": "Het account waarmee Pi denkt",
             "antigravity": "Log in met het Google-account met je abonnement",
-            "antigravityEnterprise": "Log in met je Gemini Enterprise-account"
+            "antigravityEnterprise": "Log in met je Gemini Enterprise-account",
+            "doubao": "Het account waarmee Doubao denkt"
           },
           "stepOneHint": "Verkeerd account? Log daar uit en probeer het opnieuw. Het account blijft alleen op {{computer}}. Je typt je wachtwoord op de pagina van {{brand}}.",
           "open": {
@@ -7373,7 +7383,8 @@
             "grok": "Inloggen met Grok",
             "antigravity": "Inloggen met Google",
             "devin": "Inloggen met Devin",
-            "pi": "Aanmelden met Pi"
+            "pi": "Aanmelden met Pi",
+            "doubao": "Aanmelden met Doubao"
           },
           "opencodeFree": "De gratis modellen van OpenCode hebben geen sleutel nodig. Een sleutel uit de OpenCode-console voegt de betaalde toe.",
           "cursorFinish": "Log in op de pagina van Cursor, dan rondt {{computer}} het inloggen vanzelf af.",
@@ -7432,13 +7443,15 @@
             "antigravity": "Gemini is ingelogd als {{account}}, een account dat je al hebt gekoppeld. Wil je een ander gebruiken? Log uit op de pagina van Google en probeer het opnieuw.",
             "devin": "Devin is ingelogd als {{account}}, een account dat je al hebt gekoppeld. Wil je een ander gebruiken? Log uit op de pagina van Devin en probeer het opnieuw.",
             "pi": "Pi is aangemeld als {{account}}, een account die je al hebt verbonden. Wil je een ander gebruiken, meld dan af op de pagina van Pi en probeer het opnieuw.",
-            "opencode": "Die OpenCode-sleutel is al gekoppeld als {{account}}."
+            "opencode": "Die OpenCode-sleutel is al gekoppeld als {{account}}.",
+            "doubao": "Doubao is aangemeld als {{account}}, een account dat je al hebt verbonden. Om een ander te gebruiken, meld af op de pagina van Doubao en probeer het opnieuw."
           },
           "startFailed": "Geen antwoord van {{computer}}. Probeer het zo opnieuw.",
           "notReady": "Inloggen bij Claude voor alle agents wordt op {{computer}} nog klaargezet. Probeer het over een paar minuten opnieuw.",
           "loginOff": "Inloggen bij Claude voor alle agents kan nu niet op {{computer}}. Verwijder dit account bij AI-accounts en koppel Claude opnieuw.",
           "sendFailed": "Kon de code niet versturen. Controleer hem en probeer het opnieuw.",
-          "done": "Het account {{account}} is weer ingelogd op {{computer}}. Het is nu in gebruik."
+          "done": "Het account {{account}} is weer ingelogd op {{computer}}. Het is nu in gebruik.",
+          "doubaoFinish": "Meld aan op de pagina van Doubao. De aanmelding op {{computer}} rondt vanzelf af."
         },
         "offCloud": "{{computer}} reageert niet",
         "v2": {
@@ -12765,7 +12778,8 @@
         "stuck": "{{program}} is nog niet klaar op {{computer}}, en dit verandert niet vanzelf. Gebruik voorlopig een API-sleutel en probeer dit abonnement later opnieuw.",
         "away": "{{computer}} is langer weg dan een herstart duurt. Gebruik voorlopig een API-sleutel en probeer dit abonnement later opnieuw.",
         "notInstalled": "{{program}} is niet geïnstalleerd op {{computer}}. Dat ligt aan ons, niet aan je abonnement. Gebruik voorlopig een API-sleutel en probeer dit abonnement later opnieuw."
-      }
+      },
+      "doubao": "Doubao"
     },
     "done": {
       "name": "Iedereen in de werkruimte ziet deze naam.",
@@ -14800,7 +14814,11 @@
       "piAutoOf": "Pi-account van {{owner}}",
       "zenAutoOf": "OpenCode van {{owner}}",
       "codingAutoOf": "{{plan}} van {{owner}}",
-      "on": "{{line}} op {{computer}}"
+      "on": "{{line}} op {{computer}}",
+      "doubao": "{{model}} op je Doubao-account",
+      "doubaoOf": "{{model}} op het Doubao-account van {{owner}}",
+      "doubaoAuto": "Doubao-account",
+      "doubaoAutoOf": "Het Doubao-account van {{owner}}"
     },
     "model": "Model (API)",
     "modelText": "Een AI-model via de API, met een sleutel van de werkruimte.",
@@ -14814,7 +14832,8 @@
       "grok": "Grok Build",
       "antigravity": "Antigravity CLI",
       "devin": "Devin CLI",
-      "pi": "Pi CLI"
+      "pi": "Pi CLI",
+      "doubao": "Doubao CLI"
     },
     "foot": {
       "api": "Via de API",
@@ -14894,13 +14913,15 @@
       "antigravity": "Antigravity CLI · {{model}}",
       "devin": "Devin CLI · {{model}}",
       "pi": "Pi CLI · {{model}}",
-      "opencode": "OpenCode · {{model}}"
+      "opencode": "OpenCode · {{model}}",
+      "doubao": "Doubao CLI · {{model}}"
     },
     "mission": {
       "modelLabel": "Model",
       "modelHint": "Je kunt het altijd wijzigen. Het geldt vanaf de volgende stap.",
       "saved": "Model: {{model}}"
-    }
+    },
+    "doubaoText": "Gebruikt het Doubao-account van wie de computer heeft verbonden."
   },
   "computer": {
     "title": "Pc van {{name}}",
@@ -19360,7 +19381,8 @@
         "commands": "de commando's",
         "browser": "de browser",
         "desktop": "het scherm",
-        "terminal": "de terminal"
+        "terminal": "de terminal",
+        "doubao": "Doubao CLI"
       },
       "allow": "{{tool}} aanzetten",
       "ask": "{{name}} vragen",
@@ -19529,7 +19551,8 @@
         "pi": "Pi CLI",
         "opencode": "OpenCode",
         "commands": "Opdrachten",
-        "browser": "Browser"
+        "browser": "Browser",
+        "doubao": "Doubao CLI"
       },
       "toolText": {
         "claude": "Schrijft en wijzigt bestanden, alleen in de toegestane mappen.",
@@ -19540,7 +19563,8 @@
         "devin": "Zoals Claude Code, met een Devin-account. Alleen in de toegestane mappen.",
         "pi": "Zoals Claude Code, met je Pi-account. Alleen in de toegestane mappen.",
         "opencode": "Zoals Claude Code, met de gratis modellen van OpenCode of een OpenCode-sleutel. Alleen in de toegestane mappen.",
-        "commands": "Voert Terminal-opdrachten uit, zoals tests en builds."
+        "commands": "Voert Terminal-opdrachten uit, zoals tests en builds.",
+        "doubao": "Zoals Claude Code, met je Doubao-account. Alleen in de toegestane mappen."
       },
       "commandsWarn": "Opdrachten kunnen ook andere delen van de computer bereiken, niet alleen de toegestane mappen.",
       "on": "Aan",

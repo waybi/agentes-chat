@@ -4043,7 +4043,8 @@
       "antigravity": "Gemini n'est pas connecté sur cet ordinateur. Connectez un compte Gemini sur la page de {{name}}.",
       "devin": "Devin n'est pas connecté sur cet ordinateur. Connectez un compte Devin sur la page de {{name}}.",
       "pi": "Pi n'est pas connecté sur cet ordinateur. Connectez un compte Pi sur la page de {{name}}.",
-      "opencode": "OpenCode ne peut pas réfléchir sur cet ordinateur. Connectez une clé OpenCode sur la page de {{name}}."
+      "opencode": "OpenCode ne peut pas réfléchir sur cet ordinateur. Connectez une clé OpenCode sur la page de {{name}}.",
+      "doubao": "Doubao n'est pas connecté sur cet ordinateur. Connectez un compte Doubao sur la page de {{name}}."
     },
     "notSignedInOn": {
       "claude_code": "Claude Code n'est pas connecté sur {{computer}}. Connectez un compte Claude sur la page de {{name}}.",
@@ -4053,7 +4054,8 @@
       "antigravity": "Gemini n'est pas connecté sur {{computer}}. Connectez un compte Gemini sur la page de {{name}}.",
       "devin": "Devin n'est pas connecté sur {{computer}}. Connectez un compte Devin sur la page de {{name}}.",
       "pi": "Pi n'est pas connecté sur {{computer}}. Connectez un compte Pi sur la page de {{name}}.",
-      "opencode": "OpenCode ne peut pas réfléchir sur {{computer}}. Connectez une clé OpenCode sur la page de {{name}}."
+      "opencode": "OpenCode ne peut pas réfléchir sur {{computer}}. Connectez une clé OpenCode sur la page de {{name}}.",
+      "doubao": "Doubao n'est pas connecté sur {{computer}}. Connectez un compte Doubao sur la page de {{name}}."
     },
     "card": {
       "connected": "{{name}} a maintenant une IA.",
@@ -4116,7 +4118,8 @@
       "devin": "Connecter votre abonnement Devin",
       "pi": "Connectez votre compte Pi",
       "zen": "Connecter OpenCode",
-      "api_key": "Connecter une clé API"
+      "api_key": "Connecter une clé API",
+      "doubao": "Connectez votre compte Doubao"
     },
     "cliFetch": {
       "preparing": "Préparation de {{program}} sur {{computer}}…",
@@ -4276,6 +4279,10 @@
       },
       "opencode": {
         "tiers": "Go ou Go Plus"
+      },
+      "doubao": {
+        "title": "Votre compte Doubao",
+        "tiers": "Un abonnement ou votre clé API"
       }
     },
     "key": {
@@ -4365,7 +4372,8 @@
       "antigravity": "Gemini est connecté en tant que {{email}}, et non {{account}}. Déconnectez-vous sur la page de Google et réessayez.",
       "devin": "Devin est connecté en tant que {{email}}, et non {{account}}. Déconnectez-vous sur la page de Devin et réessayez.",
       "pi": "Pi s'est connecté en tant que {{email}}, pas {{account}}. Déconnectez-vous sur la page de Pi et réessayez.",
-      "opencode": "OpenCode est connecté en tant que {{email}}, pas {{account}}. Réessayez avec la bonne clé."
+      "opencode": "OpenCode est connecté en tant que {{email}}, pas {{account}}. Réessayez avec la bonne clé.",
+      "doubao": "Doubao s'est connecté en tant que {{email}}, pas {{account}}. Déconnectez-vous sur la page de Doubao et réessayez."
     },
     "useAnyway": "Utiliser {{email}}",
     "assignFailed": "Le compte {{label}} est connecté, mais {{agent}} n'a pas pu basculer dessus.",
@@ -7589,7 +7597,8 @@
             "antigravity": "Ajouter un compte Gemini",
             "devin": "Ajouter un compte Devin",
             "pi": "Ajouter un compte Pi",
-            "opencode": "Ajouter une clé OpenCode"
+            "opencode": "Ajouter une clé OpenCode",
+            "doubao": "Ajouter un compte Doubao"
           },
           "stepOne": {
             "claude_code": "Connectez-vous avec le compte qui a votre abonnement",
@@ -7599,7 +7608,8 @@
             "devin": "Connectez-vous avec le compte qui a votre abonnement",
             "pi": "Le compte avec lequel Pi réfléchit",
             "antigravity": "Connectez-vous avec le compte Google qui a votre abonnement",
-            "antigravityEnterprise": "Connectez-vous avec votre compte Gemini Enterprise"
+            "antigravityEnterprise": "Connectez-vous avec votre compte Gemini Enterprise",
+            "doubao": "Le compte avec lequel Doubao réfléchit"
           },
           "stepOneHint": "Mauvais compte ? Déconnectez-vous là-bas et réessayez. Le compte reste uniquement sur {{computer}}. Vous saisissez votre mot de passe sur la page de {{brand}}.",
           "open": {
@@ -7609,7 +7619,8 @@
             "grok": "Se connecter avec Grok",
             "antigravity": "Se connecter avec Google",
             "devin": "Se connecter avec Devin",
-            "pi": "Se connecter avec Pi"
+            "pi": "Se connecter avec Pi",
+            "doubao": "Se connecter avec Doubao"
           },
           "opencodeFree": "Les modèles gratuits d'OpenCode ne demandent aucune clé. Une clé de la console OpenCode ajoute les modèles payants.",
           "cursorFinish": "Connectez-vous sur la page de Cursor, et la connexion se termine toute seule sur {{computer}}.",
@@ -7668,13 +7679,15 @@
             "antigravity": "Gemini s'est connecté en tant que {{account}}, un compte que vous avez déjà connecté. Pour en utiliser un autre, déconnectez-vous sur la page de Google et réessayez.",
             "devin": "Devin s'est connecté en tant que {{account}}, un compte que vous avez déjà connecté. Pour en utiliser un autre, déconnectez-vous sur la page de Devin et réessayez.",
             "pi": "Pi s'est connecté en tant que {{account}}, un compte que vous avez déjà connecté. Pour en utiliser un autre, déconnectez-vous sur la page de Pi et réessayez.",
-            "opencode": "Cette clé OpenCode est déjà connectée en tant que {{account}}."
+            "opencode": "Cette clé OpenCode est déjà connectée en tant que {{account}}.",
+            "doubao": "Doubao s'est connecté en tant que {{account}}, un compte que vous avez déjà connecté. Pour en utiliser un autre, déconnectez-vous sur la page de Doubao et réessayez."
           },
           "startFailed": "Aucune réponse de {{computer}}. Réessayez dans un instant.",
           "notReady": "La connexion à Claude pour tous les agents est encore en préparation sur {{computer}}. Réessayez dans quelques minutes.",
           "loginOff": "La connexion à Claude pour tous les agents ne peut pas fonctionner sur {{computer}} pour le moment. Supprimez ce compte dans Comptes IA et reconnectez Claude.",
           "sendFailed": "Impossible d'envoyer le code. Vérifiez-le et réessayez.",
-          "done": "Le compte {{account}} est de nouveau connecté sur {{computer}}. Il est désormais utilisé."
+          "done": "Le compte {{account}} est de nouveau connecté sur {{computer}}. Il est désormais utilisé.",
+          "doubaoFinish": "Connectez-vous sur la page de Doubao, et la connexion sur {{computer}} se termine toute seule."
         },
         "offCloud": "{{computer}} ne répond pas",
         "v2": {
@@ -13187,7 +13200,8 @@
         "stuck": "{{program}} n'est toujours pas prêt sur {{computer}}, et cela ne changera pas tout seul. Utilisez une clé API pour l'instant et réessayez ce forfait plus tard.",
         "away": "{{computer}} est absent depuis plus longtemps qu'un redémarrage. Utilisez une clé API pour l'instant et réessayez ce forfait plus tard.",
         "notInstalled": "{{program}} n'est pas installé sur {{computer}}. Cela vient de nous, pas de votre forfait. Utilisez une clé API pour l'instant et réessayez ce forfait plus tard."
-      }
+      },
+      "doubao": "Doubao"
     },
     "done": {
       "name": "Tout le monde dans l'espace de travail voit ce nom.",
@@ -15280,7 +15294,11 @@
       "piAutoOf": "Compte Pi de {{owner}}",
       "zenAutoOf": "OpenCode de {{owner}}",
       "codingAutoOf": "{{plan}} de {{owner}}",
-      "on": "{{line}} sur {{computer}}"
+      "on": "{{line}} sur {{computer}}",
+      "doubao": "{{model}} sur votre compte Doubao",
+      "doubaoOf": "{{model}} sur le compte Doubao de {{owner}}",
+      "doubaoAuto": "Compte Doubao",
+      "doubaoAutoOf": "Le compte Doubao de {{owner}}"
     },
     "model": "Modèle (API)",
     "modelText": "Un modèle d'IA via l'API, avec une clé de l'espace de travail.",
@@ -15294,7 +15312,8 @@
       "grok": "Grok Build",
       "antigravity": "Antigravity CLI",
       "devin": "Devin CLI",
-      "pi": "Pi CLI"
+      "pi": "Pi CLI",
+      "doubao": "Doubao CLI"
     },
     "foot": {
       "api": "Via l'API",
@@ -15374,13 +15393,15 @@
       "antigravity": "Antigravity CLI · {{model}}",
       "devin": "Devin CLI · {{model}}",
       "pi": "Pi CLI · {{model}}",
-      "opencode": "OpenCode · {{model}}"
+      "opencode": "OpenCode · {{model}}",
+      "doubao": "Doubao CLI · {{model}}"
     },
     "mission": {
       "modelLabel": "Modèle",
       "modelHint": "Vous pouvez le changer à tout moment. Il s'applique dès l'étape suivante.",
       "saved": "Modèle : {{model}}"
-    }
+    },
+    "doubaoText": "Utilise le compte Doubao de la personne qui a connecté l'ordinateur."
   },
   "computer": {
     "title": "PC de {{name}}",
@@ -19926,7 +19947,8 @@
         "commands": "les commandes",
         "browser": "le navigateur",
         "desktop": "l'écran",
-        "terminal": "le terminal"
+        "terminal": "le terminal",
+        "doubao": "Doubao CLI"
       },
       "allow": "Activer {{tool}}",
       "ask": "Demander à {{name}}",
@@ -20097,7 +20119,8 @@
         "pi": "Pi CLI",
         "opencode": "OpenCode",
         "commands": "Commandes",
-        "browser": "Navigateur"
+        "browser": "Navigateur",
+        "doubao": "Doubao CLI"
       },
       "toolText": {
         "claude": "Écrit et modifie des fichiers, uniquement dans les dossiers autorisés.",
@@ -20108,7 +20131,8 @@
         "devin": "Comme Claude Code, avec un compte Devin. Uniquement dans les dossiers autorisés.",
         "pi": "Comme Claude Code, avec votre compte Pi. Uniquement dans les dossiers autorisés.",
         "opencode": "Comme Claude Code, avec les modèles gratuits d'OpenCode ou une clé OpenCode. Uniquement dans les dossiers autorisés.",
-        "commands": "Lance des commandes dans le Terminal, comme des tests et des builds."
+        "commands": "Lance des commandes dans le Terminal, comme des tests et des builds.",
+        "doubao": "Comme Claude Code, avec votre compte Doubao. Uniquement dans les dossiers autorisés."
       },
       "commandsWarn": "Les commandes peuvent atteindre d'autres parties de l'ordinateur, pas seulement les dossiers autorisés.",
       "on": "Activé",

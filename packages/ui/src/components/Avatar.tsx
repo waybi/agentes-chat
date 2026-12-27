@@ -3,8 +3,6 @@ import {
   type HTMLAttributes,
   type ReactNode,
   useContext,
-  useLayoutEffect,
-  useRef,
   useState,
 } from "react";
 import type { Expression } from "../agent/engine.js";
@@ -155,7 +153,7 @@ export function Avatar({
   // A photo that is a drawn portrait (ADR 0166) is drawn here from its recipe, crisp at this size.
   const portrait = !agent && imageUrl && canDrawPortraits() ? recipeOfUrl(imageUrl) : null;
   const letters = initials ?? initialsOf(name);
-  const monogram = agent ? agentMonogram(name, initials, stacked) : "";
+  const monogram = agent ? agentMonogram(name, initials, Boolean(stacked)) : "";
   // A photo that doesn't load (a picture hosted elsewhere that moved) shows the initials, never a broken image.
   const [broken, setBroken] = useState<string | null>(null);
   return (

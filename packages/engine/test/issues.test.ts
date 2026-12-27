@@ -33,9 +33,6 @@ import {
   openTaskConversation,
   postPersonMessage,
   redoAgentAction,
-  searchVisible,
-  setCriterion,
-  undoAgentAction,
   type RoutineBrief,
   searchVisible,
   setCriterion,
@@ -43,6 +40,7 @@ import {
   setWorkIssueState,
   type ToolContext,
   transitionRun,
+  undoAgentAction,
   updateIssue,
   ValidationError,
   type WorkActor,
@@ -1690,6 +1688,9 @@ describe("updateIssue agent done gate", () => {
     const redone = await getIssue(f.db, owner, f.org.id, { id: issue.id });
     expect(redone.status).toBe("done");
     expect(redone.criteria.map((c) => c.done)).toEqual([true, true]);
+  });
+});
+
 describe("a routine reporting to its creator's own DM finds the tasks only they see", () => {
   /** A run of `@dev`'s routine `creator` made, in the routine's own room (ADR 0053 §4), as a firing starts it. */
   async function routineRun(creator: string, deliverTo: string, brief: Partial<RoutineBrief> = {}) {

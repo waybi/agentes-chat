@@ -179,9 +179,6 @@ export const threadTitle = (
   nameOf?: (handle: string) => string | null | undefined,
   gone?: string,
 ) => {
-  nameOf?: (handle: string) => string | null | undefined,
-  gone?: string,
-) => {
   const explicit = t.title?.trim();
   let title = explicit || (t.rootDeleted && gone) || "";
   if (!title) {

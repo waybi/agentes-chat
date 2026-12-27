@@ -7,7 +7,6 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { assertMigrationsMatch } from "./migration-guard";
 import { longTurn, openPglite, type PgliteQueueDiagnostics, pgliteFolder } from "./pglite";
-import { openPglite, pgliteFolder } from "./pglite";
 import { keepMarkedPlans } from "./plan-once";
 import * as schema from "./schema";
 import { tracingLogger, trackTransactions } from "./trace";

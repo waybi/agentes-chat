@@ -55,10 +55,7 @@ import { useBillingAccess } from "@/components/Limits";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { OpensAgent } from "@/components/OpensAgent";
 import { useOrg } from "@/components/org-context";
-import { useStopRun } from "@/components/StopRun";
 import { StopTaskButton, useTaskStop } from "@/components/tasks/TaskBits";
-import { WorkingQueueState } from "@/components/WorkingLine";
-import { queueStateOf } from "@/components/working-state";
 import { useDirectory } from "@/hooks/useDirectory";
 import {
   BIGGER_AFTER_MS,
@@ -85,9 +82,9 @@ export function useAgentMachineId(agentId: string | null | undefined) {
 }
 
 /** The computer most of these agents share (a channel's agents nearly always share one). */
-export function useAgentsMachineId(agentIds: readonly string[], enabled = true) {
+export function useAgentsMachineId(agentIds: readonly string[]) {
   const { org } = useOrg();
-  const machines = useMachines(org.id, enabled && agentIds.length > 0);
+  const machines = useMachines(org.id, agentIds.length > 0);
   // ponytail: one computer per conversation; a channel whose agents split over several shows the busiest share only.
   let best: { id: string; n: number } | null = null;
   for (const m of machines.data ?? []) {
@@ -495,13 +492,6 @@ function QueueWaitTurn({ wait: { agentId, runId }, channelId }: { wait: Conversa
         <span>{queueWaitText(t, i18n.language, w)}</span>
       </p>
       <span className="cq-turn__acts">
-        {queued && (
-          <WorkingQueueState
-            state={queued}
-            cancelling={runId ? canceling(runId) : false}
-            onCancel={runId ? () => cancelRun(runId) : undefined}
-          />
-        )}
         {first && <Chip className="cq-first">{t("queue.youFirst")}</Chip>}
         {machineId && <SeeQueue machineId={machineId} />}
         {w && <BiggerTurnLink runId={w.runId} since={w.since ?? null} full={queue?.full === true} />}
@@ -583,7 +573,6 @@ export function QueueButton({
           className={signal ? "cq-btn brw-dm" : "cq-btn"}
           data-state={signal?.state}
           style={signal?.style}
-          title={queueButtonText(t, q.data)}
           onClick={() => setOpen(true)}
         >
           <span className="cq-btn__label">{queueButtonText(t, q.data)}</span>

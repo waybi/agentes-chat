@@ -1291,6 +1291,8 @@ export function truncateMcpResultText(
     truncated: true,
     ...(spillPath ? { spillPath } : {}),
   };
+}
+
 /**
  * Tool names no longer than a CLI has room for: model APIs refuse a name over 64 characters and the whole request with
  * it, and a CLI that puts the server's name before each tool leaves less than that. A longer name goes out cut, with a

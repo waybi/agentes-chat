@@ -36,15 +36,6 @@ export function createFakeThreads(
     const replies = all.filter((m) => m.threadId === rootId);
     const last = replies.at(-1);
     const people = [root, ...replies].map((m) => m.author);
-    // A DM's channel is not in the channel list: the threads fake asks the DM list, as the server reads `channels.kind`.
-    const dms = (await ctx.lookup.dms?.(orgId)) ?? [];
-    const kind = root.meta?.taskConversation
-      ? "task"
-      : root.meta?.fileConversation
-        ? "file"
-        : dms.some((d) => d.channelId === root.channelId)
-          ? "dm"
-          : "channel";
     return {
       id: root.id,
       channelId: root.channelId,

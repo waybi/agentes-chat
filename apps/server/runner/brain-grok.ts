@@ -33,7 +33,6 @@ import { RunnerError } from "./errors";
 import { killTree } from "./exec";
 import { cliSpawn, GROK_BIN } from "./executors";
 import { GROK_PLANTED, grokModelEfforts, prepareGrokHome, readGrokConfig } from "./grok-home";
-import { CODEX_MCP_ENV, CODEX_MCP_SERVER, redactDeep } from "./mcp";
 import { CLI_TOOL_TIMEOUT_MS, CODEX_MCP_ENV, CODEX_MCP_SERVER, redactDeep, toolLabel } from "./mcp";
 import { resolveForAgent } from "./paths";
 import type { Spawn } from "./scope-gate";
@@ -883,8 +882,8 @@ export async function handleGrokBrainTurn(
       },
     );
     if (ctx.spoken) {
-      const session = chats.get(codexThreadKey(req.session.id, accountId));
-      await forgetAnswer(ctx.spoken, session, [path.join(home, "sessions")]);
+      const session = chats.get(codexThreadKey(req.session.id, accountId as string));
+      await forgetAnswer(ctx.spoken, session ?? undefined, home ? [path.join(home, "sessions")] : []);
     }
   } finally {
     signIn?.release?.();

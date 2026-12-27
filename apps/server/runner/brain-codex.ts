@@ -169,7 +169,7 @@ export type CodexBrainEvent =
       label?: string;
       silentMs: number;
       resumed: boolean;
-    };
+    }
   /** App-server only: what Codex refused on its own (its automatic review, an MCP call it declined), on the trail. */
   | { type: "refused"; by: BrainRefusedBy; tool: string; label?: string; why?: string };
 

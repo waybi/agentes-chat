@@ -1336,8 +1336,6 @@ export class RunnerDaemon implements RequestObserver {
     this.timers.push(daily);
   }
 
-  /** One idle Claude Code closes, the least recently used on this computer (any agent's in system mode). */
-  private reclaimIdleBrains(): Promise<boolean> {
   /**
    * One idle Claude Code closes, the least recently used on this computer (any agent's in system mode); with none, an
    * idle Codex app-server.

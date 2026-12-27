@@ -3724,7 +3724,8 @@
       "antigravity": "이 컴퓨터에서 Gemini에 로그인되어 있지 않아요. {{name}}의 페이지에서 Gemini 계정을 연결하세요.",
       "devin": "이 컴퓨터에서 Devin에 로그인되어 있지 않아요. {{name}}의 페이지에서 Devin 계정을 연결하세요.",
       "pi": "Pi가 이 컴퓨터에 로그인되어 있지 않습니다. {{name}}의 페이지에서 Pi 계정을 연결하세요.",
-      "opencode": "이 컴퓨터에서 OpenCode가 생각할 수 없어요. {{name}}의 페이지에서 OpenCode 키를 연결하세요."
+      "opencode": "이 컴퓨터에서 OpenCode가 생각할 수 없어요. {{name}}의 페이지에서 OpenCode 키를 연결하세요.",
+      "doubao": "Doubao가 이 컴퓨터에 로그인되어 있지 않습니다. {{name}} 페이지에서 Doubao 계정을 연결하세요."
     },
     "notSignedInOn": {
       "claude_code": "{{computer}}에서 Claude Code에 로그인되어 있지 않아요. {{name}}의 페이지에서 Claude 계정을 연결하세요.",
@@ -3734,7 +3735,8 @@
       "antigravity": "{{computer}}에서 Gemini에 로그인되어 있지 않아요. {{name}}의 페이지에서 Gemini 계정을 연결하세요.",
       "devin": "{{computer}}에서 Devin에 로그인되어 있지 않아요. {{name}}의 페이지에서 Devin 계정을 연결하세요.",
       "pi": "Pi가 {{computer}}에 로그인되어 있지 않습니다. {{name}}의 페이지에서 Pi 계정을 연결하세요.",
-      "opencode": "{{computer}}에서 OpenCode가 생각할 수 없어요. {{name}}의 페이지에서 OpenCode 키를 연결하세요."
+      "opencode": "{{computer}}에서 OpenCode가 생각할 수 없어요. {{name}}의 페이지에서 OpenCode 키를 연결하세요.",
+      "doubao": "Doubao가 {{computer}}에 로그인되어 있지 않습니다. {{name}} 페이지에서 Doubao 계정을 연결하세요."
     },
     "card": {
       "connected": "이제 {{name}}에게 AI가 있어요.",
@@ -3797,7 +3799,8 @@
       "devin": "Devin 요금제 연결",
       "pi": "Pi 계정 연결",
       "zen": "OpenCode 연결",
-      "api_key": "API 키 연결"
+      "api_key": "API 키 연결",
+      "doubao": "Doubao 계정 연결"
     },
     "cliFetch": {
       "preparing": "{{computer}}에서 {{program}}을(를) 준비하는 중…",
@@ -3944,6 +3947,10 @@
       },
       "opencode": {
         "tiers": "Go 또는 Go Plus"
+      },
+      "doubao": {
+        "title": "내 Doubao 계정",
+        "tiers": "구독 또는 내 API 키"
       }
     },
     "key": {
@@ -4032,7 +4039,8 @@
       "antigravity": "Gemini에 {{account}}이(가) 아닌 {{email}}(으)로 로그인되어 있어요. Google 페이지에서 로그아웃하고 다시 시도하세요.",
       "devin": "Devin에 {{account}}이(가) 아닌 {{email}}(으)로 로그인되어 있어요. Devin 페이지에서 로그아웃하고 다시 시도하세요.",
       "pi": "Pi가 {{account}}가 아닌 {{email}}로 로그인했습니다. Pi 페이지에서 로그아웃하고 다시 시도하세요.",
-      "opencode": "OpenCode가 {{account}}이 아닌 {{email}}(으)로 로그인했어요. 올바른 키로 다시 시도하세요."
+      "opencode": "OpenCode가 {{account}}이 아닌 {{email}}(으)로 로그인했어요. 올바른 키로 다시 시도하세요.",
+      "doubao": "Doubao가 {{account}}이(가) 아니라 {{email}}(으)로 로그인했습니다. Doubao 페이지에서 로그아웃한 뒤 다시 시도하세요."
     },
     "useAnyway": "{{email}} 사용",
     "assignFailed": "{{label}} 계정은 연결됐지만 {{agent}}을(를) 이 계정으로 바꾸지 못했어요.",
@@ -7043,7 +7051,8 @@
             "antigravity": "Gemini 계정 추가",
             "devin": "Devin 계정 추가",
             "pi": "Pi 계정 추가",
-            "opencode": "OpenCode 키 추가"
+            "opencode": "OpenCode 키 추가",
+            "doubao": "Doubao 계정 추가"
           },
           "stepOne": {
             "claude_code": "요금제가 있는 계정으로 로그인하세요",
@@ -7053,7 +7062,8 @@
             "devin": "요금제가 있는 계정으로 로그인하세요",
             "pi": "Pi가 사용하는 계정",
             "antigravity": "요금제가 있는 Google 계정으로 로그인하세요",
-            "antigravityEnterprise": "Gemini Enterprise 계정으로 로그인하세요"
+            "antigravityEnterprise": "Gemini Enterprise 계정으로 로그인하세요",
+            "doubao": "Doubao가 생각하는 계정"
           },
           "stepOneHint": "다른 계정인가요? 그쪽에서 로그아웃하고 다시 시도하세요. 계정은 {{computer}}에만 남아요. 비밀번호는 {{brand}} 페이지에서 입력해요.",
           "open": {
@@ -7063,7 +7073,8 @@
             "grok": "Grok로 로그인",
             "antigravity": "Google로 로그인",
             "devin": "Devin로 로그인",
-            "pi": "Pi로 로그인"
+            "pi": "Pi로 로그인",
+            "doubao": "Doubao로 로그인"
           },
           "opencodeFree": "OpenCode의 무료 모델은 키가 필요 없어요. OpenCode 콘솔의 키를 쓰면 유료 모델도 쓸 수 있어요.",
           "cursorFinish": "Cursor 페이지에서 로그인하면 {{computer}}에서 로그인이 자동으로 완료돼요.",
@@ -7122,13 +7133,15 @@
             "antigravity": "Gemini가 이미 연결한 계정인 {{account}}(으)로 로그인했어요. 다른 계정을 쓰려면 Google 페이지에서 로그아웃하고 다시 시도하세요.",
             "devin": "Devin가 이미 연결한 계정인 {{account}}(으)로 로그인했어요. 다른 계정을 쓰려면 Devin 페이지에서 로그아웃하고 다시 시도하세요.",
             "pi": "Pi가 이미 연결한 계정인 {{account}}로 로그인했습니다. 다른 계정을 사용하려면 Pi 페이지에서 로그아웃하고 다시 시도하세요.",
-            "opencode": "이 OpenCode 키는 이미 {{account}}(으)로 연결되어 있어요."
+            "opencode": "이 OpenCode 키는 이미 {{account}}(으)로 연결되어 있어요.",
+            "doubao": "Doubao가 이미 연결한 계정인 {{account}}(으)로 로그인했습니다. 다른 계정을 사용하려면 Doubao 페이지에서 로그아웃한 뒤 다시 시도하세요."
           },
           "startFailed": "{{computer}}에서 응답이 없어요. 잠시 후 다시 시도하세요.",
           "notReady": "{{computer}}이(가) 모든 에이전트용 Claude 로그인을 아직 준비하고 있어요. 몇 분 후 다시 시도하세요.",
           "loginOff": "{{computer}}에서 지금 모든 에이전트용 Claude 로그인을 쓸 수 없어요. AI 계정에서 이 계정을 삭제하고 Claude를 다시 연결하세요.",
           "sendFailed": "코드를 보내지 못했어요. 확인하고 다시 시도하세요.",
-          "done": "{{account}} 계정으로 {{computer}}에 다시 로그인했어요. 지금 사용 중이에요."
+          "done": "{{account}} 계정으로 {{computer}}에 다시 로그인했어요. 지금 사용 중이에요.",
+          "doubaoFinish": "Doubao 페이지에서 로그인하면 {{computer}}의 로그인이 자동으로 완료됩니다."
         },
         "offCloud": "{{computer}}이(가) 응답하지 않아요",
         "v2": {
@@ -12194,7 +12207,8 @@
         "stuck": "{{computer}}에서 {{program}}이(가) 아직 준비되지 않았고, 저절로 바뀌지 않아요. 지금은 API 키를 쓰고 나중에 이 플랜을 다시 시도하세요.",
         "away": "{{computer}}이(가) 재시작에 걸리는 시간보다 오래 자리를 비웠어요. 지금은 API 키를 쓰고 나중에 이 플랜을 다시 시도하세요.",
         "notInstalled": "{{computer}}에 {{program}}이(가) 설치되어 있지 않아요. 플랜이 아니라 저희 쪽 문제예요. 지금은 API 키를 쓰고 나중에 이 플랜을 다시 시도하세요."
-      }
+      },
+      "doubao": "Doubao"
     },
     "done": {
       "name": "워크스페이스의 모든 사람이 이 이름을 봐요.",
@@ -14129,7 +14143,11 @@
       "piAutoOf": "{{owner}}의 Pi 계정",
       "zenAutoOf": "{{owner}}의 OpenCode",
       "codingAutoOf": "{{owner}}님의 {{plan}}",
-      "on": "{{computer}}의 {{line}}"
+      "on": "{{computer}}의 {{line}}",
+      "doubao": "{{model}} (내 Doubao 계정)",
+      "doubaoOf": "{{model}} ({{owner}}의 Doubao 계정)",
+      "doubaoAuto": "Doubao 계정",
+      "doubaoAutoOf": "{{owner}}의 Doubao 계정"
     },
     "model": "모델(API)",
     "modelText": "워크스페이스 키로 API를 통해 쓰는 AI 모델이에요.",
@@ -14142,7 +14160,8 @@
       "grok": "Grok Build",
       "antigravity": "Antigravity CLI",
       "devin": "Devin CLI",
-      "pi": "Pi CLI"
+      "pi": "Pi CLI",
+      "doubao": "Doubao CLI"
     },
     "foot": {
       "api": "API 사용",
@@ -14222,13 +14241,15 @@
       "antigravity": "Antigravity CLI · {{model}}",
       "devin": "Devin CLI · {{model}}",
       "pi": "Pi CLI · {{model}}",
-      "opencode": "OpenCode · {{model}}"
+      "opencode": "OpenCode · {{model}}",
+      "doubao": "Doubao CLI · {{model}}"
     },
     "mission": {
       "modelLabel": "모델",
       "modelHint": "언제든 바꿀 수 있어요. 다음 단계부터 적용돼요.",
       "saved": "모델: {{model}}"
-    }
+    },
+    "doubaoText": "컴퓨터를 연결한 사람의 Doubao 계정을 사용합니다."
   },
   "computer": {
     "title": "{{name}}의 PC",
@@ -18601,7 +18622,8 @@
         "commands": "명령",
         "browser": "브라우저",
         "desktop": "화면",
-        "terminal": "터미널"
+        "terminal": "터미널",
+        "doubao": "Doubao CLI"
       },
       "allow": "{{tool}} 켜기",
       "ask": "{{name}}님께 요청",
@@ -18766,7 +18788,8 @@
         "pi": "Pi CLI",
         "opencode": "OpenCode",
         "commands": "명령",
-        "browser": "브라우저"
+        "browser": "브라우저",
+        "doubao": "Doubao CLI"
       },
       "toolText": {
         "claude": "허용된 폴더에서만 파일을 작성하고 수정해요.",
@@ -18777,7 +18800,8 @@
         "devin": "Claude Code와 같지만 Devin 계정을 사용해요. 허용된 폴더에서만 작동해요.",
         "pi": "Claude Code처럼 내 Pi 계정으로 동작합니다. 허용된 폴더에서만 사용합니다.",
         "opencode": "Claude Code와 같지만 OpenCode의 무료 모델이나 OpenCode 키를 사용해요. 허용된 폴더에서만 작동해요.",
-        "commands": "테스트나 빌드 같은 터미널 명령을 실행해요."
+        "commands": "테스트나 빌드 같은 터미널 명령을 실행해요.",
+        "doubao": "Claude Code처럼 내 Doubao 계정으로 사용합니다. 허용된 폴더에서만."
       },
       "commandsWarn": "명령은 허용된 폴더뿐 아니라 컴퓨터의 다른 부분에도 접근할 수 있어요.",
       "on": "켜짐",

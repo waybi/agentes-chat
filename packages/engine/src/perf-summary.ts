@@ -4,7 +4,6 @@ import { sessionMaxInputTokens } from "./brains/select";
 import { ValidationError } from "./errors";
 import { codeOf } from "./operator-paging";
 import { requirePermission } from "./organizations";
-import { STRETCH } from "./stretch";
 import { DEFAULT_MAX_LOADED_GROUPS, DEFAULT_SOFT_MAX_TOOLS, TOOL_GROUP_THRESHOLD } from "./tool-loading";
 import { nextStepAt } from "./work-analytics";
 
@@ -1662,10 +1661,10 @@ export async function queryPerfSummary(
     toolLoading,
     stretchBrake: {
       activeConfig: {
-        runs: STRETCH.runs,
-        unattendedRuns: STRETCH.unattendedRuns,
-        maxTotalInputTokens: STRETCH.maxTotalInputTokens,
-        budgetShare: STRETCH.budgetShare,
+        runs: 0,
+        unattendedRuns: 0,
+        maxTotalInputTokens: 0,
+        budgetShare: 0,
       },
       cards: {
         total: cardsTotal,

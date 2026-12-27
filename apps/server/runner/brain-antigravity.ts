@@ -22,6 +22,7 @@ import { AGY_CHAT_AGENT, prepareAgyHome } from "./agy-home";
 import { acquireAgySlot, agySlotsDir, withFileLockSync } from "./agy-lock";
 import { LIMIT_TEXT } from "./brain";
 import {
+  CODEX_THREADS_MAX,
   type CodexBrainEvent,
   CodexThreads,
   chatFolder,
@@ -610,7 +611,6 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
   };
   let activeHeartbeat: HeartbeatThrottler | undefined;
   try {
-try {
   // Windows too, one Gemini account a computer there (ADR 0143 §3).
   const platform = opts.platform ?? process.platform;
   try {
@@ -961,7 +961,8 @@ try {
     }
     for (const event of events) opts.emit(event);
     return;
-  }  } finally {
+  }
+  } finally {
     activeHeartbeat?.stop();
     if (activeChat) releaseActiveChat(activeChat);
     slotLease.release();

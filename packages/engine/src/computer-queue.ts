@@ -98,6 +98,8 @@ export function antigravitySignInCap(cap: number, env: NodeJS.ProcessEnv = proce
   }
   return cap > 0 ? cap : DEFAULT_ANTIGRAVITY_SIGN_IN_CAP;
 }
+
+/**
  * How long a run's due wake may wait for one of the server's job slots before the run stops holding its computer's
  * line. A free slot takes a job in well under a second.
  */

@@ -940,18 +940,27 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
   // change), is read and added.
   useEffect(() => {
     if (!connection || !enabled) return;
+    let subscribedOnce = false;
     void reconcileChannelRuns(api, streams, orgId, channelId).then((dropped) => {
       if (dropped) void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
     });
-    const resync = (upTo?: string | null) => {
+    // Confirmed again in a hidden tab: read once it shows, and what was heard since then proves nothing either.
+    let missed = false;
+    const resync = (reconnect: boolean) => {
       void reconcileChannelRuns(api, streams, orgId, channelId);
-      heard.current = new Set();
-      catchUpLists(api, qc, streams, orgId, channelId, { recent: CATCH_UP_RECENT, heard: heard.current, upTo });
-      // The lines of its computers too: a `computer.queue` it missed leaves a wait's place unsaid.
-      void qc.invalidateQueries({ queryKey: [...keys.machines(orgId), "queue"] });
+      if (!missed) heard.current = new Set();
+      missed = false;
+      catchUpLists(api, qc, streams, orgId, channelId, { recent: CATCH_UP_RECENT, heard: heard.current });
+      // On reconnect or return after being hidden, refresh computer queues too (a missed `computer.queue` event).
+      if (reconnect) void qc.invalidateQueries({ queryKey: [...keys.machines(orgId), "queue"] });
     };
-    const offSubscribed = connection.onSubscribed((id, latestMessageId) => {
-      if (id === channelId) resync(latestMessageId);
+    const offSubscribed = connection.onSubscribed((id) => {
+      if (id !== channelId) return;
+      const isReconnect = subscribedOnce;
+      subscribedOnce = true;
+      if (!isReconnect || !pageHidden()) return resync(isReconnect);
+      if (!missed) heard.current = new Set();
+      missed = true;
     });
     // Back to the tab after a while: read it again at once. The socket may have died in the meantime (its check takes
     // seconds), or stayed up while events never reached it (a sleeping tab, the server's pub/sub reconnecting).
@@ -963,8 +972,8 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
       }
       const away = hiddenAt === null ? 0 : Date.now() - hiddenAt;
       hiddenAt = null;
-      if (away < RESYNC_AFTER_HIDDEN_MS) return;
-      resync();
+      if (!missed && away < RESYNC_AFTER_HIDDEN_MS) return;
+      resync(true);
       void qc.invalidateQueries({ queryKey: ["org", orgId, "threads", "channel", channelId] });
     };
     document.addEventListener("visibilitychange", onVisibility);
@@ -1109,8 +1118,7 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
 /**
  * Reads a conversation's open lists and adds what they lack (`catchUpChannel`). A receipt nothing changed while the
  * read was on its way takes it as it is. The lists' copies get the same receipts, so the page seeding them again (on
- * every change) changes nothing. `upTo`: the channel's newest message when the server confirmed the subscription
- * (ADR 0279); a list that holds it is not read.
+ * every change) changes nothing.
  */
 function catchUpLists(
   api: ApiClient,
@@ -1118,7 +1126,7 @@ function catchUpLists(
   streams: StreamsStore,
   orgId: string,
   channelId: string,
-  options?: { recent?: number; heard?: ReadonlySet<string>; upTo?: string | null },
+  options?: { recent?: number; heard?: ReadonlySet<string> },
 ) {
   const before = streams.get().receipts;
   void catchUpChannel(api, qc, orgId, channelId, options).then((read) => {

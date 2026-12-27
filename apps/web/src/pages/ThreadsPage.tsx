@@ -5,20 +5,13 @@ import {
   useMissionList,
   useTasksUnread,
   useThreadList,
-  useThreadMutation,
   useUnreadThreads,
 } from "@agenteschat/client";
 import { threadWorkState } from "@agenteschat/client/lib/agent-work";
-import { errorText } from "@agenteschat/client/lib/errors";
 import { relativeTime } from "@agenteschat/client/lib/format";
 import { previewBody } from "@agenteschat/client/lib/message-body";
 import { can } from "@agenteschat/client/lib/permissions";
-import {
-  isAutoMovedBoilerplate,
-  isStalePlaceholderThread,
-  threadStatus,
-  threadTitle,
-} from "@agenteschat/client/lib/threads";
+import { threadStatus, threadTitle } from "@agenteschat/client/lib/threads";
 import {
   AvatarStack,
   BulkBar,
@@ -31,7 +24,6 @@ import {
   FilterToggle,
   GroupHeading,
   Icon,
-  InlineName,
   MenuItem,
   MenuSeparator,
   MoreMenu,
@@ -42,7 +34,7 @@ import {
   Toolbar,
 } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { useActors } from "@/components/actors";
@@ -94,7 +86,6 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
   const [openId, setOpenId] = useOpenParam();
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const [newMission, setNewMission] = useState(false);
-  const [staleOpen, setStaleOpen] = useState(false);
   // Channel groups folded by the person (this visit only).
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const toggleGroup = (key: string) =>
@@ -130,38 +121,6 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
   const markAllRead = useMarkAllThreadsRead(org.id);
   const selected = threads.filter((x) => picked.has(x.id));
   const filtered = Boolean(channel.length || agent.length || needsYou || mine || query);
-  const foldStale = tab === "all" && !filtered;
-  const { activeThreads, staleThreads } = useMemo(() => {
-    if (!foldStale) return { activeThreads: threads, staleThreads: [] as ThreadInfo[] };
-    const active: ThreadInfo[] = [];
-    const stale: ThreadInfo[] = [];
-    for (const thread of threads) {
-      if (isStalePlaceholderThread(thread)) stale.push(thread);
-      else active.push(thread);
-    }
-    return { activeThreads: active, staleThreads: stale };
-  }, [foldStale, threads]);
-  const manageableStale = useMemo(() => staleThreads.filter((x) => x.canManage), [staleThreads]);
-  const groupedActive = useMemo(() => byPlace(activeThreads), [activeThreads]);
-  const selectableThreads = useMemo(
-    () => (staleOpen ? [...activeThreads, ...staleThreads] : activeThreads),
-    [staleOpen, activeThreads, staleThreads],
-  );
-  const selectedInScope = useMemo(
-    () => selectableThreads.filter((x) => picked.has(x.id)).length,
-    [selectableThreads, picked],
-  );
-  const navThreads = useMemo(() => {
-    const visible: ThreadInfo[] = [];
-    for (const group of groupedActive) {
-      if (!collapsed.has(group.key)) visible.push(...group.threads);
-    }
-    if (staleOpen) visible.push(...staleThreads);
-    return visible;
-  }, [groupedActive, collapsed, staleOpen, staleThreads]);
-  useEffect(() => {
-    if (openId && staleThreads.some((x) => x.id === openId)) setStaleOpen(true);
-  }, [openId, staleThreads]);
   // No thread anywhere yet: the empty state alone, with no search or filters over a list of nothing.
   const nothingYet = tab === "all" && !filtered && list.isSuccess && threads.length === 0;
   const clearFilters = () => {
@@ -174,29 +133,15 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
   // A new tab or filter starts a new selection.
   // biome-ignore lint/correctness/useExhaustiveDependencies: resets when the list's filters change
   useEffect(() => setPicked(new Set()), [tab, channel, agent, needsYou, mine, query]);
-  // Esc clears selection; Up/Down steps through visible topics in rendered order when the split pane is open.
+  // Esc clears the selection (the details dialog closes itself first).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const target = e.target instanceof Element ? e.target : null;
-      if (target?.closest("[role=dialog], [role=menu]")) return;
-      if (e.key === "Escape") {
-        if (!openId) setPicked(new Set());
-        return;
-      }
-      if ((e.key === "ArrowDown" || e.key === "ArrowUp") && openId && !missions && navThreads.length > 0) {
-        if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
-        const idx = navThreads.findIndex((item) => item.id === openId);
-        if (idx === -1) return;
-        e.preventDefault();
-        const nextIdx =
-          e.key === "ArrowDown" ? (idx + 1) % navThreads.length : (idx - 1 + navThreads.length) % navThreads.length;
-        const nextThread = navThreads[nextIdx];
-        if (nextThread) setOpenId(nextThread.id);
-      }
+      if (e.key !== "Escape" || (e.target instanceof Element && e.target.closest("[role=dialog], [role=menu]"))) return;
+      if (!openId) setPicked(new Set());
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [openId, missions, navThreads, setOpenId]);
+  }, [openId]);
   const go = (thread: ThreadInfo) =>
     void navigate({ to: "/org/$orgId/threads/$threadId", params: { orgId: org.id, threadId: thread.id } });
   const toggle = (id: string) =>
@@ -231,7 +176,7 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
   );
 
   return (
-    <div className="page page--list threads" data-panel-open={openId ? "" : undefined}>
+    <div className="page page--list threads">
       <div className="threads__main ac-bulkbar-room">
         <PageHeader
           title={missions ? t("missions.title") : t("threads.title")}
@@ -378,7 +323,7 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
             )}
             {threads.length > 0 && (
               <div className="ac-groups threads-groups" data-selecting={picked.size > 0 || undefined}>
-                {groupedActive.map((group) => {
+                {byPlace(threads).map((group) => {
                   const shut = collapsed.has(group.key);
                   const label = group.dm ? t("threads.dms") : `#${group.name}`;
                   const ids = group.threads.map((x) => x.id);
@@ -435,52 +380,6 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
                     </section>
                   );
                 })}
-                {staleThreads.length > 0 && (
-                  <section
-                    className="threads-group threads-stale-tray"
-                    aria-label={t("threads.staleTray.label", { count: staleThreads.length })}
-                  >
-                    <div className="threads-stale-tray__bar">
-                      <Button
-                        size="xs"
-                        variant="ghost"
-                        className="threads-stale-tray__toggle"
-                        aria-expanded={staleOpen}
-                        onClick={() => setStaleOpen((prev) => !prev)}
-                      >
-                        <Icon name="chevronDown" size={14} className="threads-group__chev" />
-                        <span>{t("threads.staleTray.label", { count: staleThreads.length })}</span>
-                      </Button>
-                      {manageableStale.length > 0 && (
-                        <Button
-                          size="xs"
-                          variant="ghost"
-                          icon="archiveBox"
-                          onClick={() => controls.request(manageableStale, "archive")}
-                        >
-                          {t("threads.staleTray.archiveAll")}
-                        </Button>
-                      )}
-                    </div>
-                    {staleOpen && (
-                      <div className="list-card">
-                        {staleThreads.map((thread) => (
-                          <ThreadRow
-                            key={thread.id}
-                            thread={thread}
-                            showPlace
-                            open={thread.id === openId}
-                            picked={picked.has(thread.id)}
-                            onOpen={() => setOpenId(openId === thread.id ? null : thread.id)}
-                            onGo={() => go(thread)}
-                            onPick={() => toggle(thread.id)}
-                            onAction={(action) => controls.request([thread], action)}
-                          />
-                        ))}
-                      </div>
-                    )}
-                  </section>
-                )}
               </div>
             )}
           </Refreshing>
@@ -495,17 +394,9 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
             label={t("threads.selection")}
             count={t("threads.selected", { count: selected.length })}
             selectAll={{
-              label: t("threads.selectAll", { count: selectableThreads.length }),
-              checked:
-                selectableThreads.length > 0 && selectedInScope === selectableThreads.length
-                  ? true
-                  : selectedInScope > 0
-                    ? "indeterminate"
-                    : false,
-              onToggle: () =>
-                setPicked(
-                  new Set(selectedInScope < selectableThreads.length ? selectableThreads.map((x) => x.id) : []),
-                ),
+              label: t("threads.selectAll", { count: threads.length }),
+              checked: selected.length < threads.length ? "indeterminate" : true,
+              onToggle: () => setPicked(new Set(selected.length < threads.length ? threads.map((x) => x.id) : [])),
             }}
             clear={{ label: t("threads.clearSelection"), onClear: () => setPicked(new Set()) }}
             container={workArea()}
@@ -530,22 +421,11 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
         )}
       </div>
       {openId && (
-        // Master-detail workbench: docked resizable reading pane (default 68%, 42%–78%) beside the compact topic list.
-        <SidePanel
-          label={t("threads.side.label")}
-          onClose={() => setOpenId(null)}
-          inAddress
-          docked
-          defaultPct={68}
-          minPct={42}
-          maxPct={78}
-          storageKey="agentes.threadsPagePanePct"
-          className="thread-panel--workbench"
-        >
+        // The thread itself, as a channel opens one beside its conversation: no details to go through first.
+        <SidePanel resizable label={t("threads.side.label")} onClose={() => setOpenId(null)}>
           <ThreadPage
             key={openId}
             threadId={openId}
-            allowExpand
             onClose={() => setOpenId(null)}
             onGone={() => {
               setOpenId(null);
@@ -580,7 +460,6 @@ const ACTION_ICON = { close: "check", reopen: "refresh", archive: "archiveBox", 
 
 function ThreadRow({
   thread,
-  showPlace = false,
   open,
   picked,
   onOpen,
@@ -589,7 +468,6 @@ function ThreadRow({
   onAction,
 }: {
   thread: ThreadInfo;
-  showPlace?: boolean;
   open: boolean;
   picked: boolean;
   onOpen: () => void;
@@ -598,19 +476,8 @@ function ThreadRow({
   onAction: (action: RowAction) => void;
 }) {
   const { t, i18n } = useTranslation();
-  const { org } = useOrg();
   const actors = useActors();
-  const toast = useToast();
-  const mutation = useThreadMutation(org.id);
-  const [editing, setEditing] = useState(false);
-  const [savingTitle, setSavingTitle] = useState<string | null>(null);
-  const nameBtnRef = useRef<HTMLButtonElement>(null);
-  const stale = isStalePlaceholderThread(thread);
-  const rawTitle = threadTitle(thread);
-  const titled = threadTitle(thread, actors.dir.mentionName);
-  const safeRoot = !stale && thread.rootText && !isAutoMovedBoilerplate(thread.rootText) ? thread.rootText : "";
-  const title = savingTitle ?? (titled || safeRoot || t("threads.untitledBackground"));
-  const canRename = thread.canManage && thread.state !== "archived";
+  const title = threadTitle(thread, actors.dir.mentionName, t("channel.deleted"));
   const people = actorsOf(thread);
   const last = thread.lastMessage;
   const more = t("threads.more", { title });
@@ -618,29 +485,18 @@ function ThreadRow({
   const lead = leadOf(thread);
   const status = threadStatus(thread);
   const unread = thread.unread ?? 0;
+  // The agent at it wears its aura on its face here, the row's lead's or else its own in the stack, and the tag says
+  // it in words (ADR 0084 §26).
   const worker =
     thread.state === "open" && threadWorkState(thread) === "working"
       ? (thread.worker ?? thread.mission?.agentId ?? null)
       : null;
   const leadWorks = lead.type === "agent" && lead.id === worker;
-  const commitRename = async (typed: string) => {
-    const next = typed.replace(/\s+/g, " ").trim();
-    if (!next || next === rawTitle) return;
-    setSavingTitle(next);
-    try {
-      await mutation.mutateAsync({ type: "update", thread, patch: { title: next } });
-    } catch (error) {
-      toast.show(errorText(t, error), "error");
-      throw error;
-    } finally {
-      setSavingTitle(null);
-    }
-  };
-  // The tag shows only what asks for something, or "No updates yet" for stale background stubs.
+  // The tag shows only what asks for something: open and quiet shows nothing.
   const tag =
     thread.mission && thread.state === "open" ? (
       <MissionStatusChip status={missionSummaryStatusKey(thread.mission, thread.working)} />
-    ) : status !== "open" || thread.wait || stale ? (
+    ) : status !== "open" || thread.wait ? (
       <ThreadStatusChip thread={thread} />
     ) : thread.suggestedResolved && thread.canManage ? (
       <button
@@ -658,11 +514,10 @@ function ThreadRow({
     <article
       className={cx("thread-row", open && "is-open", picked && "is-picked")}
       aria-label={title}
-      data-dim={thread.state !== "open" || stale || undefined}
-      data-stale={stale || undefined}
+      data-dim={thread.state !== "open" || undefined}
       data-unread={unread > 0 || undefined}
       onClick={(e) => {
-        if (editing || (e.target as HTMLElement).closest("button, a, input, [role=checkbox], [role=menu]")) return;
+        if ((e.target as HTMLElement).closest("button, a, [role=checkbox], [role=menu]")) return;
         onOpen();
       }}
     >
@@ -680,23 +535,9 @@ function ThreadRow({
       </span>
       <div className="thread-row__title">
         <span className="thread-row__head">
-          {editing ? (
-            <InlineName
-              className="thread-row__input"
-              value={rawTitle}
-              maxLength={200}
-              aria-label={t("threads.view.titleLabel")}
-              onSave={commitRename}
-              onDone={() => {
-                setEditing(false);
-                requestAnimationFrame(() => nameBtnRef.current?.focus());
-              }}
-            />
-          ) : (
-            <button ref={nameBtnRef} type="button" className="thread-row__name" onClick={onOpen}>
-              {title}
-            </button>
-          )}
+          <button type="button" className="thread-row__name" onClick={onOpen}>
+            {title}
+          </button>
           {unread > 0 && <UnreadCount count={unread} quiet />}
         </span>
         {thread.mission ? (
@@ -705,13 +546,8 @@ function ThreadRow({
             {t("missions.items", { done: thread.mission.planDone, count: thread.mission.planTotal })}
             {missionAgent ? ` · ${missionAgent}` : ""}
           </span>
-        ) : showPlace && stale ? (
-          <span className="thread-row__last">
-            {thread.channelKind === "dm" ? t("threads.dms") : `#${thread.channelName}`}
-          </span>
         ) : (
-          last &&
-          !stale && (
+          last && (
             <span className="thread-row__last">
               {t("threads.lastLine", {
                 name: actors.name(lastActor(last.author)),
@@ -738,55 +574,36 @@ function ThreadRow({
           {people.length > 3 && <span className="thread-row__more">+{people.length - 3}</span>}
         </span>
         <span className="thread-row__ago">{relativeTime(t, i18n.language, thread.lastActivityAt)}</span>
-        {!editing && (
-          <span className="thread-row__actions">
-            {canRename && (
-              <Button
-                size="sm"
-                variant="ghost"
-                iconOnly
-                icon="edit"
-                className="thread-row__quick"
-                aria-label={t("threads.view.rename")}
-                title={t("threads.view.rename")}
-                onClick={() => setEditing(true)}
-              />
-            )}
+        <span className="thread-row__actions">
+          {quickActions(thread).map((a) => (
+            <Button
+              key={a}
+              size="sm"
+              variant="ghost"
+              iconOnly
+              icon={ACTION_ICON[a]}
+              className="thread-row__quick"
+              aria-label={t(`threads.actions.${a}`)}
+              title={t(`threads.actions.${a}`)}
+              onClick={() => onAction(a)}
+            />
+          ))}
+          <MoreMenu label={more}>
+            <MenuItem icon="external" onSelect={onGo}>
+              {thread.state === "archived" ? t("threads.read") : t("threads.open")}
+            </MenuItem>
+            {quickActions(thread).length > 0 && <MenuSeparator />}
             {quickActions(thread).map((a) => (
-              <Button
-                key={a}
-                size="sm"
-                variant="ghost"
-                iconOnly
-                icon={ACTION_ICON[a]}
-                className="thread-row__quick"
-                aria-label={t(`threads.actions.${a}`)}
-                title={t(`threads.actions.${a}`)}
-                onClick={() => onAction(a)}
-              />
+              <MenuItem key={a} icon={ACTION_ICON[a]} onSelect={() => onAction(a)}>
+                {t(`threads.actions.${a}`)}
+              </MenuItem>
             ))}
-            <MoreMenu label={more}>
-              <MenuItem icon="external" onSelect={onGo}>
-                {thread.state === "archived" ? t("threads.read") : t("threads.open")}
-              </MenuItem>
-              {canRename && (
-                <MenuItem icon="edit" onSelect={() => setEditing(true)}>
-                  {t("threads.view.rename")}
-                </MenuItem>
-              )}
-              {quickActions(thread).length > 0 && <MenuSeparator />}
-              {quickActions(thread).map((a) => (
-                <MenuItem key={a} icon={ACTION_ICON[a]} onSelect={() => onAction(a)}>
-                  {t(`threads.actions.${a}`)}
-                </MenuItem>
-              ))}
-              <MenuSeparator />
-              <MenuItem icon="check" onSelect={onPick}>
-                {picked ? t("threads.unpick") : t("threads.pickShort")}
-              </MenuItem>
-            </MoreMenu>
-          </span>
-        )}
+            <MenuSeparator />
+            <MenuItem icon="check" onSelect={onPick}>
+              {picked ? t("threads.unpick") : t("threads.pickShort")}
+            </MenuItem>
+          </MoreMenu>
+        </span>
       </div>
     </article>
   );

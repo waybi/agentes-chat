@@ -137,6 +137,7 @@ function withPhones(text: string, key: string): ReactNode[] {
 }
 
 /** 32 or more characters with no space and a digit among them: a key, a hash or an id, never a word of a language. */
+const TASK = /^\[( |x|X)\]\s+(.*)$/;
 const RUN = /\S{32,}/g;
 
 /**

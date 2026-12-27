@@ -1,7 +1,10 @@
-import { afterEach, expect, test } from "bun:test";
-import { setupDom } from "@agenteschat/ui/testing/dom";
+import { expect, test } from "bun:test";
+import { join } from "node:path";
+import { declarations } from "./built-css";
 
-setupDom();
+const css = await Bun.file(join(import.meta.dir, "../src/layout.css")).text();
+const value = (selector: string, property: string) =>
+  declarations(css, selector).findLast(([p]) => p === property)?.[1];
 
 test("a channel's # is no louder than a category's chevron, in its column, and every name starts in one column", () => {
   const mark = '.sidebar:not([data-rail="true"]) .sidebar__item > .sidebar__channel-icon';

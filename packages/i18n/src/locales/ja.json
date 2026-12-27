@@ -3726,7 +3726,8 @@
       "antigravity": "このコンピューターでGeminiにログインしていません。{{name}}のページでGeminiアカウントを接続してください。",
       "devin": "このコンピューターでDevinにログインしていません。{{name}}のページでDevinアカウントを接続してください。",
       "pi": "Pi はこのコンピューターにサインインしていません。{{name}} のページで Pi アカウントを接続してください。",
-      "opencode": "このコンピューターではOpenCodeが動きません。{{name}}のページでOpenCodeのキーを接続してください。"
+      "opencode": "このコンピューターではOpenCodeが動きません。{{name}}のページでOpenCodeのキーを接続してください。",
+      "doubao": "Doubao はこのコンピューターにサインインしていません。{{name}} のページで Doubao アカウントを接続してください。"
     },
     "notSignedInOn": {
       "claude_code": "{{computer}}でClaude Codeにログインしていません。{{name}}のページでClaudeアカウントを接続してください。",
@@ -3736,7 +3737,8 @@
       "antigravity": "{{computer}}でGeminiにログインしていません。{{name}}のページでGeminiアカウントを接続してください。",
       "devin": "{{computer}}でDevinにログインしていません。{{name}}のページでDevinアカウントを接続してください。",
       "pi": "Pi は {{computer}} にサインインしていません。{{name}} のページで Pi アカウントを接続してください。",
-      "opencode": "{{computer}}ではOpenCodeが動きません。{{name}}のページでOpenCodeのキーを接続してください。"
+      "opencode": "{{computer}}ではOpenCodeが動きません。{{name}}のページでOpenCodeのキーを接続してください。",
+      "doubao": "Doubao は {{computer}} にサインインしていません。{{name}} のページで Doubao アカウントを接続してください。"
     },
     "card": {
       "connected": "{{name}}にAIが接続されました。",
@@ -3799,7 +3801,8 @@
       "devin": "Devinのプランを接続",
       "pi": "Pi アカウントを接続",
       "zen": "OpenCodeを接続",
-      "api_key": "APIキーを接続"
+      "api_key": "APIキーを接続",
+      "doubao": "Doubao アカウントを接続"
     },
     "cliFetch": {
       "preparing": "{{computer}}で{{program}}を準備しています…",
@@ -3946,6 +3949,10 @@
       },
       "opencode": {
         "tiers": "Go、Go Plus"
+      },
+      "doubao": {
+        "title": "あなたの Doubao アカウント",
+        "tiers": "サブスクリプションまたは API キー"
       }
     },
     "key": {
@@ -4034,7 +4041,8 @@
       "antigravity": "Geminiは{{account}}ではなく{{email}}でログインしています。Googleのページでログアウトして、もう一度お試しください。",
       "devin": "Devinは{{account}}ではなく{{email}}でログインしています。Devinのページでログアウトして、もう一度お試しください。",
       "pi": "Pi は {{account}} ではなく {{email}} でサインインしました。Pi のページでサインアウトして、もう一度お試しください。",
-      "opencode": "OpenCodeは{{account}}ではなく{{email}}でログインしました。正しいキーでもう一度お試しください。"
+      "opencode": "OpenCodeは{{account}}ではなく{{email}}でログインしました。正しいキーでもう一度お試しください。",
+      "doubao": "Doubao は {{account}} ではなく {{email}} でサインインしました。Doubao のページでサインアウトして、もう一度お試しください。"
     },
     "useAnyway": "{{email}}を使う",
     "assignFailed": "{{label}}のアカウントは接続されましたが、{{agent}}を切り替えられませんでした。",
@@ -7045,7 +7053,8 @@
             "antigravity": "Geminiアカウントを追加",
             "devin": "Devinアカウントを追加",
             "pi": "Pi アカウントを追加",
-            "opencode": "OpenCodeのキーを追加"
+            "opencode": "OpenCodeのキーを追加",
+            "doubao": "Doubao アカウントを追加"
           },
           "stepOne": {
             "claude_code": "プランを契約しているアカウントでログインします",
@@ -7055,7 +7064,8 @@
             "devin": "プランを契約しているアカウントでログインします",
             "pi": "Pi が使うアカウント",
             "antigravity": "プランを契約しているGoogleアカウントでログインします",
-            "antigravityEnterprise": "Gemini Enterpriseアカウントでログインします"
+            "antigravityEnterprise": "Gemini Enterpriseアカウントでログインします",
+            "doubao": "Doubao が考えるアカウント"
           },
           "stepOneHint": "アカウントが違いますか？ そちらでログアウトしてからもう一度お試しください。アカウントは{{computer}}にだけ保存されます。パスワードは{{brand}}のページで入力します。",
           "open": {
@@ -7065,7 +7075,8 @@
             "grok": "Grokでログイン",
             "antigravity": "Googleでログイン",
             "devin": "Devinでログイン",
-            "pi": "Pi でサインイン"
+            "pi": "Pi でサインイン",
+            "doubao": "Doubao でサインイン"
           },
           "opencodeFree": "OpenCodeの無料モデルにキーは不要です。OpenCodeのコンソールのキーで有料モデルも使えます。",
           "cursorFinish": "Cursorのページでログインすると、{{computer}}でのログインは自動で完了します。",
@@ -7124,13 +7135,15 @@
             "antigravity": "Geminiは{{account}}でログインしましたが、このアカウントはすでに接続済みです。別のアカウントを使うには、Googleのページでログアウトしてからもう一度お試しください。",
             "devin": "Devinは{{account}}でログインしましたが、このアカウントはすでに接続済みです。別のアカウントを使うには、Devinのページでログアウトしてからもう一度お試しください。",
             "pi": "Pi は {{account}} でサインインしました。これはすでに接続済みのアカウントです。別のアカウントを使うには、Pi のページでサインアウトして、もう一度お試しください。",
-            "opencode": "そのOpenCodeキーは{{account}}としてすでに接続されています。"
+            "opencode": "そのOpenCodeキーは{{account}}としてすでに接続されています。",
+            "doubao": "Doubao は既に接続済みのアカウント {{account}} でサインインしました。別のアカウントを使うには、Doubao のページでサインアウトして、もう一度お試しください。"
           },
           "startFailed": "{{computer}}から応答がありません。少し待ってからもう一度お試しください。",
           "notReady": "{{computer}}はすべてのエージェント用のClaudeへのログインをまだ準備中です。数分後にもう一度お試しください。",
           "loginOff": "{{computer}}は今、すべてのエージェント用のClaudeのログインを使えません。AIアカウントでこのアカウントを削除し、Claudeをもう一度接続してください。",
           "sendFailed": "コードを送信できませんでした。確認してもう一度お試しください。",
-          "done": "{{account}}アカウントで{{computer}}に再ログインしました。現在使用中です。"
+          "done": "{{account}}アカウントで{{computer}}に再ログインしました。現在使用中です。",
+          "doubaoFinish": "Doubao のページでサインインすると、{{computer}} のサインインは自動的に完了します。"
         },
         "offCloud": "{{computer}}が応答していません",
         "v2": {
@@ -12200,7 +12213,8 @@
         "stuck": "{{computer}}の{{program}}はまだ準備できておらず、自動では変わりません。今はAPIキーを使い、あとでこのプランをもう一度お試しください。",
         "away": "{{computer}}は再起動にかかる時間より長く離れています。今はAPIキーを使い、あとでこのプランをもう一度お試しください。",
         "notInstalled": "{{computer}}に{{program}}がインストールされていません。プランではなく、こちら側の問題です。今はAPIキーを使い、あとでこのプランをもう一度お試しください。"
-      }
+      },
+      "doubao": "Doubao"
     },
     "done": {
       "name": "ワークスペースの全員にこの名前が表示されます。",
@@ -14135,7 +14149,11 @@
       "piAutoOf": "{{owner}} の Pi アカウント",
       "zenAutoOf": "{{owner}}のOpenCode",
       "codingAutoOf": "{{owner}}の{{plan}}",
-      "on": "{{computer}}上の{{line}}"
+      "on": "{{computer}}上の{{line}}",
+      "doubao": "{{model}}（あなたの Doubao アカウント）",
+      "doubaoOf": "{{model}}（{{owner}} の Doubao アカウント）",
+      "doubaoAuto": "Doubao アカウント",
+      "doubaoAutoOf": "{{owner}} の Doubao アカウント"
     },
     "model": "モデル（API）",
     "modelText": "ワークスペースのキーを使い、API経由でAIモデルを利用します。",
@@ -14148,7 +14166,8 @@
       "grok": "Grok Build",
       "antigravity": "Antigravity CLI",
       "devin": "Devin CLI",
-      "pi": "Pi CLI"
+      "pi": "Pi CLI",
+      "doubao": "Doubao CLI"
     },
     "foot": {
       "api": "API経由",
@@ -14228,13 +14247,15 @@
       "antigravity": "Antigravity CLI · {{model}}",
       "devin": "Devin CLI · {{model}}",
       "pi": "Pi CLI · {{model}}",
-      "opencode": "OpenCode · {{model}}"
+      "opencode": "OpenCode · {{model}}",
+      "doubao": "Doubao CLI · {{model}}"
     },
     "mission": {
       "modelLabel": "モデル",
       "modelHint": "いつでも変更できます。次のステップから適用されます。",
       "saved": "モデル: {{model}}"
-    }
+    },
+    "doubaoText": "このコンピューターを接続した人の Doubao アカウントを使います。"
   },
   "computer": {
     "title": "{{name}}のPC",
@@ -18607,7 +18628,8 @@
         "commands": "コマンド",
         "browser": "ブラウザ",
         "desktop": "画面",
-        "terminal": "ターミナル"
+        "terminal": "ターミナル",
+        "doubao": "Doubao CLI"
       },
       "allow": "{{tool}}をオンにする",
       "ask": "{{name}} に頼む",
@@ -18774,7 +18796,8 @@
         "pi": "Pi CLI",
         "opencode": "OpenCode",
         "commands": "コマンド",
-        "browser": "ブラウザ"
+        "browser": "ブラウザ",
+        "doubao": "Doubao CLI"
       },
       "toolText": {
         "claude": "許可されたフォルダ内でのみ、ファイルを作成・変更します。",
@@ -18785,7 +18808,8 @@
         "devin": "Claude Codeと同様で、Devinアカウントを使います。許可されたフォルダ内のみです。",
         "pi": "Claude Code のように、あなたの Pi アカウントで動きます。許可されたフォルダー内だけです。",
         "opencode": "Claude Codeと同様で、OpenCodeの無料モデルかOpenCodeキーを使います。許可されたフォルダ内のみです。",
-        "commands": "テストやビルドなど、ターミナルのコマンドを実行します。"
+        "commands": "テストやビルドなど、ターミナルのコマンドを実行します。",
+        "doubao": "Claude Code と同じように、あなたの Doubao アカウントで使います。許可されたフォルダー内のみ。"
       },
       "commandsWarn": "コマンドは、許可されたフォルダ以外の場所にも届く可能性があります。",
       "on": "オン",

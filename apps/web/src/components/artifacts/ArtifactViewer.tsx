@@ -11,7 +11,7 @@ import { artifactText, KIND_ICON } from "@agenteschat/client/lib/artifacts";
 import { artifactPlace } from "@agenteschat/client/lib/drive";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { fileIcon, formatBytes, isPreviewImage, mediaKindOfArtifact, previewKind } from "@agenteschat/client/lib/files";
-import { formatPercent, keepWhole, relativeTime } from "@agenteschat/client/lib/format";
+import { keepWhole, relativeTime } from "@agenteschat/client/lib/format";
 import type { OpenTarget } from "@agenteschat/client/lib/notifications";
 import { can } from "@agenteschat/client/lib/permissions";
 import {
@@ -72,12 +72,6 @@ export { fileSaver };
 const SHEET_QUERY = "(max-width: 640px)";
 /** Where the comments take the whole viewer (media.css): they open only when asked, never over the file by default. */
 const NARROW_QUERY = "(max-width: 760px)";
-
-/** An HTML page's zoom on its bar: 10% a press, 50% to 200%, 100% when it opens. */
-const HTML_ZOOM_MIN = 0.5;
-const HTML_ZOOM_MAX = 2;
-const htmlZoomStep = (zoom: number, dir: 1 | -1) =>
-  Math.min(HTML_ZOOM_MAX, Math.max(HTML_ZOOM_MIN, Math.round((zoom + dir * 0.1) * 100) / 100));
 
 /** A live file opened from inside the viewer, over it (the live editor comes only then). */
 const FilePanel = lazyDialog(() => import("@/components/live/FilePanel").then((m) => m.FilePanel));
@@ -155,11 +149,6 @@ export function ArtifactViewer({
     a?.content.kind === "file" && (previewKind(a.content.contentType) === "video" || isPreviewImage(a.content));
   // The versions open from the name's menu, as the right column (in the comments' place while they show).
   const [versionsOpen, setVersionsOpen] = useState(false);
-  // An HTML page read on its own: the dialog takes the window, and its bar zooms the page from 50% to 200%.
-  const htmlPage = a?.content.kind === "html";
-  const [htmlZoom, setHtmlZoom] = useState(1);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: another page opens at its own 100%
-  useEffect(() => setHtmlZoom(1), [a?.id]);
   const sideVersions = versioned && versionsOpen;
   // A picture, a video, a PDF or a page has comments (ADR 0208): "Comentários" opens them as the right column, in
   // place of the versions while open. A PDF or a page then takes the whole viewer too, drawn here with their pins.
@@ -177,7 +166,7 @@ export function ArtifactViewer({
     openedWith.current = { id: a.id, comments: commented };
   }
   const talkOpen = talkChoice ?? (a && openedWith.current?.id === a.id ? openedWith.current.comments : commented);
-  const filled = image || media === "pdf" || media === "page" || htmlPage;
+  const filled = image || media === "pdf" || media === "page";
   const focusVersions = () =>
     requestAnimationFrame(() => document.querySelector<HTMLElement>(".artifact-viewer__versions button")?.focus());
   // Where this picture is among its message's, and the ones beside it.
@@ -288,42 +277,7 @@ export function ArtifactViewer({
   // On the head's right what is used while looking, the comments and Baixar, then Share and the ⋯, as a live file's.
   const actions = a && (
     <>
-      {/* A phone's full-screen sheet keeps its own slide and has no room for the zoom group. */}
-      {htmlPage && !sheet && (
-        <div className="artifact-zoom ac-acts" role="toolbar" aria-label={t("files.zoom.toolbar")}>
-          <Button
-            size="sm"
-            variant="ghost"
-            iconOnly
-            icon="dash"
-            aria-label={t("files.zoom.out")}
-            title={t("files.zoom.out")}
-            disabled={htmlZoom <= HTML_ZOOM_MIN}
-            onClick={() => setHtmlZoom((zoom) => htmlZoomStep(zoom, -1))}
-          />
-          <Button
-            size="sm"
-            variant="ghost"
-            className="artifact-zoom__level tabular"
-            aria-label={t("files.zoom.actual")}
-            title={t("files.zoom.actual")}
-            onClick={() => setHtmlZoom(1)}
-          >
-            {formatPercent(i18n.language, Math.round(htmlZoom * 100))}
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            iconOnly
-            icon="plus"
-            aria-label={t("files.zoom.in")}
-            title={t("files.zoom.in")}
-            disabled={htmlZoom >= HTML_ZOOM_MAX}
-            onClick={() => setHtmlZoom((zoom) => htmlZoomStep(zoom, 1))}
-          />
-        </div>
-      )}
-      {media && !htmlPage && (
+      {media && (
         <ViewerCommentsButton
           artifact={a}
           open={talkOpen}
@@ -443,7 +397,8 @@ export function ArtifactViewer({
   return (
     <DetailsDialog
       open
-      size={htmlPage ? "full" : "xl"}
+      size="xl"
+      // Every file in the same frame, the window's size: the file, and its comments beside it.
       fill
       onOpenChange={(o) => !o && onClose()}
       // With a file over it, Esc closes the file first; one its editor, its conversation or a menu took stays theirs.
@@ -510,7 +465,7 @@ export function ArtifactViewer({
       <FilePanelContext.Provider value={openOver}>
         {query.isError && <Alert>{t("artifacts.notFound")}</Alert>}
         {a &&
-          (media && !htmlPage ? (
+          (media ? (
             // A picture of the set starts afresh: fitted, its zoom gone, its own comments.
             <ViewerComments
               key={a.id}
@@ -543,7 +498,6 @@ export function ArtifactViewer({
                   title={a.title}
                   source={{ id: a.id, version: a.shownVersion, agentId: a.createdBy.id }}
                   onSwipe={many ? move : undefined}
-                  htmlZoom={htmlPage ? htmlZoom : undefined}
                 />
               ),
               null,

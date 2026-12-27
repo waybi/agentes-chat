@@ -1,3 +1,4 @@
+import { ptBRDoubao } from "./pt-BR-doubao";
 import type { LocaleStrings } from "./plurals";
 
 /**
@@ -6,7 +7,7 @@ import type { LocaleStrings } from "./plurals";
  * Rules (docs/design/design-system/README.md): short sentences, active voice,
  * no exclamation marks, buttons start with a verb, "agentes" in lower case.
  */
-export const ptBR = {
+const ptBRBase = {
   app: {
     name: "agentes",
     /** The browser tab's title on every screen that doesn't set its own. */
@@ -29858,4 +29859,15 @@ export const ptBR = {
       thumbAlt: "Miniatura de {{title}}",
     },
   },
-} satisfies LocaleStrings;
+};
+
+const mergeLocale = (base: LocaleStrings, extra: LocaleStrings): LocaleStrings => {
+  const out: LocaleStrings = { ...base };
+  for (const [k, v] of Object.entries(extra)) {
+    const cur = out[k];
+    out[k] = typeof v === "string" ? v : typeof cur === "object" && cur !== null ? mergeLocale(cur, v) : v;
+  }
+  return out;
+};
+
+export const ptBR = mergeLocale(ptBRBase, ptBRDoubao) as typeof ptBRBase & typeof ptBRDoubao;

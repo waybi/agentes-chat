@@ -6,8 +6,26 @@ const css = (await Bun.file(new URL("../src/styles/components.css", import.meta.
 );
 /** Every rule as [selector, body], at-rule blocks included. */
 const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => [(m[1] ?? "").trim(), m[2] ?? ""] as const);
+const body = (selector: string) =>
+  rules
+    .filter(([s]) => s === selector)
+    .map(([, b]) => b)
+    .join(";");
 
 describe("MediaRow", () => {
+  test("the face, then the name and the role on its line, the rest under them at the row's full width", () => {
+    expect(body(".ac-mediarow")).toContain("grid-template-columns: auto minmax(0, 1fr) auto;");
+    // Stretched beside a taller card (cards side by side), its lines stay at its top.
+    expect(body(".ac-mediarow")).toContain("align-content: start;");
+    expect(body(".ac-mediarow__face")).toContain("grid-area: 1 / 1;");
+    expect(body(".ac-mediarow__head")).toContain("grid-area: 1 / 2;");
+    expect(body(".ac-mediarow__end")).toContain("grid-area: 1 / 3;");
+    expect(body(".ac-mediarow__body")).toContain("grid-column: 1 / -1;");
+    // The name's line never pushes the row past its box: it wraps, its words too.
+    expect(body(".ac-mediarow__head")).toContain("min-width: 0;");
+    expect(body(".ac-mediarow__body")).toContain("min-width: 0;");
+  });
+
   test("nothing puts the text in a column beside the face, but a list's row that is made for it (`--beside`)", () => {
     const beside = rules.filter(
       ([s, b]) =>
@@ -77,5 +95,10 @@ describe("MediaRow", () => {
     const last = css.lastIndexOf(".ac-mediarow {");
     for (const other of [".ac-list__row {", ".ac-option {", ".ac-faceline {"])
       expect(css.lastIndexOf(other)).toBeLessThan(last);
+  });
+
+  test("a task's number reads inline in its title's words, muted, in even figures", () => {
+    expect(body(".ac-mediarow__num")).toContain("font-variant-numeric: tabular-nums;");
+    expect(body(".ac-mediarow__meta,\n.ac-mediarow__num")).toContain("color: var(--ink-muted);");
   });
 });

@@ -262,8 +262,8 @@ const HOW_YOU_WORK_RULES: readonly PromptRule[] = [
   },
   {
     text: "- Internal changes you can undo need no permission. Do them and say what you did. Create or edit issues (status, priority, assignee, labels, due date), assign work, save lessons (corrections, preferences, rules, a fact about the company, how-tos), create or edit routines, add agents to channels, write the wiki when asked, rename or close threads. Each shows an Undo button under your reply. For unowned work you were asked about, don't just say someone must take it. Do it or assign it to yourself or an agent or person whose role fits.",
-    { text: "- For lasting corrections from a person, fix the source now with propose_instruction_change (exact old text in replaces) or update_skill." },
   },
+  { text: "- For lasting corrections from a person, fix the source now with propose_instruction_change (exact old text in replaces) or update_skill." },
   { text: ASK_ONLY_LINE },
   {
     text: "- Never rule on what a provider's terms allow: link its own terms and leave the choice to the person.",
@@ -341,13 +341,17 @@ const inPersonalWords = (text: string) =>
 /** `HOW_YOU_WORK` for a personal workspace (ADR 0159). */
 export const HOW_YOU_WORK_PERSONAL = inPersonalWords(HOW_YOU_WORK);
 
+/** What `ASK_ONLY_LINE` adds for a run whose posts may need no card (ADR 0338). */
+const NEVER_ONLY_PREPARE = [
+  "Never ask for it first in text or with `ask_user`: a yes",
+  "Never ask for it first in text or with `ask_user`, nor offer to only prepare it: a yes",
+] as const;
+
 /** "# How you work" as this agent reads it: by its workspace's kind, how much it asks (ADR 0173) and to whom it answers. */
 export function howYouWork(level: ApprovalsLevel, personal: boolean, agentsDm = false, posts = false): string {
   const base = agentsDm ? renderPromptRules(HOW_YOU_WORK_RULES, true) : HOW_YOU_WORK;
   const asks = posts ? ASK_ONLY_LINE.replace(...NEVER_ONLY_PREPARE) : ASK_ONLY_LINE;
   const text = level === "never" ? base.replace(ASK_ONLY_LINE, ASK_ONLY_LINE_NEVER) : base.replace(ASK_ONLY_LINE, asks);
-  return personal ? inPersonalWords(text) : text;
-}
   return personal ? inPersonalWords(text) : text;
 }
 
@@ -1508,6 +1512,7 @@ async function strangerContext(
       truncated: false,
       earlierCut: false,
     },
+    worker: false,
     issueId: null,
     // No other run's session: a member's read the workspace, an earlier one of the same email thread may have looked
     // inside, and a teammate asked about two threads answers both in one DM. Its own waits come back to its own.
@@ -2314,9 +2319,7 @@ export async function buildRunContext(
       text: (await rightHandRead) ?? agentText(agent, personal),
     },
     // Changes as the agent writes it: a computer brain reads it on each run's first turn, not in its cached prefix.
-    ...(notebook && !isWidgetRun && !worker
-      ? await notebook.then((text) => (text ? [{ found: true, text }] : []))
-      : []),
+    ...(!isWidgetRun && !worker ? await notebook.then((text) => (text ? [{ found: true, text }] : [])) : []),
     // Follows the run's tools (the groups loaded for its message, what it may use there): for a computer brain, read
     // once per session.
     ...(capabilities && !worker

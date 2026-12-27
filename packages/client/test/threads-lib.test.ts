@@ -463,7 +463,7 @@ describe("threadTitle & stale auto-moved boilerplate", () => {
           author: { type: "agent", id: "a1" },
           excerpt: zhBoilerplate,
           meta: { bodyCode: "work_auto_moved" },
-          mediaKind: "image",
+          mediaKind: "gif",
           createdAt: at(40),
         },
       }),

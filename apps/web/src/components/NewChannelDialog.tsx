@@ -220,18 +220,6 @@ function ChannelRolesDialog({
   );
 }
 
-/** Same rule as the backend (CHANNEL_NAME_PATTERN): Unicode letters (including CJK), digits, - or _. */
-export const CHANNEL_NAME = /^[\p{L}\p{N}][\p{L}\p{N}_-]{0,79}$/u;
-
-/** What people type → a channel name ("Noon 店铺增长" → "noon-店铺增长"). */
-export const toChannelName = (value: string) =>
-  value
-    .toLowerCase()
-    .normalize("NFC")
-    .replace(/\s+/g, "-")
-    .replace(/[^\p{L}\p{N}_-]/gu, "")
-    .slice(0, 80);
-
 /**
  * What people type → a personal workspace's group conversation name (ADR 0159): as written, its runs of spaces folded
  * to one, at most 80. A trailing space stays while typing; `trim` when it is sent.
@@ -359,18 +347,8 @@ export function NewChannelDialog({
     >
       <Input
         value={name}
-        onChange={(e) => {
-          const raw = e.target.value;
-          if ((e.nativeEvent as InputEvent).isComposing) {
-            setName(raw);
-            return;
-          }
-          setName(personal ? toGroupName(raw) : toChannelName(raw));
-        }}
-        onCompositionEnd={(e) => {
-          const raw = e.currentTarget.value;
-          setName(personal ? toGroupName(raw) : toChannelName(raw));
-        }}
+        onChange={(e) => setName(typedName(e.target.value, e.nativeEvent, personal))}
+        onCompositionEnd={(e) => setName(typedName(e.currentTarget.value, null, personal))}
         placeholder={t(modeKey(org, "newChannel.namePlaceholder"))}
         maxLength={personal ? 80 : undefined}
         autoFocus

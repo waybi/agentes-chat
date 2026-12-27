@@ -250,7 +250,7 @@ export async function runPiTurn(input: PiTurnInput, opts: PiTurnOptions): Promis
   for (let attempt = 0; ; attempt++) {
     const stored = opts.sessions.get(sessionKey);
     const args = piTurnArgs({
-      prompt: cursorPrompt(input.system, input.prompt, !stored, promptMaxOn(platform)),
+      prompt: cursorPrompt(input.system, input.prompt, !stored, platform),
       ...(stored ? { session: stored } : {}),
       ...(input.model ? { model: input.model } : {}),
       ...(input.effort ? { effort: input.effort } : {}),

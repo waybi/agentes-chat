@@ -1462,6 +1462,32 @@ test("an automatic move with no say_now and no cheap model keeps the server's li
 });
 
 test("post_update names a work nothing could name, and its own thread; a named work keeps its title", async () => {
+  f = await setup();
+  const run = await working("@dev confere o build");
+  const auto = await moveToBackground(deps(), run.id, { how: "auto", title: "" });
+  expect(auto?.work.title).toBe("");
+  const out = await postWorkUpdate(deps(), run.id, { text: "Rodando os testes do app.", title: "Build do app" });
+  expect(out.ok).toBe(true);
+  const [work] = await f.db
+    .select()
+    .from(schema.agentWorks)
+    .where(eq(schema.agentWorks.id, auto?.work.id as string));
+  expect(work).toMatchObject({ title: "Build do app", lastUpdateText: "Rodando os testes do app." });
+  const [thread] = await f.db
+    .select()
+    .from(schema.threads)
+    .where(eq(schema.threads.rootMessageId, auto?.anchor.id as string));
+  expect(thread).toMatchObject({ title: "Build do app", titleAuto: false });
+
+  const other = await working("@dev outra coisa");
+  const named = await moved(other, { title: "Relatório de churn" });
+  const later = new Date(Date.now() + WORK_LIMITS.minGapMs + 60_000);
+  await postWorkUpdate(deps(), other.id, { text: "Metade feita.", title: "Outro nome" }, later);
+  const [kept] = await f.db.select().from(schema.agentWorks).where(eq(schema.agentWorks.id, named.work.id));
+  expect(kept?.title).toBe("Relatório de churn");
+});
+
+
 test("a progress note too long is cut, and the tool says so", async () => {
   const length = WORK_LIMITS.noteMax + 10;
   f = await setup({
@@ -1796,8 +1822,11 @@ test("fallbackThreadTitleFromAsk masks credentials, strips markdown/urls, and pr
   const masked = fallbackThreadTitleFromAsk("@dev rotate ghp_FAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKE now");
   expect(masked).not.toContain("ghp_FAKE");
   const emoji = fallbackThreadTitleFromAsk(`@dev ${"🚀".repeat(60)}`);
-  expect(emoji.endsWith("…")).toBe(true);
-  expect(/\uD83D$/.test(emoji.slice(0, -1))).toBe(false);
+  expect(emoji).not.toBeNull();
+  if (emoji) {
+    expect(emoji.endsWith("…")).toBe(true);
+    expect(/\uD83D$/.test(emoji.slice(0, -1))).toBe(false);
+  }
   expect(fallbackThreadTitleFromAsk("@dev **check** https://example.com/a/b")).toBe("check");
 });
 

@@ -1,6 +1,6 @@
 import { ApiError, useThreadInfo, useThreadMission } from "@agenteschat/client";
 import { isOpenMission } from "@agenteschat/client/lib/missions";
-import { threadDisplayTitle } from "@agenteschat/client/lib/threads";
+import { threadTitle } from "@agenteschat/client/lib/threads";
 import { Button, EmptyState, OPEN_LAYER } from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
 import { useEffect } from "react";
@@ -34,7 +34,6 @@ export function ThreadPage({
   onSeeInChannel,
   escInside,
   headless,
-  allowExpand,
 }: {
   threadId: string;
   reply?: boolean;
@@ -52,8 +51,6 @@ export function ThreadPage({
   escInside?: boolean;
   /** No header of its own: the viewer around a file's comments (ADR 0208) has the file's name and its toggle. */
   headless?: boolean;
-  /** Always expose the expand-to-full-page button in the panel header (e.g. Threads master-detail workbench). */
-  allowExpand?: boolean;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -65,9 +62,8 @@ export function ThreadPage({
   usePageTitle(onClose ? null : [thread && threadTitle(thread, dir.mentionName, t("channel.deleted"))]);
   // A live file's conversation (ADR 0199): named after the file's kind, with where the file was made on top.
   const file = useFileThread(thread);
-  // A thread with a mission (ADR 0029): the mission header; who only reads gets a note. Most threads have none: asking
-  // for every one of them was a 404 per opening, in the way of the thread's own rows.
-  const mission = useThreadMission(org.id, thread?.mission ? threadId : undefined).data ?? null;
+  // A thread with a mission (ADR 0029): the mission header; who only reads gets a note.
+  const mission = useThreadMission(org.id, threadId).data ?? null;
   const loaded = Boolean(thread);
   // "Responder" (a closed thread's line, a message in the channel): straight to the composer. Never out of a card,
   // menu or list the person opened meanwhile: losing the focus would close it under them.

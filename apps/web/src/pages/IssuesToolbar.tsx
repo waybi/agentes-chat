@@ -251,7 +251,7 @@ export function IssueFilters({
               )}
             </div>
             {visibleWho.length === 0 ? (
-              <p className="issues-filter-empty">{copy.noResults}</p>
+              <p className="issues-filter-empty">{t("issues.noResults")}</p>
             ) : (
               <div className="issues-filter-grid">
                 {visibleWho.map((o) => {
@@ -356,7 +356,7 @@ export function IssueFilters({
                   )}
                 </div>
                 {visibleLabels.length === 0 ? (
-                  <p className="issues-filter-empty">{copy.noResults}</p>
+                  <p className="issues-filter-empty">{t("issues.noResults")}</p>
                 ) : (
                   <div className="issues-filter-pills">
                     {visibleLabels.map((l) => {

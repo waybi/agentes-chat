@@ -11,7 +11,6 @@ import {
   seesDetails,
   writesDm,
 } from "@agenteschat/client/lib/audience";
-import { openingRetryDelay, retryOpening } from "@agenteschat/client/lib/busy-retry";
 import { greetingSuggestions } from "@agenteschat/client/lib/chat";
 import { errorCode, isGone } from "@agenteschat/client/lib/errors";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
@@ -37,12 +36,8 @@ import { ProfileTrigger } from "@/components/ProfileCard";
 import { LetMeTalkButton, NoDmNote, WorksForNote } from "@/components/ReachLines";
 import { RightHandIntro } from "@/components/RightHandIntro";
 import { RightHandMinePicker } from "@/components/RightHandSettings";
-import { StretchStatusPill } from "@/components/StretchStatusPill";
 import { HeaderSearch } from "@/components/search/HeaderSearch";
-import { MainPaneCollapseButton } from "@/components/split-pane-dock";
 import { AgentTasksPill } from "@/components/tasks/AgentTasksPanel";
-import { ConversationViewSwitch } from "@/components/threads/ConversationViewSwitch";
-import type { ConversationView } from "@/hooks/useConversationView";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useLineFit } from "@/hooks/useLineFit";
 import { useAgentPresence } from "@/hooks/usePresence";
@@ -60,17 +55,8 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
   const dir = useDirectory(org.id);
   const kind = "agentId" in target ? "agent" : "person";
   const id = "agentId" in target ? target.agentId : target.userId;
-  // A DM already in the list needs no `POST /dms` to know its conversation, even on a cold start: its list may be
-  // here (a reload of this page) while the hover's seed (`prefetchDm`) never ran.
-  const [seeded] = useState(() => {
-    const known = qc
-      .getQueryData<DirectMessage[]>(keys.dms(org.id))
-      ?.find((d) => d.with.type === kind && d.with.id === id);
-    return known ? { channelId: known.channelId } : undefined;
-  });
   const dm = useQuery({
     queryKey: ["org", org.id, "dm", kind, id],
-    initialData: seeded,
     queryFn: async () => {
       const res = await api.dms.open(org.id, target);
       // A DM opened for the first time is in the DM list from its own answer: its search holds to it.
@@ -80,8 +66,6 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
       return res;
     },
     staleTime: Number.POSITIVE_INFINITY,
-    retry: retryOpening,
-    retryDelay: openingRetryDelay,
   });
 
   const agent = "agentId" in target ? dir.agentById.get(target.agentId) : undefined;
@@ -161,9 +145,6 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
     onSearch,
     side,
     searching,
-    view,
-    onView,
-    topicCount,
   }: {
     onSearch: () => void;
     side: DmSideControl | null;

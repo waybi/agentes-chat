@@ -7,8 +7,8 @@ import {
   isStalePlaceholderThread,
   stopThreadWork,
   type ThreadStatus,
-  threadDisplayTitle,
   threadStatus,
+  threadTitle,
 } from "@agenteschat/client/lib/threads";
 import { Button, Chip, cx, Dialog, DialogFooter, type IconName } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";

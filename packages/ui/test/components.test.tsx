@@ -655,7 +655,7 @@ describe("Message", () => {
     expect(status?.querySelector("svg")).not.toBeNull();
   });
 
-  test("a first message opens with its avatar column, a grouped one with an empty gutter nobody reads", () => {
+  test("a first message opens with its avatar column, a grouped one with an empty gutter nobody reads", async () => {
     const { container } = render(
       <>
         <Message avatar={<Avatar kind="agent" name="Jorge" />} author="Jorge" time="10:02" agent>

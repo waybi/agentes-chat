@@ -1194,6 +1194,7 @@ export const CERTIFICATE_PROTOCOL = 127;
 export const CAPTCHA_FORM_LIMITS = { fields: 24, submits: 8, label: 120 } as const;
 /** The most UTF-8 bytes one serialized CAPTCHA challenge takes. */
 export const CAPTCHA_DESCRIPTOR_MAX_BYTES = 4096;
+/**
  * From this protocol on: the Doubao brain. `brain.turn` takes `kind: "doubao"` (the Doubao CLI,
  * `doubao -C <cwd> -p - --output-format stream-json`, one process per turn, its stream-json events read as Claude
  * Code's), `account` takes `kind: "doubao"` (the computer user's own Doubao sign-in, `doubao auth login`),

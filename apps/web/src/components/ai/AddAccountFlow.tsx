@@ -73,6 +73,8 @@ export interface AddAccountProps {
   machineId: string;
   kind: MachineAccountKind;
   computer: string;
+  /** Overrides the sign-in button's words (a panel that already named the account). */
+  signInLabel?: string;
   /** A coding plan's key account on Claude Code, or a Gemini Enterprise sign-in (`signInProviderOf`). */
   provider?: string;
   /** Sign in again to this account (signed out): same account, same agents. */
@@ -315,6 +317,7 @@ function AddAccountFlow({
   onSigningIn,
   actionsAt,
   quiet = false,
+  signInLabel,
   onEnd,
   endActions,
   onRetry,

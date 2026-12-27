@@ -76,12 +76,6 @@ export function watchLoad(
   };
 }
 
-/**
- * 1 to 2 seconds: a single-process deployment has no second process to send the read to, so a long wait would only
- * turn a short block into a blank page. The jitter keeps clients turned away together from returning in the same
- * second; the client's own opening retry is capped at 1.5 s (see `openingRetryDelay`).
- */
-export const retryAfterSeconds = (random = Math.random) => 1 + Math.floor(random() * 2);
 /** A read that started no query for this long gives its place up: it waits on a computer or a provider, not on the database. */
 const READ_PLACE_MS = 1_000;
 /**

@@ -17,20 +17,9 @@ import {
 import { dayLabel, firstName, joinNames, namesText } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { buildTimeline } from "@agenteschat/client/lib/timeline";
-import {
-  AvatarStack,
-  Button,
-  CloseButton,
-  cx,
-  DayDivider,
-  Dialog,
-  DialogFooter,
-  EmptyState,
-  Icon,
-  Segmented,
-} from "@agenteschat/ui";
+import { Button, cx, DayDivider, Dialog, DialogFooter, EmptyState, Icon, Segmented } from "@agenteschat/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Fragment, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { anchorsScroll, markNewest } from "@/chat/anchor";
@@ -41,23 +30,19 @@ import { type ChannelActions, ChannelActionsContext } from "@/components/channel
 import { ErrorState, LoadingConversation } from "@/components/Loading";
 import { MetaLine } from "@/components/MetaLine";
 import { useNow } from "@/components/missions/MissionBits";
-import { useMediaQuery } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
-import { SidePanel, useSplitPane } from "@/components/SidePanel";
-import { SplitPanelIcon } from "@/components/split-pane-dock";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 
 /**
- * A question an agent asked another from this conversation ("Theo ⇄ Iris", from its line in the reply's block):
- * opens in the docked right split column on desktop (and as a dialog on narrow/phone viewports). As a long message
- * opens whole: the question as it went to the other agent, what that agent wrote, and the cards it posted here (an
- * approval, a question, a secret request), drawn as the conversation draws them (`renderMessage`). Read only: people
- * don't write in the agents' DM; to change course they talk to the agent that asked (`onTalk` puts its handle in the
- * composer). The DM sends this page no events: it reloads while the question is out. It holds what was said for that
- * question alone, with its own count and time; "Ver a conversa inteira" puts the two agents' other questions from here
- * around it, staying on this one. Opened from a row of several asked agents (`group`), it is named as the row is
- * ("Theo ⇄ Atlas e mais 1") and offers one choice per agent, saying where each stands, to read each exchange in turn.
+ * A question an agent asked another from this conversation, opened over it in a dialog ("Theo ⇄ Iris", from its line
+ * in the reply's block), as a long message opens whole: the question as it went to the other agent, what that agent
+ * wrote, and the cards it posted here (an approval, a question, a secret request), drawn as the conversation draws
+ * them (`renderMessage`). Read only: people don't write in the agents' DM; to change course they talk to the agent
+ * that asked (`onTalk` puts its handle in the composer). The DM sends this page no events: it reloads while the
+ * question is out. It holds what was said for that question alone, with its own count and time; "Ver a conversa
+ * inteira" puts the two agents' other questions from here around it, staying on this one. Opened from a row of several asked agents (`group`), it is named as the row is ("Theo ⇄ Atlas e
+ * mais 1") and offers one choice per agent, saying where each stands, to read each exchange in turn.
  */
 export function ConsultationDialog({
   channelId,
@@ -82,7 +67,7 @@ export function ConsultationDialog({
   dmAgentId?: string | null;
   /** "Falar com o Theo": closes the dialog and mentions the agent that asked. */
   onTalk: (handle: string) => void;
-  /** "Responder" on a question card: closes the pane for the conversation's composer. */
+  /** "Responder" on a question card: closes the dialog for the conversation's composer. */
   onAnswer: () => void;
   renderMessage: (message: Message, grouped: boolean) => ReactNode;
 }) {
@@ -92,8 +77,6 @@ export function ConsultationDialog({
   const api = useApi();
   const qc = useQueryClient();
   const toast = useToast();
-  // The docked split pane needs a laid-out window (a test DOM has no layout): without one it opens as the dialog.
-  const wide = useMediaQuery("(min-width: 861px)") && document.documentElement.clientHeight > 0;
   // The server decides who may stop it (who asked, the agent's owner, an admin) and the toast says when it refused.
   const stop = useMutation({
     mutationFn: (runId: string) => api.agents.cancelRun(org.id, runId),
@@ -149,7 +132,7 @@ export function ConsultationDialog({
   const several = agents.length > 1;
   const picked = consultChoiceOf(choices, items, pick) ?? choices[0];
   const timeline = useMemo(() => buildTimeline(list ?? [], [], []), [list]);
-  // While a chosen exchange loads, the row's asker still names the pane; several askers name it by the one they asked.
+  // While a chosen exchange loads, the row's asker still names the dialog; several askers name it by the one they asked.
   const asker = dir.agentById.get(c?.agentId ?? askerOf ?? "");
   const head = several ? dir.agentById.get(askerOf ?? "") : asker;
   const consulted = dir.agentById.get(
@@ -176,8 +159,8 @@ export function ConsultationDialog({
     agent ? <AgentWho agentId={agent.id} name={name} state={faceState(at)} /> : name;
   // The cards keep their buttons (a question answers in its own field); nothing else acts
   // here: no reply, no thread, no quote (the messages live in the agents' DM). Stable: rows don't redraw for it.
-  const latest = useRef({ onTalk, onAnswer, onClose });
-  latest.current = { onTalk, onAnswer, onClose };
+  const latest = useRef({ onTalk, onAnswer });
+  latest.current = { onTalk, onAnswer };
   const actions = useMemo<ChannelActions>(
     () => ({
       insertMention: (handle) => latest.current.onTalk(handle),
@@ -189,28 +172,6 @@ export function ConsultationDialog({
     }),
     [],
   );
-
-  // Close the docked consultation pane on Escape or when a digest split pane opens.
-  useEffect(() => {
-    if (!wide) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        latest.current.onClose();
-      }
-    };
-    const onOtherPane = (e: Event) => {
-      const id = (e as CustomEvent<string>).detail;
-      if (id && id !== "__thread_panel__") latest.current.onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("digest-pane:open", onOtherPane);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("digest-pane:open", onOtherPane);
-    };
-  }, [wide]);
-
   // The consulted agent's own words came: its last one is the answer. Left out (its run also answers a question
   // from another conversation), the answer shows on its own.
   const said =
@@ -275,150 +236,6 @@ export function ConsultationDialog({
     }
   }
   if (!lastOwn) rows.push(outcome);
-
-  const titleNode = (
-    <span className="consult-title">
-      {several ? (head?.name ?? from.name) : from.name}
-      <Icon name="swap" size={16} label={t("newAgent.and")} inline />
-      {several ? namesText(t, agents.map(nameOf), 1) : to.name}
-    </span>
-  );
-
-  const subtitleNode = (
-    <MetaLine
-      where={channelName ? t("chat.consultPanel.where", { channel: channelName }) : t("chat.consultPanel.whereDm")}
-    />
-  );
-
-  const leadingNode = c && (
-    <AvatarStack>
-      <AgentAvatar agentId={several ? (askerOf ?? c.agentId) : c.agentId} size="sm" name={from.name} state="idle" />
-      {several ? (
-        agents.slice(0, 3).map((agentId) => {
-          const ch = choices.find((x) => x.agentId === agentId);
-          return (
-            <AgentAvatar
-              key={agentId}
-              agentId={agentId}
-              size="sm"
-              name={nameOf(agentId)}
-              state={faceState(ch?.state ?? null)}
-            />
-          );
-        })
-      ) : (
-        <AgentAvatar agentId={c.consultedAgentId} size="sm" name={to.name} state={faceState(state)} />
-      )}
-    </AvatarStack>
-  );
-
-  const choiceNode = choices.length > 1 && picked && (
-    <Segmented
-      size="sm"
-      className="consult-dialog__choice"
-      label={t("chat.consultPair.labelMany", {
-        from: from.name,
-        to: joinNames(agents.map(nameOf), t),
-      })}
-      value={picked.opens}
-      onValueChange={setPick}
-      options={choices.map((ch) => ({
-        value: ch.opens,
-        mark: <AgentAvatar agentId={ch.agentId} size="xs" name={nameOf(ch.agentId)} state="idle" />,
-        label: consultChoiceLabel(t, i18n.language, ch, choices, nameOf),
-        hint: t(consultChoiceKey(ch.state, ch.item)),
-      }))}
-    />
-  );
-
-  const messagesNode = (
-    <section
-      ref={scroller}
-      className="channel__messages consult-dialog__list"
-      // Its rows are drawn whole where the browser can't hold the place (layout.css): it never marks them sized.
-      data-manual-anchor={anchorsScroll() ? undefined : ""}
-      aria-label={label}
-    >
-      {query.isLoading && <LoadingConversation />}
-      {query.isError && !query.data && <ErrorState error={query.error} onRetry={() => void query.refetch()} />}
-      {query.isSuccess && !query.data && (
-        <EmptyState size="panel" title={t("chat.consultPanel.missing")}>
-          {t("chat.consultPanel.missingWhy")}
-        </EmptyState>
-      )}
-      {Boolean(query.data?.others) && !whole && (
-        <div className="consult-dialog__whole">
-          <Button variant="quiet" size="sm" loading={all.isFetching} onClick={openWhole}>
-            {t("chat.consultPanel.whole")}
-          </Button>
-        </div>
-      )}
-      {rows}
-    </section>
-  );
-
-  const footerActions = (
-    <>
-      {/* The line that opened it says only who asked whom: stopping the asked agent's work happens here. */}
-      {c?.status === "open" && c.consultedRunId && (
-        <Button
-          size="sm"
-          variant="danger"
-          disabled={stop.isPending || stop.isSuccess}
-          onClick={() => stop.mutate(c.consultedRunId as string)}
-        >
-          {t("work.stop")}
-        </Button>
-      )}
-      {asker && (
-        <Button size="sm" icon="message" onClick={() => onTalk(asker.handle)}>
-          {t("chat.consultPanel.talk", { name: from.name, context: from.context })}
-        </Button>
-      )}
-    </>
-  );
-
-  const railLabel = several
-    ? `${head?.name ?? from.name} ⇄ ${namesText(t, agents.map(nameOf), 1)}`
-    : `${from.name} ⇄ ${to.name}`;
-
-  if (wide) {
-    return (
-      <ChannelActionsContext.Provider value={actions}>
-        <SidePanel
-          docked
-          label={label}
-          railLabel={railLabel}
-          railIcon="swap"
-          storageKey="agentes.consultPanePct"
-          onClose={onClose}
-          className="consult-pane"
-        >
-          <header className="consult-pane__head">
-            <div className="consult-pane__lead">
-              <ConsultPaneCollapseButton label={railLabel} />
-              <div className="consult-pane__who">
-                {leadingNode}
-                <div className="consult-pane__titles">
-                  <div className="consult-pane__title">{titleNode}</div>
-                  <div className="consult-pane__sub">{subtitleNode}</div>
-                </div>
-              </div>
-            </div>
-            <div className="consult-pane__close">
-              <CloseButton variant="tool" size="xs" label={t("common.close")} onClick={onClose} />
-            </div>
-          </header>
-          {choiceNode}
-          <div className="consult-pane__body">{messagesNode}</div>
-          <footer className="consult-pane__foot">
-            <div className="consult-pane__note">{readOnly}</div>
-            <div className="consult-pane__acts">{footerActions}</div>
-          </footer>
-        </SidePanel>
-      </ChannelActionsContext.Provider>
-    );
-  }
 
   return (
     <ChannelActionsContext.Provider value={actions}>
@@ -512,25 +329,6 @@ export function ConsultationDialog({
         )}
       </Dialog>
     </ChannelActionsContext.Provider>
-  );
-}
-
-function ConsultPaneCollapseButton({ label }: { label: string }) {
-  const splitPane = useSplitPane();
-  if (!splitPane?.canCollapse) return null;
-  const tip = `折叠「${label}」栏`;
-  return (
-    <Button
-      size="xs"
-      variant="tool"
-      iconOnly
-      className="consult-pane__collapse"
-      aria-label={tip}
-      title={tip}
-      onClick={splitPane.toggleCollapsed}
-    >
-      <SplitPanelIcon side="right" />
-    </Button>
   );
 }
 

@@ -1,17 +1,14 @@
-import type { Agent, AgentBrain, Message, Model } from "@agenteschat/client";
-import { useAgentBrain, useAiAccounts, useAiStatus, useModels } from "@agenteschat/client";
+import type { Agent, Message } from "@agenteschat/client";
+import { useAiAccounts, useAiStatus } from "@agenteschat/client";
 import { managesAgent } from "@agenteschat/client/lib/audience";
-import { effortChoiceOf, effortLevelsFor } from "@agenteschat/client/lib/brain-advanced";
 import { mayPickModel } from "@agenteschat/client/lib/brain-picker";
 import { aiStateOf } from "@agenteschat/client/lib/no-ai";
 
 import { modelStandInKey } from "@agenteschat/client/lib/plan-usage";
 import { planOf } from "@agenteschat/client/lib/plans";
-import { isAuto } from "@agenteschat/client/lib/providers";
 
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { BrainIcon, Button, cx, EventPill, EventPillAction, Icon, ProviderLogo } from "@agenteschat/ui";
-import type { TFunction } from "i18next";
 
 import { type ReactElement, type ReactNode, type RefObject, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -25,20 +22,11 @@ import { UseOnAgentsDialog } from "./UseOnAgents";
 import { WhoThinksDialog } from "./WhoThinksDialog";
 import "./model-picker.css";
 
-/** Compact reasoning-effort label for a brain view (e.g. "高", "自动"), or null when the model takes no effort. */
-export function brainEffortLabel(
-  t: TFunction,
-  view: AgentBrain | undefined,
-  catalog?: readonly Pick<Model, "id" | "efforts">[],
-): string | null {
-  if (!view) return null;
-  const autoModel = isAuto(view.model);
-  const provider = view.accounts.find((a) => a.id === view.account)?.provider;
-  const levels = autoModel ? [] : effortLevelsFor(view.brain, view.model, view.options, { catalog, provider });
-  if (!autoModel && levels.length === 0) return null;
-  const choice = effortChoiceOf(view.brain, autoModel, levels, view.effort);
-  return t(`agentPage.work.brain.efforts.${choice || "none"}`);
-}
+/**
+ * How much the button says where its line is short of room (a DM's header, `DmHeadLine`): its whole line, its model
+ * alone ("Opus 5.5" of "Opus 5.5 pelo plano do Claude"), or its maker's mark alone, as one of the header's glyphs.
+ */
+export type ModelPickerForm = "full" | "model" | "mark";
 
 interface ModelPickerButtonProps {
   agent: Agent;
@@ -78,21 +66,20 @@ export function ModelPickerButton(
      * stands by the agent's name.
      */
     saysNoAi?: boolean;
-    /** Append the configured reasoning effort in compact form (e.g. ` · 高`), when the model supports effort. */
-    showEffort?: boolean;
+    /** Opened from elsewhere (a phone header's ⋯): it draws no button and hands over how it opens. */
+    opener?: RefObject<(() => void) | null> | undefined;
   },
 ) {
-  const { agent, size = "sm", className, after, saysNoAi = false, showEffort = false } = props;
+  const { opener, ...button } = props;
+  const { agent, size = "sm", className, after, saysNoAi = false, form = "full" } = button;
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const thinks = useAgentThinks(agent);
   const status = useAiStatus(org.id).data;
   const held = usePlanHold() !== null;
-  const canPick = mayPickModel(agent, me.user.id, managesAgent(agent));
-  const none = saysNoAi && !held && aiStateOf(status, agent.id) === "no_ai";
-  const brain = useAgentBrain(org.id, agent.id, showEffort && canPick && !none).data;
-  const models = useModels();
+  const connect = useConnectAi();
   if (!thinks?.text) return null;
+  const none = saysNoAi && !held && aiStateOf(status, agent.id) === "no_ai";
   const mark = none ? (
     <Icon name="plug" size={14} className="mp-trigger__none" />
   ) : thinks.mark ? (
@@ -100,16 +87,18 @@ export function ModelPickerButton(
   ) : (
     <BrainIcon kind={thinks.kind} size={14} />
   );
-  const effort = showEffort && canPick && !none ? brainEffortLabel(t, brain, models.data?.models) : null;
-  const baseText = none ? t("noAi.chip") : thinks.text;
-  const text = effort ? `${baseText} · ${effort}` : baseText;
+  const text = none ? t("noAi.chip") : thinks.text;
+  const short = none ? null : thinks.short;
   // The right hand's DM uses the viewer's own picker instead of changing the agent for everyone.
-  if (!canPick)
+  const may = mayPickModel(agent, me.user.id, managesAgent(agent));
+  if (opener && !may) return null;
+  if (!may)
     return (
       <span
         className={cx("mp-label", className)}
         data-size={size}
-        title={isRightHand(agent) ? text : `${text} · ${t("brain.picker.readOnly")}`}
+        data-form={form === "full" ? undefined : form}
+        title={isRightHand(agent) ? undefined : t("brain.picker.readOnly")}
       >
         {mark}
         <FormWords text={text} short={short} form={form} />
@@ -169,8 +158,8 @@ export function ModelPickerTrigger({
       variant="bare"
       className={cx("mp-trigger", className)}
       data-size={size}
-      aria-label={t("brain.picker.open", { agent: agent.name })}
-      title={text}
+      data-form={form === "full" ? undefined : form}
+      aria-label={label ?? t("brain.picker.open", { agent: agent.name })}
       aria-expanded={open}
       aria-haspopup="dialog"
       onClick={onOpen}

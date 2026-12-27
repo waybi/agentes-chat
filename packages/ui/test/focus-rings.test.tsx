@@ -57,20 +57,24 @@ describe("focus rings only for the keys", () => {
     expect(mode()).toEqual(["keys", true]);
   });
 
-  test("the ring is the accent's, a pixel off the control; while the pointer leads, not even the browser's own", async () => {
-    const tokens = await styles("tokens.css");
-    expect(tokens).toContain("--focus-color: var(--accent);");
-    expect(tokens).toContain(
-      "--focus-ring: 0 0 0 1px var(--raised), 0 0 0 3px color-mix(in srgb, var(--accent) 55%, transparent);",
-    );
-    const css = await styles("components.css");
-    expect(css).toContain("html[data-pointer] :focus-visible {\n  outline: none;\n}");
-    // Nothing focused by the keys keeps the browser's own ring.
-    expect(css).toContain(
-      ":where(html:not([data-pointer])) :where(:focus-visible) {\n  outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);\n  outline-offset: 1px;\n}",
-    );
-    expect(css).toContain(
-      "html:not([data-pointer]) .ac-btn:focus-visible {\n  outline: none;\n  box-shadow: var(--focus-ring);",
+  test("every control the keys reach draws a ring; while the pointer leads, not even the browser's own", async () => {
+    const { container } = render(
+      <>
+        <div style={{ display: "grid", justifyItems: "start", gap: 8 }}>
+          {(["default", "primary", "agent", "danger", "ghost", "quiet", "well", "link", "bare"] as const).map(
+            (variant) => (
+              <Button key={variant} variant={variant}>
+                Salvar
+              </Button>
+            ),
+          )}
+        </div>
+        <Button size="sm" icon="edit" aria-label="Editar" />
+        <Select aria-label="Cor" value="a" onValueChange={() => {}} options={[{ value: "a", label: "Azul" }]} />
+        <Checkbox aria-label="Avisar" checked={false} />
+        <Switch aria-label="Ligar" checked onCheckedChange={() => {}} />
+        <Segmented label="Vista" value="a" onValueChange={() => {}} options={[{ value: "a", label: "Lista" }]} />
+      </>,
     );
     const undo = applyStyles(await kitCss());
     const html = document.documentElement;

@@ -18,7 +18,6 @@ import {
   useAgentGroups,
   useAgentStatuses,
   useAllInvitations,
-  useApprovals,
   useArchivedChannels,
   useAuthConfig,
   useChannels,
@@ -323,9 +322,6 @@ export const Sidebar = memo(function Sidebar() {
   const unreadNotifications = notificationCount?.unread ?? 0;
   // Everything that waits on me (ADR 0218): Não lidas' count in a team's list, the inbox's in a personal one.
   const waitingOnMe = useInboxWaiting(orgId);
-  // Approvals waiting on me that I may decide: the badge names the real pending count, refreshed by realtime updates.
-  const approvals = useApprovals(orgId).data;
-  const pendingApprovals = (approvals ?? []).filter((a) => a.status === "pending" && a.canDecide).length;
   // Threads: how many open missions wait for me (the server counts: a decision, a review, a suggestion…).
   const missionList = useMissionList(orgId, MISSIONS_WAITING_COUNT);
   const missionsWaiting = missionList.data?.counts.waitingYou ?? 0;
@@ -340,7 +336,6 @@ export const Sidebar = memo(function Sidebar() {
   const sidebarItems = useSidebarItems(orgId).data;
   const counts: Partial<Record<SidebarItem, number>> = {
     waiting: waitingOnMe,
-    approvals: pendingApprovals,
     threads: threadsWaiting + unreadThreads,
   };
   // The mode's defaults and order (ADR 0159). Code only where it has anything for me (ADR 0215 §12). A team's column
@@ -357,10 +352,6 @@ export const Sidebar = memo(function Sidebar() {
     id === "waiting" && waitingOnMe > 0 ? (
       <CountBadge aria-label={t("notifications.summaryWaiting", { count: waitingOnMe })}>
         {badgeCount(waitingOnMe)}
-      </CountBadge>
-    ) : id === "approvals" && pendingApprovals > 0 ? (
-      <CountBadge className="sidebar__unread" aria-label={t("shell.pendingApprovals", { count: pendingApprovals })}>
-        {badgeCount(pendingApprovals)}
       </CountBadge>
     ) : id === "threads" && threadsWaiting > 0 ? (
       <CountBadge aria-label={t("notifications.summaryWaiting", { count: threadsWaiting })}>
@@ -382,8 +373,7 @@ export const Sidebar = memo(function Sidebar() {
       data-unread={
         (id === "waiting" && unreadNotifications > 0) ||
         (id === "threads" && unreadThreads > 0) ||
-        (id === "issues" && unreadTasks > 0) ||
-        undefined
+        (id === "issues" && unreadTasks > 0)
       }
     >
       <Icon name={SIDEBAR_TOOLS[id].icon} />
@@ -395,16 +385,7 @@ export const Sidebar = memo(function Sidebar() {
   // is for me (a mention, something waiting on me), neutral for what is only unread. Said in its label.
   // Threads: red for the threads and missions waiting on me, a dot alone for followed threads with an unread reply.
   const markOf = (id: SidebarItem): { kind: "you" | "unread" | "dot"; count: number } | undefined => {
-    const you =
-      id === "issues"
-        ? taskMentions
-        : id === "waiting"
-          ? waitingOnMe
-          : id === "approvals"
-            ? pendingApprovals
-            : id === "threads"
-              ? threadsWaiting
-              : 0;
+    const you = id === "issues" ? taskMentions : id === "waiting" ? waitingOnMe : id === "threads" ? threadsWaiting : 0;
     if (you > 0) return { kind: "you", count: you };
     if (id === "threads") return unreadThreads > 0 ? { kind: "dot", count: unreadThreads } : undefined;
     const unread = id === "issues" ? unreadTasks : id === "waiting" ? unreadNotifications : 0;
@@ -430,9 +411,6 @@ export const Sidebar = memo(function Sidebar() {
         data-mark={mark?.kind}
       >
         <Icon name={SIDEBAR_TOOLS[id].icon} className="sidebar__tile-icon" />
-        <span className="sidebar__tile-label" aria-hidden="true">
-          {name}
-        </span>
         {mark &&
           (mark.kind === "dot" ? (
             <span className="sidebar__tile-dot" aria-hidden="true" />
@@ -510,22 +488,6 @@ export const Sidebar = memo(function Sidebar() {
   const rail = !compact && collapsed;
   const float = tablet && !collapsed;
 
-  // ⌘B / Ctrl+B toggles the sidebar rail (or compact drawer), yielding to rich-text editors where it toggles bold.
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.repeat) return;
-      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
-      if (e.key.toLowerCase() !== "b") return;
-      const target = e.target;
-      if (target instanceof HTMLElement && target.isContentEditable) return;
-      e.preventDefault();
-      if (compact) drawer?.toggle();
-      else toggleCollapsed();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [compact, drawer, toggleCollapsed]);
-
   // Each row opens its DM: the agents that talk to me, and any whose DM holds something for me whoever it answers, a
   // teammate's private agent too (unlisted, so from every agent: ADR 0085 addendum of 2026-11-29). The rest stay on
   // Equipe, with the sectors (ADR 0260).
@@ -560,45 +522,6 @@ export const Sidebar = memo(function Sidebar() {
   const listedChannels = (channels.data ?? []).filter(
     (c) => !dmChannels.has(c.id) && !(personal && alone && quietGeneral(c)),
   );
-  // The first conversation is one click away: read its route (the page's chunk and its messages) while the app is
-  // idle, so that click never waits for ~600 KB to load and parse nor for a cold messages read. A failure is
-  // nothing: the click does it as before.
-  const router = useRouter();
-  const warmed = useRef<string | null>(null);
-  const firstChannel = listedChannels[0];
-  useEffect(() => {
-    if (!firstChannel || warmed.current === firstChannel.id) return;
-    warmed.current = firstChannel.id;
-    let alive = true;
-    const warm = () => {
-      if (!alive) return;
-      // The page's own chunk (the router reads it when it renders the route) and the route's loader, its messages.
-      void import("@/pages/ChannelPage").catch(() => undefined);
-      try {
-        void router
-          .preloadRoute({ to: "/org/$orgId/c/$channelId", params: { orgId, channelId: firstChannel.id } })
-          .catch(() => undefined);
-      } catch {
-        // A route it can't preload is one the click loads as before.
-      }
-    };
-    const scheduler = globalThis as {
-      requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number;
-      cancelIdleCallback?: (id: number) => void;
-    };
-    let cancel = () => {};
-    if (scheduler.requestIdleCallback) {
-      const id = scheduler.requestIdleCallback(warm, { timeout: 1500 });
-      cancel = () => scheduler.cancelIdleCallback?.(id);
-    } else {
-      const id = setTimeout(warm, 800);
-      cancel = () => clearTimeout(id);
-    }
-    return () => {
-      alive = false;
-      cancel();
-    };
-  }, [firstChannel, orgId, router]);
   const isFavorite = (kind: "agent" | "channel" | "person", id: string) => !personal && favorites.isFavorite(kind, id);
   const agentRow = (a: Agent, opts: AgentRowOpts = {}) => {
     const dm = dmOf.get(a.id);
@@ -1073,14 +996,13 @@ export const Sidebar = memo(function Sidebar() {
   // The sidebar's toggle, in one place at every width: the column's foot in a team's, beside the bell in a personal
   // one. In a phone's drawer it closes the drawer.
   const collapseLabel = compact ? t("shell.closeNav") : collapsed ? t("shell.expandNav") : t("shell.collapseNav");
-  const collapseTitle = `${collapseLabel} (${modKey()} B)`;
   const collapseProps = {
     variant: "ghost",
     iconOnly: true,
     icon: "sidebar",
     "data-sidebar-toggle": "",
     "aria-label": collapseLabel,
-    title: collapseTitle,
+    title: collapseLabel,
     "aria-expanded": compact || !collapsed,
     onClick: compact ? () => drawer?.close({ restoreFocus: true }) : toggleCollapsed,
   } as const;
@@ -1095,7 +1017,7 @@ export const Sidebar = memo(function Sidebar() {
   // The column's tiles move the focus with ↑ and ↓ (a vertical toolbar), Home and End to its ends.
   const columnKeys = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     if (e.altKey || e.shiftKey || e.metaKey || e.ctrlKey) return;
-    const tiles = [...e.currentTarget.querySelectorAll<HTMLElement>(".sidebar__tile")].filter(
+    const tiles = [...e.currentTarget.querySelectorAll<HTMLElement>(".sidebar__tile, .sidebar__col .ac-btn")].filter(
       (el) => el.offsetParent !== null || el === document.activeElement,
     );
     const at = tiles.indexOf(document.activeElement as HTMLElement);
@@ -1220,16 +1142,10 @@ export const Sidebar = memo(function Sidebar() {
               onClick={openPalette}
             >
               <Icon name="search" />
-              <span className="sidebar__tile-label" aria-hidden="true">
-                {t("palette.jump")}
-              </span>
             </button>
             <hr className="sidebar__col-line" />
             <Link to="/org/$orgId/home" params={{ orgId }} className="sidebar__tile" aria-label={t("shell.home")}>
               <Icon name="home" />
-              <span className="sidebar__tile-label" aria-hidden="true">
-                {t("shell.home")}
-              </span>
             </Link>
             <ToolList items={listed} row={toolTile} />
             <AppStoreTile />
@@ -1237,21 +1153,11 @@ export const Sidebar = memo(function Sidebar() {
             {railList}
             <span className="sidebar__col-gap" />
             <AgoraButton className="sidebar__agora" align="end" />
-            <SettingsEntry />
-            <button
-              type="button"
-              className="sidebar__tile sidebar__collapse"
-              data-sidebar-toggle=""
-              aria-label={collapseLabel}
-              title={collapseTitle}
-              aria-expanded={collapseProps["aria-expanded"]}
-              onClick={collapseProps.onClick}
-            >
-              <Icon name="sidebar" />
-              <span className="sidebar__tile-label" aria-hidden="true">
-                {collapseLabel}
-              </span>
-            </button>
+            <Button {...collapseProps} className="sidebar__collapse" />
+            {/* Under a line, the two about you and us: Help, then your face. */}
+            <hr className="sidebar__col-line" />
+            <HelpMenu />
+            <AccountMenu />
           </div>
           <div className="sidebar__main">{main}</div>
         </>
@@ -1762,11 +1668,19 @@ function useChannelSections({
   };
 
   const row = (c: Channel, opts: { top?: boolean; favorite?: HTMLAttributes<HTMLAnchorElement> } = {}) => {
-    // Unread channels show a red count badge (mentions take priority; muted channels stay quiet unless mentioned).
+    const draw = () => drawRow(c, opts);
+    // A favorite's own handlers come with it, new each time.
+    if (opts.favorite) return <Fragment key={c.id}>{draw()}</Fragment>;
+    const lands = arrivalProps(arrived, c.id);
+    const shows = [c, opts.top, org, me.user.id, t, sectionOf(c.id), dropMark(c.id), lands];
+    return <KeptRow key={c.id} shows={shows} draw={draw} />;
+  };
+  const drawRow = (c: Channel, opts: { top?: boolean; favorite?: HTMLAttributes<HTMLAnchorElement> }) => {
+    // The usual marks: something new makes the row bold (a pill on its left edge) with no count; only what is for me
+    // (a mention of me, a reply in a thread I follow: `mentionCount`) gets the red one. Muted, it rests dim whatever
+    // comes, but what is for me still shows.
     const unread = looksUnread(c);
-    const unreadCount = unread ? (c.unreadCount ?? 0) : 0;
     const mentions = c.mentionCount ?? 0;
-    const badge = mentions > 0 ? mentions : unreadCount;
     const outer = { "data-channel-row": c.id, ...arrivalProps(arrived, c.id) };
     const plain = !managesChannel(c, me.user.id, org);
     const moves = opts.favorite ?? (opts.top ? {} : movesOf(c.id));
@@ -1803,7 +1717,7 @@ function useChannelSections({
           </>
         )}
         <RowLabel whole={personal ? c.name : `#${c.name}`}>{c.name}</RowLabel>
-        {badge > 0 ? <UnreadCount count={badge} mentions={mentions > 0} /> : opts.top && !unread && <PinnedMark />}
+        {mentions > 0 ? <UnreadCount count={mentions} mentions /> : opts.top && !unread && <PinnedMark />}
       </Link>
     );
     // A voice channel: who is in its call, under its row.
@@ -2087,9 +2001,6 @@ function MoreTools({
           tile ? (
             <button ref={trigger} type="button" className="sidebar__tile sidebar__more" aria-label={t("shell.more")}>
               <Icon name="more" />
-              <span className="sidebar__tile-label" aria-hidden="true">
-                {t("shell.more")}
-              </span>
             </button>
           ) : (
             <button ref={trigger} type="button" className="sidebar__item sidebar__more">
@@ -2918,7 +2829,7 @@ function useWorkspaceLook() {
         }
       : {
           // Each workspace in its own accent: the engine's `sky` is the active one's.
-          leading: <OrgMark logo={o.logo} name={o.name} accent={o.accent ?? null} size={mark} />,
+          mark: <OrgMark logo={o.logo} accent={o.accent ?? null} size={16} />,
           name: o.name,
         };
 }
@@ -3168,60 +3079,9 @@ function AddWorkspace({ groups }: { groups: WorkspaceGroup[] }) {
   const [first, ...more] = addWays(me.user.canCreateWorkspace, groups);
   if (first && more.length === 0) return item(first);
   return (
-    <>
-      <button
-        ref={trigger}
-        type="button"
-        className="sidebar__org-button"
-        aria-haspopup="dialog"
-        aria-label={t("shell.workspaceMenuOf", { name: org.name })}
-        onClick={() => setOpen(true)}
-      >
-        <OrgMark logo={org.logo} name={org.name} className="sidebar__org-mark" />
-        <span className="sidebar__org-text">
-          <span className="sidebar__org-name" data-tip-whole="">
-            {org.name}
-          </span>
-          {/* One fact, whole: where it lives (the Cloud, this computer or one's own server), else its counts. */}
-          {place ? (
-            <span className="sidebar__org-line sidebar__org-where">
-              <Icon name={SERVER_PLACE_ICON[place]} size={14} />
-              {t(`hosting.badge.${place}`)}
-            </span>
-          ) : (
-            summary && <span className="sidebar__org-line sidebar__org-meta">{summary}</span>
-          )}
-        </span>
-        <Icon name="chevronDown" size={16} />
-      </button>
-      <MenuOverlay
-        open={open}
-        onOpenChange={setOpen}
-        anchor={trigger}
-        closeLabel={t("common.close")}
-        backdrop={<MenuHorizon />}
-        mark={<OrgMark logo={org.logo} name={org.name} size={82} />}
-        title={org.name}
-        meta={
-          <>
-            {summary}
-            {/* The agents the summary counts: the right hand isn't one of them, so no face beside "0 agents". */}
-            {dir.agents.some((a) => !isRightHand(a)) && (
-              <AvatarStack className="sidebar__menu-crew">
-                {dir.agents
-                  .filter((a) => !isRightHand(a))
-                  .slice(0, 4)
-                  .map((a) => (
-                    <AgentAvatar key={a.id} agent={a} name={a.name} size="xs" />
-                  ))}
-              </AvatarStack>
-            )}
-          </>
-        }
-      >
-        <WorkspaceMenuOptions onDone={() => setOpen(false)} />
-      </MenuOverlay>
-    </>
+    <MenuSub icon="plus" label={t("shell.addWorkspace")}>
+      {[first, ...more].filter((w) => w !== undefined).map(item)}
+    </MenuSub>
   );
 }
 
@@ -3337,17 +3197,7 @@ function SettingsEntry({ inline = false }: { inline?: boolean }) {
     "aria-label": label,
     title: label,
   };
-  // In the rail the tile carries its name under the icon; beside Send feedback it stays a plain glyph.
-  const face = (
-    <>
-      <Icon name="cog" />
-      {!inline && (
-        <span className="sidebar__tile-label" aria-hidden="true">
-          {label}
-        </span>
-      )}
-    </>
-  );
+  const face = <Icon name="cog" />;
   if (!desktopHasSettingsLayer())
     return (
       <Link to="/org/$orgId/settings" params={{ orgId: org.id }} {...look}>

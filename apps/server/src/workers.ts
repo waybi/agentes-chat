@@ -105,7 +105,6 @@ import {
   sessionGcDryRun,
   retryStoppedWidgets,
   runDueWikiGitSyncs,
-  type SiteIcons,
   settleAllUnanswered,
   settlePlanNearLimits,
   sweepBrowserDevices,
@@ -946,6 +945,8 @@ export function startWorkers(deps: WorkerDeps) {
         maxAgeDays: result.maxAgeDays,
       });
     }
+  });
+
   // Deleted messages past their time for Undo lose their words (ADR 0336).
   daily("messageVersions", async () => {
     const erased = await pruneMessageVersions({ db, blobs: voice?.blobs });

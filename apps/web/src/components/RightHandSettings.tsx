@@ -156,7 +156,7 @@ const usePlanModel = (view: AgentBrain | undefined) => {
   return view && view.brain !== "model" ? modelRows(t, view, brainPlan(view)).find((r) => r.checked) : undefined;
 };
 
-type PlanKind = "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "doubao";
+type PlanKind = "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin";
 const planKind = (kind: string | undefined): PlanKind | null => (kind && kind !== "model" ? (kind as PlanKind) : null);
 
 /**
@@ -242,8 +242,6 @@ export function RightHandMinePicker({
       </span>
     </span>
   );
-  const effort = header && status ? brainEffortLabel(t, view, models.data?.models) : null;
-  const headerText = effort ? `${text} · ${effort}` : text;
   const g = agentGrammar(agent.name);
   if (opener) opener.current = () => setOpen(true);
   return (

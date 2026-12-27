@@ -59,31 +59,14 @@ export function prefetchShell(qc: QueryClient, api: ApiClient, orgId: string) {
     void qc.prefetchQuery(formerAgentsQuery(api, orgId));
     void qc.prefetchQuery(rolesQuery(api, orgId));
   }
-  // A channel in a sector (ADR 0240) would show under Canais until the sectors are in.
-  void qc.prefetchQuery(agentGroupsQuery(api, orgId));
-  void qc.prefetchQuery(sidebarItemsQuery(api, orgId));
-}
-
-/**
- * What a conversation opens with. A hover or a route only reads the messages: members and threads wait behind the
- * conversation's first frame (its fence), and warming them early would spend the open's budget on rows not yet drawn.
- * The idle prefetch (`usePrefetchRecent`, `whole`) asks for all of them: those opens are meant to be instant.
- */
-export function prefetchConversation(qc: QueryClient, api: ApiClient, orgId: string, channelId: string, extras = true) {
-  hydrateSavedChat(orgId, channelId);
-  void qc.prefetchQuery(messagesQuery(api, orgId, channelId));
-  if (!extras) return;
-  void qc.prefetchQuery(channelMembersQuery(api, orgId, channelId));
-  void qc.prefetchQuery(channelThreadsQuery(api, orgId, channelId, "all"));
-  void qc.prefetchQuery(channelThreadsQuery(api, orgId, channelId, "archived"));
-  void qc.prefetchQuery(consultationsQuery(api, orgId, channelId));
-  void qc.prefetchQuery(followUpsQuery(api, orgId, channelId));
-  if (api.pins) void qc.prefetchQuery(pinsQuery(api, orgId, channelId));
-  const filesFilter = recentFilesFilters(channelId);
-  void qc.prefetchInfiniteQuery({
-    queryKey: keys.artifactList(orgId, filesFilter),
-    queryFn: ({ pageParam }) => api.artifacts.page(orgId, filesFilter, pageParam || undefined),
-    initialPageParam: "",
+  // After the page's own loader, which the router starts right after this one: its messages are asked for first.
+  queueMicrotask(() => {
+    // A channel in a sector (ADR 0240) would show under Canais until the sectors are in.
+    void qc.prefetchQuery(agentGroupsQuery(api, orgId));
+    void qc.prefetchQuery(sidebarItemsQuery(api, orgId));
+    // The approvals level in them decides whether a line promises that sensitive actions ask (`asksLine`): known before
+    // such a screen opens, it never shows a promise it then takes back.
+    void qc.prefetchQuery({ queryKey: keys.settings(orgId), queryFn: () => api.orgs.settings(orgId) });
   });
 }
 
@@ -135,13 +118,9 @@ export function prefetchConversation(qc: QueryClient, api: ApiClient, orgId: str
 export function prefetchChannel(qc: QueryClient, api: ApiClient, orgId: string, channelId: string) {
   preloadConversationChunk("channel");
   const channels = qc.getQueryData<Channel[]>(keys.channels(orgId));
-  if (channels) {
-    if (channels.some((c) => c.id === channelId && c.isMember)) prefetchConversation(qc, api, orgId, channelId, false);
-    void qc.prefetchQuery(channelsQuery(api, orgId));
-    return;
-  }
-  void qc.prefetchQuery(channelsQuery(api, orgId));
-  prefetchConversation(qc, api, orgId, channelId, false);
+  if (!channels || channels.some((c) => c.id === channelId && c.isMember))
+    prefetchConversation(qc, api, orgId, channelId);
+  if (unlessBooting({ queryKey: keys.channels(orgId) })) void qc.prefetchQuery(channelsQuery(api, orgId));
 }
 
 /** The DM page's own query (`DmPage`): which conversation a DM with this agent or person is. */
@@ -157,13 +136,22 @@ export function prefetchDm(qc: QueryClient, api: ApiClient, orgId: string, kind:
   const known = qc
     .getQueryData<DirectMessage[]>(keys.dms(orgId))
     ?.find((d) => d.with.type === kind && d.with.id === id);
-  if (!known) {
-    void qc.prefetchQuery(dmsQuery(api, orgId));
-    return;
-  }
-  const key = dmKey(orgId, kind, id);
-  if (qc.getQueryData(key) === undefined) qc.setQueryData(key, { channelId: known.channelId });
-  prefetchConversation(qc, api, orgId, known.channelId, false);
+  let beside: ReturnType<typeof prefetchConversation> = (options) => void qc.prefetchQuery(options);
+  if (known) {
+    const key = dmKey(orgId, kind, id);
+    if (qc.getQueryData(key) === undefined) qc.setQueryData(key, { channelId: known.channelId });
+    beside = prefetchConversation(qc, api, orgId, known.channelId);
+  } else void qc.prefetchQuery(dmsQuery(api, orgId));
+  if (kind !== "agent") return;
+  beside(agentDetailQuery(api, orgId, id));
+  beside(routinesQuery(api, orgId));
+  beside(usageQuery(api, orgId));
+  if (api.desktop?.status)
+    beside({
+      queryKey: keys.agentDesktop(orgId, id),
+      queryFn: () => api.desktop.status(orgId, id, undefined, true),
+      retry: false,
+    });
 }
 
 /**

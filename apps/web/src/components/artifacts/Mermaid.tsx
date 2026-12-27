@@ -147,15 +147,23 @@ export function MermaidDiagram({ source, label, compact }: { source: string; lab
  */
 export function MermaidOrCode({ text, autoDraw = false }: { text: string; autoDraw?: boolean }) {
   const { t } = useTranslation();
-  const { drawing, draw } = useMermaid(text);
-  const alt = drawing?.title ?? t("artifacts.kind.diagram");
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(typeof IntersectionObserver !== "function");
+  useEffect(() => {
+    const card = cardRef.current;
+    if (!autoDraw || !card || typeof IntersectionObserver !== "function") return;
+    const observer = new IntersectionObserver(([entry]) => setNear(entry?.isIntersecting ?? false), {
+      rootMargin: "200px 0px",
+    });
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, [autoDraw]);
+  const { drawing, draw } = useMermaid(text, { autoDraw, enabled: !autoDraw || near });
   return (
     <CodeBlock
       lang="mermaid"
       text={text}
-      previewSrc={drawing?.src}
-      previewAlt={alt}
-      previewWidth={drawing?.width ?? undefined}
+      cardRef={cardRef}
       action={
         draw && (
           <Button variant="ghost" size="sm" onClick={draw}>
@@ -167,7 +175,7 @@ export function MermaidOrCode({ text, autoDraw = false }: { text: string; autoDr
         drawing ? (
           <img
             src={drawing.src}
-            alt={alt}
+            alt={drawing.title ?? t("artifacts.kind.diagram")}
             aria-description={drawing.description}
             style={drawing.width ? ({ "--w": `${drawing.width}px` } as CSSProperties) : undefined}
           />

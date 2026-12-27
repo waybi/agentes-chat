@@ -3162,7 +3162,6 @@ async function recheckQuotes(
 }
 
 /** What tells one state of a message from another: its last edit, and whether it, or what it passed on, was deleted. */
-const saysOf = (m: Message) => `${m.editedAt ?? ""} ${Boolean(m.deleted)} ${lostForward(m.meta)}`;
 
 /**
  * Reads a channel's open lists again once its events reach us (`subscribed`: what happened there before was
@@ -3228,12 +3227,6 @@ export async function catchUpChannel(
   const knownBefore = idsInLists(qc, prefix);
   await qc.refetchQueries({ queryKey: prefix, fetchStatus: "fetching" }, { cancelRefetch: false });
   const held = recent ? idsInLists(qc, prefix) : null;
-  // The first list that holds one speaks for it, as in `cachedMessage`.
-  const before = new Map(
-    listedMessages(qc, prefix)
-      .reverse()
-      .map((m) => [m.id, saysOf(m)]),
-  );
   const read = (rootId: string | null, page: number) => {
     const ask = (limit: number) =>
       api.chat.messages(orgId, channelId, {

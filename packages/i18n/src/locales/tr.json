@@ -3878,7 +3878,8 @@
       "antigravity": "Gemini bu bilgisayarda giriş yapmamış. {{name}} sayfasından bir Gemini hesabı bağlayın.",
       "devin": "Devin bu bilgisayarda giriş yapmamış. {{name}} sayfasından bir Devin hesabı bağlayın.",
       "pi": "Pi bu bilgisayarda oturum açmamış. {{name}} sayfasından bir Pi hesabı bağlayın.",
-      "opencode": "OpenCode bu bilgisayarda düşünemiyor. {{name}} sayfasından bir OpenCode anahtarı bağlayın."
+      "opencode": "OpenCode bu bilgisayarda düşünemiyor. {{name}} sayfasından bir OpenCode anahtarı bağlayın.",
+      "doubao": "Doubao bu bilgisayarda oturum açmadı. {{name}} sayfasından bir Doubao hesabı bağlayın."
     },
     "notSignedInOn": {
       "claude_code": "Claude Code {{computer}} bilgisayarında giriş yapmamış. {{name}} sayfasından bir Claude hesabı bağlayın.",
@@ -3888,7 +3889,8 @@
       "antigravity": "Gemini {{computer}} bilgisayarında giriş yapmamış. {{name}} sayfasından bir Gemini hesabı bağlayın.",
       "devin": "Devin {{computer}} bilgisayarında giriş yapmamış. {{name}} sayfasından bir Devin hesabı bağlayın.",
       "pi": "Pi {{computer}} üzerinde oturum açmamış. {{name}} sayfasından bir Pi hesabı bağlayın.",
-      "opencode": "OpenCode {{computer}} bilgisayarında düşünemiyor. {{name}} sayfasından bir OpenCode anahtarı bağlayın."
+      "opencode": "OpenCode {{computer}} bilgisayarında düşünemiyor. {{name}} sayfasından bir OpenCode anahtarı bağlayın.",
+      "doubao": "Doubao {{computer}} üzerinde oturum açmadı. {{name}} sayfasından bir Doubao hesabı bağlayın."
     },
     "card": {
       "connected": "{{name}} artık bir yapay zekaya sahip.",
@@ -3951,7 +3953,8 @@
       "devin": "Devin planınızı bağlayın",
       "pi": "Pi hesabınızı bağlayın",
       "zen": "OpenCode'u bağlayın",
-      "api_key": "API anahtarı bağlayın"
+      "api_key": "API anahtarı bağlayın",
+      "doubao": "Doubao hesabını bağla"
     },
     "cliFetch": {
       "preparing": "{{program}}, {{computer}} üzerinde hazırlanıyor…",
@@ -4104,6 +4107,10 @@
       },
       "opencode": {
         "tiers": "Go veya Go Plus"
+      },
+      "doubao": {
+        "title": "Doubao hesabın",
+        "tiers": "Bir abonelik veya API anahtarın"
       }
     },
     "key": {
@@ -4192,7 +4199,8 @@
       "antigravity": "Gemini'de {{account}} değil, {{email}} ile giriş yapılmış. Google sayfasında çıkış yapıp tekrar deneyin.",
       "devin": "Devin'ta {{account}} değil, {{email}} ile giriş yapılmış. Devin sayfasında çıkış yapıp tekrar deneyin.",
       "pi": "Pi {{account}} yerine {{email}} olarak oturum açtı. Pi sayfasından çıkış yapıp tekrar deneyin.",
-      "opencode": "OpenCode {{account}} değil, {{email}} olarak oturum açtı. Doğru anahtarla tekrar deneyin."
+      "opencode": "OpenCode {{account}} değil, {{email}} olarak oturum açtı. Doğru anahtarla tekrar deneyin.",
+      "doubao": "Doubao {{account}} olarak değil, {{email}} olarak oturum açtı. Doubao sayfasından çıkış yapıp tekrar deneyin."
     },
     "useAnyway": "{{email}} kullan",
     "assignFailed": "{{label}} hesabı bağlandı ama {{agent}} bu hesaba geçemedi.",
@@ -7305,7 +7313,8 @@
             "antigravity": "Gemini hesabı ekle",
             "devin": "Devin hesabı ekle",
             "pi": "Pi hesabı ekle",
-            "opencode": "OpenCode anahtarı ekleyin"
+            "opencode": "OpenCode anahtarı ekleyin",
+            "doubao": "Bir Doubao hesabı ekle"
           },
           "stepOne": {
             "claude_code": "Planınızın olduğu hesapla giriş yapın",
@@ -7315,7 +7324,8 @@
             "devin": "Planınızın olduğu hesapla giriş yapın",
             "pi": "Pi'nin kullandığı hesap",
             "antigravity": "Planınızın olduğu Google hesabıyla giriş yapın",
-            "antigravityEnterprise": "Gemini Enterprise hesabınızla giriş yapın"
+            "antigravityEnterprise": "Gemini Enterprise hesabınızla giriş yapın",
+            "doubao": "Doubao'nun düşündüğü hesap"
           },
           "stepOneHint": "Yanlış hesap mı? Oradan çıkış yapıp tekrar deneyin. Hesap yalnızca {{computer}} üzerinde kalır. Şifrenizi {{brand}} sayfasında yazarsınız.",
           "open": {
@@ -7325,7 +7335,8 @@
             "grok": "Grok ile giriş yap",
             "antigravity": "Google ile giriş yap",
             "devin": "Devin ile giriş yap",
-            "pi": "Pi ile oturum aç"
+            "pi": "Pi ile oturum aç",
+            "doubao": "Doubao ile oturum aç"
           },
           "opencodeFree": "OpenCode'un ücretsiz modelleri anahtar istemez. OpenCode konsolundan bir anahtar ücretli modelleri de ekler.",
           "cursorFinish": "Cursor sayfasında giriş yapın, giriş {{computer}} üzerinde kendiliğinden tamamlanır.",
@@ -7384,13 +7395,15 @@
             "antigravity": "Gemini, zaten bağladığınız {{account}} hesabıyla giriş yaptı. Başka bir hesap kullanmak için Google sayfasında çıkış yapıp tekrar deneyin.",
             "devin": "Devin, zaten bağladığınız {{account}} hesabıyla giriş yaptı. Başka bir hesap kullanmak için Devin sayfasında çıkış yapıp tekrar deneyin.",
             "pi": "Pi, zaten bağladığınız {{account}} hesabıyla oturum açtı. Başka bir hesap kullanmak için Pi sayfasından çıkış yapıp tekrar deneyin.",
-            "opencode": "Bu OpenCode anahtarı zaten {{account}} olarak bağlı."
+            "opencode": "Bu OpenCode anahtarı zaten {{account}} olarak bağlı.",
+            "doubao": "Doubao zaten bağladığın bir hesap olan {{account}} ile oturum açtı. Başka bir hesap kullanmak için Doubao sayfasından çıkış yapıp tekrar deneyin."
           },
           "startFailed": "{{computer}} yanıt vermedi. Birazdan tekrar deneyin.",
           "notReady": "Tüm ajanlar için Claude girişi {{computer}} üzerinde hâlâ hazırlanıyor. Birkaç dakika sonra tekrar deneyin.",
           "loginOff": "Tüm ajanlar için Claude girişi şu anda {{computer}} üzerinde çalışamıyor. Bu hesabı Yapay zekâ hesapları bölümünden kaldırıp Claude'u yeniden bağlayın.",
           "sendFailed": "Kod gönderilemedi. Kontrol edip tekrar deneyin.",
-          "done": "{{account}} hesabıyla {{computer}} üzerinde yeniden giriş yapıldı. Artık kullanımda."
+          "done": "{{account}} hesabıyla {{computer}} üzerinde yeniden giriş yapıldı. Artık kullanımda.",
+          "doubaoFinish": "Doubao sayfasından oturum açın. {{computer}} üzerindeki oturum kendiliğinden tamamlanır."
         },
         "offCloud": "{{computer}} yanıt vermiyor",
         "v2": {
@@ -12652,7 +12665,8 @@
         "stuck": "{{program}} {{computer}} üzerinde hâlâ hazır değil ve bu kendiliğinden değişmeyecek. Şimdilik bir API anahtarı kullan ve bu planı sonra yeniden dene.",
         "away": "{{computer}} yeniden başlatmanın süreceğinden daha uzun süredir yok. Şimdilik bir API anahtarı kullan ve bu planı sonra yeniden dene.",
         "notInstalled": "{{program}} {{computer}} üzerinde kurulu değil. Bu bizim tarafımızda, planında değil. Şimdilik bir API anahtarı kullan ve bu planı sonra yeniden dene."
-      }
+      },
+      "doubao": "Doubao"
     },
     "done": {
       "name": "Çalışma alanındaki herkes bu adı görür.",
@@ -14664,7 +14678,11 @@
       "piAutoOf": "{{owner}} kişisinin Pi hesabı",
       "zenAutoOf": "{{owner}} adlı kişinin OpenCode'u",
       "codingAutoOf": "{{owner}} kişisinin {{plan}} planı",
-      "on": "{{computer}} üzerinde {{line}}"
+      "on": "{{computer}} üzerinde {{line}}",
+      "doubao": "{{model}} — Doubao hesabında",
+      "doubaoOf": "{{model}} — {{owner}} adlı kişinin Doubao hesabında",
+      "doubaoAuto": "Doubao hesabı",
+      "doubaoAutoOf": "{{owner}} adlı kişinin Doubao hesabı"
     },
     "model": "Model (API)",
     "modelText": "Çalışma alanı anahtarıyla, API üzerinden bir yapay zeka modeli.",
@@ -14677,7 +14695,8 @@
       "grok": "Grok Build",
       "antigravity": "Antigravity CLI",
       "devin": "Devin CLI",
-      "pi": "Pi CLI"
+      "pi": "Pi CLI",
+      "doubao": "Doubao CLI"
     },
     "foot": {
       "api": "API üzerinden",
@@ -14757,13 +14776,15 @@
       "antigravity": "Antigravity CLI · {{model}}",
       "devin": "Devin CLI · {{model}}",
       "pi": "Pi CLI · {{model}}",
-      "opencode": "OpenCode · {{model}}"
+      "opencode": "OpenCode · {{model}}",
+      "doubao": "Doubao CLI · {{model}}"
     },
     "mission": {
       "modelLabel": "Model",
       "modelHint": "İstediğiniz zaman değiştirebilirsiniz. Bir sonraki adımdan itibaren geçerli olur.",
       "saved": "Model: {{model}}"
-    }
+    },
+    "doubaoText": "Bilgisayarı bağlayan kişinin Doubao hesabını kullanır."
   },
   "computer": {
     "title": "Bilgisayar: {{name}}",
@@ -19222,7 +19243,8 @@
         "commands": "komutları",
         "browser": "tarayıcıyı",
         "desktop": "ekranı",
-        "terminal": "terminali"
+        "terminal": "terminali",
+        "doubao": "Doubao CLI"
       },
       "allow": "{{tool}} aç",
       "ask": "{{name}} kişisinden iste",
@@ -19391,7 +19413,8 @@
         "pi": "Pi CLI",
         "opencode": "OpenCode",
         "commands": "Komutlar",
-        "browser": "Tarayıcı"
+        "browser": "Tarayıcı",
+        "doubao": "Doubao CLI"
       },
       "toolText": {
         "claude": "Dosya yazar ve değiştirir, yalnızca izin verilen klasörlerde.",
@@ -19402,7 +19425,8 @@
         "devin": "Claude Code gibi, bir Devin hesabıyla. Yalnızca izin verilen klasörlerde.",
         "pi": "Claude Code gibi, Pi hesabınızla. Yalnızca izin verilen klasörlerde.",
         "opencode": "Claude Code gibi, OpenCode'un ücretsiz modelleri veya bir OpenCode anahtarıyla. Yalnızca izin verilen klasörlerde.",
-        "commands": "Test ve derleme gibi Terminal komutları çalıştırır."
+        "commands": "Test ve derleme gibi Terminal komutları çalıştırır.",
+        "doubao": "Claude Code gibi, Doubao hesabınla. Yalnızca izin verilen klasörlerde."
       },
       "commandsWarn": "Komutlar yalnızca izin verilen klasörlere değil, bilgisayarın başka yerlerine de erişebilir.",
       "on": "Açık",

@@ -43,7 +43,7 @@ const { agentRuns, agents, approvals, messages, channels, users } = schema;
  */
 export function resolveContinuedBrainSession(
   stoppedBrainSessionId: string | null,
-  ended: { freshSession?: unknown } | undefined,
+  ended: Record<string, unknown> | undefined,
   carried: Pick<Transcript, "forceFreshSession">,
   newId: () => string = () => Bun.randomUUIDv7(),
 ): { brainSessionId: string | null; freshSession?: string } {

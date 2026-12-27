@@ -668,6 +668,8 @@ test("the work_in_background line asks for a brief restatement, without boilerpl
   expect(WORK_IN_BACKGROUND_LINE).toContain("Quick answers never go to the background");
   expect(WORK_IN_BACKGROUND_LINE).toContain("Set `card`");
   expect(WORK_IN_BACKGROUND_LINE).toContain("Never poll");
+});
+
 test("where a warm start's system text parted from the turn's names the block, by its heading or its place", () => {
   const memory = (rule: string) => `\n\n# Team memory\n- Reports go out on ${rule}.`;
   const systemWith = (teamMemory: string) => [
