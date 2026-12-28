@@ -55,6 +55,8 @@ test("a pressable button is never a pill: no app sheet rounds an .ac-btn fully, 
     ".mcard__act.ac-btn",
     ".channel__acts > .ac-btn",
     ".thread-panel .thread-head__tools > .ac-btn.ac-btn--icon",
+    ".thread-head__capsule > .ac-btn.ac-btn--icon",
+    ".thread-head__close.ac-btn.ac-btn--icon",
     ".topic-workbench .thread-head__tools > .ac-btn.ac-btn--icon",
     ".digest-pane__tools > .ac-btn",
     // prototype v2's circular controls on the split rails, the split thread toggle and the consultation pane

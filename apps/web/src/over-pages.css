@@ -1333,7 +1333,7 @@ html:not([data-pointer]) .wiki-link:focus-visible {
 .thread-panel .thread-head__tools {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   height: auto;
   padding: 0;
   border-radius: 0;
@@ -1359,6 +1359,17 @@ html:not([data-pointer]) .wiki-link:focus-visible {
     color 0.15s ease,
     box-shadow 0.15s ease,
     transform 0.12s ease;
+}
+.thread-panel .thread-head__tools > .thread-head__close.ac-btn.ac-btn--icon {
+  width: 34px;
+  height: 34px;
+}
+.thread-panel .thread-head__tools > .thread-head__close.ac-btn.ac-btn--icon:hover {
+  background: color-mix(in srgb, var(--danger) 10%, var(--raised));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--danger) 28%, transparent),
+    var(--glass-float-shadow-hover);
+  color: var(--danger);
 }
 .thread-panel .thread-head__tools > .ac-btn.ac-btn--icon:hover,
 .thread-panel .thread-head__tools > .ac-btn.ac-btn--icon[aria-expanded="true"],
