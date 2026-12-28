@@ -3930,8 +3930,9 @@ function ChannelView({
   // Beside the conversation: a DM's details, else a channel's members, unless a file docked there takes the room.
   const dmDocked = Boolean(side && dmAgent && side.docked && !dmSidebar.sheet);
   const membersDocked = !chrome && membersColumn.column;
-  // The column makes room for the topics, which are a pane of their own.
-  const columnDocked = !filePlace && !topicsView && (dmDocked || membersDocked);
+  // A DM's sidebar hides in the topics view (its header omits the toggle), while a channel's members column stays
+  // dockable in the topics view whenever no topic detail is docked beside the list.
+  const columnDocked = !filePlace && ((!topicsView && dmDocked) || (membersDocked && !docked));
   const codeReadOnly = Boolean(chrome?.composerReplacement || !isMember || channel.can?.post === false || org.deletion);
   // Attach the next action to the update that prompted it. With no update yet, keep it available below the history.
   const codingAction = useMemo(() => {

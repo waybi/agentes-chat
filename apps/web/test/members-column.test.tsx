@@ -103,6 +103,25 @@ describe("the members column", () => {
     expect(toggle().getAttribute("aria-pressed")).toBe("false");
   });
 
+  test("stays dockable in the channel's topics view when toggled from the header", async () => {
+    widthIs(DESKTOP_QUERY);
+    await open();
+    expect(column()).toBeTruthy();
+    // Switch to the Topics tab ("Threads") on desktop: the members column stays visible while no topic is docked.
+    await act(async () => fireEvent.mouseDown(screen().getByRole("tab", { name: /^Threads/ }), { button: 0 }));
+    await settle(4);
+    expect(column()).toBeTruthy();
+    const membersBtn = screen().getByRole("button", { name: "Membros" });
+    expect(membersBtn.getAttribute("aria-pressed")).toBe("true");
+    // Toggling Members closes and re-opens the docked column cleanly in topics view.
+    await act(async () => fireEvent.click(membersBtn));
+    expect(column()).toBeNull();
+    expect(membersBtn.getAttribute("aria-pressed")).toBe("false");
+    await act(async () => fireEvent.click(membersBtn));
+    expect(column()).toBeTruthy();
+    expect(membersBtn.getAttribute("aria-pressed")).toBe("true");
+  });
+
   test("its own header: its title, and a × that closes it as the toggle does", async () => {
     widthIs(DESKTOP_QUERY);
     await open();

@@ -184,4 +184,13 @@ describe("local UI customization guard (do not revert on upstream merge)", () =>
     expect(zhLocale.includes("打开对话")).toBe(true);
     expect(zhLocale.includes("关闭对话")).toBe(true);
   });
+
+  test("channel members column stays dockable in topicsView when no topic detail is docked", async () => {
+    const channelPage = await readRepoFile("apps/web/src/pages/ChannelPage.tsx");
+
+    expect(channelPage.includes("const columnDocked = !filePlace && !topicsView && (dmDocked || membersDocked);")).toBe(
+      false,
+    );
+    expect(channelPage.includes("membersDocked && !docked")).toBe(true);
+  });
 });
