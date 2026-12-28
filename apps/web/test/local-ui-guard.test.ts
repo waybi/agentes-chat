@@ -28,6 +28,22 @@ function assertDeclarations(block: string, expected: Record<string, string>, con
   }
 }
 
+const AGENT_MONOGRAM_BADGE_CONTRACT: Record<string, string> = {
+  "border-radius": "8px",
+  contain: "layout",
+};
+
+const AGENT_MONOGRAM_TEXT_CONTRACT: Record<string, string> = {
+  "font-weight": "700",
+  "font-size": "13px",
+};
+
+const ORG_MONOGRAM_CONTRACT: Record<string, string> = {
+  background: "var(--ink)",
+  color: "var(--raised)",
+  "font-weight": "700",
+};
+
 const RAIL_CHANNEL_TILE_CONTRACT: Record<string, string> = {
   width: "32px",
   height: "32px",
@@ -74,6 +90,30 @@ describe("local UI customization guard (do not revert on upstream merge)", () =>
     expect(overPagesIdx).toBeGreaterThan(-1);
     expect(localOverridesIdx).toBeGreaterThan(overPagesIdx);
     expect(styles.includes('local-overrides.css" layer(')).toBe(false);
+  });
+
+  test("agents and org mark use Scheme D Swiss monogram badges instead of pixel robot canvas", async () => {
+    const avatarTsx = await readRepoFile("packages/ui/src/components/Avatar.tsx");
+    const profileTsx = await readRepoFile("apps/web/src/components/ProfilePhoto.tsx");
+    const sidebarTsx = await readRepoFile("apps/web/src/components/Sidebar.tsx");
+    const css = await readRepoFile("apps/web/src/local-overrides.css");
+
+    expect(avatarTsx.includes("function agentMonogram(")).toBe(true);
+    expect(avatarTsx.includes('className="ac-avatar__monogram"')).toBe(true);
+    expect(avatarTsx.includes("ac-avatar__canvas")).toBe(false);
+
+    expect(profileTsx.includes("org-mark--mono")).toBe(true);
+    expect(profileTsx.includes("<LogoMark")).toBe(false);
+    expect(sidebarTsx.includes("<OrgMark logo={org.logo} name={org.name}")).toBe(true);
+
+    const agentBadge = extractBlock(css, ".ac-avatar--agent,\n.ac-avatar.ac-avatar--framed.ac-avatar--agent");
+    assertDeclarations(agentBadge, AGENT_MONOGRAM_BADGE_CONTRACT, "Scheme D agent monogram badge");
+
+    const agentText = extractBlock(css, ".ac-avatar__monogram");
+    assertDeclarations(agentText, AGENT_MONOGRAM_TEXT_CONTRACT, "Scheme D agent monogram text");
+
+    const orgMono = extractBlock(css, ".org-mark--mono");
+    assertDeclarations(orgMono, ORG_MONOGRAM_CONTRACT, "Scheme D workspace org monogram");
   });
 
   test("local-overrides.css preserves collapsed & expanded sidebar blue channel badges", async () => {

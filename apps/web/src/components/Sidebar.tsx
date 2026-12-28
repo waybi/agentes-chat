@@ -2866,7 +2866,7 @@ function useWorkspaceLook() {
         }
       : {
           // Each workspace in its own accent: the engine's `sky` is the active one's.
-          mark: <OrgMark logo={o.logo} accent={o.accent ?? null} size={16} />,
+          mark: <OrgMark logo={o.logo} name={o.name} accent={o.accent ?? null} size={16} />,
           name: o.name,
         };
 }
@@ -3143,7 +3143,7 @@ function WorkspaceMenu({ summary, compact }: { summary: string | null; compact: 
   // The header's mark and words, on it and on the menu that opens over it.
   const face = (open: boolean) => (
     <>
-      <OrgMark logo={org.logo} className="sidebar__org-mark" />
+      <OrgMark logo={org.logo} name={org.name} className="sidebar__org-mark" />
       <span className="sidebar__org-text">
         <HeaderMenuName name={org.name} open={open} />
         {/* One fact, whole: where it lives (the Cloud, this computer or one's own server), else its counts. */}

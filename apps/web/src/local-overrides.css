@@ -12,6 +12,119 @@
  *    when merging upstream updates.
  */
 
+/* ── Scheme D: Swiss typographic monogram badges for agents & workspace org mark ── */
+.ac-avatar--agent,
+.ac-avatar.ac-avatar--framed.ac-avatar--agent {
+  background: color-mix(in srgb, var(--av-top, var(--agent)) 11%, var(--raised));
+  color: color-mix(in srgb, var(--av-bottom, var(--agent)) 78%, var(--ink));
+  border: 1px solid color-mix(in srgb, var(--av-top, var(--agent)) 28%, var(--line));
+  border-radius: 8px;
+  contain: layout;
+}
+[data-theme="dark"] .ac-avatar--agent,
+[data-theme="dark"] .ac-avatar.ac-avatar--framed.ac-avatar--agent {
+  background: color-mix(in srgb, var(--av-top, var(--agent)) 18%, var(--raised));
+  color: color-mix(in srgb, var(--av-top, var(--agent)) 72%, #ffffff);
+  border-color: color-mix(in srgb, var(--av-top, var(--agent)) 36%, var(--line));
+}
+.ac-avatar--framed.ac-avatar--agent::before {
+  content: none;
+}
+.ac-avatar--sm.ac-avatar--agent,
+.ac-avatar--sm.ac-avatar--framed.ac-avatar--agent {
+  border-radius: 6px;
+}
+.ac-avatar--xs.ac-avatar--agent,
+.ac-avatar--xs.ac-avatar--framed.ac-avatar--agent {
+  border-radius: 5px;
+}
+.ac-avatar--lg.ac-avatar--agent,
+.ac-avatar--lg.ac-avatar--framed.ac-avatar--agent {
+  border-radius: 14px;
+}
+.ac-avatar--xl.ac-avatar--agent,
+.ac-avatar--xl.ac-avatar--framed.ac-avatar--agent {
+  border-radius: 24px;
+}
+.ac-avatar__monogram {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  user-select: none;
+}
+.ac-avatar__monogram[data-len="2"] {
+  font-size: 11px;
+}
+.ac-avatar--sm .ac-avatar__monogram {
+  font-size: 10.5px;
+}
+.ac-avatar--sm .ac-avatar__monogram[data-len="2"] {
+  font-size: 9px;
+}
+.ac-avatar--xs .ac-avatar__monogram {
+  font-size: 9px;
+}
+.ac-avatar--xs .ac-avatar__monogram[data-len="2"] {
+  font-size: 7.5px;
+}
+.ac-avatar--lg .ac-avatar__monogram {
+  font-size: 21px;
+}
+.ac-avatar--lg .ac-avatar__monogram[data-len="2"] {
+  font-size: 17px;
+}
+.ac-avatar--xl .ac-avatar__monogram {
+  font-size: 40px;
+}
+.ac-avatar--xl .ac-avatar__monogram[data-len="2"] {
+  font-size: 32px;
+}
+
+.org-mark--mono {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  background: var(--ink);
+  color: var(--raised);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  user-select: none;
+}
+
+/* ── Minimalist left-rail tool icons (Scheme D) ── */
+.sidebar__tile .ac-icon {
+  stroke-width: 1.45;
+  transition:
+    stroke-width 0.14s ease,
+    color 0.14s ease;
+}
+.sidebar__tile[data-status="active"] {
+  background: transparent;
+  color: var(--ink);
+  font-weight: 600;
+}
+.sidebar__tile[data-status="active"] .ac-icon {
+  stroke-width: 1.85;
+}
+.sidebar__tile[data-status="active"]::before {
+  content: "";
+  position: absolute;
+  left: -6px;
+  top: 8px;
+  bottom: 8px;
+  width: 2.5px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+
 /* ── Collapsed sidebar rail: 32×32 rounded blue channel tile with top-left "#" corner mark ── */
 .sidebar[data-rail="true"] .sidebar__channel-abbr {
   position: relative;
