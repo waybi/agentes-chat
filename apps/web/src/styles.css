@@ -19,6 +19,8 @@
    `html[data-desktop]` ones too). */
 @import "./desktop.css";
 @import "./over-pages.css";
+/* Local UI overrides: unlayered & loaded last so upstream merges never wipe local styling. */
+@import "./local-overrides.css";
 
 :root {
   /* The app reads in Source Sans 3, titles too; code in JetBrains Mono. */

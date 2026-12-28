@@ -1,0 +1,80 @@
+/*
+ * Local UI customizations (upstream-isolated override layer).
+ *
+ * Loaded UNLAYERED and LAST in `apps/web/src/styles.css` (after `@layer base` sheets such as
+ * `@agenteschat/ui/styles.css` and `./layout.css`, and after `./over-pages.css`).
+ *
+ * Why this file exists:
+ * 1. Zero merge conflicts with upstream stylesheets (`layout.css`, `components.css`, etc.).
+ * 2. Upstream CSS unit tests (e.g. `scrollbars-css.test.ts`) read `layout.css` directly and stay
+ *    green without reverting our local UI design.
+ * 3. Protected by `apps/web/test/local-ui-guard.test.ts` — DO NOT remove or revert these rules
+ *    when merging upstream updates.
+ */
+
+/* ── Collapsed sidebar rail: 32×32 rounded blue channel tile with top-left "#" corner mark ── */
+.sidebar[data-rail="true"] .sidebar__channel-abbr {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  color: var(--accent);
+  transition:
+    background 120ms ease,
+    color 120ms ease,
+    box-shadow 120ms ease;
+}
+.sidebar[data-rail="true"] .sidebar__channel-abbr::before {
+  content: "#";
+  position: absolute;
+  top: 2px;
+  left: 3px;
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1;
+  color: color-mix(in srgb, var(--accent) 44%, transparent);
+  pointer-events: none;
+}
+.sidebar[data-rail="true"] .sidebar__item:hover .sidebar__channel-abbr {
+  background: color-mix(in srgb, var(--accent) 16%, var(--raised));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 36%, transparent);
+}
+.sidebar[data-rail="true"] .sidebar__item[data-unread="true"] .sidebar__channel-abbr {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 52%, transparent);
+}
+.sidebar[data-rail="true"] .sidebar__item[data-status="active"] .sidebar__channel-abbr,
+.sidebar[data-rail="true"] .sidebar__item[data-status="active"]:hover .sidebar__channel-abbr {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.sidebar[data-rail="true"] .sidebar__item[data-status="active"] .sidebar__channel-abbr::before {
+  color: rgba(255, 255, 255, 0.58);
+}
+
+/* ── Expanded sidebar: keep soft-blue "#" tile consistent with collapsed rail ── */
+.sidebar .sidebar__item[data-kind="channel"] > .sidebar__channel-icon {
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  padding: 3px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  opacity: 1;
+}
+
+/* ── Scroll-to-latest floating button: centered above composer (isolated from layout.css merges) ── */
+.channel__latest-at {
+  left: 50%;
+  right: auto;
+  translate: -50% 0;
+}
