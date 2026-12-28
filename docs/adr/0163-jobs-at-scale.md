@@ -115,7 +115,7 @@ it fell behind again. Four changes keep a process that falls behind from taking 
 
 - **Load shedding** (server `load-shed.ts`, `watchLoad`): every 5 s the process reads its event loop's p99 delay and
   how long a `select 1` waits for a connection; past `LOAD_SHED_EVENT_LOOP_MS` or `LOAD_SHED_DB_WAIT_MS` it is
-  overloaded: new WebSocket upgrades and `GET /api/app/*` get a 503 `server_busy` with a `Retry-After` of 1 to 2 s
+  overloaded: new WebSocket upgrades and `GET /api/app/*` get a 503 `server_busy` with a `Retry-After` of 5 to 15 s
   (spread, so they don't all return in the same second); writes, sign-in and open sockets carry on. With
   `LOAD_SHED_MAX_SOCKETS` apps connected only new upgrades get the 503. `/api/health` says `overloaded` with a 200, and
   `/api/health?load=1` with a 503, so a proxy's active health check across several processes steers new requests to
@@ -157,16 +157,6 @@ slow jobs then held them, and the database connections behind them, while other 
 Tests: engine `outbox.test.ts` (a burst of 500 against another workspace's jobs, the pump's default cap),
 `calm-wakes.test.ts` (a busy room gate, a busy parked wake), `key-line.test.ts` (a busy line).
 
-<<<<<<< HEAD
-## Update (2026-12-07): 1–2 s, not 5–15 s
-
-A single-process PGlite deployment has no second process to send a shed read to: a 5–15 s `Retry-After` turned a
-short stall into a blank page. That case is why `load-shed.ts` now answers 1–2 s (still spread), and why
-`LOAD_SHED_EVENT_LOOP_MS` defaults to 2 s instead of 500 ms; `LOAD_SHED_DB_WAIT_MS` stays 2 s. The shorter wait is a
-global default, so a multi-process deployment gets it too; a proxy can still send the retry to another process. This
-keeps the 503 for a database queue that would otherwise make the read wait tens of seconds. Recorded in
-`docs/perf/conversation-open-200ms.md` (P1-6, D.7).
-=======
 ## Addendum (2026-12-21): a workspace's own burst is no slow worker
 
 `GET /vitals`' `runClaims` says how long runs wait for a worker, and an operator's alarm reads it. It counted the runs
@@ -196,4 +186,3 @@ to end while most slots were empty.
 
 Tests: engine `outbox.test.ts` (a burst of 500 next to another workspace's runs, by default, with the
 operator's cap, and with quick jobs in the long slots).
->>>>>>> 56710810fd5ff4abf2f4bcbe8a9e051f11968ddc

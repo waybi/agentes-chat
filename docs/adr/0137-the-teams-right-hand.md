@@ -779,16 +779,6 @@ was made and the line under the run's last message here (`linedTasksOf` and `chi
 `packages/client/src/lib/issues.ts`; `HandedTaskChips` on the web, `useChatRows` and `MessageRow` on the phone). A task
 with no line here keeps its chip. Its `issue.created` receipt stays left out either way.
 
-<<<<<<< HEAD
-## Amendment (2026-12-26): `plan_tools` wording covers any blocked or unverifiable tool call (§7)
-
-`rightHandNoAiReason` maps every `tools_not_locked` stop to `plan_tools` — including hidden tools in `init`, a missing
-`init` tool list, disallowed built-ins/subagents, or an unrecognized/malformed tool call, not only an attempt to call an
-external tool. Saying "tried to use a tool outside agentes.chat" misled both users and models reading the card back from
-conversation history. Update `REASON_TEXT.plan_tools` (`packages/engine/src/no-ai.ts`) and all locales for
-`noAi.rightHand.plan_tools`, `agentPage.activity.errors.no_ai_plan_tools`, and `chat.body.no_ai_plan_tools` to state
-plainly that a tool call wasn't allowed or couldn't be verified in `agentes.chat` (#559).
-=======
 ## Addendum 2026-12-21: `product_help` holds every setting, from the code
 
 The help pages describe features. A setting with no page of its own (the sidebar's place for agents, a sound, a
@@ -893,4 +883,12 @@ it before was refused, and "create it and move into it" would stop halfway.
 
 A department's card shows its lead, substitute and color, and is drawn with its mark. Its name is set under a lock per
 workspace, so two made at the same moment never share one.
->>>>>>> 56710810fd5ff4abf2f4bcbe8a9e051f11968ddc
+
+## Amendment (2026-12-26): `plan_tools` wording covers any blocked or unverifiable tool call (§7)
+
+`rightHandNoAiReason` maps every `tools_not_locked` stop to `plan_tools` — including hidden tools in `init`, a missing
+`init` tool list, disallowed built-ins/subagents, or an unrecognized/malformed tool call, not only an attempt to call an
+external tool. Saying "tried to use a tool outside agentes.chat" misled both users and models reading the card back from
+conversation history. Update `REASON_TEXT.plan_tools` (`packages/engine/src/no-ai.ts`) and all locales for
+`noAi.rightHand.plan_tools`, `agentPage.activity.errors.no_ai_plan_tools`, and `chat.body.no_ai_plan_tools` to state
+plainly that a tool call wasn't allowed or couldn't be verified in `agentes.chat` (#559).

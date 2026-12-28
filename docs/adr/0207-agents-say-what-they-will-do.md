@@ -274,12 +274,6 @@ the line's thread only when it posts again, says a second line on long work (whi
 still at work 30 seconds after the line. The tool's result carries `saidNow.main` for a line in the main timeline, so
 the executor treats it as the turn's first line.
 
-<<<<<<< HEAD
-## Addendum (2026-12-26): raise SAY_NOW_MAX to 400 and reuse lines on auto background move
-
-- **Longer line.** `SAY_NOW_MAX` (`say-now.ts`) goes from `200` to `400`, so a 1–3 sentence Chinese `复述：` naming the object, path, scope and boundaries fits without being cut. `sayNowText` still folds whitespace, masks credentials and strips mentions, and still cuts past the limit ending in `…`.
-- **The line is reused as the anchor.** When the server moves a run to the background automatically (`moveToBackground`, `how === "auto"` without `say`), an existing `say_now` of that same run (`linesSaid`, preferring the latest non-`progress` line) is reused as the anchor's text instead of a fresh boilerplate line, per the ADR 0121 addendum of 2026-12-26.
-=======
 ## Addendum 2026-12-26. A first line while a direct message waits
 
 A plan's first turn can stay silent all the way to the four-minute background move. In a fresh DM from a person
@@ -293,4 +287,8 @@ take a correction, post progress or follow something the run already posted. The
 precedence if it arrived first. The task still owes its answer. A fast turn cancels the timer. With no small
 model or no usable draft the agent retains its usual ability to speak for itself. No fixed message is supplied in
 the agent's voice.
->>>>>>> 56710810fd5ff4abf2f4bcbe8a9e051f11968ddc
+
+## Addendum (2026-12-26): raise SAY_NOW_MAX to 400 and reuse lines on auto background move
+
+- **Longer line.** `SAY_NOW_MAX` (`say-now.ts`) goes from `200` to `400`, so a 1–3 sentence Chinese `复述：` naming the object, path, scope and boundaries fits without being cut. `sayNowText` still folds whitespace, masks credentials and strips mentions, and still cuts past the limit ending in `…`.
+- **The line is reused as the anchor.** When the server moves a run to the background automatically (`moveToBackground`, `how === "auto"` without `say`), an existing `say_now` of that same run (`linesSaid`, preferring the latest non-`progress` line) is reused as the anchor's text instead of a fresh boilerplate line, per the ADR 0121 addendum of 2026-12-26.
