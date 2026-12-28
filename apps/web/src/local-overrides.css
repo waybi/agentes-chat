@@ -12,27 +12,52 @@
  *    when merging upstream updates.
  */
 
-/* ── Scheme D: Swiss typographic monogram badges for agents & workspace org mark ── */
+/* ── Circular anti-aliased presence badges (e571e2ac39) ── */
+.ac-presence {
+  shape-rendering: auto;
+}
+.ac-presence__outline {
+  fill: none;
+  stroke: var(--presence);
+  stroke-width: 1.6;
+}
+.ac-presence__outline--dashed {
+  stroke-dasharray: 2.2 1.8;
+  stroke-linecap: round;
+}
+.ac-presence__mark--stroke {
+  fill: none;
+  stroke: #ffffff;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ac-avatar__badge {
+  right: -2.5px;
+  bottom: -2.5px;
+}
+
+/* ── Agents: solid vertical gradient monogram tiles with crisp white enlarged typography (e571e2ac39 + 70d389cb50) ── */
 .ac-avatar--agent,
 .ac-avatar.ac-avatar--framed.ac-avatar--agent {
-  background: color-mix(in srgb, var(--av-top, var(--agent)) 11%, var(--raised));
-  color: color-mix(in srgb, var(--av-bottom, var(--agent)) 78%, var(--ink));
-  border: 1px solid color-mix(in srgb, var(--av-top, var(--agent)) 28%, var(--line));
-  border-radius: 8px;
+  background: linear-gradient(180deg, var(--av-top, #4f8ef7) 0%, var(--av-bottom, #2563eb) 100%);
+  color: #ffffff;
+  border: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  border-radius: 10px;
   contain: layout;
 }
 [data-theme="dark"] .ac-avatar--agent,
 [data-theme="dark"] .ac-avatar.ac-avatar--framed.ac-avatar--agent {
-  background: color-mix(in srgb, var(--av-top, var(--agent)) 18%, var(--raised));
-  color: color-mix(in srgb, var(--av-top, var(--agent)) 72%, #ffffff);
-  border-color: color-mix(in srgb, var(--av-top, var(--agent)) 36%, var(--line));
+  background: linear-gradient(180deg, var(--av-top, #4f8ef7) 0%, var(--av-bottom, #2563eb) 100%);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 .ac-avatar--framed.ac-avatar--agent::before {
   content: none;
 }
 .ac-avatar--sm.ac-avatar--agent,
 .ac-avatar--sm.ac-avatar--framed.ac-avatar--agent {
-  border-radius: 6px;
+  border-radius: 7px;
 }
 .ac-avatar--xs.ac-avatar--agent,
 .ac-avatar--xs.ac-avatar--framed.ac-avatar--agent {
@@ -40,11 +65,15 @@
 }
 .ac-avatar--lg.ac-avatar--agent,
 .ac-avatar--lg.ac-avatar--framed.ac-avatar--agent {
-  border-radius: 14px;
+  border-radius: 15px;
 }
 .ac-avatar--xl.ac-avatar--agent,
 .ac-avatar--xl.ac-avatar--framed.ac-avatar--agent {
-  border-radius: 24px;
+  border-radius: 28px;
+}
+.ac-avatar--fill.ac-avatar--agent,
+.ac-avatar--fill.ac-avatar--framed.ac-avatar--agent {
+  border-radius: 28%;
 }
 .ac-avatar__monogram {
   display: inline-flex;
@@ -52,38 +81,81 @@
   justify-content: center;
   width: 100%;
   height: 100%;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
   line-height: 1;
+  text-shadow: 0 0.5px 1.5px rgba(0, 0, 0, 0.16);
   user-select: none;
 }
 .ac-avatar__monogram[data-len="2"] {
-  font-size: 11px;
+  font-size: 15px;
+  letter-spacing: -0.04em;
 }
 .ac-avatar--sm .ac-avatar__monogram {
-  font-size: 10.5px;
+  font-size: 14px;
 }
 .ac-avatar--sm .ac-avatar__monogram[data-len="2"] {
-  font-size: 9px;
+  font-size: 11px;
 }
 .ac-avatar--xs .ac-avatar__monogram {
-  font-size: 9px;
+  font-size: 11.5px;
 }
 .ac-avatar--xs .ac-avatar__monogram[data-len="2"] {
-  font-size: 7.5px;
+  font-size: 9px;
 }
 .ac-avatar--lg .ac-avatar__monogram {
-  font-size: 21px;
+  font-size: 31px;
 }
 .ac-avatar--lg .ac-avatar__monogram[data-len="2"] {
-  font-size: 17px;
+  font-size: 24px;
 }
 .ac-avatar--xl .ac-avatar__monogram {
-  font-size: 40px;
+  font-size: 60px;
 }
 .ac-avatar--xl .ac-avatar__monogram[data-len="2"] {
-  font-size: 32px;
+  font-size: 46px;
+}
+.ac-who > .ac-avatar.ac-avatar--agent {
+  border-radius: 28%;
+}
+.ac-who > .ac-avatar > .ac-avatar__monogram {
+  position: absolute;
+  inset: 0;
+  font-size: calc(var(--who-face, 1.15em) * 0.62);
+}
+.ac-who > .ac-avatar > .ac-avatar__monogram[data-len="2"] {
+  font-size: calc(var(--who-face, 1.15em) * 0.48);
+}
+.ac-chip > .ac-avatar--agent:first-child .ac-avatar__monogram {
+  font-size: 10.5px;
+}
+.ac-chip > .ac-avatar--agent:first-child .ac-avatar__monogram[data-len="2"] {
+  font-size: 8.5px;
+}
+.ac-avatar--agent > .ac-aura {
+  border-radius: 13.5px;
+  background: color-mix(in srgb, var(--aura-glow) calc(var(--aura-glow-alpha, 0.28) * 100%), transparent);
+}
+.ac-avatar--xs > .ac-aura {
+  --aura-width: 1.5px;
+  --aura-gap: 1px;
+  border-radius: 7.5px;
+}
+.ac-avatar--sm > .ac-aura {
+  --aura-width: 1.5px;
+  --aura-gap: 1px;
+  border-radius: 9.5px;
+}
+.ac-avatar--lg > .ac-aura {
+  --aura-width: 2.5px;
+  --aura-gap: 2px;
+  border-radius: 19.5px;
+}
+.ac-avatar--xl > .ac-aura {
+  --aura-width: 3px;
+  --aura-gap: 2.5px;
+  border-radius: 33.5px;
 }
 
 .org-mark--mono {

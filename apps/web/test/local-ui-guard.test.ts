@@ -29,13 +29,16 @@ function assertDeclarations(block: string, expected: Record<string, string>, con
 }
 
 const AGENT_MONOGRAM_BADGE_CONTRACT: Record<string, string> = {
-  "border-radius": "8px",
+  background: "linear-gradient(180deg, var(--av-top, #4f8ef7) 0%, var(--av-bottom, #2563eb) 100%)",
+  color: "#ffffff",
+  border: "none",
+  "border-radius": "10px",
   contain: "layout",
 };
 
 const AGENT_MONOGRAM_TEXT_CONTRACT: Record<string, string> = {
-  "font-weight": "700",
-  "font-size": "13px",
+  "font-size": "20px",
+  "font-weight": "650",
 };
 
 const ORG_MONOGRAM_CONTRACT: Record<string, string> = {
@@ -92,8 +95,9 @@ describe("local UI customization guard (do not revert on upstream merge)", () =>
     expect(styles.includes('local-overrides.css" layer(')).toBe(false);
   });
 
-  test("agents and org mark use Scheme D Swiss monogram badges instead of pixel robot canvas", async () => {
+  test("agents use solid vertical gradient white monograms and circular presence badges", async () => {
     const avatarTsx = await readRepoFile("packages/ui/src/components/Avatar.tsx");
+    const presenceTsx = await readRepoFile("packages/ui/src/components/PresenceBadge.tsx");
     const profileTsx = await readRepoFile("apps/web/src/components/ProfilePhoto.tsx");
     const sidebarTsx = await readRepoFile("apps/web/src/components/Sidebar.tsx");
     const css = await readRepoFile("apps/web/src/local-overrides.css");
@@ -102,18 +106,21 @@ describe("local UI customization guard (do not revert on upstream merge)", () =>
     expect(avatarTsx.includes('className="ac-avatar__monogram"')).toBe(true);
     expect(avatarTsx.includes("ac-avatar__canvas")).toBe(false);
 
+    expect(presenceTsx.includes('className="ac-presence__base"')).toBe(true);
+    expect(presenceTsx.includes("ac-presence__outline")).toBe(true);
+
     expect(profileTsx.includes("org-mark--mono")).toBe(true);
     expect(profileTsx.includes("<LogoMark")).toBe(false);
     expect(sidebarTsx.includes("<OrgMark logo={org.logo} name={org.name}")).toBe(true);
 
     const agentBadge = extractBlock(css, ".ac-avatar--agent,\n.ac-avatar.ac-avatar--framed.ac-avatar--agent");
-    assertDeclarations(agentBadge, AGENT_MONOGRAM_BADGE_CONTRACT, "Scheme D agent monogram badge");
+    assertDeclarations(agentBadge, AGENT_MONOGRAM_BADGE_CONTRACT, "solid gradient agent monogram badge");
 
     const agentText = extractBlock(css, ".ac-avatar__monogram");
-    assertDeclarations(agentText, AGENT_MONOGRAM_TEXT_CONTRACT, "Scheme D agent monogram text");
+    assertDeclarations(agentText, AGENT_MONOGRAM_TEXT_CONTRACT, "enlarged agent monogram text");
 
     const orgMono = extractBlock(css, ".org-mark--mono");
-    assertDeclarations(orgMono, ORG_MONOGRAM_CONTRACT, "Scheme D workspace org monogram");
+    assertDeclarations(orgMono, ORG_MONOGRAM_CONTRACT, "workspace org monogram");
   });
 
   test("local-overrides.css preserves collapsed & expanded sidebar blue channel badges", async () => {
