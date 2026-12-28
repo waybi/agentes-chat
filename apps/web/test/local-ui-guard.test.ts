@@ -84,6 +84,11 @@ const THREAD_TOOL_BUTTON_CONTRACT: Record<string, string> = {
   "border-radius": "var(--radius-full)",
 };
 
+const THREAD_BELL_ACTIVE_CONTRACT: Record<string, string> = {
+  background: "var(--accent)",
+  color: "#ffffff",
+};
+
 const THREAD_CLOSE_BUTTON_CONTRACT: Record<string, string> = {
   width: "36px",
   height: "36px",
@@ -163,6 +168,9 @@ describe("local UI customization guard (do not revert on upstream merge)", () =>
 
     const toolBlock = extractBlock(css, ".thread-panel .thread-head__tools > .ac-btn.ac-btn--icon");
     assertDeclarations(toolBlock, THREAD_TOOL_BUTTON_CONTRACT, "thread header circular glass tool button");
+
+    const activeBellBlock = extractBlock(css, '.thread-panel .thread-head__tools > .ac-btn.ac-btn--icon[aria-pressed="true"]');
+    assertDeclarations(activeBellBlock, THREAD_BELL_ACTIVE_CONTRACT, "thread header active bell button");
 
     const closeBlock = extractBlock(css, ".thread-panel .thread-head__tools > .thread-head__close.ac-btn.ac-btn--icon");
     assertDeclarations(closeBlock, THREAD_CLOSE_BUTTON_CONTRACT, "thread header close button");
