@@ -12752,9 +12752,9 @@ html:not([data-pointer]) .sidebar__find:focus-visible {
   opacity: 0;
 }
 
-/* Back to the latest messages: a round button at the bottom right of the list, right above the composer and its
-   working bar (clear of the scrollbar), with what arrived below as a count, red when it mentions me. Placed after the
-   list, so the button rises from the list's bottom edge. */
+/* Back to the latest messages: a round button centered at the bottom of the list, right above the composer and its
+   working bar, with what arrived below as a count, red when it mentions me. Placed after the list, so the button rises
+   from the list's bottom edge. */
 .channel__latest {
   position: relative;
   height: 0;
@@ -12768,7 +12768,8 @@ html:not([data-pointer]) .sidebar__find:focus-visible {
 .channel__latest-at {
   position: absolute;
   bottom: 12px;
-  right: 24px;
+  left: 50%;
+  translate: -50% 0;
 }
 .channel__latest[data-shown] .channel__latest-at {
   pointer-events: auto;

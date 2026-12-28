@@ -17868,7 +17868,7 @@
       "open": "打开"
     },
     "comments": {
-      "title": "评论",
+      "title": "打开对话",
       "resolve": "解决",
       "reopen": "重新打开",
       "resolvedBy": "{{name}} 已解决 · {{time}}",

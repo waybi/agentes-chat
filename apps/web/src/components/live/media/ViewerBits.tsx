@@ -33,16 +33,15 @@ export function ViewerCommentsButton({
   return (
     <Button
       size="sm"
-      variant="ghost"
+      variant={open ? "default" : "ghost"}
       icon="comment"
-      iconOnly={count === 0 && mentions === 0}
       className="viewer-comments"
       aria-pressed={open}
       aria-label={t("files.comments.title")}
       title={t("files.comments.title")}
       onClick={onToggle}
     >
-      {/* The icon and the count, as the head's other glyphs: its name is its label. */}
+      {open ? t("live.conversation.close") : t("files.comments.title")}
       {count > 0 && <CountChip size="sm">{count}</CountChip>}
       {mentions > 0 && (
         <CountBadge

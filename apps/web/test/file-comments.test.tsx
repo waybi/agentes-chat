@@ -233,9 +233,9 @@ describe("a picture's comments in the viewer", () => {
     const { api, file } = await pictureWithTalk({ comments: THREE });
     const { dialog } = await openViewer(api, file.id);
     const actions = within(dialog.querySelector(".ac-details__actions") as HTMLElement);
-    // One button for them, its icon and the count (its name is its label): no Comentar and Conversa beside it.
+    // One button for them, with text label and count: no Comentar and Conversa beside it.
     expect(comments(dialog).getAttribute("aria-label")).toBe("Comentários");
-    expect(comments(dialog).textContent).toBe("3");
+    expect(comments(dialog).textContent).toBe("Fechar a conversa3");
     expect(actions.queryByRole("button", { name: "Comentar" })).toBeNull();
     expect(actions.queryByRole("button", { name: /^Conversa/ })).toBeNull();
     // It has comments: they open beside it; Comentários closes them.
@@ -389,7 +389,7 @@ describe("a picture's comments in the viewer", () => {
     const { api, state, file } = await pictureWithTalk({ comments: [] });
     const { dialog } = await openViewer(api, file.id);
     expect(comments(dialog).getAttribute("aria-pressed")).toBe("true");
-    expect(comments(dialog).textContent).toBe("");
+    expect(comments(dialog).textContent).toBe("Fechar a conversa");
     const talk = await waitFor(() => {
       const open = panel();
       if (!open) throw new Error("the comments aren't open yet");
@@ -760,7 +760,7 @@ describe("a page's comments in the viewer", () => {
     // Still isolated: never allow-same-origin, never inlined.
     expect(frame.getAttribute("sandbox")).toBe("allow-scripts allow-forms");
     expect(document.getElementById("planos")).toBeNull();
-    expect(comments(dialog).textContent).toBe("1");
+    expect(comments(dialog).textContent).toBe("Fechar a conversa1");
     // What the viewer tells the page: the elements to follow once it is ready, and one to scroll to.
     const told: Record<string, unknown>[] = [];
     // The test's DOM loads no page in a frame: a window of its own stands for the page's.
