@@ -78,10 +78,15 @@ const TO_LATEST_CENTER_CONTRACT: Record<string, string> = {
   translate: "-50% 0",
 };
 
-const THREAD_CLOSE_BUTTON_CONTRACT: Record<string, string> = {
+const THREAD_TOOL_BUTTON_CONTRACT: Record<string, string> = {
   width: "34px",
   height: "34px",
   "border-radius": "var(--radius-full)",
+};
+
+const THREAD_CLOSE_BUTTON_CONTRACT: Record<string, string> = {
+  width: "36px",
+  height: "36px",
 };
 
 describe("local UI customization guard (do not revert on upstream merge)", () => {
@@ -148,14 +153,18 @@ describe("local UI customization guard (do not revert on upstream merge)", () =>
     assertDeclarations(block, TO_LATEST_CENTER_CONTRACT, "scroll-to-latest button centering");
   });
 
-  test("thread panel keeps right-aligned tool capsule and 34px circular close button", async () => {
+  test("thread panel keeps flat circular glass tool buttons (Plan B, no capsule/divider) and 36px close button", async () => {
     const tsx = await readRepoFile("apps/web/src/components/threads/ThreadView.tsx");
-    const css = await readRepoFile("apps/web/src/components/threads/threads.css");
+    const css = await readRepoFile("apps/web/src/local-overrides.css");
 
-    expect(tsx.includes('className="thread-head__capsule"')).toBe(true);
+    expect(tsx.includes('className="thread-head__capsule"')).toBe(false);
+    expect(tsx.includes('className="thread-head__divider"')).toBe(false);
     expect(tsx.includes('className="thread-head__close"')).toBe(true);
 
-    const closeBlock = extractBlock(css, ".thread-head__close.ac-btn.ac-btn--icon");
+    const toolBlock = extractBlock(css, ".thread-panel .thread-head__tools > .ac-btn.ac-btn--icon");
+    assertDeclarations(toolBlock, THREAD_TOOL_BUTTON_CONTRACT, "thread header circular glass tool button");
+
+    const closeBlock = extractBlock(css, ".thread-panel .thread-head__tools > .thread-head__close.ac-btn.ac-btn--icon");
     assertDeclarations(closeBlock, THREAD_CLOSE_BUTTON_CONTRACT, "thread header close button");
   });
 
