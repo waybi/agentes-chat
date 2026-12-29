@@ -1,15 +1,15 @@
 import { opensDetails } from "@agenteschat/client/lib/audience";
-import { isOutOfOffice } from "@agenteschat/client/lib/presence";
 import { splitAtNames } from "@agenteschat/client/lib/text";
 import type { Expression } from "@agenteschat/ui/agent/engine";
 import { Fragment, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Text as RNText, StyleSheet, View } from "react-native";
 import type { Gaze } from "@/agent/AgentAvatar";
+import { AgentMonogram } from "@/agent/AgentMonogram";
 import { AuraFace } from "@/agent/AuraFace";
 import type { AgentLookInput } from "@/agent/looks";
-import { type AgentMode, agentLayout, framedByDefault } from "@/agent/poses";
-import { AgentAvatar, type BadgePresence, PersonAvatar, Pressable, WithPresence } from "@/ui";
+import type { AgentMode } from "@/agent/poses";
+import { type BadgePresence, PersonAvatar, Pressable, WithPresence } from "@/ui";
 import { router } from "@/ui/navigation";
 import { os } from "@/ui/Text";
 import { weightOn, weights } from "@/ui/type-scale";
@@ -160,38 +160,29 @@ export function AgentFace({
   agentId,
   size,
   mode = "idle",
-  live = true,
-  framed,
   presence = false,
   ring,
-  gaze,
-  expression,
-  bodyless,
   radius,
   aura = mode === "run" || mode === "think",
   auraSize,
-  ground,
-  nodKey,
-  nodAmp,
-  author = false,
 }: {
   agentId: string | null | undefined;
   size: number;
   mode?: AgentMode;
   live?: boolean;
-  /** The sky tile (default by size, see AgentAvatar). */
+  /** Kept for callers; the monogram tile needs no framing choice. */
   framed?: boolean;
   /** Its presence badge on the corner (ADR 0084). */
   presence?: boolean;
   /** The surface behind the badge (default the page's color). */
   ring?: string;
-  /** Where it looks for a moment (see `AgentAvatar`). */
+  /** Kept for callers: the monogram tile has no gaze. */
   gaze?: Gaze | undefined;
-  /** A face it holds for a moment (a hello, a cheer). */
+  /** Kept for callers: the monogram tile has no expression. */
   expression?: Expression | undefined;
-  /** Only its sky in the frame: away on a routine. */
+  /** Kept for callers: the monogram tile always shows its glyph, even while away. */
   bodyless?: boolean | undefined;
-  /** The tile's corner (default 30% of the side, see AgentAvatar). */
+  /** The tile's corner (default scales like the web monogram tile). */
   radius?: number | undefined;
   /** At work: its aura around it (by default while its `mode` is at work, "run" or "think"). */
   aura?: boolean;
@@ -200,97 +191,57 @@ export function AgentFace({
    * its badge keep their frame as the aura comes and goes (`inAura`).
    */
   auraSize?: number | undefined;
-  /** Unframed, what it stands on when that is not the screen (see `AgentAvatar`). */
+  /** Kept for callers: the monogram tile stands on the page. */
   ground?: "light" | "dark" | undefined;
-  /** A call's nods (see `AgentAvatar`). */
+  /** Kept for callers: the monogram tile does not nod. */
   nodKey?: number | undefined;
   nodAmp?: number | undefined;
-  /** It stands for who wrote what follows (see `AgentAvatar`). */
+  /** Kept for callers. */
   author?: boolean;
 }) {
   const dir = useRowDirectory();
-  const look = agentLook(agentId ? dir.anyAgent(agentId) : undefined);
-  const moment = { gaze, expression, bodyless, radius, ground };
+  const agent = agentId ? dir.anyAgent(agentId) : undefined;
+  const look = agentLook(agent);
+  const name = agent?.name ?? "";
   if (presence && agentId)
     return (
       <PresentAgentFace
         agentId={agentId}
+        name={name}
         look={look}
         size={size}
-        mode={mode}
-        live={live}
-        framed={framed}
         ring={ring}
-        moment={moment}
+        radius={radius}
         aura={aura}
         auraSize={auraSize}
       />
     );
-  const face = (
-    <AgentAvatar
-      agent={look}
-      size={size}
-      mode={mode}
-      live={live}
-      framed={framed}
-      {...(gaze ? { gaze } : {})}
-      {...(expression ? { expression } : {})}
-      {...(bodyless ? { bodyless } : {})}
-      {...(ground ? { ground } : {})}
-      {...(nodKey ? { nodKey, ...(nodAmp ? { nodAmp } : {}) } : {})}
-      author={author}
-      radius={radius}
-    />
-  );
+  const face = <AgentMonogram name={name} color={look.color} size={size} radius={radius} />;
   return inAura(face, look.color, size, aura, auraSize, isRound(size, radius));
 }
 
 function PresentAgentFace({
   agentId,
+  name,
   look,
   size,
-  mode,
-  live,
-  framed,
   ring,
-  moment,
+  radius,
   aura,
   auraSize,
 }: {
   agentId: string;
+  name: string;
   look: AgentLookInput;
   size: number;
-  mode: AgentMode;
-  live: boolean;
-  framed: boolean | undefined;
   ring: string | undefined;
+  radius?: number | undefined;
   aura: boolean;
   auraSize: number | undefined;
-  moment: {
-    gaze?: Gaze | undefined;
-    expression?: Expression | undefined;
-    bodyless?: boolean | undefined;
-    radius?: number | undefined;
-    ground?: "light" | "dark" | undefined;
-  };
 }) {
   // Its own row of the statuses: the face draws again when this agent changes, not when any other does.
   const shown = useAgentPresence(agentId);
-  const asleep = mode === "idle" && isOutOfOffice(shown?.status?.status);
-  const face = (
-    <AgentAvatar
-      agent={look}
-      size={size}
-      mode={asleep ? "sleep" : mode}
-      live={live}
-      framed={framed}
-      {...(moment.gaze ? { gaze: moment.gaze } : {})}
-      {...(moment.expression ? { expression: moment.expression } : {})}
-      {...(moment.bodyless ? { bodyless: true } : {})}
-      {...(moment.ground ? { ground: moment.ground } : {})}
-      radius={moment.radius}
-    />
-  );
+  const face = <AgentMonogram name={name} color={look.color} size={size} radius={radius} />;
   // Wearing its aura, its "working" badge goes (as on the web): one sign of work on the face, never two. A face sized
   // for its aura keeps the badge's frame as it comes and goes too.
   const presence = aura && shown?.presence === "working" ? undefined : shown?.presence;
@@ -299,23 +250,13 @@ function PresentAgentFace({
       presence={presence}
       size={size}
       ring={ring}
-      inset={agentBadgeInset(look, size, framed)}
+      inset={0}
       keep={auraSize !== undefined}
-      round={isRound(size, moment.radius)}
+      round={isRound(size, radius)}
     >
-      {inAura(face, look.color, size, aura, auraSize, isRound(size, moment.radius))}
+      {inAura(face, look.color, size, aura, auraSize, isRound(size, radius))}
     </Badged>
   );
-}
-
-/**
- * Where an agent's badge sits in from its box's right edge: in a tile, at the tile's corner; standing on its own
- * (the tiny faces, the big hero), at its body's (`agentLayout`), narrower than the box.
- */
-export function agentBadgeInset(look: AgentLookInput, size: number, framed?: boolean): number {
-  if (framed ?? framedByDefault(size)) return 0;
-  const accessory = Boolean(look.accessory && look.accessory !== "none");
-  return Math.round((size - agentLayout(size, accessory).inner) / 2);
 }
 
 /**

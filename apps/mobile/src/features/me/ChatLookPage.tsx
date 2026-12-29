@@ -30,7 +30,7 @@ import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { GestureDetector, useExclusiveGestures, usePanGesture, useTapGesture } from "react-native-gesture-handler";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import { AgentAvatar } from "@/agent/AgentAvatar";
+import { AgentMonogram } from "@/agent/AgentMonogram";
 import { useOrg } from "@/providers/org";
 import {
   GroupedHeader,
@@ -151,7 +151,7 @@ function PreviewRow({ line, first, dm, color }: { line: Line; first: boolean; dm
   const face = line.mine ? (
     <Face who={{ type: "person", id: meId }} size={faceSize} live={false} />
   ) : (
-    <AgentAvatar agent={{ color, eyes: "round", accessory: "none" }} size={faceSize} live={false} name={SAMPLE_NAME} />
+    <AgentMonogram name={SAMPLE_NAME} color={color} size={faceSize} />
   );
   const nameText = (
     <Text

@@ -9,7 +9,7 @@ import Animated, {
   withDelay,
   withTiming,
 } from "react-native-reanimated";
-import { AgentAvatar } from "@/agent/AgentAvatar";
+import { AgentMonogram } from "@/agent/AgentMonogram";
 import { motion, SCREEN_X, useReducedMotion } from "@/ui";
 import { fullLook } from "../agents/edit";
 import { type TeamFlight as Flight, teamArrivals, useTeamFlight } from "./team-arrivals";
@@ -94,7 +94,7 @@ function Face({
   });
   return (
     <Animated.View style={[styles.face, look]}>
-      <AgentAvatar agent={fullLook(appearance)} size={FACE} name={name} live={false} />
+      <AgentMonogram name={name} color={fullLook(appearance).color} size={FACE} />
     </Animated.View>
   );
 }

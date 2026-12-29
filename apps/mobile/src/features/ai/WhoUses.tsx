@@ -21,9 +21,9 @@ import {
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
+import { AgentMonogram } from "@/agent/AgentMonogram";
 import { useOrg } from "@/providers/org";
 import {
-  AgentAvatar,
   Button,
   EmptyState,
   GroupedList,
@@ -107,7 +107,7 @@ export const whoMark = (ai: WhoAi | null): ReactNode =>
 
 /** A row's agent on the lists that check them. */
 export const AgentLead = ({ agent }: { agent: Agent }) => (
-  <AgentAvatar agent={{ ...agentLook(agent), id: agent.id }} size={rowFace(32)} live={false} />
+  <AgentMonogram name={agent.name} color={agentLook(agent).color} size={rowFace(32)} />
 );
 
 /** "Selecionar todos" over a list with a check per agent: how many are checked, out of the ones it reaches. */

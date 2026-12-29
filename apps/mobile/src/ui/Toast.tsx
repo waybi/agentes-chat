@@ -32,7 +32,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
-import { AgentAvatar } from "@/agent/AgentAvatar";
+import { AgentMonogram } from "@/agent/AgentMonogram";
 import { type AgentLookInput, lookOf } from "@/agent/looks";
 import { useCallBarRoom } from "@/features/calls/bar";
 import { CodeWords } from "./CodeWords";
@@ -441,7 +441,7 @@ function ToastView({ item, replaced, onGone }: { item: Shown; replaced: boolean;
           {item.face ? (
             item.face
           ) : look ? (
-            <AgentAvatar agent={look} size={24} />
+            <AgentMonogram name={look.name ?? "?"} color={look.color} size={24} />
           ) : (
             <Icon name={item.icon ?? "check"} size={18} color={toneColor(colors, tone)} />
           )}

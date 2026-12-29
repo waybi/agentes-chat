@@ -15,7 +15,7 @@ import {
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, TextInput } from "react-native";
-import { AgentAvatar } from "@/agent/AgentAvatar";
+import { AgentMonogram } from "@/agent/AgentMonogram";
 import {
   Button,
   fieldText,
@@ -171,7 +171,7 @@ function ReviewLists({
               )}
               subLines={0}
               media
-              leading={<AgentAvatar agent={packageLook(agent)} size={GROUPED_ROW.lead} live={false} name={now.name} />}
+              leading={<AgentMonogram name={now.name} color={packageLook(agent).color} size={GROUPED_ROW.lead} />}
               checked={!off}
               many
               faint={off}

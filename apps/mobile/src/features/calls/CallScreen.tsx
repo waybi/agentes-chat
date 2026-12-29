@@ -28,12 +28,12 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AgentMonogram } from "@/agent/AgentMonogram";
 import { LivePause } from "@/agent/live";
 import { INACTIVE_GRACE_MS, useAppActive } from "@/lib/useAppActive";
 import { useOrg } from "@/providers/org";
 import { useRealtime } from "@/providers/realtime";
 import {
-  AgentAvatar,
   Button,
   CHROME_MAX_SCALE,
   ICON_BUTTON_SIZE,
@@ -359,7 +359,7 @@ function Ring({
         from
           ? (size) =>
               look ? (
-                <AgentAvatar agent={look} size={size} />
+                <AgentMonogram name={name} color={look.color} size={size} />
               ) : known ? (
                 <Face who={{ type: from.kind, id: from.id }} size={size} />
               ) : (

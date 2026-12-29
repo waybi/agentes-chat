@@ -188,7 +188,7 @@ export function useOwnerRoles(): OrgRole[] | undefined {
 export function useRememberAgentLooks() {
   const agents = useAllAgents(useOrgId());
   useEffect(() => {
-    if (agents.data) rememberAgentLooks(agents.data.map((a) => ({ id: a.id, ...agentLook(a) })));
+    if (agents.data) rememberAgentLooks(agents.data.map((a) => ({ id: a.id, name: a.name, ...agentLook(a) })));
   }, [agents.data]);
 }
 

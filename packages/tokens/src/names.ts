@@ -37,6 +37,33 @@ export function initialsOf(name: string): string {
 }
 
 /**
+ * Swiss monogram glyph for an agent (Scheme D, shared by web and phone):
+ * - Leading ASCII name (e.g. "Waybi管家") -> first uppercase letter ("W")
+ * - Trailing ASCII letter (e.g. "老K") -> that uppercase letter ("K")
+ * - CJK + digit (e.g. "执行助手2号") -> first CJK + digit ("执2")
+ * - Otherwise first CJK character, or fallback initials (max 2 chars; 1 char in stacks).
+ */
+export function agentMonogram(name: string, initials?: string, stacked = false): string {
+  const clean = name.trim();
+  if (clean) {
+    const leadAscii = /^[A-Za-z]/.exec(clean);
+    if (leadAscii) return leadAscii[0].toUpperCase();
+    const trailAscii = /[\p{Script=Han}].*([A-Za-z])$/u.exec(clean);
+    if (trailAscii?.[1]) return trailAscii[1].toUpperCase();
+    const firstHan = /\p{Script=Han}/u.exec(clean)?.[0];
+    if (firstHan) {
+      if (!stacked) {
+        const digit = /[0-9]/.exec(clean)?.[0];
+        if (digit) return `${firstHan}${digit}`;
+      }
+      return firstHan;
+    }
+  }
+  const fallback = (initials ?? initialsOf(name)).trim() || "?";
+  return stacked ? fallback.slice(0, 1) : fallback.slice(0, 2);
+}
+
+/**
  * Where apps keep keys and sign-ins, whatever the format: env files, auth and token files, keys, the config files of
  * tools that keep a token, credential folders and browser profiles. An import never reads these, only lists them.
  */

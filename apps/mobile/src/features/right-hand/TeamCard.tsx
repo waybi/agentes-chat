@@ -37,10 +37,10 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
+import { AgentMonogram } from "@/agent/AgentMonogram";
 import { StickerCanvas } from "@/agent/StickerCanvas";
 import { useOrg } from "@/providers/org";
 import {
-  AgentAvatar,
   Button,
   CodeWords,
   FADE_OUT,
@@ -238,7 +238,7 @@ export function TeamRows({
       {plan.agents.map((a, i) => (
         <View key={a.handle} style={i > 0 && [styles.divided, { borderTopColor: c.line2 }]}>
           <MediaRow
-            face={<AgentAvatar agent={fullLook(a.appearance)} size={MEDIA_ROW.card.face} name={a.name} live={false} />}
+            face={<AgentMonogram name={a.name} color={fullLook(a.appearance).color} size={MEDIA_ROW.card.face} />}
             name={a.name}
             meta={a.role}
           >
@@ -608,9 +608,7 @@ function FirstTasks({
               >
                 {/* The task under the name at the card's width, its one action under it at its start. */}
                 <MediaRow
-                  face={
-                    <AgentAvatar agent={fullLook(f.appearance)} size={MEDIA_ROW.card.face} name={f.name} live={false} />
-                  }
+                  face={<AgentMonogram name={f.name} color={fullLook(f.appearance).color} size={MEDIA_ROW.card.face} />}
                   name={f.name}
                 >
                   <Text variant="small" tone="ink2">
@@ -712,9 +710,7 @@ export function TeamMapSheet({ plan, open, onClose }: { plan: TeamPlan; open: bo
               <MediaRow
                 key={a.handle}
                 size="row"
-                face={
-                  <AgentAvatar agent={fullLook(a.appearance)} size={MEDIA_ROW.row.face} name={a.name} live={false} />
-                }
+                face={<AgentMonogram name={a.name} color={fullLook(a.appearance).color} size={MEDIA_ROW.row.face} />}
                 name={a.name}
                 meta={a.role}
               >

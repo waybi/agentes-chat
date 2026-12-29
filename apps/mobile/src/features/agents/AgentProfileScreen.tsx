@@ -56,7 +56,7 @@ import { isRightHand, tellsNameStory } from "@agenteschat/client/lib/right-hand"
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { useQueryClient } from "@tanstack/react-query";
 import { HeaderHeightContext } from "expo-router/react-navigation";
-import { Children, Fragment, isValidElement, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { Children, Fragment, isValidElement, type ReactNode, useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated, {
@@ -70,9 +70,9 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
+import { AgentMonogram } from "@/agent/AgentMonogram";
 import { useOrg } from "@/providers/org";
 import {
-  AgentAvatar,
   type AgentLookInput,
   type BadgePresence,
   Button,
@@ -124,7 +124,7 @@ import { chatHref } from "../links/logic";
 import { UsageQueueSheet } from "../queue/UsageQueueSheet";
 import { openRightHandSettings, RightHandMine } from "../right-hand/SettingsScreen";
 import { useConnectedById } from "../settings/hooks";
-import { agentBadgeInset, Face } from "../shared/Face";
+import { Face } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import {
   useColors,
@@ -980,6 +980,7 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
               <Sky color={look.color} depth={1} style={StyleSheet.absoluteFill} />
             </CoverParallax>
             <CoverFace
+              name={name}
               look={look}
               busy={busy}
               hello={hello}
@@ -1176,14 +1177,14 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
  * hears it in words, with why. It fades as the cover scrolls under the bar.
  */
 function CoverFace({
+  name,
   look,
-  busy,
-  hello,
   presence,
   label,
   y,
   underBar,
 }: {
+  name: string;
   look: AgentLookInput;
   busy: boolean;
   hello: boolean;
@@ -1195,39 +1196,19 @@ function CoverFace({
 }) {
   const { motion: m, reducedMotion } = useTheme();
   const fade = useScrollFade(y, underBar - 30, underBar + 70);
-  const [mood, setMood] = useState<"surprised" | "happy" | null>(null);
   const hop = useSharedValue(1);
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  useEffect(
-    () => () => {
-      for (const timer of timers.current) clearTimeout(timer);
-    },
-    [],
-  );
   const hopped = useAnimatedStyle(() => ({ transform: [{ scale: hop.get() }] }));
   const touch = () => {
     haptics.light();
-    for (const timer of timers.current) clearTimeout(timer);
-    setMood("surprised");
     if (!reducedMotion)
       hop.set(withSequence(withTiming(0.9, { duration: m.fast, easing: m.easeOut }), withSpring(1, m.bounce)));
-    timers.current = [
-      setTimeout(() => setMood("happy"), STARTLED_MS),
-      setTimeout(() => setMood(null), STARTLED_MS + HELLO_MS),
-    ];
   };
-  const expression = mood ?? (hello && !busy ? "happy" : undefined);
   return (
     <Animated.View style={fade} {...(label ? { accessible: true, accessibilityLabel: label } : {})}>
       <Pressable accessible={false} onPress={touch}>
         <Animated.View style={hopped}>
-          <WithPresence size={FACE} presence={presence} inset={agentBadgeInset(look, FACE)}>
-            <AgentAvatar
-              agent={look}
-              size={FACE}
-              mode={busy ? "run" : "idle"}
-              {...(expression ? { expression } : {})}
-            />
+          <WithPresence size={FACE} presence={presence} inset={0}>
+            <AgentMonogram name={name} color={look.color} size={FACE} />
           </WithPresence>
         </Animated.View>
       </Pressable>
@@ -1776,8 +1757,6 @@ const EDIT_ICON = ANDROID;
 
 /** How long the face holds its smile when the profile opens, and after a touch. */
 const HELLO_MS = 900;
-/** How long a touched face stays startled before it smiles. */
-const STARTLED_MS = 280;
 
 /** True for a moment after the profile has come in (`arrived`): the face's hello. */
 function useHello(arrived: boolean) {

@@ -26,9 +26,9 @@ import { Image } from "expo-image";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { AgentMonogram } from "@/agent/AgentMonogram";
 import {
   ACT_LINE,
-  AgentAvatar,
   Button,
   CARD_PAD,
   Card,
@@ -442,7 +442,7 @@ function Arrivals({ imp }: { imp: AgentImport }) {
           accessibilityLabel={a.name}
           style={styles.arrived}
         >
-          <AgentAvatar agent={fullLook(a.appearance)} size={32} name={a.name} live={false} />
+          <AgentMonogram name={a.name} color={fullLook(a.appearance).color} size={32} />
           <Text variant="body" style={styles.fill}>
             {a.name}
           </Text>
@@ -543,9 +543,7 @@ export function ImportPreview({ imp, orgId }: { imp: AgentImport; orgId: string 
           return (
             <GroupedRow
               key={a.id}
-              leading={
-                <AgentAvatar agent={fullLook(a.appearance)} size={GROUPED_ROW.lead} name={a.name} live={false} />
-              }
+              leading={<AgentMonogram name={a.name} color={fullLook(a.appearance).color} size={GROUPED_ROW.lead} />}
               label={a.name}
               {...(sub ? { sub, subLines: 2 } : {})}
               {...(note ? { belowText: note } : {})}

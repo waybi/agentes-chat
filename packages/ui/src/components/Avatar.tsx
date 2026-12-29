@@ -1,7 +1,7 @@
 import { createContext, type HTMLAttributes, type ReactNode, useContext, useState } from "react";
 import type { Expression } from "../agent/engine.js";
 import { cx } from "../cx";
-import { initialsOf } from "../names";
+import { initialsOf, agentMonogram as sharedAgentMonogram } from "../names";
 import { recipeOfUrl } from "../person/engine.js";
 import { canDrawPortraits, PersonPortrait } from "../person/PersonPortrait";
 import { type AgentAppearance, appearanceStyle } from "./AgentLook";
@@ -82,31 +82,9 @@ const InStack = createContext<"body" | "tile" | null>(null);
 /** The first letter of initials, a letter with its accents (one code point or more). */
 const firstLetter = (initials: string) => initials.match(/^\P{M}\p{M}*/u)?.[0] ?? initials;
 
-/**
- * Swiss monogram glyph for an agent (Scheme D):
- * - Leading ASCII name (e.g. "Waybi管家") -> first uppercase letter ("W")
- * - Trailing ASCII letter (e.g. "老K") -> that uppercase letter ("K")
- * - CJK + digit (e.g. "执行助手2号") -> first CJK + digit ("执2")
- * - Otherwise first CJK character, or fallback initials (max 2 chars; 1 char in stacks).
- */
+/** Swiss monogram glyph for an agent (Scheme D); kept here as the UI's name for the shared rule in `@agenteschat/tokens/names`. */
 function agentMonogram(name: string, initials: string | undefined, stacked: boolean): string {
-  const clean = name.trim();
-  if (clean) {
-    const leadAscii = /^[A-Za-z]/.exec(clean);
-    if (leadAscii) return leadAscii[0].toUpperCase();
-    const trailAscii = /[\p{Script=Han}].*([A-Za-z])$/u.exec(clean);
-    if (trailAscii?.[1]) return trailAscii[1].toUpperCase();
-    const firstHan = /\p{Script=Han}/u.exec(clean)?.[0];
-    if (firstHan) {
-      if (!stacked) {
-        const digit = /[0-9]/.exec(clean)?.[0];
-        if (digit) return `${firstHan}${digit}`;
-      }
-      return firstHan;
-    }
-  }
-  const fallback = (initials ?? initialsOf(name)).trim() || "?";
-  return stacked ? firstLetter(fallback) : fallback.slice(0, 2);
+  return sharedAgentMonogram(name, initials, stacked);
 }
 
 /**

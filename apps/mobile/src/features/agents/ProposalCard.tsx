@@ -34,8 +34,9 @@ import { holdersOf } from "@agenteschat/client/lib/roles";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
+import { AgentMonogram } from "@/agent/AgentMonogram";
 import { useOrg } from "@/providers/org";
-import { AgentAvatar, Button, CodeWords, Icon, LineIcon, ProviderLogo, Text, useTheme } from "@/ui";
+import { Button, CodeWords, Icon, LineIcon, ProviderLogo, Text, useTheme } from "@/ui";
 import { router } from "@/ui/navigation";
 import { openConnectAi } from "../ai/NoAiCard";
 import { ASK_FACE, type AskAnswer, AskButtons, AskCard, AskFoot, useAskStore } from "../chat/asks";
@@ -200,7 +201,7 @@ export function AgentProposalView({
       answer={answer}
       lead={(byRightHand && delegate?.reason) || why || t("actionCard.agentProposal.title", { agent: proposer })}
       well={{
-        tile: <AgentAvatar agent={fullLook(draft.appearance)} size={ASK_FACE} name={draft.name} live={false} />,
+        tile: <AgentMonogram name={draft.name} color={fullLook(draft.appearance).color} size={ASK_FACE} />,
         title: draft.name,
         // One fact at a glance; its AI and what it gets wait under "O que Ada recebe".
         detail: draft.role || `@${draft.handle}`,

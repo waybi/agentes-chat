@@ -5,9 +5,9 @@ import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
+import { AgentMonogram } from "@/agent/AgentMonogram";
 import { useOrg } from "@/providers/org";
 import {
-  AgentAvatar,
   Button,
   CARD_PAD,
   EmptyState,
@@ -80,12 +80,11 @@ export function TeamTemplatesScreen() {
             below={
               <FacePile size={TEMPLATE_FACE} ground={colors.raised} style={styles.faces}>
                 {x.team.agents.map((a) => (
-                  <AgentAvatar
+                  <AgentMonogram
                     key={a.handle}
-                    agent={fullLook(a.appearance)}
-                    size={TEMPLATE_FACE}
                     name={a.name}
-                    live={false}
+                    color={fullLook(a.appearance).color}
+                    size={TEMPLATE_FACE}
                   />
                 ))}
               </FacePile>
