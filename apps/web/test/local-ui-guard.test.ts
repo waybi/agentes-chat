@@ -94,6 +94,27 @@ const THREAD_CLOSE_BUTTON_CONTRACT: Record<string, string> = {
   height: "36px",
 };
 
+const CONSULT_WIDE_DIALOG_CONTRACT: Record<string, string> = {
+  "--ac-dialog-width": "980px",
+  width: "min(var(--ac-dialog-width, 980px), calc(100vw - 64px))",
+};
+
+const CONSULT_MAXIMIZED_DIALOG_CONTRACT: Record<string, string> = {
+  "--ac-dialog-width": "100vw",
+  width: "calc(100vw - 32px)",
+};
+
+const CONSULT_LIST_CANVAS_CONTRACT: Record<string, string> = {
+  padding: "var(--space-4) var(--dialog-pad) var(--space-6)",
+  background: "#f4f5f7",
+};
+
+const CONSULT_HEAD_BTN_CONTRACT: Record<string, string> = {
+  height: "28px",
+  "border-radius": "var(--radius-full)",
+  "font-size": "var(--text-xs)",
+};
+
 describe("local UI customization guard (do not revert on upstream merge)", () => {
   test("styles.css loads local-overrides.css unlayered and after over-pages.css", async () => {
     const styles = await readRepoFile("apps/web/src/styles.css");
@@ -169,7 +190,10 @@ describe("local UI customization guard (do not revert on upstream merge)", () =>
     const toolBlock = extractBlock(css, ".thread-panel .thread-head__tools > .ac-btn.ac-btn--icon");
     assertDeclarations(toolBlock, THREAD_TOOL_BUTTON_CONTRACT, "thread header circular glass tool button");
 
-    const activeBellBlock = extractBlock(css, '.thread-panel .thread-head__tools > .ac-btn.ac-btn--icon[aria-pressed="true"]');
+    const activeBellBlock = extractBlock(
+      css,
+      '.thread-panel .thread-head__tools > .ac-btn.ac-btn--icon[aria-pressed="true"]',
+    );
     assertDeclarations(activeBellBlock, THREAD_BELL_ACTIVE_CONTRACT, "thread header active bell button");
 
     const closeBlock = extractBlock(css, ".thread-panel .thread-head__tools > .thread-head__close.ac-btn.ac-btn--icon");
@@ -192,5 +216,34 @@ describe("local UI customization guard (do not revert on upstream merge)", () =>
       false,
     );
     expect(channelPage.includes("membersDocked && !docked")).toBe(true);
+  });
+
+  test("consultation dialog keeps wide 980px reading modal + maximize + right split-pane dock (Scheme C)", async () => {
+    const consultTsx = await readRepoFile("apps/web/src/components/ConsultationDialog.tsx");
+    const layoutTsx = await readRepoFile("apps/web/src/components/local-consult-layout.tsx");
+    const css = await readRepoFile("apps/web/src/local-overrides.css");
+
+    expect(consultTsx.includes("useLocalConsultLayout")).toBe(true);
+    expect(consultTsx.includes("LocalConsultSplitPane")).toBe(true);
+    expect(consultTsx.includes("layout.dialogActions")).toBe(true);
+    expect(consultTsx.includes("layout.dialogClassName")).toBe(true);
+
+    expect(layoutTsx.includes("consult-dialog--maximized")).toBe(true);
+    expect(layoutTsx.includes("agentes.consultPanePct")).toBe(true);
+    expect(layoutTsx.includes("停靠右侧")).toBe(true);
+    expect(layoutTsx.includes("切回弹窗")).toBe(true);
+    expect(layoutTsx.includes("全屏阅读")).toBe(true);
+
+    const wideBlock = extractBlock(css, ".consult-dialog");
+    assertDeclarations(wideBlock, CONSULT_WIDE_DIALOG_CONTRACT, "consultation wide reading modal");
+
+    const maxBlock = extractBlock(css, ".consult-dialog.consult-dialog--maximized");
+    assertDeclarations(maxBlock, CONSULT_MAXIMIZED_DIALOG_CONTRACT, "consultation maximized modal");
+
+    const listBlock = extractBlock(css, ".consult-dialog .consult-dialog__list");
+    assertDeclarations(listBlock, CONSULT_LIST_CANVAS_CONTRACT, "consultation reading canvas");
+
+    const headBtnBlock = extractBlock(css, ".consult-dialog .consult-head-acts__btn");
+    assertDeclarations(headBtnBlock, CONSULT_HEAD_BTN_CONTRACT, "consultation header mode button");
   });
 });

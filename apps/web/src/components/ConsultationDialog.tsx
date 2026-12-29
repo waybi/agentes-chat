@@ -28,6 +28,7 @@ import { AgentAvatar, AgentWho } from "@/components/AgentAvatar";
 import { consultLineLabel } from "@/components/ConsultGroup";
 import { type ChannelActions, ChannelActionsContext } from "@/components/channel-actions";
 import { ErrorState, LoadingConversation } from "@/components/Loading";
+import { LocalConsultSplitPane, useLocalConsultLayout } from "@/components/local-consult-layout";
 import { MetaLine } from "@/components/MetaLine";
 import { useNow } from "@/components/missions/MissionBits";
 import { useOrg } from "@/components/org-context";
@@ -237,97 +238,125 @@ export function ConsultationDialog({
   }
   if (!lastOwn) rows.push(outcome);
 
+  const layout = useLocalConsultLayout();
+  const whereText = channelName
+    ? t("chat.consultPanel.where", { channel: channelName })
+    : t("chat.consultPanel.whereDm");
+  const titleNode = (
+    <span className="consult-title">
+      {several ? who(head, head?.name ?? from.name) : who(asker, from.name)}
+      <Icon name="swap" size={16} label={t("newAgent.and")} inline />
+      {several
+        ? who(
+            dir.agentById.get(choices[0]?.agentId ?? ""),
+            namesText(t, agents.map(nameOf), 1),
+            // Several exchanges: the newest, the one likeliest still out, says where the line stands.
+            (exchanges ? choices.at(-1) : choices[0])?.state,
+          )
+        : who(consulted, to.name, state)}
+    </span>
+  );
+  const choiceNode =
+    choices.length > 1 && picked ? (
+      <Segmented
+        size="sm"
+        className="consult-dialog__choice"
+        label={t("chat.consultPair.labelMany", {
+          from: from.name,
+          to: joinNames(agents.map(nameOf), t),
+        })}
+        value={picked.opens}
+        onValueChange={setPick}
+        options={choices.map((ch) => ({
+          value: ch.opens,
+          mark: <AgentAvatar agentId={ch.agentId} size="xs" name={nameOf(ch.agentId)} state="idle" />,
+          label: consultChoiceLabel(t, i18n.language, ch, choices, nameOf),
+          hint: t(consultChoiceKey(ch.state, ch.item)),
+        }))}
+      />
+    ) : null;
+  const messagesNode = (
+    <section
+      ref={scroller}
+      className="channel__messages consult-dialog__list"
+      // Its rows are drawn whole where the browser can't hold the place (layout.css): it never marks them sized.
+      data-manual-anchor={anchorsScroll() ? undefined : ""}
+      aria-label={label}
+    >
+      {query.isLoading && <LoadingConversation />}
+      {query.isError && !query.data && <ErrorState error={query.error} onRetry={() => void query.refetch()} />}
+      {query.isSuccess && !query.data && (
+        <EmptyState size="panel" title={t("chat.consultPanel.missing")}>
+          {t("chat.consultPanel.missingWhy")}
+        </EmptyState>
+      )}
+      {Boolean(query.data?.others) && !whole && (
+        <div className="consult-dialog__whole">
+          <Button variant="quiet" size="sm" loading={all.isFetching} onClick={openWhole}>
+            {t("chat.consultPanel.whole")}
+          </Button>
+        </div>
+      )}
+      {rows}
+    </section>
+  );
+  const footerActions =
+    stops || talks ? (
+      <>
+        {/* The line that opened it says only who asked whom: stopping the asked agent's work happens here. */}
+        {stops && (
+          <Button
+            size="sm"
+            variant="danger"
+            disabled={stop.isPending || stop.isSuccess}
+            onClick={() => stop.mutate(stops)}
+          >
+            {t("work.stop")}
+          </Button>
+        )}
+        {talks && (
+          <Button size="sm" icon="message" onClick={() => onTalk(asker.handle)}>
+            {t("chat.consultPanel.talk", { name: from.name, context: from.context })}
+          </Button>
+        )}
+      </>
+    ) : null;
+
   return (
     <ChannelActionsContext.Provider value={actions}>
-      <Dialog
-        open
-        onOpenChange={(open) => !open && onClose()}
-        title={
-          <span className="consult-title">
-            {several ? who(head, head?.name ?? from.name) : who(asker, from.name)}
-            <Icon name="swap" size={16} label={t("newAgent.and")} inline />
-            {several
-              ? who(
-                  dir.agentById.get(choices[0]?.agentId ?? ""),
-                  namesText(t, agents.map(nameOf), 1),
-                  // Several exchanges: the newest, the one likeliest still out, says where the line stands.
-                  (exchanges ? choices.at(-1) : choices[0])?.state,
-                )
-              : who(consulted, to.name, state)}
-          </span>
-        }
-        subtitle={
-          <MetaLine
-            where={
-              channelName ? t("chat.consultPanel.where", { channel: channelName }) : t("chat.consultPanel.whereDm")
-            }
-          />
-        }
-        closeLabel={t("common.close")}
-        className="consult-dialog"
-      >
-        {choices.length > 1 && picked && (
-          <Segmented
-            size="sm"
-            className="consult-dialog__choice"
-            label={t("chat.consultPair.labelMany", {
-              from: from.name,
-              to: joinNames(agents.map(nameOf), t),
-            })}
-            value={picked.opens}
-            onValueChange={setPick}
-            options={choices.map((ch) => ({
-              value: ch.opens,
-              mark: <AgentAvatar agentId={ch.agentId} size="xs" name={nameOf(ch.agentId)} state="idle" />,
-              label: consultChoiceLabel(t, i18n.language, ch, choices, nameOf),
-              hint: t(consultChoiceKey(ch.state, ch.item)),
-            }))}
-          />
-        )}
-        <section
-          ref={scroller}
-          className="channel__messages consult-dialog__list"
-          // Its rows are drawn whole where the browser can't hold the place (layout.css): it never marks them sized.
-          data-manual-anchor={anchorsScroll() ? undefined : ""}
-          aria-label={label}
+      {layout.isSplitActive ? (
+        <LocalConsultSplitPane
+          label={label}
+          railLabel={`${from.name} ⇄ ${to.name}`}
+          titleNode={titleNode}
+          subtitleText={whereText}
+          closeLabel={t("common.close")}
+          choiceNode={choiceNode}
+          messagesNode={messagesNode}
+          note={readOnly}
+          footerActions={footerActions}
+          onUndock={layout.undock}
+          onClose={onClose}
+        />
+      ) : (
+        <Dialog
+          open
+          onOpenChange={(open) => !open && onClose()}
+          title={titleNode}
+          subtitle={<MetaLine where={whereText} />}
+          actions={layout.dialogActions}
+          closeLabel={t("common.close")}
+          className={layout.dialogClassName}
         >
-          {query.isLoading && <LoadingConversation />}
-          {query.isError && !query.data && <ErrorState error={query.error} onRetry={() => void query.refetch()} />}
-          {query.isSuccess && !query.data && (
-            <EmptyState size="panel" title={t("chat.consultPanel.missing")}>
-              {t("chat.consultPanel.missingWhy")}
-            </EmptyState>
+          {choiceNode}
+          {messagesNode}
+          {(readOnly || stops || talks) && (
+            <DialogFooter bar note={readOnly}>
+              {footerActions}
+            </DialogFooter>
           )}
-          {Boolean(query.data?.others) && !whole && (
-            <div className="consult-dialog__whole">
-              <Button variant="quiet" size="sm" loading={all.isFetching} onClick={openWhole}>
-                {t("chat.consultPanel.whole")}
-              </Button>
-            </div>
-          )}
-          {rows}
-        </section>
-        {(readOnly || stops || talks) && (
-          <DialogFooter bar note={readOnly}>
-            {/* The line that opened it says only who asked whom: stopping the asked agent's work happens here. */}
-            {stops && (
-              <Button
-                size="sm"
-                variant="danger"
-                disabled={stop.isPending || stop.isSuccess}
-                onClick={() => stop.mutate(stops)}
-              >
-                {t("work.stop")}
-              </Button>
-            )}
-            {talks && (
-              <Button size="sm" icon="message" onClick={() => onTalk(asker.handle)}>
-                {t("chat.consultPanel.talk", { name: from.name, context: from.context })}
-              </Button>
-            )}
-          </DialogFooter>
-        )}
-      </Dialog>
+        </Dialog>
+      )}
     </ChannelActionsContext.Provider>
   );
 }
