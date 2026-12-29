@@ -146,6 +146,69 @@ async function prompt(id, params) {
       : fail(-32000, "Authentication required");
   }
   if (said.includes("SILENT")) return;
+  if (said.includes("RUNAWAY_TOKENS")) {
+    let isCancelled = false;
+    cancelled.then(() => {
+      isCancelled = true;
+    });
+    update(sid, {
+      sessionUpdate: "agent_message_chunk",
+      messageId: "msg_t1",
+      content: { type: "text", text: "Step 1" },
+    });
+    update(sid, { sessionUpdate: "usage_update", used: 30_000_000, size: 100_000_000 });
+    update(sid, { sessionUpdate: "tool_call", toolCallId: "call_t1", ...own, kind: "execute", status: "pending" });
+    update(sid, {
+      sessionUpdate: "tool_call_update",
+      toolCallId: "call_t1",
+      status: "completed",
+      content: text("ok"),
+    });
+    update(sid, {
+      sessionUpdate: "agent_message_chunk",
+      messageId: "msg_t2",
+      content: { type: "text", text: "Step 2" },
+    });
+    update(sid, { sessionUpdate: "usage_update", used: 25_000_000, size: 100_000_000 });
+    if (!isCancelled) await cancelled;
+    return done("cancelled", { inputTokens: 1_000_000, cachedReadTokens: 54_000_000, outputTokens: 500 });
+  }
+  if (said.includes("RUNAWAY_TOOLS")) {
+    let isCancelled = false;
+    cancelled.then(() => {
+      isCancelled = true;
+    });
+    for (let i = 1; i <= 10 && !isCancelled; i++) {
+      const callId = `call_loop_${i}`;
+      update(sid, { sessionUpdate: "tool_call", toolCallId: callId, ...own, kind: "execute", status: "pending" });
+      await new Promise((r) => setTimeout(r, 15));
+      if (isCancelled) break;
+      update(sid, {
+        sessionUpdate: "tool_call_update",
+        toolCallId: callId,
+        status: "completed",
+        content: text(`step ${i}`),
+      });
+    }
+    if (!isCancelled) await cancelled;
+    return done("cancelled", { inputTokens: 5000, outputTokens: 100 });
+  }
+  if (said.includes("RUNAWAY_STEPS")) {
+    let isCancelled = false;
+    cancelled.then(() => {
+      isCancelled = true;
+    });
+    for (let i = 1; i <= 10 && !isCancelled; i++) {
+      update(sid, {
+        sessionUpdate: "agent_message_chunk",
+        messageId: `msg_step_${i}`,
+        content: { type: "text", text: `Step ${i}. ` },
+      });
+      await new Promise((r) => setTimeout(r, 15));
+    }
+    if (!isCancelled) await cancelled;
+    return done("cancelled", { inputTokens: 4000, outputTokens: 100 });
+  }
   if (said.includes("SLEEP") || said.includes("OWNTOOL")) {
     update(sid, { sessionUpdate: "tool_call", toolCallId: "call_s", ...own, kind: "execute", status: "pending" });
     await cancelled;

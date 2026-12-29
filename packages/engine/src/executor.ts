@@ -8571,6 +8571,15 @@ async function executeRunInner(
           // The right hand's CLI killed at a tool of its own (ADR 0137 §4): nothing of that turn is posted, only its
           // DM's line (`brainUnavailable`), whatever it did through the bridge before.
           const killed = isRightHand(agent) && error instanceof BrainFailure && error.code === "tools_not_locked";
+          // Single-run guardrails (`opencode_run_limit`, `turn_timeout`, `turn_silence`): never silently auto-resumed,
+          // and any subsequent manual Continue opens a fresh CLI session instead of reusing a bloated/wedged one.
+          const limitStopped =
+            error instanceof BrainFailure &&
+            (error.code === "opencode_run_limit" || error.code === "turn_timeout" || error.code === "turn_silence");
+          if (limitStopped) {
+            transcript.forceFreshSession = true;
+            await saveTranscript(db, transcript).catch(() => {});
+          }
           const cut = transcript.interruptedTurn;
           const cause = brainFailure?.cause;
           // A computer or a sign-in that refuses isn't a crash: another try changes nothing.
@@ -8601,6 +8610,7 @@ async function executeRunInner(
             ];
             const mayGoOn =
               plan.session &&
+              !limitStopped &&
               !transcript.routineResumed &&
               !transcript.scriptAsked &&
               !contextFull(failure.message) &&

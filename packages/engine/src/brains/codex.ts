@@ -32,6 +32,7 @@ import { fetchesCli } from "../cli-fetch";
 import type { CodeSetup } from "../git/machine";
 import { type MachineCaller, TurnLeftError } from "../machine-hub";
 import { MachineDroppedError, MachineOfflineError, MachinePausedError, pausedMessage } from "../machines";
+import { observeBridgeToolCalls } from "../run-tools";
 import { runnerUpdateWay } from "../runner-update";
 import {
   accountFields,
@@ -171,6 +172,34 @@ export interface ComputerBrainLink {
   ): Promise<SteerReply>;
 }
 
+/** Engine-side default wall-clock ceiling for an interactive OpenCode turn (`OPENCODE_MAX_TURN_MS`, 20m; `0` disables). */
+export const DEFAULT_OPENCODE_ENGINE_MAX_TURN_MS = 20 * 60_000;
+/** Engine-side default wall-clock ceiling for a background OpenCode turn (`OPENCODE_MAX_TURN_MS`, 30m; `0` disables). */
+export const DEFAULT_OPENCODE_ENGINE_BACKGROUND_MAX_TURN_MS = 30 * 60_000;
+/** Engine-side default tool-call ceiling for one OpenCode turn (`OPENCODE_MAX_TOOL_CALLS`, 120; `0` disables). */
+export const DEFAULT_OPENCODE_ENGINE_MAX_TOOL_CALLS = 120;
+/** Extra grace before the Engine watchdog aborts, letting an updated runner's own clean `turn_timeout` win first. */
+const OPENCODE_ENGINE_TIMEOUT_GRACE_MS = 15_000;
+
+function parseOpencodeEnvInt(raw: string | undefined, fallback: number): number {
+  const trimmed = raw?.trim();
+  if (!trimmed) return fallback;
+  if (trimmed === "0") return 0;
+  const parsed = Number.parseInt(trimmed, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+/** Effective OpenCode wall-clock ceiling sent to the runner and enforced by the Engine fallback (`0` disables). */
+export function opencodeEngineMaxTurnMs(background = false, env: NodeJS.ProcessEnv = process.env): number {
+  const fallback = background ? DEFAULT_OPENCODE_ENGINE_BACKGROUND_MAX_TURN_MS : DEFAULT_OPENCODE_ENGINE_MAX_TURN_MS;
+  return parseOpencodeEnvInt(env.OPENCODE_MAX_TURN_MS, fallback);
+}
+
+/** Effective OpenCode single-run tool-call ceiling enforced by the Engine fallback (`0` disables). */
+export function opencodeEngineMaxToolCalls(env: NodeJS.ProcessEnv = process.env): number {
+  return parseOpencodeEnvInt(env.OPENCODE_MAX_TOOL_CALLS, DEFAULT_OPENCODE_ENGINE_MAX_TOOL_CALLS);
+}
+
 export interface CodexBrainDeps {
   link: ComputerBrainLink;
   /** A fresh MCP bridge token for this run (and the bridge URL when it is HTTP). */
@@ -183,6 +212,8 @@ export interface CodexBrainDeps {
   permissions?(turn: BrainTurn): Promise<BrainTurnRequest["permissions"] | undefined>;
   /** False for a background run: the runner keeps no Codex process for it after the turn. */
   keepAlive?: boolean;
+  /** Optional overrides (primarily for tests) of Engine-side OpenCode single-run limits. */
+  opencodeLimits?: { maxTurnMs?: number; maxToolCalls?: number; timeoutGraceMs?: number };
 }
 
 /** Events pushed by a callback, read as an async iterable. */
@@ -573,6 +604,12 @@ export class CodexBrain implements Brain {
           : turn.effort;
     const system = systemWithConversation(turn, code?.prompt);
     const prompts = promptFields(status.protocol, turn, code?.start);
+    const isOpencode = this.kind === "opencode";
+    const background = this.deps.keepAlive === false;
+    const opencodeMaxTurn = isOpencode
+      ? (this.deps.opencodeLimits?.maxTurnMs ?? opencodeEngineMaxTurnMs(background))
+      : undefined;
+    const opencodeMaxTools = isOpencode ? (this.deps.opencodeLimits?.maxToolCalls ?? opencodeEngineMaxToolCalls()) : 0;
     const request: BrainTurnRequest & { agent?: AgentScope } = {
       runId: turn.runId,
       kind: this.kind,
@@ -586,7 +623,9 @@ export class CodexBrain implements Brain {
       ...contextFields(status.protocol, turn, this.kind),
       ...speedFields(status.protocol, turn),
       ...(permissions ? { permissions } : {}),
-      ...(this.deps.keepAlive === false ? { keepAlive: false } : {}),
+      ...(background ? { keepAlive: false } : {}),
+      ...(isOpencode && background ? { background: true } : {}),
+      ...(isOpencode && opencodeMaxTurn !== undefined ? { maxTurnMs: opencodeMaxTurn } : {}),
       ...(freeTier ? { freeTier } : {}),
       ...(turn.personWaiting ? { personWaiting: true } : {}),
       ...(turn.inCall ? { inCall: true } : {}),
@@ -598,11 +637,72 @@ export class CodexBrain implements Brain {
     const events = channel<BrainEvent>();
     let text = "";
     let ended = false;
-    const state: { failure?: unknown } = {};
+    const state: {
+      failure?: unknown;
+      engineStop?: { code: "opencode_run_limit" | "turn_timeout"; message: string; worked: boolean };
+    } = {};
+    const startedAt = Date.now();
+    // Engine-side defense-in-depth for OpenCode: linked AbortController so either an external cancel or
+    // Engine's own tool-call / wall-clock guard can cancel the runner turn even on older runners.
+    const turnAbort = isOpencode ? new AbortController() : null;
+    const onExternalAbort = turnAbort ? () => turnAbort.abort() : null;
+    if (turnAbort && onExternalAbort) {
+      if (io.signal.aborted) turnAbort.abort();
+      else io.signal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+    const seenOwnTools = new Set<string>();
+    const seenBridgeTools = new Set<string>();
+    let ownToolCalls = 0;
+    let bridgeToolCalls = 0;
+    const triggerEngineStop = (code: "opencode_run_limit" | "turn_timeout", message: string, worked: boolean) => {
+      if (ended || state.engineStop) return;
+      state.engineStop = { code, message, worked };
+      turnAbort?.abort();
+    };
+    const countOpencodeTool = (source: "own" | "bridge", id: string) => {
+      if (!isOpencode) return;
+      const seen = source === "own" ? seenOwnTools : seenBridgeTools;
+      if (seen.has(id)) return;
+      seen.add(id);
+      if (source === "own") ownToolCalls++;
+      else bridgeToolCalls++;
+      const total = ownToolCalls + bridgeToolCalls;
+      if (opencodeMaxTools > 0 && total > opencodeMaxTools) {
+        const elapsedSec = Math.max(0, Math.round((Date.now() - startedAt) / 1000));
+        triggerEngineStop(
+          "opencode_run_limit",
+          `OpenCode turn exceeded the single-run tool call limit (${total} > ${opencodeMaxTools}; own=${ownToolCalls}, bridge=${bridgeToolCalls}, elapsed=${elapsedSec}s), so the turn stopped.`,
+          true,
+        );
+      }
+    };
+    const unobserveBridge = isOpencode
+      ? observeBridgeToolCalls(turn.runId, (call) => countOpencodeTool("bridge", call.id))
+      : null;
+    const engineTimeoutTimer =
+      isOpencode && opencodeMaxTurn !== undefined && opencodeMaxTurn > 0
+        ? setTimeout(
+            () => {
+              const span =
+                opencodeMaxTurn >= 60_000
+                  ? `${Math.round(opencodeMaxTurn / 60_000)} minutes`
+                  : `${Math.round(opencodeMaxTurn / 1000)} seconds`;
+              triggerEngineStop(
+                "turn_timeout",
+                `OpenCode turn exceeded the wall-clock limit of ${span}, so the turn stopped.`,
+                ownToolCalls + bridgeToolCalls > 0 || text.length > 0,
+              );
+            },
+            opencodeMaxTurn + (this.deps.opencodeLimits?.timeoutGraceMs ?? OPENCODE_ENGINE_TIMEOUT_GRACE_MS),
+          )
+        : undefined;
     const sent = this.deps.link
       .turn(session.machineId, request, {
-        signal: io.signal,
-        onEvent: (event) => events.push(event),
+        signal: turnAbort ? turnAbort.signal : io.signal,
+        onEvent: (event) => {
+          if (isOpencode && event.type === "tool_call") countOpencodeTool("own", event.id);
+          events.push(event);
+        },
         ...(turn.reattach ? { reattach: true } : {}),
       })
       .catch((error: unknown) => {
@@ -625,6 +725,7 @@ export class CodexBrain implements Brain {
         // What it streamed before an answer it finished is that answer, posted on its own: never the turn's again.
         if (event.type === "answer") text = "";
         if (event.type === "done") {
+          if (state.engineStop) continue;
           ended = true;
           yield {
             type: "done",
@@ -635,6 +736,9 @@ export class CodexBrain implements Brain {
           continue;
         }
         if (event.type === "error") {
+          // If the Engine watchdog aborted the runner, suppress a generic "canceled" from the runner so our
+          // `opencode_run_limit` / `turn_timeout` error is emitted below instead; let a runner's own limit/timeout win.
+          if (state.engineStop && event.code === "canceled") continue;
           ended = true;
           // An update of that computer's program is the way out, not another try: the run says so and waits for it.
           if (event.code === "codex_failed" && event.message === OLD_WINDOWS_CHECK_MESSAGE) {
@@ -651,10 +755,21 @@ export class CodexBrain implements Brain {
       }
     } finally {
       if (steering) io.steerable?.(null);
+      if (engineTimeoutTimer) clearTimeout(engineTimeoutTimer);
+      unobserveBridge?.();
+      if (onExternalAbort) io.signal.removeEventListener("abort", onExternalAbort);
     }
     await sent;
     if (ended) return;
-    if (state.failure instanceof TurnLeftError) {
+    if (state.engineStop) {
+      yield {
+        type: "error",
+        code: state.engineStop.code,
+        message: state.engineStop.message,
+        retryable: false,
+        ...(state.engineStop.worked ? { worked: true } : {}),
+      };
+    } else if (state.failure instanceof TurnLeftError) {
       yield { type: "error", code: "turn_left", message: state.failure.message, retryable: true };
     } else if (io.signal.aborted) {
       yield { type: "error", code: "canceled", message: "The turn was canceled." };

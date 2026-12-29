@@ -3551,6 +3551,10 @@ export interface BrainTurnRequest {
   mcp: { token: string; url?: string; tools?: string };
   /** Keep one process per (agent, session) alive between turns (default true; false for a background turn). Codex: protocol 16. */
   keepAlive?: boolean;
+  /** Background run (`keepAlive === false`): runner applies background turn ceilings where supported; older runners ignore it. */
+  background?: boolean;
+  /** Optional single-turn wall-clock ceiling in ms (`0` disables); older runners ignore it. */
+  maxTurnMs?: number;
   /** Also load the machine owner's own MCP servers (default false: `--strict-mcp-config`; never in a `plan` turn). */
   personalMcp?: boolean;
   /**

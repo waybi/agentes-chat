@@ -8,11 +8,21 @@ import {
   normalizeBrainModel,
   opencodeModels,
 } from "../src/brain-settings";
-import { type BrainTurnRequest, type ComputerBrainLink, OpencodeBrain } from "../src/brains/codex";
+import {
+  type BrainTurnRequest,
+  type ComputerBrainLink,
+  DEFAULT_OPENCODE_ENGINE_BACKGROUND_MAX_TURN_MS,
+  DEFAULT_OPENCODE_ENGINE_MAX_TOOL_CALLS,
+  DEFAULT_OPENCODE_ENGINE_MAX_TURN_MS,
+  OpencodeBrain,
+  opencodeEngineMaxToolCalls,
+  opencodeEngineMaxTurnMs,
+} from "../src/brains/codex";
 import { computerBrainUnavailable, NO_AI_CODES, runBrainOf, UNAVAILABLE_CODES } from "../src/brains/select";
 import type { BrainEvent, BrainTurn } from "../src/brains/types";
 import { defaultAccountLabel, sharesSignIns } from "../src/machine-accounts";
 import type { MachineStatus } from "../src/machine-hub";
+import { notifyBridgeToolCall } from "../src/run-tools";
 
 const SESSION = "0193aaaa-0000-7000-8000-00000000f0de";
 
@@ -278,4 +288,101 @@ test("an OpenCode key is kept for all agents, where each is its own OS user from
   // Cursor's stays one per agent there.
   expect(sharesSignIns(system(SHARED_OPENCODE_PROTOCOL) as never, "cursor")).toBe(false);
   expect(sharesSignIns({ protocol: SHARED_ACCOUNTS_PROTOCOL, executors: {} } as never, "opencode")).toBe(true);
+});
+
+test("OpenCode Engine-side limits pass default maxTurnMs and enforce own + MCP bridge tool-call & timeout guards (#673)", async () => {
+  const prevTurnMs = process.env.OPENCODE_MAX_TURN_MS;
+  const prevToolCalls = process.env.OPENCODE_MAX_TOOL_CALLS;
+  delete process.env.OPENCODE_MAX_TURN_MS;
+  delete process.env.OPENCODE_MAX_TOOL_CALLS;
+  try {
+    expect(DEFAULT_OPENCODE_ENGINE_MAX_TURN_MS).toBe(20 * 60_000);
+    expect(DEFAULT_OPENCODE_ENGINE_BACKGROUND_MAX_TURN_MS).toBe(30 * 60_000);
+    expect(DEFAULT_OPENCODE_ENGINE_MAX_TOOL_CALLS).toBe(120);
+    expect(opencodeEngineMaxTurnMs(false, {})).toBe(20 * 60_000);
+    expect(opencodeEngineMaxTurnMs(true, {})).toBe(30 * 60_000);
+    expect(opencodeEngineMaxTurnMs(false, { OPENCODE_MAX_TURN_MS: "0" })).toBe(0);
+    expect(opencodeEngineMaxToolCalls({})).toBe(120);
+    expect(opencodeEngineMaxToolCalls({ OPENCODE_MAX_TOOL_CALLS: "0" })).toBe(0);
+
+    // Interactive vs background requests forward maxTurnMs (and background flag).
+    const interactive = link({ events: [{ type: "done", text: "ok", session: { id: "s" } }] });
+    await collect(new OpencodeBrain({ link: interactive, mcp: async () => ({ token: "t" }) }).run(turn(), io()));
+    expect(interactive.sent[0]).toMatchObject({ maxTurnMs: 20 * 60_000 });
+    expect(interactive.sent[0]?.background).toBeUndefined();
+
+    const bg = link({ events: [{ type: "done", text: "ok", session: { id: "s" } }] });
+    await collect(
+      new OpencodeBrain({ link: bg, mcp: async () => ({ token: "t" }), keepAlive: false }).run(turn(), io()),
+    );
+    expect(bg.sent[0]).toMatchObject({ maxTurnMs: 30 * 60_000, background: true, keepAlive: false });
+
+    // Engine defense-in-depth: combined own tool_call events + MCP bridge tool calls abort the runner past maxToolCalls.
+    let aborted = false;
+    const runawayToolLink: ComputerBrainLink = {
+      status: interactive.status,
+      async turn(_machineId, req, { signal, onEvent }) {
+        onEvent({ type: "tool_call", id: "own_1", name: "shell", input: {}, executed: { content: "1" } });
+        notifyBridgeToolCall(req.runId, { id: "mcp_1", name: "read_file" });
+        onEvent({ type: "tool_call", id: "own_2", name: "shell", input: {}, executed: { content: "2" } });
+        // 4th total call (bridge) breaches maxToolCalls=3 and aborts signal.
+        notifyBridgeToolCall(req.runId, { id: "mcp_2", name: "search_context" });
+        aborted = signal.aborted;
+        // Even if runner answers canceled after our abort, Engine emits opencode_run_limit instead.
+        onEvent({ type: "error", code: "canceled", message: "The turn was canceled." });
+      },
+    };
+    const toolEvents = await collect(
+      new OpencodeBrain({
+        link: runawayToolLink,
+        mcp: async () => ({ token: "t" }),
+        opencodeLimits: { maxToolCalls: 3, maxTurnMs: 60_000 },
+      }).run(turn({ runId: "0193aaaa-0000-7000-8000-000000000091" }), io()),
+    );
+    expect(aborted).toBe(true);
+    expect(toolEvents.at(-1)).toMatchObject({
+      type: "error",
+      code: "opencode_run_limit",
+      retryable: false,
+      worked: true,
+      message: expect.stringContaining("own=2, bridge=2"),
+    });
+
+    // Engine wall-clock fallback aborts an unresponsive older runner past maxTurnMs + grace.
+    let timedOutAbort = false;
+    const hangingLink: ComputerBrainLink = {
+      status: interactive.status,
+      turn(_machineId, _req, { signal, onEvent }) {
+        return new Promise((resolve) => {
+          signal.addEventListener(
+            "abort",
+            () => {
+              timedOutAbort = true;
+              onEvent({ type: "error", code: "canceled", message: "The turn was canceled." });
+              resolve();
+            },
+            { once: true },
+          );
+        });
+      },
+    };
+    const timeoutEvents = await collect(
+      new OpencodeBrain({
+        link: hangingLink,
+        mcp: async () => ({ token: "t" }),
+        opencodeLimits: { maxTurnMs: 40, timeoutGraceMs: 20, maxToolCalls: 120 },
+      }).run(turn({ runId: "0193aaaa-0000-7000-8000-000000000092" }), io()),
+    );
+    expect(timedOutAbort).toBe(true);
+    expect(timeoutEvents.at(-1)).toMatchObject({
+      type: "error",
+      code: "turn_timeout",
+      retryable: false,
+    });
+  } finally {
+    if (prevTurnMs === undefined) delete process.env.OPENCODE_MAX_TURN_MS;
+    else process.env.OPENCODE_MAX_TURN_MS = prevTurnMs;
+    if (prevToolCalls === undefined) delete process.env.OPENCODE_MAX_TOOL_CALLS;
+    else process.env.OPENCODE_MAX_TOOL_CALLS = prevToolCalls;
+  }
 });
