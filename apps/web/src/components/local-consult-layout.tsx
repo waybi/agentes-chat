@@ -4,18 +4,39 @@ import { useMediaQuery } from "@/components/NavDrawer";
 import { SidePanel, useSplitPane } from "@/components/SidePanel";
 import { SplitPanelIcon } from "@/components/split-pane-dock";
 
+export const CONSULT_MAXIMIZED_STORAGE_KEY = "agentes.consultMaximized";
+
+function readSavedMaximized(): boolean {
+  try {
+    return typeof window !== "undefined" && window.localStorage.getItem(CONSULT_MAXIMIZED_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function writeSavedMaximized(next: boolean) {
+  try {
+    if (typeof window === "undefined") return;
+    if (next) window.localStorage.setItem(CONSULT_MAXIMIZED_STORAGE_KEY, "1");
+    else window.localStorage.removeItem(CONSULT_MAXIMIZED_STORAGE_KEY);
+  } catch {
+    // Ignore storage failures.
+  }
+}
+
 /**
  * Local upstream-isolated layout controller for `ConsultationDialog` (Scheme C):
- * 1. Opens by default as a wide 980px reading modal (`consult-dialog`) so multi-column pages
- *    such as `TopicWorkbench` are never squeezed into 3 narrow columns.
- * 2. Offers one-click header controls to expand to near-full-screen (`consult-dialog--maximized`)
- *    or dock to the right split column (`SidePanel docked` + `.consult-pane`) so the user can
- *    read agent handoffs on the right while typing instructions in the composer on the left.
+ * 1. Opens by default as an extra-wide reading modal (`min(1680px, 88vw)`, `.consult-dialog`)
+ *    so multi-column pages such as `TopicWorkbench` are never squeezed into 3 narrow columns
+ *    while high-resolution desktop monitors use ~85% of available horizontal space.
+ * 2. Offers one-click header controls to expand to edge-to-edge full-screen (`consult-dialog--maximized`,
+ *    persisted across opens in `localStorage`) or dock to the right split column (`SidePanel docked` +
+ *    `.consult-pane`) so the user can read agent handoffs on the right while typing on the left.
  *
  * Protected by `apps/web/test/local-ui-guard.test.ts` and `apps/web/test/local-consult-layout.test.tsx`.
  */
 export function useLocalConsultLayout() {
-  const [maximized, setMaximized] = useState(false);
+  const [maximized, setMaximized] = useState<boolean>(readSavedMaximized);
   const [docked, setDocked] = useState(false);
   const wide = useMediaQuery("(min-width: 861px)");
   const [hasShellPages, setHasShellPages] = useState(
@@ -29,12 +50,20 @@ export function useLocalConsultLayout() {
   const canDock = wide && hasShellPages;
   const isSplitActive = docked && canDock;
 
+  const toggleMaximized = () => {
+    setMaximized((prev) => {
+      const next = !prev;
+      writeSavedMaximized(next);
+      return next;
+    });
+  };
+
   const dialogActions = (
     <ConsultDialogHeadActions
       canDock={canDock}
       maximized={maximized}
       onDock={() => setDocked(true)}
-      onToggleMaximize={() => setMaximized((prev) => !prev)}
+      onToggleMaximize={toggleMaximized}
     />
   );
 
@@ -79,7 +108,7 @@ function ConsultDialogHeadActions({
         icon={maximized ? "fullscreenExit" : "fullscreen"}
         className="consult-head-acts__btn consult-head-acts__max"
         aria-pressed={maximized}
-        title={maximized ? "还原为宽屏阅读弹窗" : "展开为全屏阅读视图"}
+        title={maximized ? "还原为宽屏阅读弹窗" : "展开为全屏阅读视图（自动记住偏好）"}
         aria-label={maximized ? "还原宽度" : "全屏阅读"}
         onClick={onToggleMaximize}
       >
@@ -121,9 +150,9 @@ export function LocalConsultSplitPane({
       railLabel={railLabel}
       railIcon="swap"
       storageKey="agentes.consultPanePct"
-      defaultPct={48}
-      minPct={34}
-      maxPct={68}
+      defaultPct={56}
+      minPct={36}
+      maxPct={76}
       onClose={onClose}
       className="consult-pane"
     >

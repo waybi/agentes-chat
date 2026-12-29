@@ -310,15 +310,17 @@
 /* ── Agent-to-agent consultation wide modal & dual-mode reading canvas (Scheme C) ── */
 @media (min-width: 641px) {
   .consult-dialog {
-    --ac-dialog-width: 980px;
-    width: min(var(--ac-dialog-width, 980px), calc(100vw - 64px));
-    max-height: calc(100dvh - 56px - var(--window-top));
+    --ac-dialog-width: min(1680px, 88vw);
+    width: min(var(--ac-dialog-width, 1680px), calc(100vw - 64px));
+    height: calc(100dvh - 40px - var(--window-top));
+    max-height: calc(100dvh - 40px - var(--window-top));
   }
   .consult-dialog.consult-dialog--maximized {
     --ac-dialog-width: 100vw;
-    width: calc(100vw - 32px);
-    height: calc(100dvh - 32px - var(--window-top));
-    max-height: calc(100dvh - 32px - var(--window-top));
+    width: calc(100vw - 16px);
+    height: calc(100dvh - 16px - var(--window-top));
+    max-height: calc(100dvh - 16px - var(--window-top));
+    border-radius: var(--radius-btn);
   }
 }
 .consult-head-acts {
@@ -352,15 +354,13 @@
   }
 }
 .consult-dialog .consult-dialog__list {
+  flex: 1 1 auto;
   padding: var(--space-4) var(--dialog-pad) var(--space-6);
   background: #f4f5f7;
   box-shadow: inset 0 1px 0 var(--line);
 }
 [data-theme="dark"] .consult-dialog .consult-dialog__list {
   background: var(--bg);
-}
-.consult-dialog.consult-dialog--maximized .consult-dialog__list {
-  flex: 1 1 auto;
 }
 .consult-dialog .consult-dialog__list > article {
   box-sizing: border-box;

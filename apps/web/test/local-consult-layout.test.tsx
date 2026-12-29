@@ -5,11 +5,13 @@ setupDom();
 
 import type { Message, RunConsultation } from "@agenteschat/client";
 import { act, cleanup, fireEvent } from "@testing-library/react";
+import { CONSULT_MAXIMIZED_STORAGE_KEY } from "@/components/local-consult-layout";
 import { resetSplitDockForTest } from "@/components/split-pane-dock";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, settle } from "./render";
 
 afterEach(() => {
+  window.localStorage.removeItem(CONSULT_MAXIMIZED_STORAGE_KEY);
   resetSplitDockForTest();
   cleanup();
 });
@@ -67,7 +69,7 @@ async function openConsultationModal() {
 }
 
 describe("ConsultationDialog local dual-mode layout (Scheme C)", () => {
-  test("opens as wide modal by default and toggles maximize / restore", async () => {
+  test("opens as wide modal by default, toggles maximize / restore, and persists preference", async () => {
     await openConsultationModal();
 
     const dialog = document.querySelector(".ac-dialog.consult-dialog") as HTMLElement;
@@ -84,11 +86,13 @@ describe("ConsultationDialog local dual-mode layout (Scheme C)", () => {
     await settle(2);
     expect(dialog.classList.contains("consult-dialog--maximized")).toBe(true);
     expect(maxBtn.getAttribute("aria-label")).toBe("还原宽度");
+    expect(window.localStorage.getItem(CONSULT_MAXIMIZED_STORAGE_KEY)).toBe("1");
 
     await act(async () => fireEvent.click(maxBtn));
     await settle(2);
     expect(dialog.classList.contains("consult-dialog--maximized")).toBe(false);
     expect(maxBtn.getAttribute("aria-label")).toBe("全屏阅读");
+    expect(window.localStorage.getItem(CONSULT_MAXIMIZED_STORAGE_KEY)).toBeNull();
   });
 
   test("docks to right split pane without scrim and undocks back to wide modal", async () => {

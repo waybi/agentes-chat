@@ -95,13 +95,15 @@ const THREAD_CLOSE_BUTTON_CONTRACT: Record<string, string> = {
 };
 
 const CONSULT_WIDE_DIALOG_CONTRACT: Record<string, string> = {
-  "--ac-dialog-width": "980px",
-  width: "min(var(--ac-dialog-width, 980px), calc(100vw - 64px))",
+  "--ac-dialog-width": "min(1680px, 88vw)",
+  width: "min(var(--ac-dialog-width, 1680px), calc(100vw - 64px))",
+  height: "calc(100dvh - 40px - var(--window-top))",
 };
 
 const CONSULT_MAXIMIZED_DIALOG_CONTRACT: Record<string, string> = {
   "--ac-dialog-width": "100vw",
-  width: "calc(100vw - 32px)",
+  width: "calc(100vw - 16px)",
+  height: "calc(100dvh - 16px - var(--window-top))",
 };
 
 const CONSULT_LIST_CANVAS_CONTRACT: Record<string, string> = {
