@@ -1419,7 +1419,7 @@ const saidNowLine = (run: AgentRun, body: string, at: Date, progress = false) =>
     createdAt: at,
   });
 
-test("an automatic move reuses the run's own say_now line as its anchor, without the boilerplate", async () => {
+test("an automatic move doesn't repeat the run's say_now line as its anchor", async () => {
   f = await setup();
   const run = await working("@dev 检查账单日志并修复重试路径");
   const line =
@@ -1430,22 +1430,39 @@ test("an automatic move reuses the run's own say_now line as its anchor, without
   expect(line.length).toBeLessThanOrEqual(WORK_LIMITS.sayMax);
   await saidNowLine(run, line, new Date());
   const out = await moveToBackground(deps(), run.id, { how: "auto", title: "", nextUpdateMin: 10 });
-  expect(out?.anchor.body).toBe(line);
-  expect(out?.anchor.meta).toMatchObject({ longWork: { id: out?.work.id, auto: true } });
-  expect(out?.anchor.meta.bodyCode).toBeUndefined();
+  // The run's own line stays once, where it was said; the anchor falls back to the server's line.
+  expect(out?.anchor.body).toBe(autoMovedText("pt-BR"));
+  expect(out?.anchor.meta).toMatchObject({
+    longWork: { id: out?.work.id, auto: true },
+    bodyCode: "work_auto_moved",
+    bodyParams: { minutes: "10" },
+  });
+  expect((await messages()).filter((m) => m.body === line)).toHaveLength(1);
 });
 
-test("an automatic move prefers the opening say_now over a later progress line", async () => {
-  f = await setup();
+test("an automatic move with say_now lines asks for a fresh line instead of repeating the opening", async () => {
+  const assessing = (req: ModelRequest) => systemText(req.system).startsWith("You read a conversation from");
+  const fresh = "Vou revisar o teste de retry e rodar a suíte inteira.";
+  f = await setup({
+    reply: (req) => ({
+      chunks: [assessing(req) ? JSON.stringify({ title: "Teste de retry", say: fresh }) : "ok"],
+    }),
+  });
   const run = await working("@dev repara o teste de retry");
   const at = Date.now();
   const opening = "复述：先看 retry 失败的测试，再修实现并跑通整个包；范围只限 retry 相关文件。";
   await saidNowLine(run, opening, new Date(at));
   await saidNowLine(run, "进度：已经复现失败，正在改重试逻辑。", new Date(at + 1000), true);
-  const out = await moveToBackground(deps(), run.id, { how: "auto", title: "", nextUpdateMin: 10 });
-  expect(out?.anchor.body).toBe(opening);
+  const out = await moveToBackground({ ...deps(), context: f.context }, run.id, {
+    how: "auto",
+    title: "",
+    nextUpdateMin: 10,
+  });
+  expect(out?.anchor.body).toBe(fresh);
+  expect(out?.anchor.body).not.toBe(opening);
   expect(out?.anchor.meta).toMatchObject({ longWork: { id: out?.work.id, auto: true } });
   expect(out?.anchor.meta.bodyCode).toBeUndefined();
+  expect((await messages()).filter((m) => m.body === opening)).toHaveLength(1);
 });
 
 test("an automatic move with no say_now and no cheap model keeps the server's line", async () => {

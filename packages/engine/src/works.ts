@@ -47,7 +47,6 @@ import { ACTIVE_RUN_STATUSES, appendToWorkInbox, askTakenBack, markPassedOn, pas
 import { deliverNoticeToRun } from "./run-resume";
 import { AGENTS_PAUSED_WAIT, type RunRow, runColumns, runState } from "./run-state";
 import { type AgentRun, continuableEnd, isTerminal, personStopOf, replyThreadOf, runErrorDetail } from "./runs";
-import { linesSaid } from "./say-now";
 import { runStretchOf } from "./stretch";
 import { surfaceOn } from "./surfaces/config";
 import { surfaceConversationNow } from "./surfaces/deliveries";
@@ -801,16 +800,6 @@ export interface MoveInput {
   description?: string;
 }
 
-/** The line a run already said with `say_now` (ADR 0207), to reuse as the anchor of an automatic move: the latest
- * line that isn't a progress update and has text, else the latest line with text. Empty when the run said none. */
-function reusedSayNow(lines: Awaited<ReturnType<typeof linesSaid>>): string {
-  return (
-    lines.filter((line) => !line.progress && line.text.trim()).at(-1)?.text ??
-    lines.filter((line) => line.text.trim()).at(-1)?.text ??
-    ""
-  );
-}
-
 /**
  * Release the conversation slot and post its status in one transaction. Background work changes scheduling only.
  * The original reply target also addresses questions, approvals, artifacts and the eventual report. The anchor
@@ -837,8 +826,7 @@ export async function moveToBackground(
     const [anchor] = await db.select().from(messages).where(eq(messages.id, handed.anchorMessageId));
     return anchor ? { work: handed, anchor: anchor as Message, queued: handed.status === "queued" } : null;
   }
-  const saidBefore = input.how === "auto" && !input.say && current ? reusedSayNow(await linesSaid(db, current)) : "";
-  const words = await workWords(deps, runId, input.title, input.how === "auto" && !input.say && !saidBefore);
+  const words = await workWords(deps, runId, input.title, input.how === "auto" && !input.say);
   const title = words.title;
   const moved = await db.transaction(async (tx) => {
     const [run] = await tx.select().from(agentRuns).where(eq(agentRuns.id, runId)).for("update");
@@ -851,10 +839,9 @@ export async function moveToBackground(
     const next = clampNext(input.nextUpdateMin);
     const queued = await mustQueueWork(tx, run);
     const workId = Bun.randomUUIDv7();
-    // A line the run just said on its way (`say_now`) is reused as the anchor, never replaced by boilerplate; checked
-    // again under the lock for one said while `workWords` ran.
-    const reusedSay = saidBefore || (input.how === "auto" && !input.say ? reusedSayNow(await linesSaid(tx, run)) : "");
-    const say = plainText(input.say || reusedSay || words.say, WORK_LIMITS.sayMax);
+    // The anchor gets the move's own words (or the server's line), never the run's earlier `say_now` line again:
+    // repeating that line under its message read as a second restatement of the same ask.
+    const say = plainText(input.say || words.say, WORK_LIMITS.sayMax);
     const locale = await lineLocale(tx, run.orgId, requester, run.id);
     const anchor = await insertMessage(tx, {
       orgId: run.orgId,
