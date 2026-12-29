@@ -1,6 +1,6 @@
 # 0089. Agents keep going until the work is done: stretches, not turn caps
 
-- Status: Accepted (built: the server, the web and the phone app). The release waits on `bun run eval:mentions` in six languages. Amended 2026-10-31 by ADR 0095: §5 (the 15 minutes run only while nobody works on a question or hand-off) and §6 (a wake-up held inside an agents' DM shows its card where the agent that asked works). Amended 2026-12-20 by the last addendum: no count of runs, self-wakes or spend holds agents any more, and the pause card (§4, §6, and the 2026-12-15 and first 2026-12-20 addenda) is gone
+- Status: Accepted (built: the server, the web and the phone app). The release waits on `bun run eval:mentions` in six languages. Amended 2026-10-31 by ADR 0095: §5 (the 15 minutes run only while nobody works on a question or hand-off) and §6 (a wake-up held inside an agents' DM shows its card where the agent that asked works). Amended 2026-12-20 by the last addendum: no count of runs, self-wakes or spend holds agents any more, and the pause card (§4, §6, and the 2026-12-15 and first 2026-12-20 addenda) is gone. Amended 2026-12-29 (Issue #673): added OpenCode single-run real-time guardrails (Runner + Engine) and a cardless backend cross-run token brake (`0.1` cache-read weight, `10M` weighted, `50M` raw ceiling) without reviving `StretchCard`
 - Date: 2026-10-31
 - Amends: ADR 0008 (the hop limit becomes a depth backstop), ADR 0034 (an agent's mention is no longer limited to once in a row; §4's chime-in rule stays), ADR 0037 round 3 (the promise word list, `follow_up`'s hop bound), `tell_agent` (notes' hop rule and the acknowledgement rule), ADR 0053 §1 (how far a chain stays a person's), ADR 0056 §5 (`run.hop_limit`); by its addendum, ADR 0049 (a run another agent's mention woke may pass)
 - Code: `packages/engine/src/stretch.ts`, `dispatch.ts` (`startOrJoinRun`), `jobs.ts` (`delegatedAgents`, `stretch.paused`), `judge.ts` (`mentionNeedsNothing`), `messages.ts` (`MessageAuthor`, `receiptsFor`, `unreachedAgents`), `reply-policy.ts` (`byAnotherAgent`), `run-resume.ts`, `consultations.ts` (`noteReply`), `follow-through.ts`, `executor.ts` (`oweAnswer`, decisions a person made), `cancel.ts` (`mayStopRun`), `continue-run.ts`, `no-ai.ts` (`answerNow`), `authority.ts`, migration `0139_agent_stretches`, `packages/client/src/lib/action-cards.ts`, `packages/client/src/realtime/receipts.ts`, `apps/web/src/components/StretchCard.tsx`, `apps/mobile/src/features/ai/StretchCard.tsx`, `packages/engine/eval/mention-handoff.ts`
@@ -108,3 +108,39 @@ Product decision: agents stay autonomous within their permissions, and the pause
    - Stuck detection (ADR 0015 addendum of 2026-10-31, later, and its addendum of 2026-12-20): a run that goes in circles ends with a plain line.
    - Consultations' chain, cycle, 15-minute and same-note rules, follow-ups' own bounds (3 minutes to 24 hours ahead, 2 per run, 3 waiting per conversation), and chime-ins only from a first answer to a person (ADR 0034 §4).
 5. **Stretches stay** for what else reads them: the ids on messages and runs, a person's input opening a fresh one, a computer's line putting work a person asked for lately first (`personAskedLately`, `PERSON_ASKED_MS`, ADR 0032 "Calm wakes"), and the per-stretch notices that tell an agent something once.
+
+## Addendum (2026-12-29, Issue #673): OpenCode single-run guardrails and cardless cross-run token brake (50M raw ceiling)
+
+### Context and empirical baseline (`#548` 59.5h review + `#644` incident)
+
+- Under `v0.1.31` with `#548` (`0364cb6671`), weighting cache reads (`STRETCH_CACHE_READ_WEIGHT=0.1`) against `STRETCH_MAX_INPUT_TOKENS=10_000_000` with a raw ceiling (`STRETCH_MAX_RAW_INPUT_TOKENS=35_000_000`) stopped false pauses on normal cache-heavy workflows, but legitimate multi-stage work (`ZA132`) reached `34.07M` raw input tokens (`97.3%` of `35M`). Raising the default raw ceiling from `35M` to `50M` leaves ~47% headroom without downgrading any agent's model or reasoning level.
+- After `#644` merged upstream `v0.1.41` (`56710810fd` / PR `#3022`), `stretchStop` and `StretchCard` were removed. Meanwhile, `@worker` running OpenCode triggered single-run runaway spikes (`171.4M` and `589.9M` raw input tokens) because:
+  1. `DEFAULT_OPENCODE_MAX_TURN_MS` and `DEFAULT_OPENCODE_BACKGROUND_MAX_TURN_MS` defaulted to `0` (disabled) in `apps/server/runner/brain-opencode.ts`;
+  2. OpenCode's ACP `session/prompt` reports final `usage` only after the entire turn finishes, while mid-turn `usage_update`, model steps, and `tool_call` events had no single-run limits;
+  3. Engine-level `stuck` detection in `packages/engine/src/executor.ts` applies only to `turnPlan.kind === "model"`, leaving CLI turns unprotected.
+
+### Decision (zero model/effort downgrade; aligned with `v0.1.41` cardless UX)
+
+1. **Layer 1 — OpenCode single-run real-time guardrails (Runner + Engine defense-in-depth).**
+   - **Runner (`apps/server/runner/brain-opencode.ts`)**: enforce three real-time guardrails inside ACP `session/update` streaming and the turn lifecycle:
+     - **Estimated cumulative raw input cap**: `OPENCODE_MAX_RAW_INPUT_TOKENS` (default `50_000_000`, `0` disables). `OpencodeTurnReader` accumulates per-step peak context occupancy reported by ACP `usage_update.used` across model steps (deduplicating multiple updates within the same step) into `estimatedRawInputTokens`.
+     - **Single-run step and tool-call caps**: `OPENCODE_MAX_STEPS` (default `80`, `0` disables; halts when a new model step reaches `steps >= maxSteps`) and `OPENCODE_MAX_TOOL_CALLS` (default `120`, `0` disables; counts distinct `toolCallId`s across both OpenCode's own tools and MCP bridge tools, halting when `toolCalls > maxToolCalls`).
+     - **Default wall-clock cap**: `OPENCODE_MAX_TURN_MS` defaults to `20 * 60_000` (20 min) for interactive turns and `30 * 60_000` (30 min) for background turns (`0` disables explicitly).
+     - On any breach, the runner sends `session/cancel`, starts the `STOP_WAIT_MS` (`8s`) `killTree` fallback timer, and emits a non-retryable `error` (`code: "opencode_run_limit"` with `estRawInput`/`steps`/`toolCalls`/`elapsed` stats, or `code: "turn_timeout"` + `stalled` for wall-clock expiry), preserving `worked: true` when work occurred and forwarding final `usage` if `session/prompt` returns before kill.
+   - **Engine (`packages/adapters/src/machine-protocol.ts`, `packages/engine/src/brains/codex.ts`, `packages/engine/src/run-tools.ts`, `packages/engine/src/executor.ts`, `apps/server/src/engine.ts`)**:
+     - `OpencodeBrain` passes `background` and default `maxTurnMs` (`OPENCODE_MAX_TURN_MS`, `20m` interactive / `30m` background, `0` disables) in `BrainTurnRequest` (honored by protocol 130 runners; ignored by older runners).
+     - Defense-in-depth inside `OpencodeBrain`: counts both runner-emitted OpenCode `tool_call` events and live MCP bridge `invokeToolForRun` calls (`observeBridgeToolCalls`), and enforces `OPENCODE_MAX_TOOL_CALLS` (default `120`) plus a wall-clock safety timer (`maxTurnMs + 15s` grace so the runner's clean `turn_timeout` wins when up-to-date) by aborting the turn's `AbortSignal` and emitting non-retryable `opencode_run_limit` / `turn_timeout`.
+     - `executor.ts` never auto-resumes (`mayGoOn` excluded) after `opencode_run_limit`, `turn_timeout`, or `turn_silence`, and sets `transcript.forceFreshSession = true` so any manual Continue starts a clean OpenCode session.
+
+2. **Layer 2 — Cardless backend cross-run token brake (`packages/engine/src/stretch.ts`, `packages/engine/src/dispatch.ts`, `packages/engine/src/operator-events.ts`).**
+   - Restores only the pure-backend token guard (`stretchTokenStop` / `notifyStretchTokenLimit`) without reviving `StretchCard`, `stretch.paused` jobs, inbox rows, or any web/mobile pause card UI.
+   - Environment knobs remain backward-compatible with `#548`:
+     - `STRETCH_CACHE_READ_WEIGHT`: `[0, 1]`, default `0.1` (`effective = round(input + cache_write + cache_read * weight)`).
+     - `STRETCH_MAX_INPUT_TOKENS`: integer `>= 0`, default `0` (disabled unless set; `chat.agentes.server` sets `10_000_000`).
+     - `STRETCH_MAX_RAW_INPUT_TOKENS`: integer `>= 0`; when unset and `STRETCH_MAX_INPUT_TOKENS > 0`, defaults to `max(50_000_000, STRETCH_MAX_INPUT_TOKENS)` (raised from `35_000_000`); when explicitly set `> 0`, enforced independently; `0` disables.
+   - Checked in `startOrJoinRun` for `message.hop >= 1 && !options.granted && !options.background` (skipping redelivered triggers that already have a run). Queries `usage_records` across all runs of `(org_id, stretch_id)` regardless of `billed_to`.
+   - When either weighted or raw threshold is reached, `startOrJoinRun` returns `null` (stopping automatic follow-on wakes), records operator event `run.stretch_token_limit`, and posts at most one plain-text notice per stretch (serialized via `tryXactLock` and deduplicated on `meta.stretchTokenGuard`, with no `actionCard`, no `stretch_paused` `bodyCode`, and no `@mentions`). Any subsequent human reply naturally opens a fresh stretch (`hop = 0` / `rerootRun`) with zero custom card protocol.
+
+3. **Zero-downgrade & rollout boundary.**
+   - All agent models and reasoning effort settings stay untouched.
+   - Merging into `main`, triggering `autopush`, restarting server `4310`, or re-packaging/restarting the local macOS Runner require explicit approval cards and remain out of scope of the isolated implementation branch.
