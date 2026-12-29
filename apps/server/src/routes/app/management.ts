@@ -118,6 +118,7 @@ import {
   type AppDeps,
   aiStatusDeps,
   body,
+  chatSurfaceOf,
   createAppRouter,
   errors,
   iso,
@@ -1048,7 +1049,17 @@ export function managementRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId } = c.req.valid("param");
-      return c.json(await setChatPrefs(db, c.get("user").id, orgId, c.req.valid("json"), adapters.pubsub), 200);
+      return c.json(
+        await setChatPrefs(
+          db,
+          c.get("user").id,
+          orgId,
+          c.req.valid("json"),
+          adapters.pubsub,
+          chatSurfaceOf(c.req.raw.headers),
+        ),
+        200,
+      );
     },
   );
 
@@ -1074,7 +1085,15 @@ export function managementRoutes(deps: AppDeps) {
       const { orgId, channelId } = c.req.valid("param");
       const { wallpaper } = c.req.valid("json");
       return c.json(
-        await setConversationWallpaper(db, c.get("user").id, orgId, channelId, wallpaper, adapters.pubsub),
+        await setConversationWallpaper(
+          db,
+          c.get("user").id,
+          orgId,
+          channelId,
+          wallpaper,
+          adapters.pubsub,
+          chatSurfaceOf(c.req.raw.headers),
+        ),
         200,
       );
     },
@@ -1088,7 +1107,18 @@ export function managementRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
-      return c.json(await setConversationWallpaper(db, c.get("user").id, orgId, channelId, null, adapters.pubsub), 200);
+      return c.json(
+        await setConversationWallpaper(
+          db,
+          c.get("user").id,
+          orgId,
+          channelId,
+          null,
+          adapters.pubsub,
+          chatSurfaceOf(c.req.raw.headers),
+        ),
+        200,
+      );
     },
   );
 

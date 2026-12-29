@@ -26,6 +26,7 @@ import {
   type BrowserLive,
   browserFrameBase64,
   browserFrameBytes,
+  type ChatSurface,
   closesWorkspace,
   ForbiddenError,
   fileConversationReaderSql,
@@ -44,12 +45,13 @@ import {
   requireProfileWatcher,
   taskReaderSql,
   touchLastSeen,
+  userEventForSurface,
 } from "@agenteschat/engine";
 import type { Auth, SessionUser } from "../auth";
 import { isContentHost } from "../http/content-host";
 import { busyResponse, MAX_SOCKETS_PER_PERSON, retryAfterSeconds } from "../load-shed";
 import type { Logger } from "../logger";
-import { allowedOrigins, requestOriginAllowed, sessionJoinsCalls } from "../routes/app/context";
+import { allowedOrigins, chatSurfaceOf, requestOriginAllowed, sessionJoinsCalls } from "../routes/app/context";
 import {
   BROWSER_FRAMES_PATH,
   BROWSER_INPUT_PER_SECOND,
@@ -145,6 +147,8 @@ export interface BrowserSocketData {
   sessionCheckInFlight: Promise<boolean> | null;
   sessionTimer: ReturnType<typeof setInterval> | null;
   orgId: string;
+  /** Which chat preference surface this connection belongs to: the phone gets its own text size in `chat.prefs`. */
+  surface: ChatSurface;
   /**
    * The app instance's own id (`?tab=`): its new socket replaces the one it left behind here, which may stay
    * half-open until the idle timeout. Absent from older apps.
@@ -931,6 +935,7 @@ export function createRealtime(deps: RealtimeDeps) {
         sessionCheckInFlight: null,
         sessionTimer: null,
         orgId,
+        surface: chatSurfaceOf(req.headers),
         tab: tab && /^[\w-]{1,32}$/.test(tab) ? tab : null,
         subscriptions: new Map(),
         system: [],
@@ -1040,7 +1045,7 @@ export function createRealtime(deps: RealtimeDeps) {
           deps.pubsub.subscribe(userTopic(orgId, user.id), (event) => {
             // A phone app too old to join calls would open a ring it can't answer: the person's other devices ring.
             if (event.type === "call.ringing" && !sessionJoinsCalls(ws.data.sessionToken)) return;
-            if (ws.readyState === 1) sendEvent(ws, event, { scope: "user" });
+            if (ws.readyState === 1) sendEvent(ws, userEventForSurface(event, ws.data.surface), { scope: "user" });
           }),
           // The person's own, whichever workspace this socket is for (a connector sign-in's relay, ADR 0299).
           deps.pubsub.subscribe(personTopic(user.id), (event) => {

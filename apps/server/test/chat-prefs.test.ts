@@ -77,6 +77,46 @@ test("how conversations look: only what the person chose, each person's own, mer
   expect((await put(stranger, { dmStyle: "left" })).status).toBe(403);
 });
 
+test("the phone's text size is kept apart from the web's; the other preferences stay shared", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId } = await seedOrg(owner);
+  const mobile = { "x-agentes-client": "mobile" };
+  type Prefs = Record<string, string | boolean>;
+  const prefsOf = async (headers: Record<string, string> = {}) =>
+    ((await (await owner("/api/app/me", { headers })).json()) as Me).organizations.find((o) => o.id === orgId)
+      ?.chatPrefs;
+  const put = (json: Prefs, headers: Record<string, string> = {}) =>
+    owner(`/api/app/organizations/${orgId}/me/chat`, { method: "PUT", json, headers });
+
+  // Web sets xl; before the phone has its own value it reads the shared one.
+  expect((await put({ textSize: "xl" })).status).toBe(200);
+  expect((await prefsOf())?.textSize).toBe("xl");
+  expect((await prefsOf(mobile))?.textSize).toBe("xl");
+
+  // The phone sets sm: its PUT response and GET /me give sm; web still sees xl.
+  const phonePut = await put({ textSize: "sm" }, mobile);
+  expect(phonePut.status).toBe(200);
+  expect(((await phonePut.json()) as { textSize?: string }).textSize).toBe("sm");
+  expect((await prefsOf(mobile))?.textSize).toBe("sm");
+  expect((await prefsOf())?.textSize).toBe("xl");
+
+  // Shared preferences still merge across surfaces, and neither surface's textSize is lost.
+  expect((await put({ dmStyle: "compact", textSize: "sm" }, mobile)).status).toBe(200);
+  expect(await prefsOf()).toMatchObject({ dmStyle: "compact", textSize: "xl" });
+  expect(await prefsOf(mobile)).toMatchObject({ dmStyle: "compact", textSize: "sm" });
+
+  // Web changes its own text size (back to md): the phone keeps sm.
+  expect((await put({ textSize: "md" })).status).toBe(200);
+  expect((await prefsOf())?.textSize).toBe("md");
+  expect((await prefsOf(mobile))?.textSize).toBe("sm");
+  expect((await prefsOf())?.dmStyle).toBe("compact");
+
+  // Invalid values are still refused on both surfaces.
+  expect((await put({ textSize: "huge" }, mobile)).status).toBe(400);
+  expect((await prefsOf(mobile))?.textSize).toBe("sm");
+});
+
 test("the wiki map's view: each person's own, in each workspace, only a known view", async () => {
   const owner = browser(t);
   await signUp(owner, "owner@example.com");

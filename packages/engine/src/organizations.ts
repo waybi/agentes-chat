@@ -33,8 +33,11 @@ import { memberCardVia } from "./card-via";
 import {
   assertOwnWallpaper,
   type ChatPrefs,
+  type ChatSurface,
+  chatPrefsChangedEvent,
+  chatPrefsForSurface,
   chatPrefsOf,
-  saveChatPrefs,
+  saveChatPrefsForSurface,
   saveConversationWallpaper,
   wallpaperOf,
 } from "./chat-prefs";
@@ -218,7 +221,11 @@ function agentMailOf(
   };
 }
 
-export async function listMemberships(db: Database, userId: string): Promise<Membership[]> {
+export async function listMemberships(
+  db: Database,
+  userId: string,
+  surface: ChatSurface = "web",
+): Promise<Membership[]> {
   const rows = await db
     .select({
       orgId: organizations.id,
@@ -251,7 +258,7 @@ export async function listMemberships(db: Database, userId: string): Promise<Mem
     ({ startPage, startChannelId, chatPrefs, mode, mailSlug, mailDomain, mailNewAgents, payer, ...row }) => ({
       ...withPermissions(row),
       paysPlan: payer === userId,
-      chatPrefs: chatPrefsOf(chatPrefs),
+      chatPrefs: chatPrefsForSurface(chatPrefs, surface),
       mode: isWorkspaceMode(mode) ? mode : "team",
       ...agentMailOf(row.orgId, mailSlug, mailDomain, mailNewAgents),
       start: { page: startPage, channelId: startPage === "channel" ? startChannelId : null },
@@ -976,16 +983,26 @@ export async function setAgentStyle(db: Database, userId: string, orgId: string,
   return style;
 }
 
-/** How conversations look to the person in this workspace, on every device. Only the keys in `patch` change. */
-export async function setChatPrefs(db: Database, userId: string, orgId: string, patch: ChatPrefs, pubsub?: PubSub) {
+/**
+ * How conversations look to the person in this workspace, on every device (text size is per surface: see chat-prefs.ts).
+ * Only the keys in `patch` change; the answer is the view of `surface`.
+ */
+export async function setChatPrefs(
+  db: Database,
+  userId: string,
+  orgId: string,
+  patch: ChatPrefs,
+  pubsub?: PubSub,
+  surface: ChatSurface = "web",
+) {
   await requirePermission(db, userId, orgId, "read");
   // A conversation's own background changes one at a time (`setConversationWallpaper`): the map is never replaced.
   const { wallpapers: _one, ...known } = chatPrefsOf(patch);
   assertOwnWallpaper(known.wallpaper, userId);
-  const prefs = (await saveChatPrefs(db, orgId, userId, known)) ?? {};
-  // My other devices take it at once (`chat.prefs` on my topic).
-  await publishUserEvent(pubsub, orgId, userId, { type: "chat.prefs", chatPrefs: prefs });
-  return prefs;
+  const views = (await saveChatPrefsForSurface(db, orgId, userId, known, surface)) ?? { web: {}, phone: {} };
+  // My other devices take it at once (`chat.prefs` on my topic); each socket gets its own surface's view.
+  await publishUserEvent(pubsub, orgId, userId, chatPrefsChangedEvent(views));
+  return views[surface];
 }
 
 /**
@@ -999,6 +1016,7 @@ export async function setConversationWallpaper(
   channelId: string,
   input: unknown,
   pubsub?: PubSub,
+  surface: ChatSurface = "web",
 ) {
   await requirePermission(db, userId, orgId, "read");
   const wallpaper = input === null ? null : wallpaperOf(input);
@@ -1011,9 +1029,9 @@ export async function setConversationWallpaper(
       and(eq(channelMembers.orgId, orgId), eq(channelMembers.channelId, channelId), eq(channelMembers.userId, userId)),
     );
   if (!member) throw new NotFoundError("Channel not found");
-  const prefs = (await saveConversationWallpaper(db, orgId, userId, channelId, wallpaper)) ?? {};
-  await publishUserEvent(pubsub, orgId, userId, { type: "chat.prefs", chatPrefs: prefs });
-  return prefs;
+  const views = (await saveConversationWallpaper(db, orgId, userId, channelId, wallpaper)) ?? { web: {}, phone: {} };
+  await publishUserEvent(pubsub, orgId, userId, chatPrefsChangedEvent(views));
+  return views[surface];
 }
 
 /** The languages of the app (`users.locale`): emails and pushes are written in it. */

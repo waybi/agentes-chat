@@ -167,14 +167,98 @@ export function chatPrefsOf(stored: unknown): ChatPrefs {
   return Object.fromEntries(Object.entries(picks).filter(([, v]) => v !== undefined));
 }
 
-/** Merged in the database, so a choice made on another device in the meantime stays. Null: not a member here. */
-export async function saveChatPrefs(db: Executor, orgId: string, userId: string, patch: ChatPrefs) {
+/**
+ * Which client surface reads or writes chat preferences: the phone keeps its own text size (`phoneTextSize` inside the
+ * stored JSON), apart from web and desktop (`textSize`). Every other preference stays shared. All surface-specific
+ * rules live in this module; routes and socket delivery only name the surface.
+ */
+export type ChatSurface = "web" | "phone";
+
+/** The phone's own text size, kept beside the shared `ChatPrefs` keys in the same JSON and never sent to clients. */
+const PHONE_TEXT_SIZE_KEY = "phoneTextSize";
+const phoneTextSizeOf = (stored: unknown): ChatTextSize | undefined =>
+  oneOf(CHAT_TEXT_SIZES, ((stored ?? {}) as Record<string, unknown>)[PHONE_TEXT_SIZE_KEY]);
+
+/** Both surfaces' views of one stored chatPrefs JSON. */
+export interface ChatPrefsViews {
+  web: ChatPrefs;
+  phone: ChatPrefs;
+}
+
+/** What each surface reads from one stored chatPrefs JSON. */
+export function chatPrefsViews(stored: unknown): ChatPrefsViews {
+  const web = chatPrefsOf(stored);
+  const phoneTextSize = phoneTextSizeOf(stored);
+  return { web, phone: phoneTextSize === undefined ? web : { ...web, textSize: phoneTextSize } };
+}
+
+/** What one surface reads from the stored chatPrefs JSON: the phone gets its own text size when it has set one. */
+export const chatPrefsForSurface = (stored: unknown, surface: ChatSurface): ChatPrefs =>
+  surface === "phone" ? chatPrefsViews(stored).phone : chatPrefsOf(stored);
+
+/**
+ * What one surface's change merges into the stored JSON. The phone's `textSize` goes to `phoneTextSize`, so the
+ * shared `textSize` web and desktop read is never touched by the phone (and the reverse).
+ */
+export function chatPrefsPatchForSurface(patch: ChatPrefs, surface: ChatSurface): Record<string, unknown> {
+  const { wallpapers: _wallpapers, ...known } = chatPrefsOf(patch);
+  if (surface !== "phone") return known;
+  const { textSize, ...rest } = known;
+  return textSize === undefined ? rest : { ...rest, [PHONE_TEXT_SIZE_KEY]: textSize };
+}
+
+/**
+ * The realtime `chat.prefs` event, carrying both surfaces' full views. Each socket receives only its own surface's
+ * view (`userEventForSurface`), so one surface's text size never overwrites the other's in memory.
+ */
+export function chatPrefsChangedEvent(views: ChatPrefsViews): {
+  type: "chat.prefs";
+  chatPrefs: ChatPrefs;
+  phoneChatPrefs: ChatPrefs;
+} {
+  return { type: "chat.prefs", chatPrefs: views.web, phoneChatPrefs: views.phone };
+}
+
+/** A user event as one connection's surface receives it: `chat.prefs` keeps only that surface's view. */
+export function userEventForSurface(
+  event: { type: string; [key: string]: unknown },
+  surface: ChatSurface,
+): { type: string; [key: string]: unknown } {
+  if (event.type !== "chat.prefs" || !("phoneChatPrefs" in event)) return event;
+  const { phoneChatPrefs, ...rest } = event;
+  return surface === "phone" ? { ...rest, chatPrefs: phoneChatPrefs } : rest;
+}
+
+async function mergeChatPrefs(
+  db: Executor,
+  orgId: string,
+  userId: string,
+  patch: object,
+): Promise<{ stored: unknown } | null> {
   const rows = await db
     .update(organizationMembers)
     .set({ chatPrefs: sql`${organizationMembers.chatPrefs} || ${JSON.stringify(patch)}::jsonb` })
     .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, userId)))
     .returning({ chatPrefs: organizationMembers.chatPrefs });
-  return rows[0] ? chatPrefsOf(rows[0].chatPrefs) : null;
+  return rows[0] ? { stored: rows[0].chatPrefs } : null;
+}
+
+/** Merged in the database, so a choice made on another device in the meantime stays. Null: not a member here. */
+export async function saveChatPrefs(db: Executor, orgId: string, userId: string, patch: ChatPrefs) {
+  const merged = await mergeChatPrefs(db, orgId, userId, patch);
+  return merged ? chatPrefsOf(merged.stored) : null;
+}
+
+/** Merge one surface's change and answer both surfaces' resulting views. Null: not a member here. */
+export async function saveChatPrefsForSurface(
+  db: Executor,
+  orgId: string,
+  userId: string,
+  patch: ChatPrefs,
+  surface: ChatSurface,
+): Promise<ChatPrefsViews | null> {
+  const merged = await mergeChatPrefs(db, orgId, userId, chatPrefsPatchForSurface(patch, surface));
+  return merged ? chatPrefsViews(merged.stored) : null;
 }
 
 /**
@@ -198,5 +282,5 @@ export async function saveConversationWallpaper(
     .set({ chatPrefs: sql`jsonb_set(${organizationMembers.chatPrefs}, '{wallpapers}', ${next})` })
     .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, userId)))
     .returning({ chatPrefs: organizationMembers.chatPrefs });
-  return rows[0] ? chatPrefsOf(rows[0].chatPrefs) : null;
+  return rows[0] ? chatPrefsViews(rows[0].chatPrefs) : null;
 }

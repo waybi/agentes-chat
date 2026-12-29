@@ -124,6 +124,7 @@ import { githubAccess, githubAppOf } from "../github-app";
 import {
   type AppDeps,
   body,
+  chatSurfaceOf,
   createAppRouter,
   errors,
   iso,
@@ -274,7 +275,7 @@ export function accountRoutes(deps: AppDeps) {
     headers: Headers,
   ): Promise<z.infer<typeof Me> | null> => {
     const [memberships, password, verified, creates, unfinished, account, onThisMac, invited] = await Promise.all([
-      listMemberships(db, user.id),
+      listMemberships(db, user.id, chatSurfaceOf(headers)),
       hasPassword(db, user.id),
       isEmailVerified(db, user.id),
       canCreateWorkspace(db, user.id, workspacePolicy(config)),

@@ -6,6 +6,7 @@ import {
   type AiStatusDeps,
   attachmentDisposition,
   baseUrlFor,
+  type ChatSurface,
   type ConnectorTriggerDeps,
   closedRefusal,
   composioConnectorsOf,
@@ -142,6 +143,9 @@ export const MOBILE_CLIENT = "mobile";
 /** The phone app asked (`X-Agentes-Client: mobile`, which no web page can send). */
 export const fromApp = (c: { req: { header: (name: string) => string | undefined } }) =>
   c.req.header(APP_CLIENT_HEADER) === MOBILE_CLIENT;
+/** The chat preference surface a request belongs to: the phone app has its own text size, web and desktop share one. */
+export const chatSurfaceOf = (headers: Headers): ChatSurface =>
+  headers.get(APP_CLIENT_HEADER) === MOBILE_CLIENT ? "phone" : "web";
 /** The phone app's version, on each of its requests (`appVersionOf`). */
 export const APP_VERSION_HEADER = "x-agentes-app-version";
 
