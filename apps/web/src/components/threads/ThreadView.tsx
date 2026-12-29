@@ -24,6 +24,7 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { actorKey, useActors } from "@/components/actors";
+import { LocalTopicListExpandButton } from "@/components/local-topic-list-toggle";
 import { NavToggle } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { useSplitPane } from "@/components/SidePanel";
@@ -210,6 +211,7 @@ export function ThreadHeader({
             <SplitPanelIcon side="right" />
           </Button>
         )}
+        <LocalTopicListExpandButton />
         {session ? (
           session.identity
         ) : (

@@ -117,6 +117,17 @@ const CONSULT_HEAD_BTN_CONTRACT: Record<string, string> = {
   "font-size": "var(--text-xs)",
 };
 
+const TOPIC_LIST_HIDDEN_CONTRACT: Record<string, string> = {
+  display: "none",
+};
+
+const TOPIC_LIST_EXPAND_BTN_CONTRACT: Record<string, string> = {
+  order: "0",
+  flex: "none",
+  "border-radius": "var(--radius-full)",
+  "font-size": "var(--text-xs)",
+};
+
 describe("local UI customization guard (do not revert on upstream merge)", () => {
   test("styles.css loads local-overrides.css unlayered and after over-pages.css", async () => {
     const styles = await readRepoFile("apps/web/src/styles.css");
@@ -247,5 +258,30 @@ describe("local UI customization guard (do not revert on upstream merge)", () =>
 
     const headBtnBlock = extractBlock(css, ".consult-dialog .consult-head-acts__btn");
     assertDeclarations(headBtnBlock, CONSULT_HEAD_BTN_CONTRACT, "consultation header mode button");
+  });
+
+  test("topic workbench keeps collapsible left topic list (Scheme A) with Cmd+/ shortcut", async () => {
+    const workbenchTsx = await readRepoFile("apps/web/src/components/threads/TopicWorkbench.tsx");
+    const threadViewTsx = await readRepoFile("apps/web/src/components/threads/ThreadView.tsx");
+    const toggleTsx = await readRepoFile("apps/web/src/components/local-topic-list-toggle.tsx");
+    const css = await readRepoFile("apps/web/src/local-overrides.css");
+
+    expect(workbenchTsx.includes("useLocalTopicListToggle")).toBe(true);
+    expect(workbenchTsx.includes("LocalTopicListCollapseButton")).toBe(true);
+    expect(workbenchTsx.includes("LocalTopicListToggleProvider")).toBe(true);
+    expect(workbenchTsx.includes("data-local-list-hidden")).toBe(true);
+
+    expect(threadViewTsx.includes("LocalTopicListExpandButton")).toBe(true);
+
+    expect(toggleTsx.includes("agentes.topicListHidden")).toBe(true);
+    expect(toggleTsx.includes("isTopicListToggleShortcut")).toBe(true);
+    expect(toggleTsx.includes("展开话题列表")).toBe(true);
+    expect(toggleTsx.includes("隐藏话题列表")).toBe(true);
+
+    const hiddenBlock = extractBlock(css, '.topic-workbench[data-local-list-hidden="true"] .topic-workbench__list');
+    assertDeclarations(hiddenBlock, TOPIC_LIST_HIDDEN_CONTRACT, "topic workbench hidden list");
+
+    const expandBtnBlock = extractBlock(css, ".topic-workbench .thread-head__bar > .thread-head__topic-list-open");
+    assertDeclarations(expandBtnBlock, TOPIC_LIST_EXPAND_BTN_CONTRACT, "topic detail expand list button");
   });
 });

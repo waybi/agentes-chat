@@ -44,6 +44,11 @@ import { type DrawerTarget, TopicDrawerContext } from "@/components/artifacts/vi
 import { useFilterCopy } from "@/components/filters";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { usePageRoom } from "@/components/live/room";
+import {
+  LocalTopicListCollapseButton,
+  LocalTopicListToggleProvider,
+  useLocalTopicListToggle,
+} from "@/components/local-topic-list-toggle";
 import { MissionsTab } from "@/components/missions/MissionList";
 import { useMediaQuery } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
@@ -124,6 +129,7 @@ export function TopicWorkbench({
   const desktop = useMediaQuery("(min-width: 1280px)");
   const phone = useMediaQuery("(max-width: 760px)");
   const detailOnly = detailOpen && !desktop;
+  const listToggle = useLocalTopicListToggle({ canHide: desktop && detailOpen });
   useLayoutEffect(() => {
     if (!rootEl) return;
     const read = () => setLayout(workbenchColumns(rootEl.clientWidth).tier);
@@ -170,7 +176,13 @@ export function TopicWorkbench({
     setQ("");
   };
   return (
-    <div className="topic-workbench" ref={setRootEl} data-layout={layout} data-list={detailOnly ? "hidden" : "shown"}>
+    <div
+      className="topic-workbench"
+      ref={setRootEl}
+      data-layout={layout}
+      data-list={detailOnly || listToggle.hidden ? "hidden" : "shown"}
+      data-local-list-hidden={listToggle.hidden ? "true" : undefined}
+    >
       <section className="topic-workbench__list" aria-label={t("threads.workbench.listLabel")}>
         {phone && !detailOnly && onBackToMessages && (
           <div className="topic-workbench__nav">
@@ -216,6 +228,7 @@ export function TopicWorkbench({
             >
               {t("unreads.markAll")}
             </Button>
+            <LocalTopicListCollapseButton toggle={listToggle} />
           </div>
         </div>
         <div className="topic-workbench__tools">
@@ -347,24 +360,26 @@ export function TopicWorkbench({
       </section>
       {controls.dialog}
       <TopicDrawerContext.Provider value={openDrawer}>
-        {Boolean(children) && (
-          <div className="topic-workbench__detail">
-            {detailOnly && onBackFromDetail && (
-              <div className="topic-workbench__nav">
-                <Button
-                  size="xs"
-                  variant="tool"
-                  iconOnly
-                  icon="chevronLeft"
-                  aria-label={t("threads.workbench.backToList")}
-                  title={t("threads.workbench.backToList")}
-                  onClick={onBackFromDetail}
-                />
-              </div>
-            )}
-            {children}
-          </div>
-        )}
+        <LocalTopicListToggleProvider value={listToggle}>
+          {Boolean(children) && (
+            <div className="topic-workbench__detail">
+              {detailOnly && onBackFromDetail && (
+                <div className="topic-workbench__nav">
+                  <Button
+                    size="xs"
+                    variant="tool"
+                    iconOnly
+                    icon="chevronLeft"
+                    aria-label={t("threads.workbench.backToList")}
+                    title={t("threads.workbench.backToList")}
+                    onClick={onBackFromDetail}
+                  />
+                </div>
+              )}
+              {children}
+            </div>
+          )}
+        </LocalTopicListToggleProvider>
       </TopicDrawerContext.Provider>
       <Suspense fallback={null}>
         {drawer && drawer.topic === openId && (
