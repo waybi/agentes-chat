@@ -40,7 +40,7 @@ import {
 } from "./run-scope";
 import { runState } from "./run-state";
 import { type AgentRun, longWaitOf } from "./runs";
-import { hopLimitReached, personAskedLately, stretchOf } from "./stretch";
+import { hopLimitReached, notifyStretchTokenLimit, personAskedLately, stretchOf, stretchTokenStop } from "./stretch";
 
 const { agentConsultations, agents, agentWorks, channelMembers, channels, agentRuns, messages, outbox } = schema;
 
@@ -300,6 +300,23 @@ export async function startOrJoinRun(
         },
         dedupeKey: `${INBOX_JOB}:${agentId}:${message.id}:${options.park}`,
         runAt: new Date(Date.now() + INBOX_LOOK_MS),
+      });
+      return null;
+    }
+  }
+  if (message.hop >= 1 && !options.granted && !options.background) {
+    const stretchId = stretchOf(message);
+    const tokenStop = await stretchTokenStop(tx, message.orgId, stretchId, message.id, agentId);
+    if (tokenStop) {
+      await notifyStretchTokenLimit(tx, {
+        orgId: message.orgId,
+        channelId: message.channelId,
+        threadId: place?.replyInThread ? threadRootId : (message.threadId ?? null),
+        agentId,
+        hop: message.hop,
+        stretchId,
+        triggerMessageId: message.id,
+        stop: tokenStop,
       });
       return null;
     }

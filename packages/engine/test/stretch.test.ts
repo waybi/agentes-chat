@@ -1,10 +1,13 @@
-import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { and, asc, eq, schema } from "@agenteschat/db";
 import { type ModelRequest, systemText } from "@agenteschat/providers";
 import {
   createAgent,
   createJobHandlers,
+  DEFAULT_STRETCH_CACHE_READ_WEIGHT,
+  DEFAULT_STRETCH_MAX_RAW_INPUT_TOKENS,
   drainOutbox,
+  evaluateStretchTokens,
   FOLLOW_UP_JOB,
   FOLLOW_UP_TOOL,
   getMessage,
@@ -12,6 +15,7 @@ import {
   postPersonMessage,
   receiptsFor,
   runAuthority,
+  STRETCH,
   startOrJoinRun,
 } from "../src";
 import { type Fixture, setup } from "./fixtures";
@@ -26,8 +30,18 @@ import { type Fixture, setup } from "./fixtures";
 setDefaultTimeout(60_000);
 
 let f: Fixture;
+beforeEach(() => {
+  delete process.env.STRETCH_MAX_INPUT_TOKENS;
+  delete process.env.STRETCH_CACHE_READ_WEIGHT;
+  delete process.env.STRETCH_MAX_RAW_INPUT_TOKENS;
+});
 afterEach(async () => {
-  await f?.close();
+  delete process.env.STRETCH_MAX_INPUT_TOKENS;
+  delete process.env.STRETCH_CACHE_READ_WEIGHT;
+  delete process.env.STRETCH_MAX_RAW_INPUT_TOKENS;
+  const current = f;
+  f = undefined as unknown as Fixture;
+  await current?.close();
 });
 
 /** Whose model call it is: its prompt names the agent, never its words. */
@@ -304,4 +318,159 @@ test("an agent's own follow-ups in work nobody asked for: its wakes keep going, 
   expect(runs.length).toBe(wakes + 1);
   expect(runs.every((r) => r.status === "done" && r.stretchId === handed.id && r.hop === 2)).toBe(true);
   expect(await pausesOf(f)).toEqual([]);
+});
+
+describe("cardless cross-run token brake (#673: 0.1 weight, 10M weighted, 50M raw hard cap)", () => {
+  test("env defaults, weight validation, and 50M raw ceiling evaluation", () => {
+    expect(DEFAULT_STRETCH_CACHE_READ_WEIGHT).toBe(0.1);
+    expect(DEFAULT_STRETCH_MAX_RAW_INPUT_TOKENS).toBe(50_000_000);
+    expect(STRETCH.maxTotalInputTokens).toBe(0);
+    expect(STRETCH.cacheReadWeight).toBe(0.1);
+    expect(STRETCH.maxRawInputTokens).toBe(0);
+
+    process.env.STRETCH_MAX_INPUT_TOKENS = "10000000";
+    expect(STRETCH.maxTotalInputTokens).toBe(10_000_000);
+    expect(STRETCH.maxRawInputTokens).toBe(50_000_000);
+
+    process.env.STRETCH_CACHE_READ_WEIGHT = "0";
+    expect(STRETCH.cacheReadWeight).toBe(0);
+    process.env.STRETCH_CACHE_READ_WEIGHT = "1";
+    expect(STRETCH.cacheReadWeight).toBe(1);
+    process.env.STRETCH_CACHE_READ_WEIGHT = "1.5";
+    expect(STRETCH.cacheReadWeight).toBe(0.1);
+    process.env.STRETCH_CACHE_READ_WEIGHT = "bad";
+    expect(STRETCH.cacheReadWeight).toBe(0.1);
+    delete process.env.STRETCH_CACHE_READ_WEIGHT;
+
+    // Explicit 0 disables raw ceiling; explicit value overrides; explicit value works even if weighted cap is 0.
+    process.env.STRETCH_MAX_RAW_INPUT_TOKENS = "0";
+    expect(STRETCH.maxRawInputTokens).toBe(0);
+    process.env.STRETCH_MAX_RAW_INPUT_TOKENS = "60000000";
+    expect(STRETCH.maxRawInputTokens).toBe(60_000_000);
+    delete process.env.STRETCH_MAX_INPUT_TOKENS;
+    expect(STRETCH.maxRawInputTokens).toBe(60_000_000);
+    delete process.env.STRETCH_MAX_RAW_INPUT_TOKENS;
+
+    // ZA132 baseline (34.07M raw, 95%+ cache read): passes cleanly under 10M weighted / 50M raw.
+    const limits = { maxTotalInputTokens: 10_000_000, cacheReadWeight: 0.1, maxRawInputTokens: 50_000_000 };
+    expect(evaluateStretchTokens(1_500_000, 32_570_000, limits)).toBeNull();
+    // Raw ceiling triggers at 50M even while weighted tokens (6.8M) remain below 10M.
+    expect(evaluateStretchTokens(2_000_000, 48_000_000, limits)).toMatchObject({
+      mode: "raw",
+      limit: 50_000_000,
+      used: 50_000_000,
+      rawTokens: 50_000_000,
+      weightedTokens: 6_800_000,
+    });
+    // Weighted ceiling triggers at 10M even while raw tokens (15.5M) remain below 50M.
+    expect(evaluateStretchTokens(9_500_000, 6_000_000, limits)).toMatchObject({
+      mode: "weighted",
+      limit: 10_000_000,
+      used: 10_100_000,
+      rawTokens: 15_500_000,
+    });
+  });
+
+  test("allows 34.07M raw, stops at 50M with one cardless plain-text notice, and resumes on human reply", async () => {
+    process.env.STRETCH_MAX_INPUT_TOKENS = "10000000";
+    process.env.STRETCH_CACHE_READ_WEIGHT = "0.1";
+    f = await setup({ judge: (kind) => (kind === "mention_needs_nothing" ? 0.1 : undefined) });
+    const { theo, ada } = await team(f);
+    const root = await ask(f, "@theo start the review");
+    const [seedRun] = await f.db
+      .update(schema.agentRuns)
+      .set({ status: "done", finishedAt: new Date() })
+      .where(and(eq(schema.agentRuns.triggerMessageId, root.id), eq(schema.agentRuns.agentId, theo.id)))
+      .returning();
+    if (!seedRun) throw new Error("missing seedRun");
+
+    // 34.07M raw (1.5M uncached + 32.57M cache read) -> weighted 4.757M < 10M, raw < 50M -> allowed.
+    await f.db.insert(schema.usageRecords).values({
+      orgId: f.org.id,
+      agentId: theo.id,
+      runId: seedRun.id,
+      provider: "anthropic",
+      model: "claude-sonnet-5-5",
+      requestedModel: "claude-sonnet-5-5",
+      inputTokens: 1_500_000,
+      outputTokens: 50_000,
+      cacheReadTokens: 32_570_000,
+      cacheWriteTokens: 0,
+      costNanoUsd: 0,
+    });
+
+    const handoffOk = await f.db.transaction(async (tx) => {
+      const m = await insertMessage(tx, {
+        orgId: f.org.id,
+        channelId: f.general.id,
+        author: { type: "agent", agentId: theo.id, runId: seedRun.id, hop: 1 },
+        body: "@ada check part 1",
+      });
+      const started = await startOrJoinRun(tx, m, ada.id, "mention");
+      return { m, started };
+    });
+    expect(handoffOk.started && "created" in handoffOk.started).toBe(true);
+    // Mark Ada's run done so subsequent wakes attempt to create a new run rather than joining.
+    if (handoffOk.started && "created" in handoffOk.started) {
+      await f.db
+        .update(schema.agentRuns)
+        .set({ status: "done", finishedAt: new Date() })
+        .where(eq(schema.agentRuns.id, handoffOk.started.created.id));
+    }
+
+    // Add 16M more cache-read tokens -> raw = 50.07M >= 50M (weighted = 6.357M < 10M) -> raw cap trips!
+    await f.db.insert(schema.usageRecords).values({
+      orgId: f.org.id,
+      agentId: ada.id,
+      runId: handoffOk.started && "created" in handoffOk.started ? handoffOk.started.created.id : seedRun.id,
+      provider: "anthropic",
+      model: "claude-sonnet-5-5",
+      requestedModel: "claude-sonnet-5-5",
+      inputTokens: 0,
+      outputTokens: 10_000,
+      cacheReadTokens: 16_000_000,
+      cacheWriteTokens: 0,
+      costNanoUsd: 0,
+    });
+
+    // Two subsequent agent handoffs in the same stretch are both blocked, and only ONE plain-text notice is posted.
+    const blocked1 = await f.db.transaction(async (tx) => {
+      const m = await insertMessage(tx, {
+        orgId: f.org.id,
+        channelId: f.general.id,
+        author: { type: "agent", agentId: ada.id, runId: null, hop: 2, stretchId: root.id },
+        body: "@theo check part 2",
+      });
+      return startOrJoinRun(tx, m, theo.id, "mention");
+    });
+    const blocked2 = await f.db.transaction(async (tx) => {
+      const m = await insertMessage(tx, {
+        orgId: f.org.id,
+        channelId: f.general.id,
+        author: { type: "agent", agentId: theo.id, runId: null, hop: 3, stretchId: root.id },
+        body: "@ada check part 3",
+      });
+      return startOrJoinRun(tx, m, ada.id, "mention");
+    });
+    expect(blocked1).toBeNull();
+    expect(blocked2).toBeNull();
+
+    // No StretchCard / stretch_paused bodyCode revived; exactly one plain-text guard notice carrying the stretch id.
+    expect(await pausesOf(f)).toEqual([]);
+    const guardNotices = (await f.db.select().from(schema.messages)).filter((m) => m.meta.stretchTokenGuard);
+    expect(guardNotices).toHaveLength(1);
+    expect(guardNotices[0]?.stretchId).toBe(root.id);
+    expect(guardNotices[0]?.body).toContain("50.00M");
+    expect(guardNotices[0]?.meta.actionCard).toBeUndefined();
+    await expectStretched(f);
+
+    // A human reply starts a fresh stretch (hop 0) and wakes the agent again without any card button.
+    const freshHuman = await ask(f, "@theo continue in a new stretch");
+    const freshRuns = await f.db
+      .select()
+      .from(schema.agentRuns)
+      .where(and(eq(schema.agentRuns.triggerMessageId, freshHuman.id), eq(schema.agentRuns.agentId, theo.id)));
+    expect(freshRuns).toHaveLength(1);
+    expect(freshRuns[0]).toMatchObject({ stretchId: freshHuman.id, hop: 1, status: "queued" });
+  });
 });

@@ -40,6 +40,7 @@ export type OperatorEventType =
   | "mail.complained"
   | "run.finished"
   | "run.hop_limit"
+  | "run.stretch_token_limit"
   | "task.finished"
   | "desktop_control.ended"
   | "content.viewed"
