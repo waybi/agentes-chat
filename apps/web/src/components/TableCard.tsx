@@ -11,7 +11,7 @@ import {
   tableTsv,
 } from "@agenteschat/client/lib/table";
 import { Button, cx, Dialog, DialogBody, Icon, useScrollSides } from "@agenteschat/ui";
-import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AppLink } from "@/chat/AppLink";
 import { SiteIcon } from "@/components/browser/SiteIcon";
@@ -39,7 +39,7 @@ type TableInline = (text: string, key: string) => ReactNode;
  * the wiki editor reads a pasted one back as a table. Its own look is under `.table-card`, so the other tables that
  * use `md__table` (a chart's table view, the wiki editor's) stay as they are.
  */
-export function TableCard({
+export const TableCard = memo(function TableCard({
   header,
   rows,
   align,
@@ -62,7 +62,7 @@ export function TableCard({
       ),
     [rows, header.length],
   );
-  const tsv = useMemo(
+  const buildTsv = useCallback(
     () =>
       tableTsv(
         header.map(copiedCell),
@@ -85,7 +85,7 @@ export function TableCard({
       <div className="table-card__top ac-actline">
         <span className="table-card__label">{t("common.tableRows", { count: rows.length })}</span>
         <span className="ac-acts">
-          <CopyCode text={tsv} />
+          <CopyCode getText={buildTsv} />
           <Button
             variant="ghost"
             size="sm"
@@ -104,23 +104,25 @@ export function TableCard({
           <Icon name="chevronRight" size={16} inline />
         </button>
       )}
-      <Dialog
-        open={open}
-        onOpenChange={setOpen}
-        title={t("common.table")}
-        subtitle={t("common.tableRowCount", { count: rows.length })}
-        closeLabel={t("common.close")}
-        size="full"
-        className="table-viewer"
-        actions={<CopyCode text={tsv} />}
-      >
-        <DialogBody className="table-viewer__body">
-          <TableScroll {...grid} rows={rows} />
-        </DialogBody>
-      </Dialog>
+      {open && (
+        <Dialog
+          open={open}
+          onOpenChange={setOpen}
+          title={t("common.table")}
+          subtitle={t("common.tableRowCount", { count: rows.length })}
+          closeLabel={t("common.close")}
+          size="full"
+          className="table-viewer"
+          actions={<CopyCode getText={buildTsv} />}
+        >
+          <DialogBody className="table-viewer__body">
+            <TableScroll {...grid} rows={rows} />
+          </DialogBody>
+        </Dialog>
+      )}
     </div>
   );
-}
+});
 
 type TableLayout = { box: HTMLElement; scroller: HTMLElement; standing: HTMLElement[] };
 const tableTargets = new Map<Element, TableLayout>();

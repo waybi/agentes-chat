@@ -128,6 +128,13 @@ const TOPIC_LIST_EXPAND_BTN_CONTRACT: Record<string, string> = {
   "font-size": "var(--text-xs)",
 };
 
+const WORKBENCH_WORKING_TAIL_ALIGN_CONTRACT: Record<string, string> = {
+  "box-sizing": "border-box",
+  width: "100%",
+  "max-width": "900px",
+  "margin-inline": "auto",
+};
+
 const OWN_BUBBLE_LIGHT_TOKEN_CONTRACT: Record<string, string> = {
   "--own-bubble": "#dfeeff",
 };
@@ -153,6 +160,15 @@ const FAST_SCROLL_ROW_CONTRACT: Record<string, string> = {
   "content-visibility": "visible",
   "contain-intrinsic-size": "none",
   contain: "layout style",
+};
+
+const FAST_SCROLL_FAR_CONTRACT: Record<string, string> = {
+  "content-visibility": "hidden",
+};
+
+const FAST_SCROLL_OFFSCREEN_COL_CONTRACT: Record<string, string> = {
+  "content-visibility": "hidden",
+  contain: "strict",
 };
 
 const FAST_SCROLL_ACTIVE_CONTRACT: Record<string, string> = {
@@ -319,6 +335,16 @@ describe("local UI customization guard (do not revert on upstream merge)", () =>
 
     const expandBtnBlock = extractBlock(css, ".topic-workbench .thread-head__bar > .thread-head__topic-list-open");
     assertDeclarations(expandBtnBlock, TOPIC_LIST_EXPAND_BTN_CONTRACT, "topic detail expand list button");
+
+    const workingTailBlock = extractBlock(
+      css,
+      ".thread-panel.thread-panel--workbench\n  .channel__messages\n  > :is(.working-tail, .channel__notice, .channel__unread, .task-lines)",
+    );
+    assertDeclarations(
+      workingTailBlock,
+      WORKBENCH_WORKING_TAIL_ALIGN_CONTRACT,
+      "topic workbench working-tail alignment",
+    );
   });
 
   test("local-overrides.css preserves Scheme A soft-blue user own message bubble", async () => {
@@ -340,25 +366,37 @@ describe("local UI customization guard (do not revert on upstream merge)", () =>
     assertDeclarations(darkText, OWN_BUBBLE_DARK_TEXT_CONTRACT, "own bubble dark text color");
   });
 
-  test("120Hz zero-jank conversation scroll pipeline keeps mask-free compositor, row containment, hover freeze, and zero header backdrop blur", async () => {
+  test("120Hz zero-jank scroll pipeline covers chat, TopicWorkbench, ThreadsPage, ±3200px paint culling, and offscreen col freeze", async () => {
     const css = await readRepoFile("apps/web/src/local-overrides.css");
     const channelPage = await readRepoFile("apps/web/src/pages/ChannelPage.tsx");
+    const workbenchTsx = await readRepoFile("apps/web/src/components/threads/TopicWorkbench.tsx");
+    const threadsPageTsx = await readRepoFile("apps/web/src/pages/ThreadsPage.tsx");
 
-    expect(channelPage.includes('data-fast-scroll=""')).toBe(true);
-    expect(channelPage.includes("scrollerEl.dataset.scrolling")).toBe(true);
+    expect(channelPage.includes("useFastScroll(")).toBe(true);
+    expect(workbenchTsx.includes("useFastScroll(")).toBe(true);
+    expect(threadsPageTsx.includes("useFastScroll(")).toBe(true);
 
-    const scrollerBlock = extractBlock(css, "section[data-fast-scroll]");
+    const scrollerBlock = extractBlock(css, "[data-fast-scroll]");
     assertDeclarations(scrollerBlock, FAST_SCROLL_SCROLLER_CONTRACT, "fast-scroll scroller mask removal");
 
-    const rowBlock = extractBlock(css, "section[data-fast-scroll] > article");
-    assertDeclarations(rowBlock, FAST_SCROLL_ROW_CONTRACT, "fast-scroll message row containment");
+    const rowBlock = extractBlock(
+      css,
+      "section[data-fast-scroll] > article:not([data-cv-far]),\n.topic-workbench__rows article:not([data-cv-far]),\n.threads-groups article:not([data-cv-far])",
+    );
+    assertDeclarations(rowBlock, FAST_SCROLL_ROW_CONTRACT, "fast-scroll row containment");
 
-    const activeBlock = extractBlock(css, "section[data-fast-scroll][data-scrolling] > *");
+    const farBlock = extractBlock(css, "[data-fast-scroll] [data-cv-far]");
+    assertDeclarations(farBlock, FAST_SCROLL_FAR_CONTRACT, "fast-scroll far-offscreen paint culling");
+
+    const offscreenColBlock = extractBlock(css, ".channel__col[data-offscreen]");
+    assertDeclarations(offscreenColBlock, FAST_SCROLL_OFFSCREEN_COL_CONTRACT, "hidden main conversation freeze");
+
+    const activeBlock = extractBlock(css, "[data-fast-scroll][data-scrolling] > *");
     assertDeclarations(activeBlock, FAST_SCROLL_ACTIVE_CONTRACT, "fast-scroll active pointer-events freeze");
 
     const headerBlurBlock = extractBlock(
       css,
-      ".shell__main--chat .channel__header :is(.dm-who, .channel__head-text, .channel__views, .channel__acts > *),\n.thread-panel .thread-head__tools > *,\n.digest-pane :is(.digest-pane__title-group, .digest-pane__tools > *),\n.topic-workbench .thread-head__bar > .thread-head__topic-list-open",
+      ".shell__main--chat .channel__header :is(.dm-who, .channel__head-text, .channel__views, .channel__acts > *),\n.thread-panel .thread-head__tools > *,\n.topic-workbench .thread-head__tools > *,\n.digest-pane :is(.digest-pane__title-group, .digest-pane__tools > *),\n.topic-workbench .thread-head__bar > .thread-head__topic-list-open",
     );
     assertDeclarations(headerBlurBlock, FAST_SCROLL_HEADER_NO_BLUR_CONTRACT, "chat header floating blur removal");
   });

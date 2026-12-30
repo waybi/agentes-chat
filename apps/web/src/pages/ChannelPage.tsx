@@ -609,6 +609,7 @@ import { MAX_ATTACHMENTS, useComposerFiles } from "@/hooks/useComposerFiles";
 import { type ConversationView, useConversationView } from "@/hooks/useConversationView";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useEscAgain } from "@/hooks/useEscAgain";
+import { unhideForJump, useFastScroll } from "@/hooks/useFastScroll";
 import { useFileDrop } from "@/hooks/useFileDrop";
 import { useDmSidebar, useMembersColumn } from "@/hooks/useMembersColumn";
 import { useMentionSearch } from "@/hooks/useMentionSearch";
@@ -841,6 +842,7 @@ type OlderPages = { pages: MessageType[]; done: boolean; joins?: string };
 function highlightMessage(scroller: HTMLElement | null, messageId: string) {
   const el = scroller?.querySelector<HTMLElement>(`[data-message-id="${messageId}"]`);
   if (!scroller || !el) return false;
+  unhideForJump(el);
   centerChatItem(scroller, el);
   // A soft plate that fades (CSS; static with reduced motion), one at a time: a thread's root the conversation opened
   // at loses it when the thread sends the person on to a message of the conversation.
@@ -2308,12 +2310,12 @@ function ChannelView({
       setFar(!farPinned.current && screenAboveEnd(below, el.clientHeight));
     });
   };
-  const scrollIdleTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useFastScroll(scroller, { subtree: false, enabled: readable });
+  const pointerButtonsRef = useRef(0);
   useLayoutEffect(
     () => () => {
       cancelAnimationFrame(farFrame.current);
       farFrame.current = 0;
-      clearTimeout(scrollIdleTimer.current);
     },
     [],
   );
@@ -4309,15 +4311,19 @@ function ChannelView({
                               markUpGesture();
                             }}
                             // On the list itself, not on a row: its scrollbar.
-                            onPointerDown={(e) => (e.target === e.currentTarget ? markUpGesture() : markGesture())}
+                            onPointerDown={(e) => {
+                              pointerButtonsRef.current = e.buttons || 1;
+                              if (e.target === e.currentTarget) markUpGesture();
+                              else markGesture();
+                            }}
+                            onPointerUp={() => {
+                              pointerButtonsRef.current = 0;
+                            }}
+                            onPointerCancel={() => {
+                              pointerButtonsRef.current = 0;
+                            }}
                             onKeyDown={(e) => (isScrollUpKey(e) ? markUpGesture() : markGesture())}
                             onScroll={(e) => {
-                              const scrollerEl = e.currentTarget;
-                              if (scrollerEl.dataset.scrolling === undefined) scrollerEl.dataset.scrolling = "";
-                              clearTimeout(scrollIdleTimer.current);
-                              scrollIdleTimer.current = setTimeout(() => {
-                                delete scrollerEl.dataset.scrolling;
-                              }, 120);
                               const previousTop = lastScrollTop.current;
                               lastScrollTop.current = e.currentTarget.scrollTop;
                               measureFar(e.currentTarget);
@@ -4326,7 +4332,7 @@ function ChannelView({
                               // A drag selecting text past the top edge scrolls up too: the person is reading.
                               const upByPerson =
                                 Date.now() - lastUpGesture.current < GESTURE_MS ||
-                                (byPerson && selectingIn(e.currentTarget));
+                                (byPerson && pointerButtonsRef.current !== 0 && selectingIn(e.currentTarget));
                               if (byPerson) datePill.current?.poke();
                               const ahead = e.currentTarget.clientHeight * PAGE_AHEAD_SCREENS;
                               // Where the person reads, a shift held during a fling included: else each page landing asks for the next.
@@ -5154,6 +5160,12 @@ const Timeline = memo(function Timeline({
   const reportedRef = useRef<Set<string>>(new Set());
   const reported = useMemo(() => {
     const next = workFailuresShown(rowMessages);
+    if (!next || next.size === 0) {
+      if (reportedRef.current.size === 0) return reportedRef.current;
+      const empty = new Set<string>();
+      reportedRef.current = empty;
+      return empty;
+    }
     if (sameSet(reportedRef.current, next)) return reportedRef.current;
     reportedRef.current = next;
     return next;
@@ -6921,8 +6933,8 @@ const MessageLine = memo(function MessageLine({
           mentionsMe && !reminder && "ac-msg--mentions-me",
           wide && "ac-msg--wide",
         )}
-        onMouseEnter={feedback ? () => setActive(true) : undefined}
-        onFocus={feedback ? () => setActive(true) : undefined}
+        onMouseEnter={feedback && !active ? () => setActive(true) : undefined}
+        onFocus={feedback && !active ? () => setActive(true) : undefined}
         onContextMenu={live || readOnly ? undefined : menu.onContextMenu}
         avatar={
           m.author.type === "app" ? (

@@ -27,6 +27,7 @@ import {
 import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import {
+  memo,
   type ReactNode,
   Suspense,
   useCallback,
@@ -51,6 +52,7 @@ import {
 } from "@/components/local-topic-list-toggle";
 import { MissionsTab } from "@/components/missions/MissionList";
 import { useMediaQuery } from "@/components/NavDrawer";
+import { useFastScroll } from "@/hooks/useFastScroll";
 import { useOrg } from "@/components/org-context";
 import { UnreadCount } from "@/components/Sidebar";
 import { lazyDialog } from "@/lib/lazy-dialog";
@@ -171,6 +173,21 @@ export function TopicWorkbench({
   }, [openId, staleThreads]);
   const compactHead = phone || Boolean(children);
   const controls = useThreadControls();
+  const rowsRef = useRef<HTMLDivElement>(null);
+  useFastScroll(rowsRef, { subtree: true, enabled: !missions });
+  const onOpenRef = useRef(onOpen);
+  onOpenRef.current = onOpen;
+  const requestRef = useRef(controls.request);
+  requestRef.current = controls.request;
+  const handleOpenTopic = useCallback((id: string) => onOpenRef.current(id), []);
+  const handleActionTopic = useCallback(
+    (thread: ThreadInfo, action: QuickAction) => requestRef.current([thread], action),
+    [],
+  );
+  const dayGroups = useMemo(
+    () => (activeThreads.length > 0 ? byDay(activeThreads, i18n.language, t) : []),
+    [activeThreads, i18n.language, t],
+  );
   const clearFilters = () => {
     setNeedsYou(false);
     setQ("");
@@ -260,7 +277,7 @@ export function TopicWorkbench({
             )}
           </div>
         </div>
-        <div className="topic-workbench__rows">
+        <div ref={rowsRef} className="topic-workbench__rows" data-fast-scroll="">
           {missions ? (
             <MissionsTab scoped filters={{ q: query, channelId }} onNew={onNewMission} onClear={clearFilters} />
           ) : (
@@ -270,8 +287,7 @@ export function TopicWorkbench({
               {list.isSuccess && threads.length === 0 && (
                 <TopicsEmpty tab={tab} filtered={filtered} onClear={clearFilters} onAll={() => setTab("all")} />
               )}
-              {activeThreads.length > 0 &&
-                byDay(activeThreads, i18n.language, t).map((group) => (
+              {dayGroups.map((group) => (
                   <section key={group.key} aria-label={group.label}>
                     <GroupHeading
                       className="topic-workbench__day"
@@ -285,8 +301,8 @@ export function TopicWorkbench({
                         key={thread.id}
                         thread={thread}
                         open={thread.id === openId}
-                        onOpen={() => onOpen(thread.id)}
-                        onAction={(action) => controls.request([thread], action)}
+                        onOpenTopic={handleOpenTopic}
+                        onActionTopic={handleActionTopic}
                       />
                     ))}
                   </section>
@@ -326,8 +342,8 @@ export function TopicWorkbench({
                           key={thread.id}
                           thread={thread}
                           open={thread.id === openId}
-                          onOpen={() => onOpen(thread.id)}
-                          onAction={(action) => controls.request([thread], action)}
+                          onOpenTopic={handleOpenTopic}
+                          onActionTopic={handleActionTopic}
                         />
                       ))}
                     </div>
@@ -438,9 +454,12 @@ function TopicsEmpty({
 /** The list's days: today, yesterday, then the date. The list's own order (most recent first) holds. */
 function byDay(threads: ThreadInfo[], language: string, t: TFunction) {
   const now = new Date();
+  const thisYear = now.getFullYear();
   const keyOf = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
   const today = keyOf(now);
-  const yesterday = keyOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+  const yesterday = keyOf(new Date(thisYear, now.getMonth(), now.getDate() - 1));
+  const sameYearFmt = new Intl.DateTimeFormat(language, { day: "numeric", month: "long" });
+  const otherYearFmt = new Intl.DateTimeFormat(language, { day: "numeric", month: "long", year: "numeric" });
   const groups: { key: string; label: string; threads: ThreadInfo[] }[] = [];
   for (const thread of threads) {
     const at = new Date(thread.lastActivityAt);
@@ -452,11 +471,7 @@ function byDay(threads: ThreadInfo[], language: string, t: TFunction) {
           ? t("common.today")
           : key === yesterday
             ? t("common.yesterday")
-            : new Intl.DateTimeFormat(language, {
-                day: "numeric",
-                month: "long",
-                ...(at.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
-              }).format(at);
+            : (at.getFullYear() === thisYear ? sameYearFmt : otherYearFmt).format(at);
       group = { key, label, threads: [] };
       groups.push(group);
     }
@@ -478,17 +493,19 @@ const actorOf = (a: ThreadActor) => ({
  * A topic row: semantic leading icon + unread dot, title (with inline rename), timestamp & hover quick actions,
  * last message preview, and compact status/meta bar.
  */
-function TopicRow({
+const TopicRow = memo(function TopicRow({
   thread,
   open,
-  onOpen,
-  onAction,
+  onOpenTopic,
+  onActionTopic,
 }: {
   thread: ThreadInfo;
   open: boolean;
-  onOpen: () => void;
-  onAction: (action: QuickAction) => void;
+  onOpenTopic: (id: string) => void;
+  onActionTopic: (thread: ThreadInfo, action: QuickAction) => void;
 }) {
+  const onOpen = () => onOpenTopic(thread.id);
+  const onAction = (action: QuickAction) => onActionTopic(thread, action);
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const actors = useActors();
@@ -658,4 +675,4 @@ function TopicRow({
       </div>
     </article>
   );
-}
+});

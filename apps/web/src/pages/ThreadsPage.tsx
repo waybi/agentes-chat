@@ -43,7 +43,7 @@ import {
   Toolbar,
 } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { useActors } from "@/components/actors";
@@ -56,6 +56,7 @@ import { useOrg } from "@/components/org-context";
 import { UnreadCount } from "@/components/Sidebar";
 import { SidePanel } from "@/components/SidePanel";
 import { ThreadStatusChip, useThreadControls } from "@/components/threads/ThreadBits";
+import { useFastScroll } from "@/hooks/useFastScroll";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useOpenParam } from "@/lib/open-param";
 import { usePageTitle } from "@/lib/page-title";
@@ -124,8 +125,45 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
   // "Missões" + a count chip: the open missions I see (the server counts them).
   const missionCounts = useMissionList(org.id, { status: "open", limit: 1 }).data?.counts;
   const threads = useMemo(() => list.data?.pages.flatMap((p) => p.threads) ?? [], [list.data]);
+  const blocked = useBlockedPeople(org.id);
   const controls = useThreadControls();
   const toast = useToast();
+  const pageRef = useRef<HTMLDivElement>(null);
+  const resolvePageScroller = useCallback((el: HTMLElement) => {
+    const shell = el.closest<HTMLElement>(".shell__main");
+    if (shell) return shell;
+    const area = workArea();
+    return area instanceof HTMLElement ? area : null;
+  }, []);
+  useFastScroll(pageRef, { subtree: true, enabled: !missions }, resolvePageScroller);
+  const openIdRef = useRef(openId);
+  openIdRef.current = openId;
+  const setOpenIdRef = useRef(setOpenId);
+  setOpenIdRef.current = setOpenId;
+  const requestRef = useRef(controls.request);
+  requestRef.current = controls.request;
+  const handleOpenThread = useCallback(
+    (id: string) => setOpenIdRef.current(openIdRef.current === id ? null : id),
+    [],
+  );
+  const handleGoThread = useCallback(
+    (threadId: string) => void navigate({ to: "/org/$orgId/threads/$threadId", params: { orgId: org.id, threadId } }),
+    [navigate, org.id],
+  );
+  const handlePickThread = useCallback(
+    (id: string) =>
+      setPicked((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        return next;
+      }),
+    [],
+  );
+  const handleActionThread = useCallback(
+    (thread: ThreadInfo, action: RowAction) => requestRef.current([thread], action),
+    [],
+  );
   // The button reads the tasks' conversations too, so it stays while one has something unread.
   const unread = (useUnreadThreads(org.id).data?.count ?? 0) + useTasksUnread(org.id).unread;
   const markAllRead = useMarkAllThreadsRead(org.id);
@@ -198,15 +236,6 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [openId, missions, navThreads, setOpenId]);
-  const go = (thread: ThreadInfo) =>
-    void navigate({ to: "/org/$orgId/threads/$threadId", params: { orgId: org.id, threadId: thread.id } });
-  const toggle = (id: string) =>
-    setPicked((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
   const channelOptions = (channels.data ?? [])
     .filter((c) => c.isMember)
     .map((c) => ({ value: c.id, label: `#${c.name}` }));
@@ -232,7 +261,7 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
   );
 
   return (
-    <div className="page page--list threads" data-panel-open={openId ? "" : undefined}>
+    <div ref={pageRef} className="page page--list threads" data-panel-open={openId ? "" : undefined}>
       <div className="threads__main ac-bulkbar-room">
         <PageHeader
           title={missions ? t("missions.title") : t("threads.title")}
@@ -423,12 +452,13 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
                             <ThreadRow
                               key={thread.id}
                               thread={thread}
+                              blocked={blocked}
                               open={thread.id === openId}
                               picked={picked.has(thread.id)}
-                              onOpen={() => setOpenId(openId === thread.id ? null : thread.id)}
-                              onGo={() => go(thread)}
-                              onPick={() => toggle(thread.id)}
-                              onAction={(action) => controls.request([thread], action)}
+                              onOpenThread={handleOpenThread}
+                              onGoThread={handleGoThread}
+                              onPickThread={handlePickThread}
+                              onActionThread={handleActionThread}
                             />
                           ))}
                         </div>
@@ -469,13 +499,14 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
                           <ThreadRow
                             key={thread.id}
                             thread={thread}
+                            blocked={blocked}
                             showPlace
                             open={thread.id === openId}
                             picked={picked.has(thread.id)}
-                            onOpen={() => setOpenId(openId === thread.id ? null : thread.id)}
-                            onGo={() => go(thread)}
-                            onPick={() => toggle(thread.id)}
-                            onAction={(action) => controls.request([thread], action)}
+                            onOpenThread={handleOpenThread}
+                            onGoThread={handleGoThread}
+                            onPickThread={handlePickThread}
+                            onActionThread={handleActionThread}
                           />
                         ))}
                       </div>
@@ -580,29 +611,34 @@ function quickActions(thread: ThreadInfo): RowAction[] {
 }
 const ACTION_ICON = { close: "check", reopen: "refresh", archive: "archiveBox", unarchive: "unarchive" } as const;
 
-function ThreadRow({
+const ThreadRow = memo(function ThreadRow({
   thread,
+  blocked,
   showPlace = false,
   open,
   picked,
-  onOpen,
-  onGo,
-  onPick,
-  onAction,
+  onOpenThread,
+  onGoThread,
+  onPickThread,
+  onActionThread,
 }: {
   thread: ThreadInfo;
+  blocked: ReadonlySet<string>;
   showPlace?: boolean;
   open: boolean;
   picked: boolean;
-  onOpen: () => void;
-  onGo: () => void;
-  onPick: () => void;
-  onAction: (action: RowAction) => void;
+  onOpenThread: (id: string) => void;
+  onGoThread: (id: string) => void;
+  onPickThread: (id: string) => void;
+  onActionThread: (thread: ThreadInfo, action: RowAction) => void;
 }) {
+  const onOpen = () => onOpenThread(thread.id);
+  const onGo = () => onGoThread(thread.id);
+  const onPick = () => onPickThread(thread.id);
+  const onAction = (action: RowAction) => onActionThread(thread, action);
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const actors = useActors();
-  const blocked = useBlockedPeople(org.id);
   const toast = useToast();
   const mutation = useThreadMutation(org.id);
   const [editing, setEditing] = useState(false);
@@ -795,7 +831,7 @@ function ThreadRow({
       </div>
     </article>
   );
-}
+});
 
 /** Who carries the thread: the mission's agent, else the agent who spoke last, else the last agent in it, else whoever started it. */
 function leadOf(thread: ThreadInfo): { type: "person" | "agent"; id: string } {

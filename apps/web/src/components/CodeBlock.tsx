@@ -2,8 +2,10 @@ import { type CodeToken, codeLabel, formatJson, highlightCode, isJsonLang } from
 import { BoundedMap, Button, cx, Dialog, DialogBody, matchesNow, PHONE_QUERY } from "@agenteschat/ui";
 import {
   type CSSProperties,
+  memo,
   type ReactNode,
   type RefObject,
+  startTransition,
   useCallback,
   useEffect,
   useMemo,
@@ -299,7 +301,15 @@ function DiagramCanvas({ src, alt, naturalWidthHint }: { src: string; alt: strin
  * (`formatJson`), its long lines wrapped under their own indent, the text as written one press away ("Original");
  * copy takes what shows.
  */
-export function CodeBlock({
+/**
+ * Inline chat code cards have `max-height: 420px` (~21 visible lines). Highlighting 2,000 lines × 12 token `<span>`s
+ * mounts 24,000 DOM nodes per block even while scrolling past. Cap initial inline token spans to 80 lines (~4× box
+ * height) and keep remaining lines as a single plain-text node (preserving exact scroll height), upgrading seamlessly
+ * when the reader scrolls or interacts inside `<pre>`.
+ */
+const INLINE_HIGHLIGHT_LINES = 80;
+
+export const CodeBlock = memo(function CodeBlock({
   lang,
   text,
   preview,
@@ -308,6 +318,7 @@ export function CodeBlock({
   previewWidth,
   action,
   cardRef,
+  compact = false,
 }: {
   lang: string;
   text: string;
@@ -317,6 +328,8 @@ export function CodeBlock({
   previewWidth?: number;
   action?: ReactNode;
   cardRef?: RefObject<HTMLDivElement | null>;
+  /** Inline message card (`max-height: 420px`): defer token spans beyond the initial fold until inner scroll/interaction. */
+  compact?: boolean;
 }) {
   const { t } = useTranslation();
   const formatted = useMemo(() => (isJsonLang(lang) ? formatJson(text) : null), [lang, text]);
@@ -324,6 +337,25 @@ export function CodeBlock({
   const pretty = formatted !== null && !raw;
   const shown = pretty ? formatted : text;
   const lines = useMemo(() => highlightedCode(shown, lang), [shown, lang]);
+  const [fullInline, setFullInline] = useState(false);
+  const capInline = compact && !fullInline && lines.length > INLINE_HIGHLIGHT_LINES;
+  const inlineHead = useMemo(
+    () => (capInline ? lines.slice(0, INLINE_HIGHLIGHT_LINES) : lines),
+    [capInline, lines],
+  );
+  const inlineTail = useMemo(
+    () =>
+      capInline
+        ? `\n${lines
+            .slice(INLINE_HIGHLIGHT_LINES)
+            .map((line) => line.map((tok) => tok.text).join(""))
+            .join("\n")}`
+        : "",
+    [capInline, lines],
+  );
+  const revealFullInline = () => {
+    if (capInline) startTransition(() => setFullInline(true));
+  };
   const label = codeLabel(lang) || t("common.code");
   const [open, setOpen] = useState(false);
   // A phone shows a long line whole: the sheet is too narrow to scroll one sideways and read it.
@@ -386,80 +418,89 @@ export function CodeBlock({
           </span>
         </Button>
       ) : (
-        <pre className="code-card__code" data-wrap={pretty || undefined}>
+        <pre
+          className="code-card__code"
+          data-wrap={pretty || undefined}
+          onScroll={capInline ? revealFullInline : undefined}
+          onWheel={capInline ? revealFullInline : undefined}
+          onPointerDown={capInline ? revealFullInline : undefined}
+        >
           <code>
-            <CodeLines lines={lines} hang={pretty} />
+            <CodeLines lines={inlineHead} hang={pretty} />
+            {inlineTail}
           </code>
         </pre>
       )}
-      <Dialog
-        open={open}
-        onOpenChange={setOpen}
-        title={label}
-        closeLabel={t("common.close")}
-        size={isDiagramModal ? "full" : "lg"}
-        className={cx("code-viewer", isDiagramModal && "code-viewer--diagram")}
-        actions={
-          <>
-            {hasPreview && (
-              <fieldset className="code-viewer__seg" aria-label={t("artifacts.viewToggle", "视图切换")}>
-                <button
-                  type="button"
-                  className={cx("code-viewer__seg-btn", !code && "is-active")}
-                  aria-pressed={!code}
-                  onClick={() => setCode(false)}
-                >
-                  {t("artifacts.kind.diagram")}
-                </button>
-                <button
-                  type="button"
-                  className={cx("code-viewer__seg-btn", code && "is-active")}
-                  aria-pressed={code}
-                  onClick={() => setCode(true)}
-                >
-                  {t("common.code")}
-                </button>
-              </fieldset>
-            )}
-            {!drawing && (
-              <Button variant="ghost" size="sm" aria-pressed={wrap} onClick={() => setWrap((w) => !w)}>
-                {t("common.wrapLines")}
-              </Button>
-            )}
-            {drawing && previewSrc && (
-              <Button variant="ghost" size="sm" icon="download" onClick={downloadSvg}>
-                {t("artifacts.downloadSvg", "下载 SVG")}
-              </Button>
-            )}
-            <CopyCode text={shown} />
-          </>
-        }
-      >
-        <DialogBody className={cx("code-viewer__body", Boolean(drawing && previewSrc) && "code-viewer__body--canvas")}>
-          {drawing ? (
-            previewSrc ? (
-              <DiagramCanvas src={previewSrc} alt={previewAlt ?? label} naturalWidthHint={previewWidth} />
+      {open && (
+        <Dialog
+          open={open}
+          onOpenChange={setOpen}
+          title={label}
+          closeLabel={t("common.close")}
+          size={isDiagramModal ? "full" : "lg"}
+          className={cx("code-viewer", isDiagramModal && "code-viewer--diagram")}
+          actions={
+            <>
+              {hasPreview && (
+                <fieldset className="code-viewer__seg" aria-label={t("artifacts.viewToggle", "视图切换")}>
+                  <button
+                    type="button"
+                    className={cx("code-viewer__seg-btn", !code && "is-active")}
+                    aria-pressed={!code}
+                    onClick={() => setCode(false)}
+                  >
+                    {t("artifacts.kind.diagram")}
+                  </button>
+                  <button
+                    type="button"
+                    className={cx("code-viewer__seg-btn", code && "is-active")}
+                    aria-pressed={code}
+                    onClick={() => setCode(true)}
+                  >
+                    {t("common.code")}
+                  </button>
+                </fieldset>
+              )}
+              {!drawing && (
+                <Button variant="ghost" size="sm" aria-pressed={wrap} onClick={() => setWrap((w) => !w)}>
+                  {t("common.wrapLines")}
+                </Button>
+              )}
+              {drawing && previewSrc && (
+                <Button variant="ghost" size="sm" icon="download" onClick={downloadSvg}>
+                  {t("artifacts.downloadSvg", "下载 SVG")}
+                </Button>
+              )}
+              <CopyCode text={shown} />
+            </>
+          }
+        >
+          <DialogBody className={cx("code-viewer__body", Boolean(drawing && previewSrc) && "code-viewer__body--canvas")}>
+            {drawing ? (
+              previewSrc ? (
+                <DiagramCanvas src={previewSrc} alt={previewAlt ?? label} naturalWidthHint={previewWidth} />
+              ) : (
+                <div className="code-viewer__preview">{drawing}</div>
+              )
             ) : (
-              <div className="code-viewer__preview">{drawing}</div>
-            )
-          ) : (
-            <pre className="code-viewer__code" data-wrap={wrap}>
-              <code>
-                <CodeLines lines={lines} numbered />
-              </code>
-            </pre>
-          )}
-        </DialogBody>
-      </Dialog>
+              <pre className="code-viewer__code" data-wrap={wrap}>
+                <code>
+                  <CodeLines lines={lines} numbered />
+                </code>
+              </pre>
+            )}
+          </DialogBody>
+        </Dialog>
+      )}
     </div>
   );
-}
+});
 
 /**
  * The highlighted lines of a block (`highlightCode`), numbered or not. `hang`: a wrapped line goes on under its own
  * indent (`--hang`, its leading spaces), not at the block's edge.
  */
-export function CodeLines({
+export const CodeLines = memo(function CodeLines({
   lines,
   numbered = false,
   hang = false,
@@ -488,16 +529,17 @@ export function CodeLines({
       {i < lines.length - 1 ? "\n" : null}
     </span>
   ));
-}
+});
 
 /** Copy, then "Copied" with a check for a moment. A Markdown table's card (`TableCard`) copies its cells with it. */
-export function CopyCode({ text }: { text: string }) {
+export function CopyCode({ text, getText }: { text?: string; getText?: () => string }) {
   const { t } = useTranslation();
   const [done, setDone] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const copy = () => {
-    navigator.clipboard.writeText(text).then(
+    const value = getText ? getText() : (text ?? "");
+    navigator.clipboard.writeText(value).then(
       () => {
         setDone(true);
         clearTimeout(timer.current);

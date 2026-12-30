@@ -31,9 +31,9 @@ export function DatePill({ scroller, ref }: { scroller: RefObject<HTMLElement | 
           const top = list ? dayAtTop(list) : null;
           clearTimeout(timer.current);
           // Scrolled up past the first day, onto the conversation's start: it goes at once, never left over a card.
-          if (!top) return setShown(false);
-          setDay(top);
-          setShown(true);
+          if (!top) return setShown((prev) => (prev ? false : prev));
+          setDay((prev) => (prev === top ? prev : top));
+          setShown((prev) => (prev ? prev : true));
           timer.current = setTimeout(() => setShown(false), DATE_PILL_IDLE_MS);
         });
       },

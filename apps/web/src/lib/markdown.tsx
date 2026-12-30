@@ -18,7 +18,7 @@ import { parseFileLink, parseMessageLink } from "@agenteschat/client/lib/message
 import { splitPhones } from "@agenteschat/client/lib/phones";
 import { CLOSE_QUOTE, OPEN_QUOTE, splitQuoted, wholeQuote } from "@agenteschat/client/lib/quoted-words";
 import { BoundedMap, SolidBubble } from "@agenteschat/ui";
-import { type ReactNode, useMemo } from "react";
+import { memo, type ReactNode, useMemo } from "react";
 import { AppLink } from "@/chat/AppLink";
 import { FileRef } from "@/chat/FileRef";
 import { LinkPill, SitePill } from "@/chat/LinkPill";
@@ -397,7 +397,7 @@ const calloutKind = (kind: string) =>
         ? "tip"
         : "note";
 
-export function Markdown({
+export const Markdown = memo(function Markdown({
   source,
   variant = "document",
   mention,
@@ -559,7 +559,7 @@ export function Markdown({
           );
         }
         if (lang === "mermaid" && !excerpt) return <MermaidOrCode key={k} text={b.text} autoDraw={autoDrawDiagrams} />;
-        return <CodeBlock key={k} lang={b.lang} text={b.text} />;
+        return <CodeBlock key={k} lang={b.lang} text={b.text} compact={message} />;
       }
       case "list": {
         const L = b.ordered ? "ol" : "ul";
@@ -639,4 +639,4 @@ export function Markdown({
   ) : (
     <div className={`md${extra}`}>{blocks}</div>
   );
-}
+});
