@@ -42,7 +42,7 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
               "**Bei der Anmeldung öffnen** schaltet sich nach der Einrichtung von selbst ein.",
               "Schalte auf einem Mac die **Automatische Anmeldung** unter **Systemeinstellungen › Benutzer:innen & Gruppen** ein, damit die App nach einem Neustart öffnet. FileVault schaltet die automatische Anmeldung aus.",
               "Schalte auf einem Mac **Nach Stromausfall automatisch starten** unter **Systemeinstellungen › Energie** ein.",
-              "Ein Mac bleibt wach, solange der Server läuft und **Von deinem Handy und deinem Team erreichbar** an ist. Unter Windows und Linux schaltest du den Ruhezustand in den Energieeinstellungen des Systems aus.",
+              "Ein Mac bleibt wach, solange der Server läuft und **Zugriff von anderen Geräten** an ist. Unter Windows und Linux schaltest du den Ruhezustand in den Energieeinstellungen des Systems aus.",
             ],
           },
         ],
@@ -67,7 +67,7 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "reach",
         heading: "Vom Handy und für dein Team",
         blocks: [
-          "**Von deinem Handy und deinem Team erreichbar** bringt agentes.chat in Tailscale, ein privates Netzwerk für deine Geräte: Dein Handy und die Personen, die du einlädst, treten ihm bei, und sonst kann niemand agentes.chat erreichen. Tailscale ist kostenlos: https://tailscale.com/download. Ist es aus, funktioniert agentes.chat nur auf diesem Computer.",
+          "**Zugriff von anderen Geräten** bringt agentes.chat in Tailscale, ein privates Netzwerk für deine Geräte: Dein Handy und die Personen, die du einlädst, treten ihm bei, und sonst kann niemand agentes.chat erreichen. Tailscale ist kostenlos: https://tailscale.com/download. Ist es aus, funktioniert agentes.chat nur auf diesem Computer.",
           "Teilt dieser Computer auf Tailscale schon etwas anderes über Port 443, nimmt agentes.chat Port 8443, und seine Adresse endet auf `:8443`.",
         ],
       },
@@ -75,7 +75,7 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "password",
         heading: "Anmelden auf anderen Geräten",
         blocks: [
-          "Der Inhaber startet ohne Passwort: Die App meldet dich auf diesem Computer an. Um dich im Browser eines anderen Computers anzumelden, leg unter **Einstellungen\u00a0›\u00a0Dein Konto** eins an. Bis dahin weist **Einstellungen\u00a0›\u00a0Dieser Computer\u00a0›\u00a0Server auf diesem Computer** darauf hin, und **Passwort anlegen** öffnet diese Seite. Die Handy-App verbindet sich, wenn du den QR-Code unter **Auf deinem Handy** in **Einstellungen\u00a0›\u00a0Dieser Computer\u00a0›\u00a0Server auf diesem Computer** scannst. Dafür muss **Von deinem Handy und deinem Team erreichbar** an sein.",
+          "Der Inhaber startet ohne Passwort: Die App meldet dich auf diesem Computer an. Um dich im Browser eines anderen Computers anzumelden, leg unter **Einstellungen\u00a0›\u00a0Dein Konto** eins an. Bis dahin weist **Einstellungen\u00a0›\u00a0Dieser Computer\u00a0›\u00a0Server auf diesem Computer** darauf hin, und **Passwort anlegen** öffnet diese Seite. Die Handy-App verbindet sich, wenn du den QR-Code unter **Auf deinem Handy** in **Einstellungen\u00a0›\u00a0Dieser Computer\u00a0›\u00a0Server auf diesem Computer** scannst. Dafür muss **Zugriff von anderen Geräten** an sein.",
           "Löscht der Inhaber sein Konto unter **Einstellungen\u00a0›\u00a0Dein Konto**, ist es 7 Tage später endgültig weg, und die Workspaces, in denen nur er war, verschwinden mit ihm. Bis dahin meldest du dich an und drückst **Konto wiederherstellen**, um es zurückzuholen. Ist es weg und kein Konto mehr übrig, öffnet die App ihr Willkommensfenster, um einen neuen Inhaber anzulegen. Haben andere noch ein Konto, meldet sich jeder mit seiner eigenen E-Mail an.",
         ],
       },
@@ -413,7 +413,7 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
               "Nutzung, Kosten und Aktivitätsverlauf",
             ],
           },
-          "Um die Datei zu nutzen, öffne im anderen Workspace **Einstellungen\u00a0›\u00a0Import und Export** und zieh die .zip hinein. So kommt alles mit außer dem Wiki und den Dateien, die in der .zip bleiben. Die Datei der Handy-App ist eine .json, ohne Wiki und ohne Dateien.",
+          "Um die Datei zu nutzen, öffne im anderen Workspace **Einstellungen\u00a0›\u00a0Import und Export** und zieh die .zip hinein. So kommt alles mit außer dem Wiki und den Dateien, die in der .zip bleiben.",
         ],
       },
     ],
@@ -484,7 +484,7 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Einmal oder immer",
         blocks: [
           "Eine Freigabe gilt für genau eine Aktion, mit ihren Werten. Ändert der Agent irgendetwas, fragt er erneut.",
-          "**Immer freigeben** lässt den Agenten diese Art von Aktion ab jetzt mit beliebigen Werten tun, ohne zu fragen. Bei der Anfrage einer Routine macht **Immer in dieser Routine** dasselbe nur für diese Routine. **Immer freigeben** steht im Menü **⋯** der Anfrage, nicht auf der Karte selbst. Es gibt es nur, solange der Agent auf der Stufe **Nur Riskantes** steht, auch für Merge und Deploy, aber nie für Sendungen aus einem Postfach (darüber entscheidet dessen Inhaber), für Anfragen, die der Agent bewusst an jemanden stellt, oder wenn etwas von außen den Lauf gestartet hat, etwa der Webhook einer Routine. **Immer in dieser Routine** gibt es nicht für Merge, Deploy, Rollback und Ähnliches. Rückgängig machen kannst du es unter **Apps** auf der Seite des Agenten oder in den Einstellungen der Routine.",
+          "**Immer freigeben** lässt den Agenten diese Art von Aktion ab jetzt mit beliebigen Werten tun, ohne zu fragen. Bei der Anfrage einer Routine macht **Immer in dieser Routine** dasselbe nur für diese Routine. **Immer freigeben** steht im Menü **⋯** der Anfrage, nicht auf der Karte selbst. Es gibt es nur, solange der Agent auf der Stufe **Nur Riskantes** steht, auch für Merge und Deploy, aber nie für Sendungen aus einem Postfach (darüber entscheidet dessen Inhaber), für Anfragen, die der Agent bewusst an jemanden stellt, oder wenn etwas von außen den Lauf gestartet hat, etwa der Webhook einer Routine. **Immer in dieser Routine** gibt es nicht für Merge, Deploy, Rollback und Ähnliches. Rückgängig machen kannst du es unter **Apps** auf der Seite des Agenten, bei **Erledigt ohne Nachfrage**, oder in den Einstellungen der Routine.",
         ],
       },
       {

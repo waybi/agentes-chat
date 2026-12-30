@@ -8,6 +8,7 @@ import {
   isNotNull,
   isNull,
   like,
+  lt,
   notInArray,
   or,
   schema,
@@ -532,7 +533,7 @@ export async function checkAgentDraft(
   const { db } = deps;
   const { orgId } = at;
   const name = str(input.name);
-  if (!name || name.length > 80) throw new ValidationError("Give it a name of up to 80 characters.");
+  if (!name || name.length > 80) throw new ValidationError("Give the agent a name of up to 80 characters.");
   const handle = str(input.handle).replace(/^@/, "").toLowerCase();
   if (!HANDLE_PATTERN.test(handle)) {
     throw new ValidationError("The handle must be 2–32 characters: lower-case letters, digits, - or _.");
@@ -543,7 +544,7 @@ export async function checkAgentDraft(
   const role = str(input.role);
   const instructions = str(input.instructions);
   if (!instructions || instructions.length > 50_000) {
-    throw new ValidationError("Say what it does in `instructions` (up to 50,000 characters).");
+    throw new ValidationError("Say what the agent does in `instructions` (up to 50,000 characters).");
   }
   const appearance = input.look && typeof input.look === "object" ? validateAppearance(input.look) : null;
 
@@ -1074,7 +1075,7 @@ export async function createProposedRoutine(deps: ProposedAgentDeps, userId: str
       .returning({ id: messages.id });
   const MAKING = "making";
   if ((await hold(null, MAKING)).length === 0) {
-    throw new ConflictError("Its routine was already created", "agent_proposal.routine_made");
+    throw new ConflictError("The agent's routine was already created", "agent_proposal.routine_made");
   }
   let routineId: string;
   try {
@@ -1412,7 +1413,7 @@ export async function supersedeOlderProposals(deps: AgentProposalDeps, newer: Me
         eq(messages.orgId, newer.orgId),
         eq(messages.channelId, newer.channelId),
         eq(messages.authorAgentId, newer.authorAgentId),
-        sql`${messages.id} <> ${newer.id}`,
+        lt(messages.id, newer.id),
         sql`${messages.meta}->'actionCard'->>'kind' = 'agent_proposal'`,
         sql`${messages.meta}->'actionCard'->>'state' = 'pending'`,
         sql`${messages.meta}->'actionCard'->'params'->'draft'->>'handle' = ${handle}`,

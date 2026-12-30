@@ -590,7 +590,8 @@ p {
 /* A column that scrolls on its own (the sidebar's list, the work area, a split's columns, the board's columns, the side
    panels, the wiki's and the calendar's) shows its thumb only while the pointer is on it or the keyboard moves through
    it. The scrollbar is still drawn, clear, so nothing moves when it shows. Through the token: Chrome repaints a
-   scrollbar when its element's style changes, never for a `:hover` that only its pseudo-elements read. */
+   scrollbar when its element's style changes, never for a `:hover` that only its pseudo-elements read. The keyboard is
+   `:focus-within`, never `:has(:focus-visible)`: WebKit looks through the whole page for that one at every key typed. */
 :is(
   .sidebar__scroll,
   .shell__main:not(.shell__main--chat),
@@ -604,7 +605,7 @@ p {
   .cal-list,
   .cal-week__scroll,
   .onb
-):not(:hover, :has(:focus-visible)) {
+):not(:hover, :where(html:not([data-pointer])) :focus-within) {
   --scroll-thumb: transparent;
 }
 /* What scrolls inside such a column shows its thumb with the column's (the kit names its own parts and every `pre` and
@@ -623,7 +624,7 @@ p {
     .cal-list,
     .cal-week__scroll,
     .onb
-  ):not(:hover, :has(:focus-visible)) {
+  ):not(:hover, :where(html:not([data-pointer])) :focus-within) {
     container-name: scroll-column;
   }
   @container scroll-column style(--scroll-thumb: transparent) {
@@ -674,7 +675,7 @@ p {
         .cal-list,
         .cal-week__scroll,
         .onb
-      ):not(:hover, :has(:focus-visible))::-webkit-scrollbar-thumb {
+      ):not(:hover, :where(html:not([data-pointer])) :focus-within)::-webkit-scrollbar-thumb {
       background-color: transparent;
     }
     /* The second rule draws nothing. WebKit leaves a thumb as it was when the first is all that changed for it, and looks
@@ -724,7 +725,7 @@ p {
           .cal-list,
           .cal-week__scroll,
           .onb
-        ):not(:hover, :has(:focus-visible))
+        ):not(:hover, :where(html:not([data-pointer])) :focus-within)
         &::-webkit-scrollbar-thumb {
         background-color: transparent;
       }
@@ -741,7 +742,7 @@ p {
           .cal-list,
           .cal-week__scroll,
           .onb
-        ):is(:hover, :has(:focus-visible))
+        ):is(:hover, :where(html:not([data-pointer])) :focus-within)
         & {
         --column-lit: 1;
       }
@@ -812,13 +813,12 @@ p {
   line-height: var(--sidebar-name-line);
 }
 .sidebar__org-name {
-  font-weight: 600;
-  line-height: 18px;
+  font-weight: 700;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--text-base);
-  letter-spacing: 0;
+  letter-spacing: -0.015em;
 }
 .sidebar__org-meta {
   font-size: var(--text-xs);
@@ -837,7 +837,7 @@ p {
   align-items: center;
   flex: none;
   gap: 4px;
-  font-size: var(--text-fine);
+  font-size: var(--text-xs);
   line-height: 16px;
   color: var(--ink-muted);
 }
@@ -1559,6 +1559,7 @@ html:not([data-pointer]) .member-row--add:focus-visible {
 .scope-row__text {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
 }
@@ -1645,7 +1646,6 @@ html:not([data-pointer]) .member-row--add:focus-visible {
 }
 /* How often it was used, at the foot's end: beside where it came from when both fit, else under it at the end. */
 .memory-item__used {
-  margin-left: auto;
   font-size: var(--text-sm);
   color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
@@ -1704,18 +1704,20 @@ html:not([data-pointer]) .member-row--add:focus-visible {
 }
 
 /* Unread: a bold label and the row's number. Red only for what calls on me (a mention of me in a channel, a DM's
-   unread), Discord's red pill; a channel's other unread messages in a neutral one. */
+   unread), Discord's red pill; a channel's other unread messages, and what waits in the inbox and in Threads, in the
+   ink's own. */
 .sidebar__item[data-unread="true"] .sidebar__item-label {
   font-weight: 600;
 }
 /* A count pill (`.ac-count`, which centres the number) in red; proportional digits, so a lone "1" isn't set in a
    "0"'s width off to one side. */
 .sidebar__unread {
-  /* The kit's counter badge at the sidebar's size (the red unread mark): 17px high, 10.5px figures. */
-  --count-h: 17px;
-  --count-fs: var(--text-2xs);
-  background: var(--red);
-  color: #fff;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  background: var(--danger);
+  color: var(--raised);
+  font-size: var(--text-xs);
   font-weight: 700;
   font-variant-numeric: normal;
 }
@@ -1730,9 +1732,10 @@ html:not([data-pointer]) .member-row--add:focus-visible {
   font-weight: 700;
   font-variant-numeric: normal;
 }
-.sidebar__unread--quiet {
-  background: color-mix(in srgb, var(--ink) 14%, transparent);
-  color: var(--ink);
+.sidebar__unread--quiet,
+.sidebar__waiting {
+  background: var(--ink);
+  color: var(--side);
 }
 
 /* ── Artifacts: chat card, viewer, Drive ─────────────────────────────────── */
@@ -1973,35 +1976,6 @@ html:not([data-pointer]) .member-row--add:focus-visible {
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: #fff;
-}
-/* A page looked at on its own: the stage under its note takes the dialog's height, and the zoom lays the page out in
-   the smaller box it is drawn in (as a browser's own zoom does), so its text stays crisp at every level. */
-.artifact-page {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  flex: 1 1 auto;
-  min-height: 0;
-}
-.artifact-page__stage {
-  position: relative;
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-}
-.artifact-page__frame {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: calc(100% / var(--artifact-page-zoom, 1));
-  height: calc(100% / var(--artifact-page-zoom, 1));
-  min-height: 0;
-  border: 0;
-  border-radius: 0;
-  transform: scale(var(--artifact-page-zoom, 1));
-  transform-origin: 0 0;
 }
 
 /* What an old table is, and its live copy ("Editar como planilha"), on one line over the table. */
@@ -2524,7 +2498,7 @@ html:not([data-pointer]) .table-card__more:focus-visible {
   margin: 0;
   font-family: var(--font-mono);
   font-variant-ligatures: none;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   line-height: 20px;
   color: var(--ink2);
   tab-size: 2;
@@ -2547,43 +2521,9 @@ html:not([data-pointer]) .table-card__more:focus-visible {
 /* A block drawn in place of its code (a ```mermaid diagram), centered: shrunk to fit its box but never below 60% of
    its own size (`--w`), so its labels stay readable; a wider or taller one scrolls inside the card, as code does. */
 .code-card__preview {
-  appearance: none;
-  display: block;
-  width: 100%;
-  position: relative;
-  margin: 0;
   padding: 2px 12px 14px;
   overflow-x: auto;
   max-height: 420px;
-}
-.code-card__preview--clickable {
-  cursor: zoom-in;
-}
-.code-card__preview-hint {
-  position: sticky;
-  right: 12px;
-  bottom: 8px;
-  float: right;
-  margin-top: -28px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--ink) 82%, transparent);
-  color: var(--raised);
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 16px;
-  letter-spacing: 0.01em;
-  pointer-events: none;
-  opacity: 0;
-  transform: translateY(2px);
-  transition:
-    opacity 0.16s ease,
-    transform 0.16s ease;
-}
-.code-card__preview--clickable:hover .code-card__preview-hint,
-.code-card__preview--clickable:focus-visible .code-card__preview-hint {
-  opacity: 1;
-  transform: translateY(0);
 }
 .code-card__preview img,
 .code-viewer__preview img {
@@ -2647,171 +2587,12 @@ html:not([data-pointer]) .table-card__more:focus-visible {
 .code-viewer {
   max-height: min(720px, calc(100dvh - 48px));
 }
-.code-viewer--diagram {
-  max-height: none;
-}
 .code-viewer .ac-dialog__head {
   border-bottom: 1px solid var(--line);
 }
 .code-viewer__body.ac-dialog__body {
   flex: 1 1 auto;
   padding: 12px 0 var(--dialog-pad);
-}
-.code-viewer__body--canvas.ac-dialog__body {
-  padding: 0;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-}
-.code-viewer__seg {
-  display: inline-flex;
-  align-items: center;
-  margin: 0;
-  padding: 2px;
-  border: 0;
-  min-width: 0;
-  border-radius: 8px;
-  background: var(--surface-sunken);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-.code-viewer__seg-btn {
-  appearance: none;
-  border: 0;
-  background: transparent;
-  color: var(--ink-muted);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 22px;
-  padding: 0 10px;
-  border-radius: 6px;
-  cursor: pointer;
-  transition:
-    background-color 0.14s ease,
-    color 0.14s ease;
-}
-.code-viewer__seg-btn.is-active {
-  background: var(--raised);
-  color: var(--ink);
-  font-weight: 600;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
-}
-.diagram-canvas {
-  position: relative;
-  flex: 1 1 auto;
-  width: 100%;
-  height: 100%;
-  min-height: 320px;
-  overflow: hidden;
-  background-color: var(--surface-sunken);
-  background-image: radial-gradient(circle, color-mix(in srgb, var(--ink) 12%, transparent) 1px, transparent 1px);
-  background-size: 18px 18px;
-}
-.diagram-canvas__stage {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  cursor: grab;
-  touch-action: none;
-  user-select: none;
-}
-.diagram-canvas__stage--dragging {
-  cursor: grabbing;
-}
-.diagram-canvas__img {
-  position: absolute;
-  top: 0;
-  left: 0;
-  max-width: none;
-  transform-origin: 0 0;
-  pointer-events: none;
-  user-select: none;
-  transition: opacity 0.12s ease;
-}
-.diagram-canvas__hint {
-  position: absolute;
-  left: 16px;
-  bottom: 16px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--raised) 92%, transparent);
-  backdrop-filter: blur(8px);
-  box-shadow:
-    0 2px 8px rgba(0, 0, 0, 0.08),
-    inset 0 0 0 1px var(--line);
-  color: var(--ink-muted);
-  font-size: 11.5px;
-  line-height: 16px;
-  pointer-events: none;
-  user-select: none;
-}
-.diagram-canvas__controls {
-  position: absolute;
-  right: 16px;
-  bottom: 16px;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 4px 6px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--raised) 94%, transparent);
-  backdrop-filter: blur(8px);
-  box-shadow:
-    0 2px 10px rgba(0, 0, 0, 0.1),
-    inset 0 0 0 1px var(--line);
-  user-select: none;
-}
-.diagram-canvas__ctrl {
-  appearance: none;
-  border: 0;
-  background: transparent;
-  color: var(--ink2);
-  min-width: 26px;
-  height: 26px;
-  padding: 0 6px;
-  border-radius: 999px;
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 1;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition:
-    background-color 0.12s ease,
-    color 0.12s ease;
-}
-.diagram-canvas__ctrl:hover {
-  background: var(--plate-soft);
-  color: var(--ink);
-}
-.diagram-canvas__ctrl--label {
-  font-size: 11.5px;
-  padding: 0 8px;
-}
-.diagram-canvas__ctrl.is-active {
-  background: color-mix(in srgb, var(--agent) 14%, transparent);
-  color: var(--agent);
-  font-weight: 600;
-}
-.diagram-canvas__pct {
-  min-width: 42px;
-  text-align: center;
-  font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 500;
-  color: var(--ink2);
-}
-.diagram-canvas__sep {
-  width: 1px;
-  height: 14px;
-  margin: 0 2px;
-  background: var(--line);
-}
-@media (max-width: 640px) {
-  .diagram-canvas__hint {
-    display: none;
-  }
 }
 .code-viewer__code {
   font-size: var(--text-sm);
@@ -3953,30 +3734,16 @@ html:not([data-pointer]) .channel-ref:focus-visible {
 }
 /* A file's pill (FilePill: a file's link or its id) and what else an id names (IdRef: a task, the pill while it loads):
    laid out as a known service's pill (.link-pill below), its words wrapping like the ones around it and its icon in the
-   padding, never ending a line alone. */
+   padding (`.ac-pillmark`). */
 .id-ref,
 .file-ref {
   position: relative;
   padding-left: calc(1em + 9px);
   overflow-wrap: break-word;
 }
-.id-ref > .ac-icon,
-.file-ref > .ac-icon,
-.account-ref > .ac-brand {
-  position: absolute;
-  top: 0.27em;
-  left: 3px;
-  width: 1em;
-  height: 1em;
-}
-.account-ref > .ac-brand svg {
-  width: 100%;
-  height: 100%;
-}
 /* A known service's address (LinkPill): the #channel pill, led by the service's logo. Its words wrap like the ones around
    it, so a long repository or title never pushes past a narrow bubble; `break-word`, not `anywhere`, which would let a
-   table squeeze the column to a letter per line. The logo sits in the padding, not in the text: a picture in the text
-   could end a line alone, its words on the next. */
+   table squeeze the column to a letter per line. The logo sits in the padding (`.ac-pillmark`). */
 .link-pill {
   position: relative;
   /* Its mark 3 in from the pill's edge and 6 before the words: closer, the mark read as part of the first word. */
@@ -3984,18 +3751,12 @@ html:not([data-pointer]) .channel-ref:focus-visible {
   overflow-wrap: break-word;
 }
 .link-pill__mark {
-  position: absolute;
-  top: 0.27em;
-  left: 3px;
-  width: 1em;
-  height: 1em;
   background: var(--connector-color, var(--ink));
   -webkit-mask: var(--connector-icon) center / contain no-repeat;
   mask: var(--connector-icon) center / contain no-repeat;
 }
-/* A deep brand color (Jira's blue) sinks into a dark plate. */
-[data-theme="dark"] .link-pill__mark {
-  background: color-mix(in srgb, var(--connector-color, var(--ink)) 75%, var(--ink));
+[data-theme="dark"] :is(.link-pill__mark, .connector-icon__mark) {
+  background: var(--connector-color-dark, var(--ink));
 }
 /* Any other site's address (SitePill): its icon (a globe without one) where a service's logo stands, and the words' own
    weight (an address, not a name). */
@@ -4003,11 +3764,6 @@ html:not([data-pointer]) .channel-ref:focus-visible {
   font-weight: inherit;
 }
 .link-pill__globe {
-  position: absolute;
-  top: 0.27em;
-  left: 3px;
-  width: 1em;
-  height: 1em;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -4022,31 +3778,34 @@ html:not([data-pointer]) .channel-ref:focus-visible {
   white-space: nowrap;
 }
 .link-pill__ref .ac-icon {
-  display: inline-block;
-  width: 1em;
-  height: 1em;
   margin-right: 1px;
-  vertical-align: -0.17em;
   color: var(--ink-muted);
 }
-/* The cards of a message's links (LinkPreviews, ADR 0278): a card's face and edge, narrower than a message's other cards
-   (a page's title and two lines read in 480px; wider, the picture drifts away from them), the page's site with its
-   icon, its title, two lines of what it is, and its picture square at the end. The whole card is the link. */
+/* The cards of a message's links (LinkPreviews, ADR 0278): the page's site with its icon, its title, two lines of what
+   it is, and its picture at the end. The whole card is the link. */
 .link-previews {
   display: flex;
   flex-direction: column;
   gap: var(--msg-card-gap);
+  max-width: 100%;
+}
+/* One width whatever it says: under my own message its box is only as wide as what it holds, and a card as wide as its
+   box (a link, a vote) would shrink to its words. */
+.link-previews > .link-preview,
+.artifact-cards > .live-block {
+  width: var(--msgcard-w);
 }
 .link-preview {
   display: flex;
   align-items: flex-start;
   gap: var(--space-3);
-  padding: var(--space-3);
+  padding: var(--msg-card-pad);
   color: var(--ink);
   text-decoration: none;
 }
+/* The card has no border to light: a wash over its face, whatever the look gives it, as a file's row has. */
 .link-preview:hover {
-  border-color: var(--line2);
+  background-image: linear-gradient(var(--plate-soft), var(--plate-soft));
 }
 html:not([data-pointer]) .link-preview:focus-visible {
   outline: none;
@@ -4081,18 +3840,35 @@ html:not([data-pointer]) .link-preview:focus-visible {
   overflow-wrap: anywhere;
 }
 .link-preview__title {
+  -webkit-line-clamp: 3;
   font-weight: 600;
 }
 .link-preview__text {
   color: var(--ink-muted);
 }
+/* The shape pages draw their picture in (1200 by 630), kept from before it loads so the words never move. Most carry
+   words, which a square cut through. */
 .link-preview__thumb {
+  --thumb-shape: 1.91;
   flex: none;
-  width: 64px;
-  height: 64px;
+  display: flex;
+  justify-content: flex-end;
+  width: min(112px, 28%);
+  aspect-ratio: var(--thumb-shape);
+}
+/* As wide as it is drawn, from a square to the whole shape: a logo or a tall clip leaves no bands. Its line keeps a
+   white picture's edge on a white card. */
+.link-preview__thumb > img {
+  box-sizing: border-box;
+  height: 100%;
+  min-width: calc(100% / var(--thumb-shape));
+  max-width: 100%;
+  aspect-ratio: auto var(--thumb-shape);
   border-radius: var(--radius-sm);
   object-fit: cover;
   background: var(--surface-sunken);
+  outline: 1px solid var(--line);
+  outline-offset: -1px;
 }
 /* A long text an agent wrote, folded on a page (FoldedBody): the air between its blocks follows its smaller type. */
 .folded-body .md--message > :where(:not(:first-child)) {
@@ -4395,10 +4171,9 @@ html:not([data-pointer]) .link-preview:focus-visible {
   gap: var(--space-2);
   flex: 1;
   min-width: 0;
-  min-height: 0;
-  padding: var(--space-1) var(--space-2);
+  padding: 4px;
   border: 0;
-  border-radius: var(--radius-item);
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--ink);
   font: inherit;
@@ -4481,6 +4256,11 @@ html:not([data-pointer]) .sidebar__org-button:focus-visible {
   flex-direction: column;
   gap: var(--space-4);
 }
+.settings__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
 .settings__nav ul {
   list-style: none;
   margin: 0;
@@ -4519,22 +4299,14 @@ html:not([data-pointer]) .sidebar__org-button:focus-visible {
 .settings__link > .ac-icon {
   color: var(--ink-muted);
 }
-/* A personal workspace's Advanced row (ADR 0159) is a button that shows the other sections: a row like its links, none
-   of the browser's button look. */
+/* This {{device}}'s rows and a group's header are buttons, as wide as the links. */
 button.settings__link {
   width: 100%;
-  margin: 0;
-  border: 0;
-  background: none;
-  font-family: inherit;
-  line-height: inherit;
-  text-align: left;
-  cursor: pointer;
 }
 /* Hover is a tint; the current page is a raised key (never the same look), as the agent page's current tab: its edge
    and shadow show it in light too, where a raised face is white on the white page. */
-.settings__link:hover {
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
+.settings__link:where(:not([aria-disabled="true"])):hover {
+  background: color-mix(in srgb, var(--ink) calc(5% + var(--tint-lift)), transparent);
   color: var(--ink);
 }
 .settings__link[aria-current="page"] {
@@ -4603,11 +4375,6 @@ html:not([data-pointer]) .settings__link:focus-visible {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-}
-/* A part standing on another section's page (Plan and billing under AI and usage) is as far from that section as its
-   groups are from each other: on its last list's edge it read as one of that list's. */
-.settings__part {
-  margin-top: var(--space-2);
 }
 /* A workspace being deleted: the section's controls greyed out at once (ADR 0088 §7), laid out as without it. */
 .settings__frozen {
@@ -4691,6 +4458,18 @@ html:not([data-pointer]) .settings__link:focus-visible {
   text-underline-offset: 3px;
 }
 
+/* The server's ID, whole, and its Copy: under it where the row has no room for both. A press on it selects it all. */
+.about-server-id {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.about-server-id__value {
+  -webkit-user-select: all;
+  user-select: all;
+}
+
 /* Settings › About's update: each way to update (Docker, without it), its name 4 above its command, 16 between. */
 .about-update {
   display: flex;
@@ -4756,6 +4535,10 @@ html:not([data-pointer]) .settings__link:focus-visible {
   }
   .settings__groups::-webkit-scrollbar {
     display: none;
+  }
+  /* An open group's rows go on in its header's line. */
+  .settings__group {
+    flex-direction: row;
   }
   .settings__nav ul {
     flex-direction: row;
@@ -5244,11 +5027,11 @@ html:not([data-pointer]) .settings__link:focus-visible {
 .cflow-routine[data-off] .cflow-routine__words b {
   color: var(--ink-muted);
 }
-/* Loading: the sentence's line and the two selects as their shapes, at their size. */
+/* Loading: the sentence's two lines and the two selects as their shapes, at their size. */
 .cflow-routine__wait {
-  display: flex;
+  display: grid;
   align-items: center;
-  height: 20px;
+  height: 36px;
 }
 .cflow-routine__select {
   height: var(--control-h-sm);
@@ -5784,8 +5567,7 @@ html:not([data-pointer]) .tr-subj__h:focus-visible {
     contain: layout;
   }
 }
-/* The pill over the top, taking no space (no jump): "Carregando mensagens anteriores…" while a page is read, and
-   what the last failed ask said with its "Tentar de novo" once the first screen gave up asking. */
+/* "Carregando mensagens anteriores…": floats over the top, takes no space (no jump). */
 .channel__older {
   position: relative;
   height: 0;
@@ -5939,45 +5721,47 @@ html:not([data-pointer]) .tr-subj__h:focus-visible {
 .sidebar__item[data-status="active"] > .sidebar__item-meta {
   color: var(--ink2);
 }
-/* Channels: uniform soft-blue # tile, crisp dark ink when read, white raised card when active, bold + red count when unread, dimmed only when muted. */
+/* Channels, Discord's way: read ones rest gray, unread ones are full ink and bold with a pill at the sidebar's edge
+   (in the list's side padding), the open one full ink on its plate. A muted channel never looks unread. */
 .sidebar__item[data-kind="channel"] {
   position: relative;
 }
 .sidebar__item[data-kind="channel"] .sidebar__item-label {
-  color: var(--ink2);
-  font-weight: 450;
+  color: var(--muted);
+  font-weight: 500;
 }
-.sidebar .sidebar__item[data-kind="channel"] > .sidebar__channel-icon {
-  box-sizing: border-box;
-  width: 20px;
-  height: 20px;
-  padding: 3px;
-  border-radius: 6px;
-  background: var(--accent-soft);
-  color: var(--accent);
+.sidebar__item[data-kind="channel"] > .sidebar__channel-icon {
+  opacity: 0.8;
+}
+.sidebar .sidebar__item[data-kind="channel"]:is([data-unread="true"], [data-status="active"]) > .sidebar__channel-icon {
+  color: var(--ink2);
   opacity: 1;
 }
 .sidebar__item[data-kind="channel"][data-unread="true"] .sidebar__item-label {
   color: var(--ink);
   font-weight: 650;
 }
-.sidebar__item[data-kind="channel"][data-status="active"],
-.sidebar__item[data-kind="channel"][data-status="active"]:hover {
-  background: var(--raised);
-  box-shadow:
-    0 0 0 1px var(--line),
-    0 1px 2px rgba(0, 0, 0, 0.04);
-}
-[data-theme="dark"] .sidebar__item[data-kind="channel"][data-status="active"],
-[data-theme="dark"] .sidebar__item[data-kind="channel"][data-status="active"]:hover {
-  box-shadow: 0 0 0 1px var(--line);
-}
 .sidebar__item[data-kind="channel"][data-status="active"] .sidebar__item-label {
   color: var(--ink);
   font-weight: 600;
 }
+/* The unread pill stands whole inside the sidebar, 4 in from its edge: flush with the edge it was cut in half by the
+   window, and the phone's drawer drew its frame through it. A mark over the row, not its hover plate under it. */
+.sidebar__item[data-kind="channel"][data-unread="true"]::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  left: -8px;
+  top: 50%;
+  width: 4px;
+  height: 8px;
+  margin-top: -4px;
+  border-radius: 2px;
+  background: var(--ink);
+  pointer-events: none;
+}
 .sidebar__item[data-kind="channel"][data-muted="true"]:not([data-status="active"]) {
-  opacity: 0.48;
+  opacity: 0.6;
 }
 /* The open channel's own buttons (add people, settings) stay in sight on it, like Discord's. */
 .sidebar__row:has(> [data-status="active"]) > .sidebar__row-acts {
@@ -6803,8 +6587,8 @@ html:not([data-pointer]) .composer-reply__close:focus-visible {
   font-weight: 600;
   color: var(--ink2);
 }
-/* A line about a message where a reply's card goes (`.ac-msg__reply`): part of a file, a missed call's words; the message
-   a dialog forwards; and what stands for a deleted one in its card. */
+/* A line about a message where a reply's card goes (`.ac-msg__reply`): part of a file, the page it was sent beside, a
+   missed call's words; the message a dialog forwards; and what stands for a deleted one in its card. */
 .msg-quote {
   display: flex;
   align-items: center;
@@ -6819,6 +6603,7 @@ html:not([data-pointer]) .composer-reply__close:focus-visible {
   line-height: 18px;
   color: var(--muted);
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
 }
 .msg-quote:hover {
@@ -7468,12 +7253,11 @@ p.run-canceled {
   padding: 0 20px 12px;
   margin-top: -8px;
 }
-/* "✓ Salvo" (SavedNote) beside the dialog's title: no taller than its own words, so the title's line keeps its height
-   (and a page's way back its place beside it) when it shows. */
+/* "✓ Salvo" (SavedNote) beside the dialog's title: as tall as the title's line and hung from its top, so the line keeps
+   its height (and a page's way back its place beside it) when it shows. */
 .channel-topic__saved {
   margin-left: 10px;
-  vertical-align: 2px;
-  line-height: 1;
+  vertical-align: top;
 }
 @media (max-width: 640px) {
   .channel-topic {
@@ -7490,12 +7274,6 @@ p.run-canceled {
   align-items: flex-start;
   gap: var(--space-2);
   min-width: 0;
-}
-/* The page viewer's zoom on its bar: −, the level (a press puts it back at 100%), +. The level keeps its width so the
-   buttons never move under the pointer as the digits change. */
-.artifact-zoom__level {
-  min-width: 52px;
-  justify-content: center;
 }
 .artifact-sheet__face {
   flex: none;
@@ -10196,6 +9974,30 @@ html:not([data-pointer]) .newag__addrow:focus-visible {
   font-size: var(--text-xs);
   font-weight: 650;
 }
+.agp-addacct__step[data-state="done"] > i {
+  background: color-mix(in srgb, var(--ok) 12%, transparent);
+  color: var(--ok);
+}
+.agp-addacct__step[data-state="next"] > i {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--line2);
+  color: var(--ink-muted);
+}
+.agp-addacct__step[data-state="next"] b {
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+.agp-addacct__step[data-state="done"] b {
+  color: var(--ink2);
+  font-weight: 500;
+}
+.agp-addacct__open {
+  align-self: flex-start;
+}
+/* A setting drawn under a step's words: apart from them as the step's button is from it. */
+.agp-addacct__text > .dv-setting {
+  margin-block-start: var(--space-1);
+}
 .agp-addacct__text {
   flex: 1;
   min-width: 0;
@@ -10226,18 +10028,6 @@ html:not([data-pointer]) .newag__addrow:focus-visible {
 .agp-addacct__paste .ac-input-affix {
   flex: 1 1 100%;
   min-width: 0;
-}
-/* Pi: the one provider its CLI signs in to (ADR 0269), picked before the sign-in starts. */
-.agp-addacct__provider {
-  align-self: flex-start;
-  max-width: 100%;
-  margin: 4px 0;
-  padding: 6px 8px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-  color: inherit;
-  font: inherit;
 }
 /* "Outro provedor": its models under the field that adds them, each with a way to remove it, prices under its name. */
 .endpoint-models {
@@ -11027,7 +10817,7 @@ html:not([data-pointer]) .agp-chipbtn:focus-visible {
   gap: 5px;
   min-width: 0;
 }
-.agp-run__t b {
+.agp-run__t > b {
   font-size: var(--text-md);
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -11562,7 +11352,7 @@ button.agp-roletag {
   cursor: pointer;
 }
 button.agp-roletag:hover {
-  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  background: color-mix(in srgb, var(--ink) calc(10% + var(--tint-lift)), transparent);
 }
 html:not([data-pointer]) button.agp-roletag:focus-visible {
   outline: none;
@@ -11780,21 +11570,18 @@ html:not([data-pointer]) button.agp-roletag:focus-visible .agp-roletag__pen {
 .sidebar:not([data-rail="true"]) :is(.sidebar__group, .sidebar__section-body) {
   gap: 1px;
 }
-/* Rows: the prototype's own, 4px over and under an 18px line of 13px text; 14px muted icons 4 from the plate's
-   edges, faces 24 with 4 around them. */
+/* Rows: 32px, 14px text; 16px muted icons 8 from the plate's every edge, faces 32 with 8 around them too (48 rows). */
 .sidebar:not([data-rail="true"]) .sidebar__item {
-  --item-r: var(--radius-row);
-  min-height: 0;
-  padding: var(--space-1) var(--space-2);
-  gap: var(--space-2);
+  --item-r: var(--control-r-sm);
+  min-height: 32px;
+  padding: 0 8px;
+  gap: 8px;
   font-size: var(--text-md);
-  line-height: 18px;
 }
 .sidebar:not([data-rail="true"]) .sidebar__item > .ac-icon {
-  width: 14px;
-  height: 14px;
-  margin: 0 var(--space-1);
-  color: var(--muted);
+  width: 16px;
+  height: 16px;
+  color: var(--ink-muted);
 }
 /* A channel's "#" is no louder than a category's chevron: their size, their faint ink, centred in the icons' place,
    so its name starts where every name does, in a category or not. */
@@ -11804,10 +11591,10 @@ html:not([data-pointer]) button.agp-roletag:focus-visible .agp-roletag__pen {
   margin: 0 1px;
   color: var(--faint);
 }
-/* Faces: the list's own size (`--sidebar-agent-face`); the rail's own rule below keeps the rail's. */
+/* Faces on the rail. */
 .sidebar__item > .ac-avatar--sm {
-  width: var(--sidebar-agent-face);
-  height: var(--sidebar-agent-face);
+  width: var(--sidebar-rail-face);
+  height: var(--sidebar-rail-face);
   font-size: var(--text-xs);
 }
 /*
@@ -11816,12 +11603,12 @@ html:not([data-pointer]) button.agp-roletag:focus-visible .agp-roletag__pen {
  * it, what ends the row on its middle.
  */
 .sidebar:not([data-rail="true"]) .sidebar__item > .ac-avatar--sm {
-  width: var(--sidebar-agent-face);
-  height: var(--sidebar-agent-face);
-  font-size: var(--text-xs);
+  width: var(--name-face);
+  height: var(--name-face);
+  font-size: var(--text-sm);
 }
 .sidebar:not([data-rail="true"]) .sidebar__item:has(> .ac-avatar) {
-  padding-block: var(--space-1);
+  padding-block: 8px;
 }
 /* An agent's row breathes: the face 12px from its words, a little air between the name and its line. Its face keeps
    the 8px from the plate's edges every face row has. */
@@ -11853,10 +11640,10 @@ html:not([data-pointer]) button.agp-roletag:focus-visible .agp-roletag__pen {
 .sidebar__section-head {
   display: flex;
   align-items: center;
-  gap: 0;
-  min-height: 0;
-  margin-bottom: 0;
-  padding: var(--space-1);
+  gap: 2px;
+  min-height: 28px;
+  margin-bottom: 4px;
+  padding-right: var(--space-2);
 }
 /* A category's header is laid out as a row: its chevron centred in the icons' place, its name in the names' column. */
 .sidebar__section-toggle {
@@ -11864,9 +11651,9 @@ html:not([data-pointer]) button.agp-roletag:focus-visible .agp-roletag__pen {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  min-height: 0;
-  padding: var(--space-1) var(--space-2);
+  gap: 8px;
+  min-height: 28px;
+  padding: 0 8px;
   border: 0;
   border-radius: var(--control-r-sm);
   background: transparent;
@@ -11886,8 +11673,7 @@ html:not([data-pointer]) .sidebar__section-toggle:focus-visible {
 .sidebar__section-head .sidebar__label {
   padding: 0;
   font-size: var(--text-sm);
-  font-weight: 600;
-  line-height: 18px;
+  font-weight: 650;
   letter-spacing: -0.005em;
   text-transform: none;
   color: inherit;
@@ -12095,7 +11881,7 @@ html:not([data-pointer]) .sidebar__section-toggle:focus-visible {
   cursor: pointer;
 }
 .channel-perms__target:hover {
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  background: color-mix(in srgb, var(--ink) calc(5% + var(--tint-lift)), transparent);
   color: var(--ink);
 }
 .channel-perms__target[aria-current="true"] {
@@ -12375,7 +12161,7 @@ html:not([data-pointer]) .sidebar__more:focus-visible {
 }
 /* 16px over each part's title with the list's own gap. */
 .sidebar:not([data-rail="true"]) .sidebar__block + .sidebar__block {
-  margin-top: var(--space-3);
+  margin-top: 10px;
 }
 .sidebar[data-rail="true"] .sidebar__block {
   display: contents;
@@ -12401,10 +12187,10 @@ html:not([data-pointer]) .sidebar__more:focus-visible {
     color 0.15s;
 }
 .sidebar__grip {
-  height: 26px;
+  height: 28px;
 }
 .sidebar__block[data-section="tools"] > .sidebar__grip {
-  height: 26px;
+  height: 32px;
 }
 .sidebar__tools > .sidebar__item {
   position: relative;
@@ -12426,7 +12212,7 @@ html:not([data-pointer]) .sidebar__more:focus-visible {
 .sidebar__tool-grip:active {
   cursor: grabbing;
 }
-.sidebar__block:has(> .sidebar__grip:is(:hover, :focus-visible))::before {
+.sidebar__block:has(> .sidebar__grip:hover, > .sidebar__grip:focus-visible)::before {
   content: "";
   position: absolute;
   z-index: var(--z-under);
@@ -12752,9 +12538,9 @@ html:not([data-pointer]) .sidebar__find:focus-visible {
   opacity: 0;
 }
 
-/* Back to the latest messages: a round button centered at the bottom of the list, right above the composer and its
-   working bar, with what arrived below as a count, red when it mentions me. Placed after the list, so the button rises
-   from the list's bottom edge. */
+/* Back to the latest messages: a round button at the bottom right of the list, right above the composer and its
+   working bar (clear of the scrollbar), with what arrived below as a count, red when it mentions me. Placed after the
+   list, so the button rises from the list's bottom edge. */
 .channel__latest {
   position: relative;
   height: 0;
@@ -12768,8 +12554,7 @@ html:not([data-pointer]) .sidebar__find:focus-visible {
 .channel__latest-at {
   position: absolute;
   bottom: 12px;
-  left: 50%;
-  translate: -50% 0;
+  right: 24px;
 }
 .channel__latest[data-shown] .channel__latest-at {
   pointer-events: auto;
@@ -13129,7 +12914,8 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
    configurações do ChatGPT" at 320). */
 @media (max-width: 640px) {
   .ai-panel__row > .ac-btn,
-  .agp-addacct__step > .ac-btn {
+  .agp-addacct__step > .ac-btn,
+  .agp-addacct .agp-addacct__acts > * {
     max-width: 100%;
     height: auto;
     min-height: var(--control-h-sm);
@@ -13143,8 +12929,15 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
     flex-basis: 100%;
     width: 100%;
   }
-  .agp-addacct__step.ac-iconline > .ac-btn {
+  .agp-addacct__step.ac-iconline > :is(.ac-btn, .agp-addacct__acts) {
     margin-left: 0;
+  }
+  /* A step's two buttons fill that width together, one under the other once they don't fit side by side. */
+  .agp-addacct__step > .agp-addacct__acts {
+    flex-basis: 100%;
+  }
+  .agp-addacct__acts > * {
+    flex: 1 1 auto;
   }
   /* The panel's one main button under its form (the endpoint's "Concluir") as wide as the panel, as a card's is. */
   .ai-panel .ai-endpoint__foot > :only-child {
@@ -13152,11 +12945,11 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
   }
   /* Its icon stays on the first line, as an `.ac-iconline` lead does, and one line still makes a 32px button. */
   @supports (top: 1lh) {
-    :is(.ai-panel__row, .agp-addacct__step) > .ac-btn {
+    :is(.ai-panel__row, .agp-addacct__step, .agp-addacct__acts) > .ac-btn {
       align-items: flex-start;
       padding-block: calc((var(--control-h-sm) - 1lh) / 2);
     }
-    :is(.ai-panel__row, .agp-addacct__step) > .ac-btn > .ac-icon:first-child {
+    :is(.ai-panel__row, .agp-addacct__step, .agp-addacct__acts) > .ac-btn > .ac-icon:first-child {
       translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
     }
   }
@@ -14438,17 +14231,9 @@ html:not([data-pointer]) .store-back:focus-visible {
   --tile-mark-x: calc(50% + var(--control-icon-md) / 2 + 1px);
   --tile-mark-y: calc(50% - var(--control-icon-md) / 2 - 0.5px);
 }
-.sidebar__tile .ac-icon {
-  stroke-width: 1.45;
-  transition:
-    stroke-width 0.14s ease,
-    color 0.14s ease;
-}
-.sidebar__tile .ac-icon {
-  stroke-width: 1.45;
-  transition:
-    stroke-width 0.14s ease,
-    color 0.14s ease;
+.sidebar__tile > .ac-icon {
+  width: var(--control-icon-md);
+  height: var(--control-icon-md);
 }
 .sidebar__tile:hover,
 .sidebar__tile[data-state="open"] {
@@ -14456,22 +14241,8 @@ html:not([data-pointer]) .store-back:focus-visible {
   color: var(--ink);
 }
 .sidebar__tile[data-status="active"] {
-  background: transparent;
+  background: var(--side-chosen);
   color: var(--ink);
-  font-weight: 600;
-}
-.sidebar__tile[data-status="active"] .ac-icon {
-  stroke-width: 1.85;
-}
-.sidebar__tile[data-status="active"]::before {
-  content: "";
-  position: absolute;
-  left: -6px;
-  top: 8px;
-  bottom: 8px;
-  width: 2.5px;
-  border-radius: 2px;
-  background: var(--ink);
 }
 html:not([data-pointer]) .sidebar__tile:focus-visible {
   outline: none;
@@ -14539,9 +14310,11 @@ html:not([data-pointer]) .sidebar__tile:focus-visible {
 .sidebar__col .sidebar__tool-grip {
   display: none;
 }
-/* The workspace's name opens its menu: no chevron beside it (the column took the room it had). */
-.sidebar[data-layout="column"] .sidebar__org-button > .ac-icon:last-child {
-  display: none;
+.sidebar__col :is(.sidebar__collapse, .sidebar__agora).ac-btn {
+  flex: none;
+  width: var(--control-h-md);
+  height: var(--control-h-md);
+  border-radius: var(--control-r-md);
 }
 /* Collapsed (or a tablet at rest): the column alone. */
 .sidebar[data-layout="column"][data-rail="true"] {
@@ -14700,8 +14473,8 @@ html:not([data-pointer]) .sidebar__tile:focus-visible {
   padding-right: calc(var(--acts-room, 32px) - 8px);
 }
 .sidebar[data-layout="column"] .sidebar__item > .ac-avatar--sm {
-  width: var(--sidebar-agent-face);
-  height: var(--sidebar-agent-face);
+  width: 24px;
+  height: 24px;
   font-size: var(--text-xs);
 }
 .sidebar[data-layout="column"] :is([data-agent-row] > .sidebar__item, .sidebar__item[data-right-hand]) {
@@ -14759,7 +14532,7 @@ html:not([data-pointer]) .sidebar__tile:focus-visible {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 0;
+  gap: 2px;
   min-width: 0;
 }
 .sidebar__lines-top,
@@ -14771,18 +14544,18 @@ html:not([data-pointer]) .sidebar__tile:focus-visible {
 }
 /* The top line is the name's line height, so `.ac-captop` lifts it until the name's capitals meet the face's top. */
 .sidebar__lines-top {
-  line-height: 18px;
+  line-height: 20px;
 }
 .sidebar__lines-top > .sidebar__item-label {
   flex: 0 1 auto;
-  line-height: 18px;
+  line-height: 20px;
 }
 .sidebar__time {
   flex: none;
   margin-left: auto;
-  padding-left: var(--space-1);
+  padding-left: 4px;
   font-size: var(--text-xs);
-  line-height: 16px;
+  line-height: 18px;
   color: var(--faint);
   font-variant-numeric: tabular-nums;
 }
@@ -14792,8 +14565,8 @@ html:not([data-pointer]) .sidebar__tile:focus-visible {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: var(--text-fine);
-  line-height: 16px;
+  font-size: var(--text-sm);
+  line-height: 18px;
   color: var(--muted);
 }
 .sidebar__preview-lead {
@@ -14834,161 +14607,4 @@ html:not([data-pointer]) .sidebar__section-name:focus-visible,
     width: var(--sidebar-drawer-width);
     padding: 0;
   }
-}
-
-/* ── The workbench as prototype v2 draws it ────────────────────────────────────────────────────────────────────
-   The Mac's own language: flat panes (no floating sheet around the work), a 64px rail of 48px tiles with the name
-   under the icon, a 300px list of 13px rows on the sidebar's grey. The tokens (packages/ui/src/styles/tokens.css) and
-   the kit's components carry the rest; what follows is layout alone, on the spacing scale. */
-@media (min-width: 761px) {
-  .shell__work {
-    --sheet-top: 0px;
-    padding: 0;
-  }
-  .shell__pages,
-  [data-theme="light"] .shell__pages {
-    border-left: 1px solid var(--line);
-    border-radius: 0;
-    box-shadow: none;
-  }
-}
-/* The page's surface is the chat's own; a pane beside it takes the grey one for itself. */
-html .shell__main {
-  --bg: inherit;
-  --surface: inherit;
-  background: var(--bg);
-}
-/* The header: a crisp bottom hairline over the conversation's own surface. */
-html .channel__header {
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 0;
-  background: none;
-  box-shadow: inset 0 -1px 0 var(--line);
-}
-@media (min-width: 761px) {
-  .shell__main--chat > .channel__header:not(.thread-head) {
-    min-height: var(--control-h-lg);
-  }
-}
-.channel__line {
-  column-gap: var(--space-2);
-}
-html .channel__messages {
-  padding: var(--space-1) 0 var(--space-3);
-}
-html .channel__composer {
-  padding: var(--space-2) var(--space-3) var(--space-3);
-}
-/* The rail: an icon over its name. */
-html .sidebar__col {
-  gap: var(--space-1);
-  padding: var(--space-3) 0 var(--space-2);
-}
-html .sidebar__tile {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0;
-  width: 48px;
-  height: auto;
-  min-height: 44px;
-  padding: var(--space-1) 0;
-  border-radius: var(--radius-item);
-  color: var(--muted);
-  font-size: var(--text-2xs);
-  font-weight: 400;
-  line-height: 1.2;
-}
-.sidebar__tile:hover,
-.sidebar__tile[data-state="open"],
-.sidebar__tile[data-status="active"] {
-  background: var(--plate);
-  color: var(--ink);
-}
-.sidebar__tile[data-status="active"] {
-  background: var(--side-chosen);
-}
-:root:not([data-theme="dark"]) .sidebar__tile[data-status="active"],
-[data-theme="light"] .sidebar__tile[data-status="active"] {
-  box-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.06),
-    inset 0 0 0 1px var(--line);
-}
-.sidebar__tile-label {
-  max-width: 100%;
-  /* A long name takes two lines at most; the tile's tip says it whole. */
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  overflow-wrap: break-word;
-  hyphens: auto;
-  text-align: center;
-}
-.sidebar__tile > .sidebar__tile-count {
-  background: var(--red);
-}
-html .sidebar__col-line {
-  width: 32px;
-  margin: var(--space-1) 0;
-}
-/* The list: 300 wide beside the rail (64 + 300), rows on the light cloud grey, open row lifted in white in light mode. */
-html .sidebar {
-  --side-active: var(--side-chosen);
-  --sidebar-agent-face: var(--space-6);
-  --sidebar-agent-gap: var(--space-2);
-}
-:root:not([data-theme="dark"]) .sidebar:not([data-rail="true"]) .sidebar__item[data-status="active"],
-[data-theme="light"] .sidebar:not([data-rail="true"]) .sidebar__item[data-status="active"] {
-  box-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.06),
-    inset 0 0 0 1px var(--line);
-}
-.sidebar[data-rail="true"] {
-  --sidebar-agent-face: var(--sidebar-rail-face);
-}
-/* The person's own width (`--sidebar-w`, dragged by SidebarGrip) still wins; else 64 + 300. */
-@media (min-width: 1200px) {
-  .sidebar[data-layout="column"]:not([data-rail="true"]) {
-    flex-basis: var(--sidebar-w, 364px);
-    width: var(--sidebar-w, 364px);
-  }
-}
-html .sidebar__main {
-  gap: var(--space-2);
-  padding: var(--space-2);
-}
-.workspace-sky,
-.sidebar__horizon {
-  display: none;
-}
-html .sidebar__org {
-  min-height: 0;
-}
-html .sidebar__org-line {
-  font-size: var(--text-fine);
-}
-.sidebar:not([data-rail="true"]) .sidebar__scroll {
-  gap: var(--space-1);
-}
-.sidebar:not([data-rail="true"]) .sidebar__item.sidebar__item--lines {
-  height: auto;
-}
-.sidebar:not([data-rail="true"]) .sidebar__item > .sidebar__channel-icon {
-  width: 14px;
-  height: 14px;
-  margin: 0 var(--space-1);
-  color: var(--muted);
-}
-html .sidebar__item-label {
-  font-weight: 500;
-}
-.sidebar__item[data-status="active"] .sidebar__item-label {
-  font-weight: 600;
-}
-.sidebar__lines-sub {
-  font-size: var(--text-fine);
-  line-height: 16px;
 }

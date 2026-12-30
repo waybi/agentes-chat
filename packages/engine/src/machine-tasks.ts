@@ -21,11 +21,13 @@ import { autoPlanModel, claudeCodeModel, planOf } from "@agenteschat/providers/p
 import { getAgentCached } from "./agents";
 import { recordAudit } from "./audit";
 import { UUID } from "./authority";
+import { briefOfMessage } from "./background";
 import { WRITE_HOLDING_STATUSES } from "./code-session-write";
 import { createAgentRuns, eligibleChannelAgents } from "./dispatch";
 import { publishChannelEvent, publishMessageCreated } from "./events";
 import { cutText } from "./format";
 import { routineDeliveryBlock } from "./hand-off";
+import { isLiveTaskRow, LIVE_TASK_STATUSES, liveTaskSqlAs, liveTaskWhere } from "./live-tasks";
 import { taskEndLine, taskEndText } from "./machine-task-text";
 import {
   getMachineById,
@@ -45,7 +47,6 @@ import { enqueue } from "./outbox";
 import { place } from "./places";
 import { lineLocale, personBehindCall } from "./requester";
 import { seatLive } from "./right-hand-seats";
-import { routineBriefOf } from "./routine-brief";
 import { issueRunToolToken } from "./run-tool-tokens";
 import { runnerUpdateWay } from "./runner-update";
 import { replyThreadOf } from "./runs";
@@ -82,20 +83,9 @@ export const RESUME_PROMPT =
   "You were interrupted (the computer went offline). Look at your folder (git status when it is a git repository) and continue where you stopped.";
 export const TASK_TEXT_LIMITS = { title: 120, command: 2000, prompt: 20_000, wakeResult: 4000 } as const;
 
-/**
- * A live task: it runs or may (queued, in our queue or being started;
- * running; interrupted and may come back) and hasn't ended. The one
- * predicate for "a task of the mission is live" (ADR 0044): rows
- * (`isLiveTaskRow`), Drizzle queries (`liveTaskWhere`) and raw SQL over an
- * alias (`liveTaskSqlAs`).
- */
-export const LIVE_TASK_STATUSES: readonly MachineTaskStatus[] = ["queued", "running", "interrupted"];
+export { isLiveTaskRow, LIVE_TASK_STATUSES, liveTaskSqlAs, liveTaskWhere };
+
 const ACTIVE = LIVE_TASK_STATUSES as MachineTaskStatus[];
-export const isLiveTaskRow = (t: Pick<MachineTaskRow, "status" | "endedAt"> | null | undefined) =>
-  Boolean(t && LIVE_TASK_STATUSES.includes(t.status) && !t.endedAt);
-export const liveTaskWhere = () => and(isNull(machineTasks.endedAt), inArray(machineTasks.status, ACTIVE));
-export const liveTaskSqlAs = (alias: string) =>
-  sql.raw(`${alias}.ended_at is null and ${alias}.status in (${ACTIVE.map((s) => `'${s}'`).join(", ")})`);
 /** Its start was cut by a drop (`launchTask`): never seen running, it may run there or may never have started. */
 export const isCutStart = (t: Pick<MachineTaskRow, "status" | "startedAt" | "endedAt">) =>
   t.status === "interrupted" && !t.startedAt && !t.endedAt;
@@ -1531,9 +1521,7 @@ export async function wakeConversationForTask(deps: TaskDeps, taskId: string, op
   // A routine's task ends where the routine reports, like its approval cards: nobody reads its room (ADR 0053 §4).
   // Only while the routine may still speak there (deleted, paused, or its creator can't post there: its room keeps
   // the record and nobody is woken), and the run it wakes follows the routine's report policy.
-  const brief = origin?.background
-    ? routineBriefOf((await getMessage(deps.db, row.orgId, origin.triggerMessageId))?.meta)
-    : null;
+  const brief = origin?.background ? await briefOfMessage(deps.db, row.orgId, origin.triggerMessageId) : null;
   const blocked = brief ? await routineDeliveryBlock(deps.db, brief) : null;
   const report = brief && !blocked ? brief.deliverTo : undefined;
   const channelId = report?.channelId ?? row.channelId;

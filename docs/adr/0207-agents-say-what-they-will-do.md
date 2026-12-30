@@ -292,3 +292,9 @@ the agent's voice.
 
 - **Longer line.** `SAY_NOW_MAX` (`say-now.ts`) goes from `200` to `400`, so a 1–3 sentence Chinese `复述：` naming the object, path, scope and boundaries fits without being cut. `sayNowText` still folds whitespace, masks credentials and strips mentions, and still cuts past the limit ending in `…`.
 - **The line is reused as the anchor.** When the server moves a run to the background automatically (`moveToBackground`, `how === "auto"` without `say`), an existing `say_now` of that same run (`linesSaid`, preferring the latest non-`progress` line) is reused as the anchor's text instead of a fresh boilerplate line, per the ADR 0121 addendum of 2026-12-26.
+
+## Addendum 2026-12-27. No first line before one plain order
+
+GPT models read "before work that takes more than a few seconds" to the letter and said a line before creating a
+single task or reminder: a model call of its own, two to four seconds, to announce what was done right after it. The
+rule (`SAY_NOW_LINE`) now names those orders (a task, a reminder, a note) beside the quick answer: no line first.

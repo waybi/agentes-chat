@@ -18,12 +18,15 @@
   gap: var(--space-2);
 }
 .email-records__count {
+  flex: 1 1 auto;
   font-size: var(--text-sm);
   color: var(--muted);
 }
 .email-records__acts {
   flex-wrap: wrap;
   row-gap: var(--space-2);
+}
+.email-records__acts:only-child {
   margin-inline-start: auto;
 }
 /* One record on its line: its state, its type in a column of its own, its name. */

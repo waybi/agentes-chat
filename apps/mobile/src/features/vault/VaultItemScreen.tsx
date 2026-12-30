@@ -11,11 +11,13 @@ import {
 } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
-import { canMoveVaultItem, deleteWords, ownKeyFirst } from "@agenteschat/client/lib/vault";
+import { CERTIFICATE_NAME_MAX, canMoveVaultItem, deleteWords, ownKeyFirst } from "@agenteschat/client/lib/vault";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import {
+  confirmAction,
+  GROUPED_ROW,
   GroupedField,
   GroupedFooter,
   GroupedHeader,
@@ -27,13 +29,12 @@ import {
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { Note } from "../ai/parts";
-import { confirmAction, Gap, NEXT_FIELD, SettingsPage, useUnsavedGuard } from "../settings/parts";
+import { Gap, NEXT_FIELD, SettingsPage, useUnsavedGuard } from "../settings/parts";
 import { Face } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useNow, useOrgId } from "../shared/hooks";
 import { copyText, goBack, MONO, successHaptic } from "../shared/parts";
 import {
-  agentsSummary,
   CONTACT_FIELDS,
   editProblem,
   formOf,
@@ -43,14 +44,13 @@ import {
   LIMITS,
   PROBLEM_KEY,
   patchEmpty,
-  peopleSummary,
   usageFacts,
   usageWords,
   type VaultForm,
   vaultHref,
   websiteOrigin,
 } from "./logic";
-import { InputField, SavedValue, useVaultNames } from "./parts";
+import { AccessRows, CertificateFields, DescriptionField, InputField, SavedValue, useVaultNames } from "./parts";
 
 /**
  * An item's page (ADR 0144), the web's item dialog as a pushed screen: its fields by kind (a password or a key only
@@ -71,7 +71,7 @@ export function VaultItemScreen({ id }: { id: string }) {
             <Note icon="x">{t("mobile.vault.item.gone")}</Note>
           </View>
         ) : item.isError ? (
-          <LoadFailed onRetry={() => void item.refetch()} />
+          <LoadFailed error={item.error} onRetry={() => void item.refetch()} />
         ) : (
           <SkeletonList rows={4} />
         )}
@@ -138,7 +138,6 @@ function ItemPage({ item }: { item: VaultItemDetail }) {
       title: t("vault.move.title", { title: item.title }),
       text: t(moveTo === "team" ? "vault.move.toTeamText" : "vault.move.toPersonalText"),
       action: moveLabel,
-      cancel: t("mobile.common.cancel"),
       destructive: false,
       onConfirm: () =>
         move.mutate(
@@ -159,7 +158,6 @@ function ItemPage({ item }: { item: VaultItemDetail }) {
         ? t("mobile.vault.item.deleteExternal", { name: item.sourceName ?? "" })
         : deleteWords(t, t("mobile.vault.item.deleteText"), [item]),
       action: t("mobile.vault.item.delete"),
-      cancel: t("mobile.common.cancel"),
       onConfirm: () =>
         remove.mutate(item.id, {
           onSuccess: () => {
@@ -239,14 +237,14 @@ function ItemPage({ item }: { item: VaultItemDetail }) {
             returnKeyType="done"
           />
         ) : null}
-        {item.kind === "key" || item.kind === "server_key" ? (
+        {item.kind === "key" || item.kind === "certificate" || item.kind === "server_key" ? (
           <InputField
             label={t("mobile.vault.field.keyName")}
             value={form.keyName}
             onChange={(keyName) => set({ keyName: keyNameFrom(keyName) })}
             editable={editable}
             mono
-            maxLength={LIMITS.keyName}
+            maxLength={item.kind === "certificate" ? CERTIFICATE_NAME_MAX : LIMITS.keyName}
             autoCapitalize="characters"
             returnKeyType="done"
           />
@@ -271,6 +269,18 @@ function ItemPage({ item }: { item: VaultItemDetail }) {
         <GroupedFooter>{t("mobile.vault.item.externalText", { name: item.sourceName ?? "" })}</GroupedFooter>
       ) : hasValue && !item.hasSecret ? (
         <GroupedFooter>{t("mobile.vault.item.noValue")}</GroupedFooter>
+      ) : null}
+
+      {item.kind === "certificate" ? (
+        <>
+          <Gap />
+          <CertificateFields
+            value={form.certificate}
+            saved={item.keyHint}
+            editable={ownFields}
+            onChange={(certificate) => set({ certificate })}
+          />
+        </>
       ) : null}
 
       {hasValue && ownFields ? (
@@ -309,45 +319,24 @@ function ItemPage({ item }: { item: VaultItemDetail }) {
         />
       ) : null}
 
-      {item.kind !== "contact" ? (
+      {item.kind !== "contact" && (editable || form.description) ? (
         <>
           <Gap />
           <GroupedList>
-            <InputField
-              label={t("mobile.vault.field.description")}
-              hint={{
-                name: t("common.about", { label: t("mobile.vault.field.description") }),
-                text: t("mobile.vault.field.descriptionHelp"),
-              }}
+            <DescriptionField
               value={form.description}
               onChange={(description) => set({ description })}
               editable={editable}
-              maxLength={LIMITS.description}
-              autoCapitalize="sentences"
-              placeholder={t("mobile.vault.field.descriptionPlaceholder")}
             />
           </GroupedList>
         </>
       ) : null}
 
-      <GroupedHeader>{t("mobile.vault.access.title")}</GroupedHeader>
-      <GroupedList>
-        {item.scope === "team" ? (
-          <GroupedRow
-            icon="person"
-            label={t("mobile.vault.access.people")}
-            value={peopleSummary(t, item.scope, item.access, names)}
-            chevron={editable}
-            {...(editable ? { onPress: () => router.push(vaultHref.itemAccess(item.id) as never) } : {})}
-          />
-        ) : null}
-        <GroupedRow
-          icon="agent"
-          label={t("mobile.vault.access.agents")}
-          value={agentsSummary(t, item.access, names)}
-          chevron={editable}
-          {...(editable ? { onPress: () => router.push(vaultHref.itemAccess(item.id) as never) } : {})}
-        />
+      <AccessRows
+        scope={item.scope}
+        access={item.access}
+        onPress={editable ? () => router.push(vaultHref.itemAccess(item.id) as never) : undefined}
+      >
         {movable ? <GroupedRow icon="swap" label={moveLabel} disabled={move.isPending} onPress={askMove} /> : null}
         {external && editable && !item.accessFromConnection ? (
           <GroupedRow
@@ -357,7 +346,7 @@ function ItemPage({ item }: { item: VaultItemDetail }) {
             onPress={followConnection}
           />
         ) : null}
-      </GroupedList>
+      </AccessRows>
       {external && item.accessFromConnection ? (
         <GroupedFooter>{t("mobile.vault.access.followsConnection")}</GroupedFooter>
       ) : null}
@@ -372,12 +361,11 @@ function ItemPage({ item }: { item: VaultItemDetail }) {
                 leading={
                   <Face
                     who={use.agentId ? { type: "agent", id: use.agentId } : { type: "person", id: use.userId }}
-                    size={32}
+                    size={GROUPED_ROW.lead}
                     live={false}
                   />
                 }
                 label={usageWords(t, use, names)}
-                labelLines={2}
                 sub={usageFacts(t, i18n.language, use, names, new Date(now))}
               />
             ))}

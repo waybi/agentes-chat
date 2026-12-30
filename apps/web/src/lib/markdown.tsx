@@ -2,6 +2,7 @@ import { splitChannelRefs } from "@agenteschat/client/lib/channel-refs";
 import { loneIdRef, splitIdRefs } from "@agenteschat/client/lib/id-refs";
 import { linkPill, sitePill } from "@agenteschat/client/lib/link-pills";
 import {
+  calloutOf,
   headingId,
   INLINE,
   type MdBlock,
@@ -16,7 +17,7 @@ import {
 import { parseFileLink, parseMessageLink } from "@agenteschat/client/lib/message-links";
 import { splitPhones } from "@agenteschat/client/lib/phones";
 import { CLOSE_QUOTE, OPEN_QUOTE, splitQuoted, wholeQuote } from "@agenteschat/client/lib/quoted-words";
-import { BoundedMap } from "@agenteschat/ui";
+import { BoundedMap, SolidBubble } from "@agenteschat/ui";
 import { type ReactNode, useMemo } from "react";
 import { AppLink } from "@/chat/AppLink";
 import { FileRef } from "@/chat/FileRef";
@@ -302,7 +303,6 @@ export interface MarkdownProps {
   onToggleTask?: (line: number) => void;
 }
 
-const CALLOUT = /^\[!([\w-]+)\][+-]?\s*(.*)$/i;
 const PROSE_LEAD = /^(?:\*\*)?(?:[✓✅]\s*|已完成|全部完成|复核通过|验证通过|验收通过|结论[：:])/;
 const PROSE_META = /^(?:\*\*)?(?:文件与提交|提交与文件|变更文件|修改文件|交付物)[：:]/;
 const PROSE_HANDOFF = /^(?:\*\*)?(?:待你收口|待你确认|待你处理|需要你处理|待办|下一步)[：:]/;
@@ -386,16 +386,6 @@ export function parsedMarkdown(source: string, breaks: boolean) {
   }
   return blocks;
 }
-
-/** Obsidian / GitHub callout kinds, mapped to four semantic looks. */
-const calloutKind = (kind: string) =>
-  /^(danger|error|bug|failure|fail|missing|urgent|alert)$/.test(kind)
-    ? "danger"
-    : /^(warning|caution|attention|important|action)$/.test(kind)
-      ? "warning"
-      : /^(tip|hint|success|check|done|ok)$/.test(kind)
-        ? "tip"
-        : "note";
 
 export function Markdown({
   source,
@@ -575,17 +565,16 @@ export function Markdown({
         );
       }
       case "quote": {
-        // "> [!warning] Título" + lines → a semantic callout card (supported in both messages and documents).
-        const callout = (b.lines[0] ?? "").match(CALLOUT);
+        // "> [!note] Título" + lines → a semantic callout card (supported in both messages and documents).
+        const callout = calloutOf(b.lines[0] ?? "");
         if (callout) {
-          const kind = calloutKind((callout[1] ?? "note").toLowerCase());
           const rest = b.lines
             .slice(1)
             .join(message ? "\n" : " ")
             .trim();
           return (
-            <aside key={k} className="md__callout" data-kind={kind}>
-              {callout[2] ? <b className="md__callout-title">{inline(callout[2], `${k}t`)}</b> : null}
+            <aside key={k} className="md__callout" data-kind={callout.look}>
+              {callout.title ? <b className="md__callout-title">{inline(callout.title, `${k}t`)}</b> : null}
               {rest ? <span className="md__callout-body">{inline(rest, `${k}b`)}</span> : null}
             </aside>
           );
@@ -624,7 +613,12 @@ export function Markdown({
           </details>
         );
       case "table":
-        return <TableCard key={k} header={b.header} rows={b.rows} align={b.align} inline={inline} preview={message} />;
+        // A table stands on the page's surface, in a solid bubble of mine too.
+        return (
+          <SolidBubble.Provider key={k} value={null}>
+            <TableCard header={b.header} rows={b.rows} align={b.align} inline={inline} preview={message} />
+          </SolidBubble.Provider>
+        );
     }
     return null;
   });

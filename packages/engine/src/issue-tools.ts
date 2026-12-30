@@ -1010,5 +1010,5 @@ export function createIssueToolSource(deps: ArtifactDeps): ToolSource {
       },
     },
   ];
-  return { name: "issues", tools: async () => tools };
+  return { name: "issues", serves: tools.map((t) => t.name), tools: async () => tools };
 }

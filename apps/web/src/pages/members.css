@@ -66,7 +66,6 @@
 .members-row__acts {
   min-width: 0;
   flex-wrap: wrap;
-  justify-content: flex-end;
   gap: var(--space-2);
 }
 /* The role picker as wide as its words, beside the buttons, not the field-wide trigger it is in a form. */

@@ -413,7 +413,7 @@ export const EndedPublicLink: StoryObj = screen(drive, {
   },
   play: async () => {
     const sheet = await showSharing();
-    await sheet.findByText(/public link was ended/);
+    await sheet.findByText(/public link was turned off/);
   },
 });
 

@@ -1,6 +1,6 @@
 import { and, asc, type Database, type Executor, eq, inArray, isNotNull, isNull, or, schema } from "@agenteschat/db";
 import { getAgent } from "./agents";
-import { decidesAgentApprovals, keepAgentRule } from "./approval-rules";
+import { decidesAgentApprovals, keepAgentRule, removedRule } from "./approval-rules";
 import { managesAgent, ownsAgent, REACH_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
 import {
@@ -26,8 +26,10 @@ import { place } from "./places";
 import { isRightHand, isRightHandId, RIGHT_HAND_COMPUTER_GRANTS, RIGHT_HAND_GRANTS } from "./right-hand";
 import { isSensitive } from "./tools/gateway";
 import {
+  ACCESS_AREAS,
   type AccessState,
   ALL_TOOLS,
+  areaOf,
   BUILTIN_SCOPES,
   CONNECTOR_ALL,
   freshGrantedKeys,
@@ -240,32 +242,32 @@ export const BUILTIN_TOOL_INFO: Record<string, { label: string; description: str
   forget: { label: "Forget", description: "Archives a note when someone asks." },
   save_how_to: {
     label: "Save how-to",
-    description: "Saves how it did something that took figuring out, to reuse next time.",
+    description: "Saves how the agent did something that took figuring out, to reuse next time.",
   },
-  notebook_read: { label: "Read notebook", description: "Reads its notebook as it is now." },
+  notebook_read: { label: "Read notebook", description: "Reads the agent's notebook as it is now." },
   product_help: {
     label: "Read the help pages",
     description: "Looks up how agentes.chat works in its help pages, to answer questions about the app.",
   },
   notebook_write: {
     label: "Write notebook",
-    description: "Keeps its notebook current: what it is working on and what comes next.",
+    description: "Keeps the agent's notebook current: what they are working on and what comes next.",
   },
   propose_instruction_change: {
     label: "Propose an instruction change",
     description:
-      "Suggests changing its own instructions, other agents' instructions, roles and apps, or the org context. A person decides.",
+      "Suggests changing the agent's own instructions, other agents' instructions, roles and apps, or the org context. A person decides.",
   },
   read_artifact: { label: "Read file", description: "Reads a Drive file." },
-  list_artifacts: { label: "List files", description: "Lists the Drive files it can see." },
+  list_artifacts: { label: "List files", description: "Lists the Drive files the agent can see." },
   share_artifact: {
     label: "Share file",
     description:
-      "Brings into the conversation a file it made in another one (such as a DM), if the person asking has access.",
+      "Brings into the conversation a file the agent made in another one (such as a DM), if the person asking has access.",
   },
   send_file_to_url: {
     label: "Send a file to an app",
-    description: "Sends a Drive file to an upload address an app connected here gave it, or a person wrote.",
+    description: "Sends a Drive file to an upload address an app connected here gave the agent, or a person wrote.",
   },
   create_artifact: { label: "Create file", description: "Creates a document, table, diff, diagram or page." },
   request_public_link: {
@@ -305,12 +307,12 @@ export const BUILTIN_TOOL_INFO: Record<string, { label: string; description: str
   generate_image: {
     label: "Generate images",
     description:
-      "Makes images with the workspace's image AI, in the conversation or on a canvas. Paid from its budget.",
+      "Makes images with the workspace's image AI, in the conversation or on a canvas. Paid from the agent's budget.",
   },
   generate_video: {
     label: "Generate videos",
     description:
-      "Makes short video clips with the workspace's video AI, posted in the conversation. Paid from its budget.",
+      "Makes short video clips with the workspace's video AI, posted in the conversation. Paid from the agent's budget.",
   },
   list_issues: { label: "View issues", description: "Lists and opens issues." },
   list_issue_columns: { label: "View board columns", description: "Lists the board columns and their stages." },
@@ -328,7 +330,10 @@ export const BUILTIN_TOOL_INFO: Record<string, { label: string; description: str
   propose_event: { label: "Propose event", description: "Suggests an event. The person who asked confirms." },
   load_skill: { label: "Load skill", description: "Loads a skill's instructions." },
   read_skill_file: { label: "Read skill file", description: "Reads a reference file of a skill." },
-  update_skill: { label: "Fix skill", description: "Fixes a skill it loaded. A person's skill becomes a proposal." },
+  update_skill: {
+    label: "Fix skill",
+    description: "Fixes a skill the agent loaded. A person's skill becomes a proposal.",
+  },
   create_skill: {
     label: "Create skill",
     description: "Creates a skill for the person who asked or for the whole team.",
@@ -383,11 +388,12 @@ export const BUILTIN_TOOL_INFO: Record<string, { label: string; description: str
   },
   vault_delete: {
     label: "Delete from the Vault",
-    description: "Deletes an item it saved.",
+    description: "Deletes an item the agent saved.",
   },
   vault_make_server_key: {
     label: "Make a server key",
-    description: "Makes its own key for a person's server and keeps it in the Vault, never seeing the private half.",
+    description:
+      "Makes the agent's own key for a person's server and keeps it in the Vault, never seeing the private half.",
   },
   offer_connect_ai: {
     label: "Offer to connect an AI",
@@ -469,7 +475,7 @@ export const BUILTIN_TOOL_INFO: Record<string, { label: string; description: str
   },
   vault_make_password: {
     label: "Make a password",
-    description: "Makes a strong password on its computer and keeps it in the Vault as a key, never seeing it.",
+    description: "Makes a strong password on the agent's computer and keeps it in the Vault as a key, never seeing it.",
   },
   [PERSONAL_BROWSER]: {
     label: "Use shared tabs",
@@ -728,25 +734,61 @@ export async function addAgentRule(
   if (!connection) throw new NotFoundError("Connection not found");
   const known = connection.scopes.some((s) => s.tools.some((tool) => tool.rule === input.tool));
   await db.transaction(async (tx) => {
-    // Its owner and level stay as checked until the rule is in: a handover running now waits for it and drops it
-    // (`dropAgentRules`).
-    const [agent] = await tx
-      .select({
-        ownerUserId: agents.ownerUserId,
-        ownerRoleId: agents.ownerRoleId,
-        approvalsLevel: agents.approvalsLevel,
-      })
-      .from(agents)
-      .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId), isNull(agents.deletedAt)))
-      .for("share");
-    if (!agent) throw new NotFoundError("Agent not found");
-    const may = connection.ownerUserId
-      ? connection.ownerUserId === actorId
-      : await decidesAgentApprovals(tx, orgId, actorId, agent);
-    if (!may) throw new ForbiddenError("Only the agent's owner or an admin can change this");
+    const agent = await lockToKeep(tx, actorId, orgId, agentId, connection);
     if (agent.approvalsLevel !== "risky" || !known)
       throw new ConflictError("This action can't be approved for good", "approval.always_unavailable");
     await keepAgentRule(tx, actorId, { orgId, agentId, connectionId: input.connectionId }, input.tool);
+  });
+}
+
+/**
+ * The agent, for who may keep a rule on it: who decides its approvals, or on a personal connection its person. Its
+ * owner and level stay as checked until the rule is in: a handover running now waits for it and drops it
+ * (`dropAgentRules`).
+ */
+async function lockToKeep(
+  tx: Executor,
+  actorId: string,
+  orgId: string,
+  agentId: string,
+  connection: { ownerUserId?: string | null } | null,
+) {
+  const [agent] = await tx
+    .select({
+      ownerUserId: agents.ownerUserId,
+      ownerRoleId: agents.ownerRoleId,
+      approvalsLevel: agents.approvalsLevel,
+    })
+    .from(agents)
+    .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId), isNull(agents.deletedAt)))
+    .for("share");
+  if (!agent) throw new NotFoundError("Agent not found");
+  const may = connection?.ownerUserId
+    ? connection.ownerUserId === actorId
+    : await decidesAgentApprovals(tx, orgId, actorId, agent);
+  if (!may) throw new ForbiddenError("Only the agent's owner or an admin can change this");
+  return agent;
+}
+
+/**
+ * Undo of a rule this person took off (`PUT …/agents/{id}/approval-rules/{ruleId}`): the same rule again, whatever it
+ * covered (an action, a branch, a command's kind), for who may keep one now. At any level: taking it off was too.
+ */
+export async function restoreAgentRule(db: Database, actorId: string, orgId: string, agentId: string, ruleId: string) {
+  await requirePermission(db, actorId, orgId, "read");
+  await db.transaction(async (tx) => {
+    const rule = await removedRule(tx, actorId, orgId, agentId, ruleId);
+    if (!rule) throw new NotFoundError("Rule not found");
+    const { connectionId, tool, action } = rule;
+    const [connection] = connectionId
+      ? await tx
+          .select({ ownerUserId: connectorConnections.ownerUserId })
+          .from(connectorConnections)
+          .where(and(eq(connectorConnections.id, connectionId), activeService(orgId)))
+      : [];
+    if (connectionId && !connection) throw new NotFoundError("Connection not found");
+    await lockToKeep(tx, actorId, orgId, agentId, connection ?? null);
+    await keepAgentRule(tx, actorId, { orgId, agentId, connectionId }, tool, action);
   });
 }
 
@@ -901,7 +943,7 @@ export async function setAgentAccess(
   if (!agent) throw new NotFoundError("Agent not found");
   const admin = managesAgent(agent, actorId, membership);
   if (!admin && !ownsAgent(agent, actorId, membership.roleIds)) {
-    throw new ForbiddenError("Only an admin or the agent's owner can change its access");
+    throw new ForbiddenError("Only an admin or the agent's owner can change the agent's access");
   }
   const live = await db
     .select({
@@ -976,7 +1018,9 @@ export async function setAgentAccess(
   const mine = new Set(live.filter((c) => c.ownerUserId === actorId).map((c) => c.id));
   const widening = new Map([...unique].filter(([, g]) => !g.connectionId || !mine.has(g.connectionId)));
   if (!admin && widens(current, widening)) {
-    throw new ForbiddenError("Only an admin can give an agent new access. Its owner can only take access away.");
+    throw new ForbiddenError(
+      "Only an admin can give an agent new access. The agent's owner can only take access away.",
+    );
   }
   // The audit line: what the save says of the team's connections and built-ins, and of the actor's own connections
   // apart (`own`), which only they read (`listAudit`). What it says of someone else's own changes nothing: left out.
@@ -1111,15 +1155,6 @@ export function hasApp(grants: ScopeGrant[], id: string, any = false): boolean {
 
 const AREA_LINE = "area:";
 const lineArea = (id: string) => (id.startsWith(AREA_LINE) ? id.slice(AREA_LINE.length) : null);
-
-/** A built-in scope's area, as the Access tab groups them (client `builtinArea` in `lib/access-levels.ts`). */
-const areaOf = (scope: string) => {
-  const prefix = scope.split(":")[0] ?? "";
-  return prefix === "memory" ? "context" : prefix === "artifacts" ? "drive" : prefix;
-};
-
-/** The built-in areas an agent's Access tab shows a level for ("drive", "issues", "sandbox"…). */
-export const ACCESS_AREAS = [...new Set(Object.keys(BUILTIN_SCOPES).map(areaOf))];
 
 const areaScopes = (area: string) => Object.keys(BUILTIN_SCOPES).filter((s) => areaOf(s) === area);
 

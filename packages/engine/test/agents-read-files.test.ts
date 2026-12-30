@@ -75,10 +75,15 @@ async function runOf(agentId: string, channelId: string, body: string, userId = 
 }
 
 /** The call a `claude_code` turn makes: the runner's MCP bridge into the Tool Gateway. */
-const bridged = async (run: { id: string; agentId: string }, name: string, input: Record<string, unknown>) => {
+const bridged = async (
+  run: { id: string; agentId: string },
+  name: string,
+  input: Record<string, unknown>,
+  machineId = "",
+) => {
   const { result } = await invokeToolForRun(
     { db: f.db, pubsub: f.pubsub, tools: f.tools },
-    { orgId: f.org.id, agentId: run.agentId, runId: run.id, machineId: "" },
+    { orgId: f.org.id, agentId: run.agentId, runId: run.id, machineId },
     { id: crypto.randomUUID(), name, input },
   );
   return result;
@@ -348,6 +353,11 @@ describe("the whole of an HTML file", () => {
     expect(next).not.toBeNull();
     const rest = await bridged(run, "read_artifact", { artifact_id: file.id, offset: big.length });
     expect(rest.content).toContain("FIM DO ARQUIVO");
+
+    // Codex drops the middle of a result past 48,000 bytes, whatever its characters weigh.
+    const long = await upload(dm.id, f.owner.id, `<p>${"会議の要点を確認する。".repeat(4000)}</p>`);
+    const part = await bridged(run, "read_artifact", { artifact_id: long.id }, crypto.randomUUID());
+    expect(Buffer.byteLength(part.content)).toBeLessThan(40_000);
   });
 
   test("a page saved as Windows-1252 is read, not called binary", async () => {
@@ -445,6 +455,11 @@ describe("its other tools", () => {
     );
     const made = await bridged(run, "create_artifact", { title: "Resumo", kind: "document", markdown: "# Resumo" });
     expect(made.isError).toBeUndefined();
+    // The names a model guesses with the schema held back: refused, it would write the whole document again.
+    const guessed = await bridged(run, "create_artifact", { title: "Plano", kind: "document", content: "# Plano" });
+    expect(guessed.isError).toBeUndefined();
+    const id = /artifact ([0-9a-f-]{36})/.exec(guessed.content)?.[1];
+    expect((await bridged(run, "read_artifact", { id })).content).toContain("Plano");
     // Its computer's scopes are its own from the start (ADR 0175): none is among what it could still be given.
     const missing = await missingPermissions({ db: f.db, orgId: f.org.id, agentId: lodi.id });
     for (const scope of ["sandbox:run", "browser:use", "desktop:use"])

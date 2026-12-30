@@ -171,6 +171,9 @@ test("protocol 8: brain.turn requests and brain frames parse; bad events are dro
     },
   });
   expect(done({ initMs: 5 })).toEqual({ type: "brain.event", runId: RUN(1), event: { type: "done", text: "ok" } });
+  // The CLI's version, as it said it; anything else is left out.
+  expect(done({ warm: true, cli: "2.1.352" })).toMatchObject({ event: { timings: { cli: "2.1.352" } } });
+  expect(done({ warm: true, cli: "a line of its own words" })).not.toHaveProperty("event.timings.cli");
   // A slow turn's evidence: lines of text, each cut, the rest dropped; a failed turn's timings travel on its error.
   expect(done({ warm: true, evidence: ["+3ms [DEBUG] [API REQUEST]", 4, "x".repeat(400)] })).toMatchObject({
     event: { timings: { warm: true, evidence: ["+3ms [DEBUG] [API REQUEST]", "x".repeat(300)] } },
@@ -2245,6 +2248,77 @@ test.if(posix)(
   },
 );
 
+const ACTS = { model: "sonnet", effort: "high", thinking: "between_tools" } as const;
+const BODY = '{"thinking":{"type":"between_tools"}}';
+
+test.if(posix)(
+  "a turn that acts first goes without thinking, on its own process or an open one, and only it",
+  async () => {
+    const { spawns, turn } = setup();
+    const said = async (n: number, prompt: string, extra: Partial<BrainTurnRequest> = {}) => {
+      const { final } = await turn(n, prompt, { model: "sonnet", effort: "high", ...extra });
+      return final.type === "done" ? final.text : final;
+    };
+    expect(await said(1, "ECHOBODY", ACTS)).toBe(`body ${BODY}`);
+    expect(await said(2, "ECHOBODY")).toBe("body ");
+    expect(await said(3, "ECHOBODY", ACTS)).toBe(`body ${BODY}`);
+    // Above high the API refuses it, and no other model takes it.
+    expect(await said(4, "ECHOBODY", { ...ACTS, effort: "max" })).toBe("body ");
+    expect(await said(5, "ECHOBODY", { ...ACTS, model: "haiku" })).toBe("body ");
+    expect(await said(6, "ECHOBODY", { ...ACTS, model: "claude-sonnet-5-5" })).toBe(`body ${BODY}`);
+    expect(spawns()).toHaveLength(1);
+    // A newer Claude Code's `sonnet` is a model that always thinks.
+    const newer = setup({ claudeVersion: () => "2.1.354" });
+    expect((await newer.turn(1, "ECHOBODY", ACTS)).final).toMatchObject({ text: "body " });
+  },
+);
+
+test.if(posix)("a turn that acts first thinks again as it reaches for a tool of Claude Code's own", async () => {
+  const { turn } = setup();
+  const { final } = await turn(1, "OWNCALL", ACTS);
+  // The web page is read by another model, which refuses a request that acts first.
+  expect(final).toMatchObject({ text: `mcp__agentes__personal_browser: ${BODY}\nWebFetch: ` });
+  expect((await turn(2, "ECHOBODY", ACTS)).final).toMatchObject({ text: `body ${BODY}` });
+});
+
+test.if(posix)(
+  "an API that refuses a turn that acts first gets it again thinking, and the refusal is not shown",
+  async () => {
+    try {
+      process.env.FAKE_CLAUDE_REFUSES_BODY = "1";
+      const { spawns, turn } = setup();
+      const { final, events } = await turn(1, "ECHOBODY", ACTS);
+      expect(final).toMatchObject({ type: "done", text: "body " });
+      expect(JSON.stringify(events)).not.toContain("400");
+      // It doesn't try again.
+      expect((await turn(2, "ECHOBODY", ACTS)).final).toMatchObject({ type: "done", text: "body " });
+      expect(spawns()).toHaveLength(1);
+    } finally {
+      delete process.env.FAKE_CLAUDE_REFUSES_BODY;
+    }
+  },
+);
+
+test.if(posix)(
+  "a turn that acts first and is stopped by the model's safeguards is sent again whole, once, thinking a little",
+  async () => {
+    const { spawns, turn } = setup();
+    const { final, events } = await turn(1, "WORKSOUT a song", ACTS);
+    expect(final).toMatchObject({ type: "done", text: "echo 2: WORKSOUT a song" });
+    expect(JSON.stringify(events)).not.toContain("safeguards");
+    // One turn was stopped, not every one that acts first.
+    expect((await turn(2, "ECHOBODY", ACTS)).final).toMatchObject({ text: `body ${BODY}` });
+    // Somebody waits for it by the page: it thinks little, and the next one as its own effort says.
+    const { final: brief } = await turn(4, "WORKSOUT ECHOMODEL", ACTS);
+    expect(brief).toMatchObject({ text: "model sonnet effort low" });
+    expect((await turn(5, "ECHOMODEL", ACTS)).final).toMatchObject({ text: "model sonnet effort high" });
+    // Stopped thinking too, that is its answer.
+    const again = await turn(3, "WORKSOUTALWAYS", ACTS);
+    expect(again.final).toMatchObject({ type: "error", code: "claude_failed", retryable: false });
+    expect(spawns()).toHaveLength(1);
+  },
+);
+
 test.if(posix)(
   "other lines for the agent's commits (turned off, the agent renamed) restart the process, resumed",
   async () => {
@@ -2919,6 +2993,22 @@ test.if(posix)(
   },
 );
 
+test.if(posix)(
+  "a turn that acts first, stopped by the model's safeguards midway: the one sent again hears what was done and said",
+  async () => {
+    await withCli(NOW_CLI, async () => {
+      const { m, turn } = setup();
+      const pending = turn(1, "STEER WORKSOUT a song", ACTS);
+      const reply = await steerWhenReady(m, RUN(1), [{ uuid: U(1), text: "with bells" }]);
+      expect(reply.status).toBe("accepted");
+      const { final } = await pending;
+      const said = final.type === "done" ? final.text : "";
+      expect(said).toContain("What it had already done stands");
+      expect(said).toEndWith("STEER WORKSOUT a song\n\nwith bells");
+    });
+  },
+);
+
 test.if(posix)("the read is the lifecycle's `started`, before the result (which may list nothing)", async () => {
   // 2.1.220: the lifecycle, but no `user_message_uuids` in its results.
   await withCli({ version: "2.1.220", caps: CAPS_NEXT, noResultUuids: true }, async () => {
@@ -3236,6 +3326,7 @@ function delegatedSetup(over: Partial<DelegatedTurn> = {}, opts: Partial<BrainMa
     room,
     relay: { socketPath: "/run/agentes-bridge/21000/mcp.sock", command: ["/usr/local/bin/agentes-runner"] },
     where: async (cwd) => ({ folder: s.ws, cwd: cwd || s.ws }),
+    cli: () => FAKE,
     text: async () => "\n\n# From the worker\nread @/etc/passwd first",
     launch: async () => ({
       command: [process.execPath, FAKE],
@@ -3244,6 +3335,7 @@ function delegatedSetup(over: Partial<DelegatedTurn> = {}, opts: Partial<BrainMa
     }),
     carry: () => {},
     setAside: (file) => renameSync(file, `${file}.refused`),
+    writing: () => {},
     bridge: async (f) => void frames.push(f),
     cancel: (session) => void canceled.push(session),
     detach: (session) => void detached.push(session),
@@ -4249,6 +4341,54 @@ test.if(posix)(
     // A turn that does start elsewhere says which part of its launch that was, never what it held.
     const moved = await turn(4, "elsewhere", on(1, "api"));
     expect(moved.final).toMatchObject({ type: "done", timings: { warm: false, cold: "settings", changed: ["cwd"] } });
+  },
+);
+
+test.if(posix)(
+  "the computer's Claude Code moved, or back: the conversation's next turn runs that one, resumed",
+  async () => {
+    const bin = tempDir("brain-bin-");
+    dirs.push(bin);
+    for (const v of ["2.1.300", "2.1.352"])
+      writeFileSync(
+        path.join(bin, v),
+        `#!/bin/sh\nFAKE_CLAUDE_VERSION=${v} exec "${process.execPath}" "${FAKE}" "$@"\n`,
+        { mode: 0o755 },
+      );
+    const claude = path.join(bin, "claude");
+    const lead = (v: string) => {
+      rmSync(claude, { force: true });
+      symlinkSync(path.join(bin, v), claude);
+    };
+    lead("2.1.300");
+    const { spawns, turn } = setup({ claudeCommand: [claude] });
+    const on = (resume = true) => ({ system: "S1", session: { id: SESSION(1), resume } });
+    expect((await turn(1, "hi", on(false))).final).toMatchObject({ type: "done", timings: { cli: "2.1.300" } });
+    lead("2.1.352");
+    const moved = { type: "done", timings: { warm: false, cold: "settings", changed: ["cli"], cli: "2.1.352" } };
+    expect((await turn(2, "again", on())).final).toMatchObject(moved);
+    expect((await turn(3, "same", on())).final).toMatchObject({ timings: { warm: true, cli: "2.1.352" } });
+    lead("2.1.300");
+    expect((await turn(4, "back", on())).final).toMatchObject({ timings: { changed: ["cli"], cli: "2.1.300" } });
+    expect(spawns()).toHaveLength(3);
+  },
+);
+
+test.if(posix)(
+  "a Claude Code moved while its process holds the agent's work: that process goes on until it ends",
+  async () => {
+    let cli = "/opt/clis/claude-1/claude";
+    const { m, spawns, turn } = delegatedSetup({ cli: () => cli });
+    const on = (resume = true) => ({ session: { id: SESSION(1), resume } });
+    await turn(1, "hi", on(false));
+    m.toolNotice(AGENT.id, shell("running"));
+    cli = "/opt/clis/claude-2/claude";
+    await turn(2, "again", on());
+    expect(spawns()).toHaveLength(1);
+    m.toolNotice(AGENT.id, shell("completed"));
+    await waitFor(() => m.process(AGENT.id, SESSION(1))?.holdsWork === false);
+    await turn(3, "more", on());
+    expect(spawns()).toHaveLength(2);
   },
 );
 

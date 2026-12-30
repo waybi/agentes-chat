@@ -18,6 +18,7 @@ export * from "./api/agent-email";
 export * from "./api/agent-proxies";
 export * from "./api/ai-hub";
 export * from "./api/apps";
+export * from "./api/billing";
 export * from "./api/client";
 export * from "./api/context";
 export * from "./api/databases";
@@ -294,7 +295,6 @@ export {
   DASHBOARD_CHANGED,
   DASHBOARD_WIDGET,
   type Dashboard,
-  type DashboardAccess,
   type DashboardAudience,
   type DashboardEditors,
   type DashboardEditPolicy,
@@ -308,15 +308,9 @@ export {
   type DashboardSummary,
   type DashboardsApi,
   type DaysWidgetSpec,
-  dashboardAccessOf,
   dashboardGroups,
   dropWidget,
-  type EditorsSummary,
-  editorsInput,
-  editorsSummary,
-  editorsText,
   type FunnelWidgetSpec,
-  fitEditRoles,
   frozenBoard,
   type GoalWidgetSpec,
   type HomeTile,
@@ -330,14 +324,12 @@ export {
   type PinWidgetInput,
   type RankWidgetSpec,
   resizeItem,
-  roleSeesBoard,
   roleShareLevel,
   type ShareDashboardInput,
   type ShareWidgetSpec,
   type StatsWidgetSpec,
   type StatusWidgetSpec,
   type TextWidgetSpec,
-  toggleEditRole,
   type UpdateDashboardInput,
   type UpdateWidgetInput,
   useAllowWidget,
@@ -469,6 +461,7 @@ export {
   useBrowserScreen,
   useDesktopPicture,
   useDesktopStatus,
+  useLastPicture,
   useStopHold,
 } from "./desktop";
 export {

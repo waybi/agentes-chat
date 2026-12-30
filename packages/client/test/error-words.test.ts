@@ -252,7 +252,7 @@ describe("a failed request in the person's words (errorText)", () => {
   });
 
   test("a budget or a missing key in the person's words, naming the provider when the server does", () => {
-    expect(errorText(pt, new ApiError(402, "budget_exceeded", "This agent has used its monthly budget"))).toBe(
+    expect(errorText(pt, new ApiError(402, "budget_exceeded", "This agent has used their monthly budget"))).toBe(
       "agentPage.activity.errors.budget_exceeded",
     );
     const missing = "Add an API key for OpenAI in the workspace settings";
@@ -365,6 +365,9 @@ describe("a failed request in the person's words (errorText)", () => {
     expect(errorText(lang("en"), refused("That column does not exist"))).toBe("That column does not exist");
     // Something gone says so plainly in English too: the server's "Agent not found" says nothing to do.
     expect(errorText(lang("en"), new ApiError(404, "not_found", "Agent not found"))).toBe(enStrings.errors.said.gone);
+    const noSuchRoute = new ApiError(404, "not_found", "Route not found");
+    expect(errorText(lang("en"), noSuchRoute)).toBe(enStrings.errors.said.oldServer);
+    expect(errorText(lang("pt-BR"), noSuchRoute)).toBe(ptBR.errors.said.oldServer);
   });
 
   test("Better Auth's refusals a person meets on sign-up say what happened, never the plain line", () => {

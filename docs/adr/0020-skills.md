@@ -138,3 +138,8 @@ question was open. A receipt links to the result in web and phone chat.
 
 - Skills can't do anything a prompt can't: no new permission path, and no code runs until the sandbox phase decides how scripts may execute.
 - Anthropic's native skills (through their API) are left for later.
+
+*Amended 2026-12-27.* A skill longer than one page says so before its text as well as after it: an agent followed the
+first page of a long one as if it were the whole. Through the bridge a page is at most 35,000 bytes, since Codex keeps
+10,000 tokens of a tool's result and drops the middle of a longer one. Every reader of a long text pages this way since
+2026-12-29 (`text-pages.ts`, ADR 0015).

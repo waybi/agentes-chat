@@ -42,7 +42,7 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
               "**Buka saat login** menyala sendiri setelah penyiapan.",
               "Di Mac, nyalakan **Login otomatis** di **Pengaturan Sistem\u00a0›\u00a0Pengguna & Grup**, supaya aplikasinya terbuka setelah restart. FileVault mematikan login otomatis.",
               "Di Mac, nyalakan **Mulai secara otomatis setelah listrik padam** di **Pengaturan Sistem\u00a0›\u00a0Energi**.",
-              "Mac tetap terjaga selama server berjalan dan **Akses dari ponselmu dan rekan tim** menyala. Di Windows dan Linux, matikan mode tidur di pengaturan daya sistem.",
+              "Mac tetap terjaga selama server berjalan dan **Akses dari perangkat lain** menyala. Di Windows dan Linux, matikan mode tidur di pengaturan daya sistem.",
             ],
           },
         ],
@@ -67,7 +67,7 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "reach",
         heading: "Dari ponselmu dan timmu",
         blocks: [
-          "**Akses dari ponselmu dan rekan tim** menaruh agentes.chat di Tailscale, jaringan pribadi untuk perangkatmu: ponselmu dan orang yang kamu undang bergabung ke jaringan itu, dan tidak ada orang lain yang bisa menjangkau agentes.chat. Tailscale gratis: https://tailscale.com/download. Kalau dimatikan, agentes.chat hanya bisa dipakai di komputer ini.",
+          "**Akses dari perangkat lain** menaruh agentes.chat di Tailscale, jaringan pribadi untuk perangkatmu: ponselmu dan orang yang kamu undang bergabung ke jaringan itu, dan tidak ada orang lain yang bisa menjangkau agentes.chat. Tailscale gratis: https://tailscale.com/download. Kalau dimatikan, agentes.chat hanya bisa dipakai di komputer ini.",
           "Kalau komputer ini sudah membagikan hal lain di port 443 Tailscale, agentes.chat memakai port 8443, dan alamatnya diakhiri `:8443`.",
         ],
       },
@@ -75,7 +75,7 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "password",
         heading: "Masuk dari perangkat lain",
         blocks: [
-          "Awalnya pemilik tidak punya kata sandi: aplikasi memasukkanmu di komputer ini. Untuk masuk dari browser di komputer lain, tambahkan kata sandi di **Pengaturan\u00a0›\u00a0Akunmu**. Selama belum ada, **Pengaturan › komputer ini › Server di komputer ini** mengingatkanmu, dan **Tambahkan kata sandi** membuka halaman itu. Aplikasi ponsel terhubung dengan memindai kode QR di bawah **Di ponselmu**, di **Pengaturan › komputer ini › Server di komputer ini**. Untuk itu, **Akses dari ponselmu dan rekan tim** harus menyala.",
+          "Awalnya pemilik tidak punya kata sandi: aplikasi memasukkanmu di komputer ini. Untuk masuk dari browser di komputer lain, tambahkan kata sandi di **Pengaturan\u00a0›\u00a0Akunmu**. Selama belum ada, **Pengaturan › komputer ini › Server di komputer ini** mengingatkanmu, dan **Tambahkan kata sandi** membuka halaman itu. Aplikasi ponsel terhubung dengan memindai kode QR di bawah **Di ponselmu**, di **Pengaturan › komputer ini › Server di komputer ini**. Untuk itu, **Akses dari perangkat lain** harus menyala.",
           "Saat pemilik menghapus akunnya, di **Pengaturan\u00a0›\u00a0Akunmu**, akun itu hilang untuk selamanya 7 hari kemudian, dan ruang kerja yang hanya berisi dia ikut hilang. Sampai saat itu, masuk lalu tekan **Pulihkan akun** untuk memulihkannya. Setelah akun itu hilang, kalau tidak ada akun yang tersisa, aplikasi membuka jendela sambutan untuk membuat pemilik baru. Kalau orang lain masih punya akun, masing-masing masuk dengan email mereka sendiri.",
         ],
       },
@@ -413,7 +413,7 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
               "Pemakaian, biaya, dan riwayat aktivitas",
             ],
           },
-          "Untuk memakai filenya, buka **Pengaturan › Impor dan ekspor** di ruang kerja lain lalu taruh file .zip-nya. Semuanya ikut kecuali wiki dan file, yang tetap ada di dalam .zip. File dari aplikasi ponsel berupa .json, tanpa wiki dan tanpa file.",
+          "Untuk memakai filenya, buka **Pengaturan › Impor dan ekspor** di ruang kerja lain lalu taruh file .zip-nya. Semuanya ikut kecuali wiki dan file, yang tetap ada di dalam .zip.",
         ],
       },
     ],
@@ -484,7 +484,7 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Sekali, atau selalu",
         blocks: [
           "Menyetujui berlaku untuk satu tindakan persis, dengan nilai-nilainya. Kalau agen mengubah apa pun, agen meminta lagi.",
-          "**Selalu setujui** membuat agen boleh melakukan jenis tindakan itu mulai sekarang, dengan nilai apa pun, tanpa meminta. Pada permintaan rutinitas, **Selalu di rutinitas ini** melakukan hal yang sama hanya untuk rutinitas itu. **Selalu setujui** ada di menu **⋯** permintaan, bukan di kartunya sendiri. Pilihan ini hanya ada selama agen berada di tingkat **Hanya yang berisiko**, termasuk untuk merge dan deploy, tetapi tidak pernah untuk pengiriman dari kotak surat (pemiliknya yang memutuskan), untuk permintaan yang sengaja diajukan agen kepada seseorang, atau saat sesuatu dari luar memulai eksekusi, seperti webhook rutinitas. **Selalu di rutinitas ini** tidak ditawarkan untuk merge, deploy, rollback, dan sejenisnya. Untuk membatalkannya, buka **Aplikasi** di halaman agen, atau pengaturan rutinitas.",
+          "**Selalu setujui** membuat agen boleh melakukan jenis tindakan itu mulai sekarang, dengan nilai apa pun, tanpa meminta. Pada permintaan rutinitas, **Selalu di rutinitas ini** melakukan hal yang sama hanya untuk rutinitas itu. **Selalu setujui** ada di menu **⋯** permintaan, bukan di kartunya sendiri. Pilihan ini hanya ada selama agen berada di tingkat **Hanya yang berisiko**, termasuk untuk merge dan deploy, tetapi tidak pernah untuk pengiriman dari kotak surat (pemiliknya yang memutuskan), untuk permintaan yang sengaja diajukan agen kepada seseorang, atau saat sesuatu dari luar memulai eksekusi, seperti webhook rutinitas. **Selalu di rutinitas ini** tidak ditawarkan untuk merge, deploy, rollback, dan sejenisnya. Untuk membatalkannya, buka **Aplikasi** di halaman agen, di **Dilakukan tanpa bertanya**, atau pengaturan rutinitas.",
         ],
       },
       {

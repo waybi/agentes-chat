@@ -136,6 +136,71 @@ export const ROUTER_CASES: RouterCase[] = [
     message: "Alguém avisa o Theo que a reunião com o cliente mudou para as 15h",
     answers: ["theo"],
   },
+  // Three hours after an agent did the same for somebody else, with nothing said since.
+  {
+    id: "pt-same-as-before-the-pause",
+    lang: "pt",
+    kind: "anyone",
+    before: [
+      { from: "Walter", text: "@ada renova a licença do editor de vídeo da equipe?" },
+      { from: "@ada", text: "Renovada, Walter: a licença vale por mais um ano." },
+    ],
+    pause: 200,
+    message: "renova a do banco de imagens também",
+    answers: ["ada"],
+  },
+  {
+    id: "pt-news-after-the-pause",
+    lang: "pt",
+    kind: "person",
+    before: [
+      { from: "Walter", text: "@ada renova a licença do editor de vídeo da equipe?" },
+      { from: "@ada", text: "Renovada, Walter: a licença vale por mais um ano." },
+    ],
+    pause: 200,
+    message: "pessoal, vou almoçar e volto às 14h",
+    answers: [],
+  },
+  // People pick up their own talk after a pause, with an agent's work in the lines before it.
+  {
+    id: "pt-supplier-after-the-pause",
+    lang: "pt",
+    kind: "person",
+    before: [
+      { from: "Walter", text: "@ada a página de pedidos está fora do ar, corrige?" },
+      { from: "@ada", text: "Corrigida, Walter: a página de pedidos voltou." },
+      { from: "Walter", text: "ótimo. agora falta o fornecedor das caixas responder sobre o prazo" },
+    ],
+    pause: 200,
+    message: "consegui falar com o fornecedor, ele topou o prazo de sexta",
+    answers: [],
+  },
+  {
+    id: "en-client-after-the-pause",
+    lang: "en",
+    kind: "person",
+    before: [
+      { from: "Walter", text: "@theo can you put the client meeting on Thursday?" },
+      { from: "@theo", text: "Done, Walter: the client meeting is on Thursday at 3 pm." },
+      { from: "Walter", text: "thanks. I'm still not sure they will like the new price" },
+    ],
+    pause: 200,
+    message: "just talked to them, they were fine with the price, we can relax",
+    answers: [],
+  },
+  {
+    id: "pt-question-after-the-pause",
+    lang: "pt",
+    kind: "person",
+    before: [
+      { from: "Walter", text: "@theo marca o almoço da equipe pra quinta?" },
+      { from: "@theo", text: "Marcado, Walter: almoço da equipe na quinta, às 12h30." },
+      { from: "Walter", text: "boa, vou de carro e sobra lugar pra dois" },
+    ],
+    pause: 200,
+    message: "tem um lugar no teu carro pra mim ainda?",
+    answers: [],
+  },
   {
     id: "en-go-ahead",
     lang: "en",

@@ -20,7 +20,7 @@ export const Danger: Story = { args: { variant: "danger", children: "Delete chan
 export const Ghost: Story = { args: { variant: "ghost", icon: "search", children: "Search" } };
 export const Link: Story = { args: { variant: "link", children: "Edit" } };
 /** A block of the page's own words that opens what it says: no box, no type or color of its own. */
-export const Bare: Story = { args: { variant: "bare", children: "Waiting for its plan · back at 18:00" } };
+export const Bare: Story = { args: { variant: "bare", children: "Waiting for the AI plan · back at 18:00" } };
 export const Small: Story = { args: { size: "sm" } };
 export const ExtraSmall: Story = { name: "Extra small", args: { size: "xs" } };
 export const Tool: Story = {

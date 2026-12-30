@@ -29,11 +29,11 @@ import {
 import { getAgent } from "../agents";
 import { canTalkTo, speakerOf } from "../audience";
 import { accountablePerson, mixedWidget, runAuthorityById } from "../authority";
+import { routineBriefOfRun } from "../background";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { getMembership } from "../organizations";
 import { holdPastedError } from "../pasted-errors";
 import { onlyTheirWords } from "../personal-use";
-import { routineBriefOf } from "../routine-brief";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import { dashboardRights, dashboardSeerSql, viewerOf } from "./access";
 import { proposeDashboardAudience } from "./proposals";
@@ -64,7 +64,7 @@ import {
   WIDGET_PROMPT_MAX,
 } from "./types";
 
-const { dashboards, dashboardWidgets, messages, orgRoles, users, agents, agentRunSteps } = schema;
+const { dashboards, dashboardWidgets, orgRoles, users, agents, agentRunSteps } = schema;
 
 /**
  * Agents' dashboard tools (ADR 0135 §10, §11), built in for every agent (no scope): boards and widgets for the person
@@ -243,12 +243,7 @@ const DATA_SHOWN_MAX = 4000;
 
 /** The brief of a background run's trigger, when the run is a routine's (`meta.routineBrief`). */
 async function briefOf(ctx: ToolContext) {
-  if (!ctx.background) return null;
-  const [m] = await ctx.db
-    .select({ meta: messages.meta })
-    .from(messages)
-    .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, ctx.triggerMessageId)));
-  return routineBriefOf(m?.meta);
+  return ctx.background ? routineBriefOfRun(ctx.db, ctx) : null;
 }
 
 /** Why a failed widget fails, as its card says: the agent's own words, else the code (`widgets.failure.*`). */

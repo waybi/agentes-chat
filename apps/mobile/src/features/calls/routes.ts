@@ -60,7 +60,6 @@ export interface CallsApi {
   /** Turns a person's microphone off for everyone (owners and admins); they turn it back on themselves. */
   mutePerson(orgId: string, callId: string, userId: string): Promise<unknown>;
   transcript(orgId: string, callId: string): Promise<{ items: TranscriptItem[] }>;
-  makeTasks(orgId: string, callId: string): Promise<unknown>;
   voices(orgId: string): Promise<VoiceOption[]>;
   /** The address of a voice's short sample (audio) at a speaking pace, fetched with the session. */
   previewUrl(orgId: string, voiceId: string, lang: string, pace: CallPace): string;
@@ -107,7 +106,6 @@ export function callsOver(request: Requester, base: string): CallsApi {
     mutePerson: (orgId, callId, userId) =>
       request(`${call(orgId, callId)}/people/${enc(userId)}/mute`, { method: "POST", json: {} }),
     transcript: (orgId, callId) => request(`${call(orgId, callId)}/transcript`),
-    makeTasks: (orgId, callId) => request(`${call(orgId, callId)}/recap/tasks`, { method: "POST", json: {} }),
     voices: (orgId) => request(`${org(orgId)}/voices`),
     previewUrl: (orgId, voiceId, lang, pace) =>
       `${base}${org(orgId)}/voices/${enc(voiceId)}/preview?lang=${enc(lang)}&pace=${pace}`,

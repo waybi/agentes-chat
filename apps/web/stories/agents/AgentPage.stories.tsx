@@ -93,6 +93,38 @@ export const AppDialog: StoryObj = {
   ...screen(page("?tab=access"), { prepare: apps("normal"), play: async () => openRow("Slack") }),
   tags: ["narrow"],
 };
+const alwaysAsks = (state: FakeState) => {
+  const ada = state.agents.find((a) => a.id === ADA_ID);
+  if (ada) ada.approvalsLevel = "always";
+  return state;
+};
+/** She always asks: every action is under "Asks for approval", and the one kept says when it would run without. */
+export const AppDialogAlwaysAsks: StoryObj = {
+  ...screen(page("?tab=access"), {
+    state: alwaysAsks,
+    prepare: apps("normal"),
+    play: async () => openRow("Slack"),
+  }),
+  tags: ["narrow"],
+};
+/** A member who may not change it: what she does without asking, then what she asks for. */
+export const AppDialogMember: StoryObj = screen(page("?tab=access"), {
+  state: asMember,
+  prepare: apps("normal"),
+  play: async () => openRow("Slack"),
+});
+/** One of its switches turned on, saved at once: the toast says it, with Undo, over the open dialog. */
+export const AppDialogSwitched: StoryObj = {
+  ...screen(page("?tab=access"), {
+    prepare: apps("normal"),
+    play: async () => {
+      await openRow("Slack");
+      await userEvent.click(await body().findByRole("switch", { name: "Archive channel" }, { timeout: 5000 }));
+      await expect(await body().findByText("Ada won't ask for this again.", {}, { timeout: 5000 })).toBeVisible();
+    },
+  }),
+  tags: ["narrow"],
+};
 /** A mailbox's: its level and rules, saved together. */
 export const AppDialogMailbox: StoryObj = screen(page("?tab=access"), {
   prepare: apps("normal"),
@@ -145,6 +177,32 @@ export const AppDialogWorstCase: StoryObj = {
   }),
   tags: ["narrow"],
 };
+/** She always asks, with a rule kept for a branch whose name has no end: its × stays on the words' first line. */
+export const AppDialogAlwaysAsksWorstCase: StoryObj = {
+  ...screen(page("?tab=access"), {
+    state: (state) => {
+      state.approvalRules = {
+        [ADA_ID]: [
+          {
+            id: "rule-branch",
+            connectionId: "srv-slack",
+            server: "Slack",
+            tool: "request_branch_push",
+            toolLabel: "",
+            action:
+              "northwind-industries-holdings/checkout-and-payments:release/2027-01-quarterly-consolidation-southern-europe",
+            createdByUserId: "u-walter",
+            createdAt: "2026-10-01T12:00:00.000Z",
+          },
+        ],
+      };
+      return alwaysAsks(state);
+    },
+    prepare: apps("normal"),
+    play: async () => openRow("Slack"),
+  }),
+  tags: ["long-text", "narrow"],
+};
 /** Drive at Read and write: its ⓘ says what that gives her, deleting files included. */
 export const ToolsAndAccessDrive: StoryObj = screen(page("?tab=access"), {
   prepare: (api) =>
@@ -168,10 +226,35 @@ export const ToolsAndAccessDrive: StoryObj = screen(page("?tab=access"), {
 export const Skills: StoryObj = screen(page("?tab=skills"));
 export const Memory: StoryObj = screen(page("?tab=memory"));
 export const Activity: StoryObj = screen(page("?tab=activity"));
+/** A run's recorded steps, unfolded: what one wrote, and one that failed. */
+export const ActivitySteps: StoryObj = screen(page("?tab=activity"), {
+  state: (state) => {
+    const run = state.runs.find((r) => r.agentId === ADA_ID);
+    const at = run?.createdAt ?? "";
+    const calls = [
+      ["write_file", { path: "src/login.ts", content: "export const ok = true;\n" }, "Wrote src/login.ts.", false],
+      ["read_file", { path: "src/session.ts" }, "src/session.ts not found", true],
+    ] as const;
+    if (run)
+      state.runSteps = {
+        [run.id]: calls.flatMap(([name, input, content, isError], i) => [
+          { seq: i * 2, kind: "tool_call", data: { toolUseId: `t${i}`, name, input }, createdAt: at },
+          { seq: i * 2 + 1, kind: "tool_result", data: { toolUseId: `t${i}`, name, content, isError }, createdAt: at },
+        ]),
+      };
+    return state;
+  },
+  play: async () => {
+    await userEvent.click(await onPage(".agp-run .ac-disclosure__summary"));
+    const lines = '.agp-run .ac-tools [aria-expanded="false"]';
+    await onPage(lines);
+    for (const line of document.querySelectorAll(lines)) await userEvent.click(line);
+  },
+});
 /** Under the runs, the month's and the week's numbers, unfolded. */
 export const ActivityPerformance: StoryObj = screen(page("?tab=activity"), {
   play: async () => {
-    await userEvent.click(await onPage(".ac-disclosure__summary"));
+    await userEvent.click(await onPage(".agp-foldhead"));
     (await body().findByText("runs per day", {}, { timeout: 5000 })).scrollIntoView({ block: "center" });
   },
 });

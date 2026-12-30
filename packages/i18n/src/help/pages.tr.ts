@@ -42,7 +42,7 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
               "**Oturum açılınca başlat** kurulumdan sonra kendiliğinden açılır.",
               "Mac'te **Sistem Ayarları\u00a0›\u00a0Kullanıcılar ve Gruplar** içinde **Otomatik oturum açma** seçeneğini açın, böylece uygulama yeniden başlatmadan sonra açılır. FileVault otomatik oturum açmayı kapatır.",
               "Mac'te **Sistem Ayarları\u00a0›\u00a0Enerji** içinde **Elektrik kesintisinden sonra otomatik olarak başlat** seçeneğini açın.",
-              "Sunucu çalışırken ve **Telefonunuzdan ve ekip arkadaşlarınızdan erişin** açıkken Mac uyku moduna geçmez. Windows ve Linux'ta uykuyu sistemin güç ayarlarından kapatın.",
+              "Sunucu çalışırken ve **Diğer cihazlardan erişim** açıkken Mac uyku moduna geçmez. Windows ve Linux'ta uykuyu sistemin güç ayarlarından kapatın.",
             ],
           },
         ],
@@ -67,7 +67,7 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "reach",
         heading: "Telefonunuzdan ve ekibinizden erişim",
         blocks: [
-          "**Telefonunuzdan ve ekip arkadaşlarınızdan erişin**, agentes.chat'i cihazlarınız için özel bir ağ olan Tailscale'e koyar: telefonunuz ve davet ettiğiniz kişiler bu ağa katılır, başka hiç kimse agentes.chat'e ulaşamaz. Tailscale ücretsizdir: https://tailscale.com/download. Bu seçenek kapalıyken agentes.chat yalnızca bu bilgisayarda çalışır.",
+          "**Diğer cihazlardan erişim**, agentes.chat'i cihazlarınız için özel bir ağ olan Tailscale'e koyar: telefonunuz ve davet ettiğiniz kişiler bu ağa katılır, başka hiç kimse agentes.chat'e ulaşamaz. Tailscale ücretsizdir: https://tailscale.com/download. Bu seçenek kapalıyken agentes.chat yalnızca bu bilgisayarda çalışır.",
           "Bu bilgisayar Tailscale'in 443 portunda zaten başka bir şey paylaşıyorsa agentes.chat 8443 portunu kullanır ve adresi `:8443` ile biter.",
         ],
       },
@@ -75,7 +75,7 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "password",
         heading: "Diğer cihazlardan giriş",
         blocks: [
-          "Sahibin başta bir şifresi yoktur: uygulama bu bilgisayarda sizin yerinize oturum açar. Başka bir bilgisayardaki tarayıcıdan giriş yapmak için **Ayarlar\u00a0›\u00a0Hesabınız** bölümünden bir şifre ekleyin. Eklemediğiniz sürece **Ayarlar › Bu bilgisayar › Bu bilgisayar üzerindeki sunucu** bunu hatırlatır ve **Parola ekle** o sayfayı açar. Telefon uygulaması, **Ayarlar › Bu bilgisayar › Bu bilgisayar üzerindeki sunucu** içindeki **Telefonunuzda** altında bulunan QR kodunu tarayarak bağlanır. Bunun için **Telefonunuzdan ve ekip arkadaşlarınızdan erişin** açık olmalıdır.",
+          "Sahibin başta bir şifresi yoktur: uygulama bu bilgisayarda sizin yerinize oturum açar. Başka bir bilgisayardaki tarayıcıdan giriş yapmak için **Ayarlar\u00a0›\u00a0Hesabınız** bölümünden bir şifre ekleyin. Eklemediğiniz sürece **Ayarlar › Bu bilgisayar › Bu bilgisayar üzerindeki sunucu** bunu hatırlatır ve **Parola ekle** o sayfayı açar. Telefon uygulaması, **Ayarlar › Bu bilgisayar › Bu bilgisayar üzerindeki sunucu** içindeki **Telefonunuzda** altında bulunan QR kodunu tarayarak bağlanır. Bunun için **Diğer cihazlardan erişim** açık olmalıdır.",
           "Sahip, **Ayarlar\u00a0›\u00a0Hesabınız** bölümünden hesabını sildiğinde hesap 7 gün sonra tamamen silinir ve yalnızca onun bulunduğu çalışma alanları da onunla gider. O zamana kadar oturum açıp **Hesabı geri yükle** düğmesine basarak hesabı geri getirebilirsiniz. Hesap silindikten sonra hiç hesap kalmadıysa uygulama yeni bir sahip oluşturmak için karşılama penceresini açar. Başkalarının hâlâ hesabı varsa her biri kendi e-postasıyla giriş yapar.",
         ],
       },
@@ -412,7 +412,7 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
               "Kullanım, maliyetler ve etkinlik geçmişi",
             ],
           },
-          "Dosyayı kullanmak için diğer çalışma alanında **Ayarlar › İçe ve dışa aktarma** bölümünü açın ve .zip dosyasını bırakın. Wiki ve dosyalar dışında her şey gelir, onlar .zip içinde kalır. Telefon uygulamasının dosyası .json'dur, içinde wiki ve dosyalar yoktur.",
+          "Dosyayı kullanmak için diğer çalışma alanında **Ayarlar › İçe ve dışa aktarma** bölümünü açın ve .zip dosyasını bırakın. Wiki ve dosyalar dışında her şey gelir, onlar .zip içinde kalır.",
         ],
       },
     ],
@@ -485,7 +485,7 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Bir kez ya da her zaman",
         blocks: [
           "Onaylamak, değerleriyle birlikte tek bir işlemi kapsar. Ajan herhangi bir şeyi değiştirirse yeniden sorar.",
-          "**Her zaman onayla**, ajanın bu tür bir işlemi bundan sonra her değerle, sormadan yapmasına izin verir. Bir rutinin isteğinde **Bu rutinde her zaman** aynısını yalnızca o rutin için yapar. **Her zaman onayla**, kartın kendisinde değil, isteğin **⋯** menüsündedir. Yalnızca ajan **Yalnızca riskli olanlar** düzeyindeyken, merge ve deploy dahil sunulur, ama bir posta kutusundan gönderimler (sahibi karar verir), ajanın birinden istemeyi seçtiği istekler ve bir rutinin webhook'u gibi dışarıdan başlayan çalıştırmalar için hiç sunulmaz. **Bu rutinde her zaman** merge, deploy, geri alma ve benzerleri için sunulmaz. Geri almak için ajanın sayfasındaki **Uygulamalar** bölümüne ya da rutinin ayarlarına gidin.",
+          "**Her zaman onayla**, ajanın bu tür bir işlemi bundan sonra her değerle, sormadan yapmasına izin verir. Bir rutinin isteğinde **Bu rutinde her zaman** aynısını yalnızca o rutin için yapar. **Her zaman onayla**, kartın kendisinde değil, isteğin **⋯** menüsündedir. Yalnızca ajan **Yalnızca riskli olanlar** düzeyindeyken, merge ve deploy dahil sunulur, ama bir posta kutusundan gönderimler (sahibi karar verir), ajanın birinden istemeyi seçtiği istekler ve bir rutinin webhook'u gibi dışarıdan başlayan çalıştırmalar için hiç sunulmaz. **Bu rutinde her zaman** merge, deploy, geri alma ve benzerleri için sunulmaz. Geri almak için ajanın sayfasındaki **Uygulamalar** içinde **Sormadan yapar** bölümüne ya da rutinin ayarlarına gidin.",
         ],
       },
       {

@@ -10,7 +10,7 @@ import { lastInputAt, onScreenKeyboard, onSight, recordingVoice, type Sight, sig
 import { boxes } from "./composer-files";
 import { STORAGE_KEYS, sessionStore } from "./storage";
 
-/** How often an open tab asks, besides on focus and after the realtime socket reconnects (a deploy). */
+/** How often an open tab asks, besides on focus and after the realtime socket reconnects or moves (a deploy). */
 export const VERSION_CHECK_MS = 5 * 60_000;
 
 /** The app's module script in a page's HTML, or null (a dev server, an unexpected page). */
@@ -38,7 +38,7 @@ export interface VersionWatch {
   /** Asks the server which version it serves; whether it answered with the app's page. */
   check(): Promise<boolean>;
   readonly stale: boolean;
-  /** New versions seen since this page loaded (each deploy restarts the socket, which asks). */
+  /** New versions seen since this page loaded (each deploy restarts or moves the socket, which asks). */
   readonly behind: number;
   /** Too many versions behind, or older than the oldest build the server's index.html still calls good. */
   readonly urgent: boolean;
@@ -128,7 +128,7 @@ export async function fetchIndexHtml(): Promise<string> {
 
 let current: VersionWatch | null = null;
 
-/** The app's watch (main.tsx); `checkAppVersion` asks it from anywhere (the realtime reconnect). */
+/** The app's watch (main.tsx); `checkAppVersion` asks it from anywhere (the realtime reconnect or move). */
 export function startVersionWatch(watch: VersionWatch) {
   current = watch;
   return watch;

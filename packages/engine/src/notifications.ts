@@ -13,6 +13,7 @@ import {
   lte,
   ne,
   or,
+  planOnce,
   type SQL,
   schema,
   sql,
@@ -27,6 +28,7 @@ import { type PreviewMeta, readableBody, snippetOf } from "./message-preview";
 import type { Message } from "./messages";
 import { noticeOn, noticePrefsOf, readNoticePrefs } from "./notice-prefs";
 import { listMemberships, requirePermission } from "./organizations";
+import { didNotBlockSql } from "./person-blocks";
 import { enqueuePush, planResetAhead } from "./push";
 import { routinePlanWaits } from "./routine-plan-waits";
 import type { ApprovalOrigin } from "./tools/run-policy";
@@ -104,6 +106,13 @@ export const NOTIFICATION_KINDS = [
    * the person's language (the push). Waiting; done once its budget changes or a new month lets it go on.
    */
   "budget_paused",
+  /**
+   * A department's agents used 80%, then all, of its monthly budget (`group-budget.ts`): who leads it and who covers for
+   * them, else who manages agents, once per department, month, budget and mark. Its name in `source.label`, the share in
+   * `latest.percent`, never an amount; `latest.text` says it for an app that doesn't know the kind. It stops nobody, so
+   * it doesn't wait; done once the budget changes or goes.
+   */
+  "department_budget",
   /**
    * An agent back from its plan or budget skipped catch-ups that looked handled (ADR 0136): its owner, one row per line
    * (`count` the conversations they can read), opening the latest skipped note. Inbox only (no category, no push).
@@ -479,6 +488,8 @@ export interface NotificationSource {
   callId?: string;
   /** `mail_unanswered` of one conversation: which, in the email of `agentId`. */
   mailThreadId?: string;
+  /** `admin_ask` to connect a service: its id in the connectors catalog, or a server's address. */
+  connector?: string;
   /** Channel name, thread title, issue title, topic title, mission or routine name, widget or board title. */
   label?: string;
 }
@@ -629,6 +640,9 @@ export interface NotificationDeps {
 
 type Row = typeof notifications.$inferSelect;
 
+/** Of the kinds with one row per event, those whose row comes back once the server ended it and it is so again. */
+const COMES_BACK: ReadonlySet<NotificationKind> = new Set(["plan_near_limit", "department_budget"]);
+
 /** Kinds whose events merge into one open row of their group. */
 const MERGING: ReadonlySet<NotificationKind> = new Set([
   "thread_reply",
@@ -639,6 +653,8 @@ const MERGING: ReadonlySet<NotificationKind> = new Set([
   // One per approval card: requests joining it update it, read or not (`notifyApproval`).
   "approval",
   "app_created",
+  // An ask (`askAdmins`) made again while the first is unread adds who asked; once read or done, it comes as a new row.
+  "admin_ask",
   // A widget's alerts while one is unread: the latest words replace the older ones.
   "widget_alert",
   // An agent's changes to a skill gather in one row while unread (`notifySkillUpdate` `edited`); its other notices
@@ -752,6 +768,9 @@ export interface NotifyInput {
   quiet?: boolean;
 }
 
+/** What a person's words or reactions tell someone else, held back from whoever blocked them (ADR 0347). */
+const HELD_BY_BLOCK = new Set<NotificationKind>(["dm", "mention", "thread_reply", "reaction", "issue_comment"]);
+
 /**
  * Creates or merges a notification for each recipient and tells them. Best
  * effort for callers: wrap in `.catch` where a failure must not undo the
@@ -762,10 +781,15 @@ export async function notify(deps: NotificationDeps, input: NotifyInput): Promis
   const wanted = [...new Set([...input.userIds].filter((u): u is string => !!u && u !== actorUser))];
   if (wanted.length === 0) return [];
   // People of this organization only (an agent's id never matches a member).
+  // What someone they blocked said or felt never reaches them (ADR 0347). Work that needs them still does.
+  const allowed =
+    actorUser && HELD_BY_BLOCK.has(input.kind)
+      ? didNotBlockSql(input.orgId, organizationMembers.userId, actorUser)
+      : undefined;
   const members = await deps.db
     .select({ userId: organizationMembers.userId, prefs: organizationMembers.noticePrefs })
     .from(organizationMembers)
-    .where(and(eq(organizationMembers.orgId, input.orgId), inArray(organizationMembers.userId, wanted)));
+    .where(and(eq(organizationMembers.orgId, input.orgId), allowed, inArray(organizationMembers.userId, wanted)));
   const out: NotificationView[] = [];
   const noPush = new Set(input.noPush ?? []);
   const inCall = await liveCallChannels(
@@ -775,7 +799,15 @@ export async function notify(deps: NotificationDeps, input: NotifyInput): Promis
   );
   for (const member of members) {
     const { userId } = member;
-    const written = await upsertOne(deps, input, userId);
+    // Someone in a live call isn't interrupted by what isn't about that call: no banner, no push. It waits in Activity.
+    // What waits on them (an approval, a question) still reaches them, or an agent sits blocked until the call ends.
+    // So does a missed call: it takes its ring's place on their devices, which would go on saying someone is calling.
+    const callQuiet =
+      !input.waiting &&
+      input.kind !== "call_missed" &&
+      inCall.has(userId) &&
+      inCall.get(userId) !== input.source.channelId;
+    const written = await upsertOne(deps, { ...input, quiet: input.quiet || callQuiet }, userId);
     if (!written) continue;
     const { row } = written;
     const snoozed = row.snoozedUntil && row.snoozedUntil.getTime() > nowOf(deps).getTime();
@@ -783,11 +815,6 @@ export async function notify(deps: NotificationDeps, input: NotifyInput): Promis
       if (!snoozed) await publishRefreshed(deps, row);
       continue;
     }
-    // Someone in a live call isn't interrupted by what isn't about that call: no banner, no push. It waits in Activity.
-    // What waits on them (an approval, a question) still reaches them, or an agent sits blocked until the call ends.
-    // So does a missed call: it takes its ring's place on their devices, which would go on saying someone is calling.
-    const callQuiet =
-      !row.waiting && row.kind !== "call_missed" && inCall.has(userId) && inCall.get(userId) !== input.source.channelId;
     const view = notificationView(row);
     out.push(view);
     // Whether it reaches their devices as a notification (ADR 0071 §8): the desktop app's banner reads `alert`.
@@ -862,6 +889,7 @@ async function upsertOne(deps: NotificationDeps, input: NotifyInput, userId: str
 async function writeNotice(db: Executor, input: NotifyInput, userId: string, now: Date): Promise<Written> {
   const source = compact(input.source) as Record<string, unknown>;
   const latest = compact(input.latest ?? {}) as Record<string, unknown>;
+  const alertedAt = input.quiet ? null : now;
   const fresh = () =>
     db
       .insert(notifications)
@@ -877,6 +905,7 @@ async function writeNotice(db: Executor, input: NotifyInput, userId: string, now
         latest,
         createdAt: now,
         updatedAt: now,
+        alertedAt,
       })
       .onConflictDoNothing()
       .returning();
@@ -893,11 +922,11 @@ async function writeNotice(db: Executor, input: NotifyInput, userId: string, now
       .from(notifications)
       .where(sameGroup)
       .limit(1);
-    if (seen?.doneAt && !seen.doneByUser && input.kind === "plan_near_limit") {
+    if (seen?.doneAt && !seen.doneByUser && COMES_BACK.has(input.kind)) {
       // A limit that had room again and filled once more: the row comes back as its person left it, read or not.
       const [back] = await db
         .update(notifications)
-        .set({ source, latest, doneAt: null, updatedAt: now })
+        .set({ source, latest, doneAt: null, updatedAt: now, alertedAt })
         .where(eq(notifications.id, seen.id))
         .returning();
       return back ? { row: back, news: true } : null;
@@ -914,6 +943,7 @@ async function writeNotice(db: Executor, input: NotifyInput, userId: string, now
           doneByUser: false,
           snoozedUntil: null,
           updatedAt: now,
+          alertedAt,
         })
         .where(eq(notifications.id, seen.id))
         .returning();
@@ -1520,7 +1550,12 @@ export async function remindNotifications(
   const now = nowOf(deps);
   const rows = await deps.db
     .update(notifications)
-    .set({ readAt: null, updatedAt: now, latest: sql`${notifications.latest} || ${JSON.stringify(latest)}::jsonb` })
+    .set({
+      readAt: null,
+      updatedAt: now,
+      alertedAt: now,
+      latest: sql`${notifications.latest} || ${JSON.stringify(latest)}::jsonb`,
+    })
     .where(
       and(
         eq(notifications.orgId, orgId),
@@ -1580,7 +1615,7 @@ export async function wakeSnoozedNotifications(deps: NotificationDeps): Promise<
   const rows = await deps.db
     .update(notifications)
     // A reminder's count of what else waited (`still`) was that day's: the wake's push is this item's own.
-    .set({ snoozedUntil: null, updatedAt: now, latest: sql`${notifications.latest} - 'still'` })
+    .set({ snoozedUntil: null, updatedAt: now, alertedAt: now, latest: sql`${notifications.latest} - 'still'` })
     .where(and(lte(notifications.snoozedUntil, now), isNull(notifications.doneAt)))
     .returning();
   const users = new Map<string, string>();
@@ -1591,7 +1626,10 @@ export async function wakeSnoozedNotifications(deps: NotificationDeps): Promise<
         .select({ id: notifications.id })
         .from(notifications)
         .where(and(eq(notifications.id, woke.id), stillDecides(woke.orgId, woke.userId)));
-      if (!still) continue;
+      if (!still) {
+        await deps.db.update(notifications).set({ alertedAt: null }).where(eq(notifications.id, woke.id));
+        continue;
+      }
     }
     const r = woke.readAt ? await unreadAgain(deps.db, woke) : woke;
     const prefs = await readNoticePrefs(deps.db, r.orgId, r.userId);
@@ -1702,7 +1740,7 @@ async function countsOf(db: Database, orgId: string, userId: string, now: Date):
       reactions: sql<number>`(count(*) filter (where ${notifications.kind} = 'reaction'))::int`,
     })
     .from(notifications)
-    .where(visible(orgId, userId, now));
+    .where(planOnce(visible(orgId, userId, now)));
   return {
     all: Number(row?.all ?? 0),
     mentions: Number(row?.mentions ?? 0),
@@ -1746,12 +1784,14 @@ export async function listNotifications(
           .select()
           .from(notifications)
           .where(
-            and(
-              visible(orgId, userId, now),
-              filterSql(filter),
-              after
-                ? sql`(${notifications.waiting}::int, ${notifications.updatedAt}, ${notifications.id}) < (${after[0]}::int, ${after[1].toISOString()}::timestamptz, ${after[2]}::uuid)`
-                : undefined,
+            planOnce(
+              and(
+                visible(orgId, userId, now),
+                filterSql(filter),
+                after
+                  ? sql`(${notifications.waiting}::int, ${notifications.updatedAt}, ${notifications.id}) < (${after[0]}::int, ${after[1].toISOString()}::timestamptz, ${after[2]}::uuid)`
+                  : undefined,
+              ),
             ),
           )
           .orderBy(desc(notifications.waiting), desc(notifications.updatedAt), desc(notifications.id))

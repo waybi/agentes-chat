@@ -1,5 +1,6 @@
-import { afterAll, beforeAll, expect, spyOn, test } from "bun:test";
+import { afterAll, beforeAll, expect, setSystemTime, spyOn, test } from "bun:test";
 import fs, {
+  existsSync,
   type Mode,
   mkdirSync,
   mkdtempSync,
@@ -16,7 +17,10 @@ import { PGlite } from "@electric-sql/pglite";
 import { eq } from "drizzle-orm";
 import { createDatabase } from "../src/client";
 import {
+  CHECKPOINT_AFTER_BYTES,
+  CHECKPOINT_LOOK_MS,
   DatabaseInUseError,
+  DumpFormatError,
   dumpPglite,
   FOLDER_FILE,
   folderVersion,
@@ -101,6 +105,67 @@ test("a dump restores into a new folder, data and migrations included, and never
   // A dump and a restore of every migration: past 5 s on a shared CI runner.
 }, 30_000);
 
+const COPY_BLOCK = "COPY public.notes (id, body) FROM stdin;\n1\tHello\n\\.\n";
+/** What a dump holds before its rows, each with one quote that doesn't open a text. */
+const LONE_QUOTES = {
+  "a comment": "-- it's a comment\n",
+  "a name": `CREATE TABLE public."it's a name" (id integer);\n`,
+  "a function's body": `CREATE FUNCTION public.note() RETURNS integer LANGUAGE sql AS $_$ SELECT 1 /* it's one */ $_$;\n`,
+};
+
+test("a pg_dump with COPY blocks, or an archive, is refused with the options to use, before a database is made", async () => {
+  const folder = join(root, "refused");
+  const copies = Object.values(LONE_QUOTES).map((before) => before + COPY_BLOCK);
+  for (const dump of [...copies, "PGDMP\u0001\u0010\u0000", "toc.dat\u0000\u0000"]) {
+    const refused = restorePglite(folder, dump);
+    await expect(refused).rejects.toBeInstanceOf(DumpFormatError);
+    await expect(refused).rejects.toThrow("pg_dump --inserts --no-owner --no-privileges");
+    expect(existsSync(folder)).toBe(false);
+  }
+});
+
+test.each(Object.entries(LONE_QUOTES))(
+  "a dump with INSERTs restores when a text in it has a COPY block, after a quote in %s",
+  async (where, before) => {
+    const folder = join(root, `copy-in-a-text-after-${where}`);
+    const body = `It's how a dump's rows begin:\n${COPY_BLOCK}`;
+    await restorePglite(
+      folder,
+      `${before}CREATE TABLE public.notes (id integer, body text);
+INSERT INTO public.notes VALUES (1, '${body.replaceAll("'", "''")}');\n`,
+    );
+    const { pg, ready } = openPglite(folder);
+    await ready;
+    const { rows } = await pg.query("SELECT body FROM public.notes");
+    await pg.close();
+    expect(rows).toEqual([{ body }]);
+  },
+  30_000,
+);
+
+test("a dump finishes when the tables' names make a statement longer than 8 KiB", async () => {
+  const folder = join(root, "long-names");
+  const names = Array.from(
+    { length: 200 },
+    (_, i) => `long_table_name_for_the_dump_test_${String(i).padStart(4, "0")}`,
+  );
+  const { pg, ready } = openPglite(folder);
+  await ready;
+  await pg.exec(names.map((name) => `CREATE TABLE public.${name} (id integer);`).join("\n"));
+  await pg.close();
+  // pg_dump sends its LOCK TABLE of all of them, past 8 KiB, in pieces: without holding the pieces until a
+  // message is whole, the dump spins without end, so it runs in another process that a timeout can stop.
+  const script = `const { dumpPglite } = await import(${JSON.stringify(join(import.meta.dir, "../src/pglite.ts"))});
+    const names = ${JSON.stringify(names)};
+    const dump = await dumpPglite(${JSON.stringify(folder)});
+    console.log(names.filter((name) => dump.includes(\`CREATE TABLE public.\${name}\`)).length);`;
+  const run = Bun.spawn([process.execPath, "-e", script], { stdout: "pipe", stderr: "pipe", timeout: 30_000 });
+  const out = await new Response(run.stdout).text();
+  const err = await new Response(run.stderr).text();
+  const code = await run.exited;
+  expect({ code, out: out.trim(), err }).toEqual({ code: 0, out: String(names.length), err: "" });
+}, 35_000);
+
 test("back-to-back queries leave room for timers", async () => {
   const { pg, ready } = openPglite(db);
   await ready;
@@ -171,6 +236,36 @@ test("commits reach the disk: Postgres syncs, and its syncs reach the system", a
     await pg.close();
   }
 });
+
+test("a database that stays open is checkpointed as it's written, so its log doesn't fill the disk", async () => {
+  const { pg, ready } = openPglite(join(root, "log"));
+  await ready;
+  const sinceCheckpoint = async () => {
+    const { rows } = await pg.query<{ bytes: string }>(
+      "select pg_current_wal_insert_lsn() - redo_lsn as bytes from pg_control_checkpoint()",
+    );
+    return Number(rows[0]?.bytes);
+  };
+  const size = 8 * 1024 * 1024;
+  // The computer's clock is an hour ahead for one query and then set right: the looks go on.
+  setSystemTime(new Date(Date.now() + 3_600_000));
+  try {
+    await pg.query("select 1");
+  } finally {
+    setSystemTime();
+  }
+  // Twice: a checkpoint keeps coming while the database is used.
+  for (let round = 0; round < 2; round++) {
+    // Messages write log and no rows.
+    for (let written = 0; written <= CHECKPOINT_AFTER_BYTES; written += size) {
+      await pg.query(`select pg_logical_emit_message(false, 'test', repeat('x', ${size}))`);
+    }
+    await Bun.sleep(CHECKPOINT_LOOK_MS + 50);
+    await pg.query("select 1");
+    expect(await sinceCheckpoint()).toBeLessThan(CHECKPOINT_AFTER_BYTES);
+  }
+  await pg.close();
+}, 60_000);
 
 test("a folder sync skips Windows and lets a refusing system through, but not a real failure", () => {
   const calls: string[] = [];

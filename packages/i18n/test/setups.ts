@@ -113,6 +113,7 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     "sidebarColumn.settingsServer",
     // Settings › About's newer release and computers ahead: self-hosted servers only (`useServerUpdate`).
     "settings.about.update.",
+    "settings.about.callsUpdate",
     "settings.about.computersAhead_one",
     "settings.about.computersAhead_other",
     // A server that sends no e-mail can't confirm a new address: only there (`email.no_mail`).
@@ -140,6 +141,8 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     "connectors.needsApp",
     // An MCP server can't fetch the client ID metadata document from a non-public `PUBLIC_URL`: the Cloud's is public.
     "connectFlow.needsPublicUrl",
+    // Composio's key isn't set on this server: the listing marks it off the Cloud only (`composioOffers`).
+    "connectFlow.ownApp.composio",
     // The server's own GitHub App lacks its callback URL: an app made from Settings, which the Cloud never has.
     "githubApp.callback.",
     "brain.reasons.no_computer",
@@ -154,6 +157,9 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     "feedback.goesServer",
     "feedback.offer.goesServer",
     "feedback.offer.sentServer",
+    // A message's report, the same way (ADR 0347).
+    "moderation.report.goesServer",
+    "moderation.report.serverReads",
     // Only a server that set PROBLEM_REPORT_URL=off, which the Cloud never does.
     "problemReport.off",
     "machines.download.title",

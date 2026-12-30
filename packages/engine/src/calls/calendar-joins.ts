@@ -48,8 +48,10 @@ async function inBatches(tasks: (() => Promise<unknown>)[]) {
 }
 
 /** Whose rights a guest agent goes with: an event nobody of the workspace put it in takes it nowhere. */
-const senderOf = (guest: AttendeeRow, event: EventRow) =>
-  guest.addedById ?? (event.createdByType === "person" ? event.createdById : null);
+export const senderOf = (
+  guest: Pick<AttendeeRow, "addedById">,
+  event: Pick<EventRow, "createdByType" | "createdById">,
+) => guest.addedById ?? (event.createdByType === "person" ? event.createdById : null);
 
 const notDeleted = isNull(calendarEvents.deletedAt);
 /** Not over for good: a repeating event's row keeps its first date. */

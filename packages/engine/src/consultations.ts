@@ -47,6 +47,10 @@ import {
 import { routineBriefOfRun } from "./background";
 import { BRAIN_PLAN_NAMES, isComputerBrain } from "./brains/types";
 import { type BrakeOutcome, brakeWakes, callableAgents, endsAsking, LATER_JOB, notCallableText } from "./brakes";
+import { sharedRequest } from "./browser/device-parts";
+import { PERSONAL_BROWSER } from "./browser/types";
+import { callAskBehind, otherWork } from "./calls/asked";
+import { callOfRun } from "./calls/waiting";
 import { canceledBy, stopRun } from "./cancel";
 import { isConfidential, isConfidentialRun, threadIsConfidential } from "./confidential";
 import { getChannelCached } from "./context";
@@ -56,6 +60,7 @@ import { isAgentOnlyDm, openAgentDm, openPersonAgentDm, personAgentDmKey } from 
 import { publishChannelEvent, publishMessageCreated } from "./events";
 import { cutMarked, cutText } from "./format";
 import { adminIds } from "./gateway";
+import { wakeOffers } from "./held-offers";
 import { JevOffError } from "./jev-key";
 import type { Judge } from "./judge";
 import { machineOnline } from "./machines";
@@ -89,6 +94,7 @@ import {
 } from "./runs";
 import { AgentHeldError, OrgDeletingError, OrgPausedError } from "./standing";
 import { MAX_HANDOFF_LINKS, runStretchOf } from "./stretch";
+import { ownChatOffered, returnsToOwnChat } from "./surfaces/told-there";
 import { channelReaderSql } from "./task-access";
 import { noAgentText } from "./team";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
@@ -363,6 +369,8 @@ export function createAskAgentToolSource(
       const consultationId = Bun.randomUUIDv7();
       const relays = await runReadOutsideById(db, ctx.orgId, ctx.runId);
       const forUserId = (await runAuthorityById(db, ctx.orgId, ctx.runId)).personId;
+      // People in a live call wait on the answer: it never waits its turn behind the colleague's own line.
+      const park = (await callOfRun(db, ctx)) ? {} : { park: 1 };
       const created = await db.transaction(async (tx) => {
         const channel = await openAgentDm(tx, ctx.orgId, ctx.agentId, target.id);
         const message = await insertMessage(tx, {
@@ -374,7 +382,7 @@ export function createAskAgentToolSource(
         });
         // A run of the consulted agent still active in this DM for the same person reads the question at
         // its next step: the consultation waits on that run then. Another person's run never takes it.
-        const started = await startOrJoinRun(tx, message, target.id, "dm", { park: 1 });
+        const started = await startOrJoinRun(tx, message, target.id, "dm", park);
         const targetRunId = started ? ("created" in started ? started.created.id : started.joined) : null;
         const [row] = await tx
           .insert(agentConsultations)
@@ -421,8 +429,10 @@ export function createAskAgentToolSource(
   };
   return {
     name: "consultations",
+    serves: [ASK_AGENT_TOOL, TELL_AGENT_TOOL],
     tools: async (ctx) => {
-      const tell = createTellAgentTool(deps);
+      const surface = await ownChatOffered(ctx);
+      const tell = surface ? returnsToOwnChat(createTellAgentTool(deps), surface) : createTellAgentTool(deps);
       // A personal workspace (ADR 0159): the same tools, about the person's own agents.
       return inWorkspaceWords(ctx.db, ctx.orgId, [tool, tell], {
         [ASK_AGENT_TOOL]: tool.description.replace(ASK_TEAM_EXAMPLE, ASK_PERSONAL_EXAMPLE),
@@ -960,8 +970,19 @@ async function dropWake(db: Executor, row: Pick<AgentConsultationRow, "orgId" | 
  * asker's trigger message, or still working in the asker's thread. Active →
  * "it's on it, wait". For a finished run, share its reply and where it was posted if one is visible.
  * A failed or canceled run is no reason not to ask. Null when there is none.
+ *
+ * Sent to both from the browser's panel (ADR 0341 §7), each has it in a conversation of its own and they share a page:
+ * there the other one hears it with its next answer, while what came back from here would start a turn that has no
+ * request of the person's and so no browser.
  */
 async function sameRequestRun(db: Database, ctx: ToolContext, targetAgentId: string): Promise<ToolOutput | null> {
+  const mate = (await sharedRequest(ctx))?.team.find(({ id }) => id === targetAgentId);
+  if (mate) {
+    const [name] = mate.name.split(" ");
+    return {
+      content: `Nothing was sent: ${mate.name} got this same request and is on the same page as you, where they hear you at once. Tell them there, with the line say ${name}: WHAT THEY NEED TO KNOW in your next ${PERSONAL_BROWSER} call. If they ended already its answer says so, and then it is yours to do.`,
+    };
+  }
   const [run] = await db
     .select({
       id: agentRuns.id,
@@ -1205,10 +1226,63 @@ export async function sentOpen(db: Executor, run: Pick<AgentRun, "id" | "orgId">
 }
 
 /**
+ * What the agent's work asked out loud in a call has out with other agents, whichever of its runs asked: each asking
+ * run, with whom it works for there.
+ */
+export async function outInCall(db: Executor, at: { orgId: string; agentId: string; callId: string }) {
+  const askers = await db
+    .selectDistinct({
+      id: agentRuns.id,
+      orgId: agentRuns.orgId,
+      agentId: agentRuns.agentId,
+      triggerMessageId: agentRuns.triggerMessageId,
+    })
+    .from(agentConsultations)
+    .innerJoin(agentRuns, eq(agentRuns.id, agentConsultations.askerRunId))
+    .where(
+      and(
+        eq(agentConsultations.orgId, at.orgId),
+        eq(agentConsultations.askerAgentId, at.agentId),
+        eq(agentConsultations.status, "open"),
+        sql`not ${headsUpSql(sql`${agentConsultations}`)}`,
+        sql`not ${reportsItselfSql}`,
+      ),
+    );
+  const out: { run: (typeof askers)[number]; personId: string | null }[] = [];
+  for (const run of askers) {
+    const ask = await callAskBehind(db, run, undefined, { unheard: true });
+    if (ask?.callId === at.callId) out.push({ run, personId: ask.personId });
+  }
+  return out;
+}
+
+/**
+ * What came back to an ended run woke nobody. A call that was told its work goes on (`sayRunAnswer`) hears that it is
+ * over, unless more of it is out or at work.
+ */
+async function endCallWork(db: Database, asker: AgentRun) {
+  const ask = await callAskBehind(db, asker);
+  if (!ask) return;
+  const at = { orgId: asker.orgId, agentId: asker.agentId, callId: ask.callId };
+  if ((await outInCall(db, at)).some((o) => o.personId === ask.personId)) return;
+  if (await otherWork(db, { ...at, runId: asker.id }, { personId: ask.personId })) return;
+  // Loaded here: the call engine stops runs, and what they asked, through this module.
+  await (await import("./calls/bridge")).spokenRunEnded(db, asker, "canceled");
+}
+
+/**
+ * For a select over `agent_consultations`: work handed on that reports to the people itself (`handOverWork`), so nothing
+ * of it comes back to the agent that handed it. Never a question: one whose run moved to the background has a work too,
+ * and its answer still goes to the agent that asked.
+ */
+export const reportsItselfSql = sql<boolean>`(${agentConsultations.kind} = 'note' and exists (select 1 from ${agentWorks}
+  where ${agentWorks.consultationId} = ${agentConsultations.id}))`;
+
+/**
  * For a select over `agent_consultations` (`row` names it): a heads-up (`tell_agent` with `heads_up`), which the
  * sender's answer neither waits for nor carries.
  */
-const headsUpSql = (row: SQL) => sql<boolean>`exists (select 1 from ${messages} hm
+export const headsUpSql = (row: SQL) => sql<boolean>`exists (select 1 from ${messages} hm
   where hm.org_id = ${row}.org_id and hm.id = ${row}.message_id and hm.meta -> 'agentNote' ->> 'headsUp' = 'true')`;
 
 /** Whether a run (one in an agents' DM) still owes an answer to a question or a note. */
@@ -1229,8 +1303,10 @@ export async function answersOpen(db: Executor, run: Pick<AgentRun, "id" | "orgI
 
 /**
  * Whether the run answers another agent's question (`ask_agent`): its answer is all that goes out, through the agent
- * that asked, so it gets no tool that posts on its own (`post_message`, `say_now`). A handed task (`tell_agent`) keeps
- * them: posting can be the work. Such a run is always in the two agents' DM, so no other run reads the table.
+ * that asked, so it gets no tool that posts on its own (`post_message`, `say_now`). In place of the last it gets one
+ * that posts nothing, while a person waits for the answer in a live call: a line said there by the agent that asked
+ * (`waitingCallOf`). A handed task (`tell_agent`) keeps them: posting can be the work. Such a run is always in the two
+ * agents' DM, so no other run reads the table.
  */
 export async function answersQuestion(ctx: Pick<ToolContext, "orgId" | "channelId" | "runId"> & { db: Executor }) {
   const channel = await getChannelCached(ctx.db as Database, ctx.orgId, ctx.channelId);
@@ -1448,9 +1524,12 @@ async function closeConsultation(
     });
     await publishDelivery(deps.pubsub, delivered).catch(() => {});
   }
+  if ((options.told || woke === false) && isTerminal(asker.status)) await endCallWork(deps.db, asker).catch(() => {});
   // Work handed off that wakes nobody now: the agent that handed it isn't writing, and its line says who is still
   // at work on that turn's other parts, if anyone (ADR 0095).
   const stillOut = woke === false ? await openNoteOf(deps.db, closed) : null;
+  // Nobody passes this answer on: the cards it offered wait for no reply.
+  if (woke === false && !stillOut) await wakeOffers(deps.db, closed.id).catch(() => {});
   await publishChannelEvent(deps.pubsub, {
     type: "agent.consulted",
     channelId: asker.channelId,
@@ -2016,25 +2095,31 @@ export async function handOffFiles(db: Executor, asker: AgentRun, since: Date): 
 }
 
 /**
- * The files the results this run read brought back (`handOffFiles`): on the notice that started it and on those it
- * took while at work (`read`), wherever they were addressed: a result joins whichever turn of its agent is open there.
+ * What the results this run read brought back: the files (`handOffFiles`), and the consultations whose cards its reply
+ * takes (`answers`, `heldKey`). They are on the notice that started it and on those it took while at work (`read`),
+ * wherever they were addressed: a result joins whichever turn of its agent is open there.
  */
-export async function filesHandedTo(
+export async function handedBackTo(
   db: Executor,
   orgId: string,
   trigger: Pick<Message, "meta"> | null | undefined,
   read: string[],
-): Promise<ArtifactLink[]> {
+): Promise<{ files: ArtifactLink[]; answers: string[] }> {
   const taken = read.length
     ? await db
         .select({ meta: messages.meta })
         .from(messages)
-        .where(and(eq(messages.orgId, orgId), inArray(messages.id, read), sql`${messages.meta} ? 'handOffFiles'`))
+        .where(
+          and(eq(messages.orgId, orgId), inArray(messages.id, read), sql`${messages.meta} ?| '{handOffFiles,notice}'`),
+        )
     : [];
-  const all = [trigger?.meta, ...taken.map((m) => m.meta)].flatMap((meta) =>
-    Array.isArray(meta?.handOffFiles) ? (meta.handOffFiles as ArtifactLink[]) : [],
-  );
-  return all.filter((f, i) => all.findIndex((o) => o.id === f.id) === i);
+  const metas = [trigger?.meta, ...taken.map((m) => m.meta)];
+  const all = metas.flatMap((meta) => (Array.isArray(meta?.handOffFiles) ? (meta.handOffFiles as ArtifactLink[]) : []));
+  const answers = metas.flatMap((meta) => {
+    const notice = meta?.notice as Notice | undefined;
+    return (notice?.kind === "consult_reply" && notice.refs?.consultationId) || [];
+  });
+  return { files: all.filter((f, i) => all.findIndex((o) => o.id === f.id) === i), answers };
 }
 
 /**
@@ -3417,18 +3502,23 @@ async function stopUnwantedRun(
  * Where people see a consulted run's cards: the conversation of the run that
  * started the chain of questions and hand-offs (the agents' DM has no person
  * in it), or where the routine reports when a routine's run asked (nobody
- * reads its room). Null when the run answers neither.
+ * reads its room). Null when the run answers neither. `owed`: the consultation whose answer the agent that asked there
+ * still passes on; none once it closed, for a heads-up, or for a routine's, whose report is posted apart.
  */
 export async function consultationOrigin(
   db: Executor,
   orgId: string,
   runId: string,
-): Promise<{ channelId: string; threadRootId: string; threadId: string | null } | null> {
+): Promise<{ channelId: string; threadRootId: string; threadId: string | null; owed?: string } | null> {
   let current = runId;
-  let origin: { channelId: string; threadRootId: string; threadId: string | null } | null = null;
+  let origin: { channelId: string; threadRootId: string; threadId: string | null; owed?: string } | null = null;
   for (let depth = 0; depth < MAX_HANDOFF_LINKS; depth++) {
     const [row] = await db
-      .select({ askerRunId: agentConsultations.askerRunId })
+      .select({
+        id: agentConsultations.id,
+        askerRunId: agentConsultations.askerRunId,
+        owed: sql<boolean>`${agentConsultations.status} = 'open' and not ${headsUpSql(sql`${agentConsultations}`)}`,
+      })
       .from(agentConsultations)
       .where(and(eq(agentConsultations.orgId, orgId), eq(agentConsultations.targetRunId, current)))
       // The latest question or note this run is answering.
@@ -3456,7 +3546,12 @@ export async function consultationOrigin(
         threadId: report.threadId,
       };
     }
-    origin = { channelId: asker.channelId, threadRootId: asker.threadRootId, threadId: replyThreadOf(asker) };
+    origin = {
+      channelId: asker.channelId,
+      threadRootId: asker.threadRootId,
+      threadId: replyThreadOf(asker),
+      ...(row.owed ? { owed: row.id } : {}),
+    };
     current = row.askerRunId;
   }
   if (origin && (await answersAgentsOnly(db, orgId, runId))) return null;

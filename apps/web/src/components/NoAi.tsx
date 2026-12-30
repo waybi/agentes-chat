@@ -1,6 +1,7 @@
 import type { Message } from "@agenteschat/client";
 import { keys, useAiAccounts, useAiStatus, useAuthConfig, useMessages, useThreadMessages } from "@agenteschat/client";
 import { ownsAgentAs, ownsAgentMe } from "@agenteschat/client/lib/agent-owner";
+import { askLabel, isAiFailure } from "@agenteschat/client/lib/ai-way-out";
 import type { FoundKey } from "@agenteschat/client/lib/api-key-text";
 import { managesAgent } from "@agenteschat/client/lib/audience";
 import type { BillingHold } from "@agenteschat/client/lib/billing";
@@ -15,7 +16,6 @@ import {
   type NoAiCard as NoAiCardMeta,
   noAiCardOf,
   noAiLineKey,
-  noAiLockedLine,
   noAiStatusKey,
   type OwnSignInElsewhere,
   opensByItself,
@@ -54,6 +54,8 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
+import { useSendAsk } from "@/components/AdminAsk";
+import { AiWayOutButton, useAiWayOut, WayOutPill } from "@/components/AiWayOut";
 import { usePlanHold } from "@/components/ai/plan-hold";
 import { useOpenBilling } from "@/components/BillingLinkButton";
 import { type ConnectAiRequest, useConnectAi } from "@/components/connect-ai-context";
@@ -101,10 +103,12 @@ export function NoAiBanner({ agentIds, dmAgentId }: { agentIds: string[]; dmAgen
         className="noai-banner"
         title={t(noAiStatusKey(status.data, dmAgentId), agentGrammar(name))}
         action={
-          mayConnectAi(agent, me.user.id, org) && (
+          mayConnectAi(agent, me.user.id, org) ? (
             <Button size="sm" onClick={() => connect.open({ agentId: dmAgentId, chat: true })}>
               {t("connectAi.title.any")}
             </Button>
+          ) : (
+            <AiWayOutButton agentId={dmAgentId} inline />
           )
         }
       />
@@ -142,7 +146,7 @@ export function NoAiBanner({ agentIds, dmAgentId }: { agentIds: string[]; dmAgen
 
 /**
  * The agent's pill in the conversation (`meta.noAi`): it won't answer, waiting for the viewer with "Connect" at the
- * step the message asked for, or for whoever may connect (a quiet mark and who that is, under it). Its own account signed
+ * step the message asked for, or for whoever may connect (a quiet mark and "Ask Ana"). Its own account signed
  * out, the person's: that account's sign-in again. Once its agent has an AI, a decided request's pill
  * with "Answer now" (it answers by itself when connected from here).
  */
@@ -155,6 +159,7 @@ export function NoAiCard({ message }: { message: Message }) {
   const hold = usePlanHold();
   const card = noAiCardOf(message.meta);
   const ownSignIn = useOwnSignInOffer(card, message.id);
+  const way = useAiWayOut(card?.agentId ?? "");
   if (!card) return null;
   if (card.standIn) return <StandInLine standIn={card.standIn} />;
   // Any card on a billing hold is the wall: a Connect or a key from before it leads nowhere until the plan.
@@ -251,13 +256,11 @@ export function NoAiCard({ message }: { message: Message }) {
               {t(again ? "agentPage.work.brain.signInAgain" : "connectAi.title.any")}
             </EventPillAction>
           </>
-        ) : undefined
+        ) : (
+          connect && way?.to === "ask" && <WayOutPill way={way} />
+        )
       }
-      below={
-        connect && !mine ? (
-          <span>{agent ? noAiLockedLine(t, agent, dir.ownerName(agent)) : t("noAi.lockedAdmins")}</span>
-        ) : undefined
-      }
+      below={connect && !mine && !way ? <span>{t("noAi.lockedAdmins")}</span> : undefined}
     >
       {title}
     </RequestOpen>
@@ -345,8 +348,9 @@ function KeptCard({ message, card, hold }: { message: Message; card: NoAiCardMet
     sessionStore.set(asked, "1");
     void connect?.answer(message.id);
   }, [starts, message.id]);
-  // Not known yet: no moment of "Plano ativo" on a card an AI has long answered.
-  if (state === "connect" && !status.data) return null;
+  // Not known yet, or it can't be read: no moment of "Plano ativo" on a card an AI has long answered. Its row leaves
+  // the message's words to this card, so it always says the one thing that is true of it.
+  if (state === "connect" && !status.data) return <RequestNote title={t("noAi.kept.title")} />;
   if (state === "answer") {
     const answering = !replied && (starts || answer === "answering" || answer === "pending");
     const title = t(answering ? "noAi.card.answering" : "noAi.card.connected", { name });
@@ -485,6 +489,7 @@ function PlanLineCard({
   const name = agent?.name ?? t("channel.unknownAgent");
   const ready = aiStateOf(status.data, agentId) === "ready" && planLinePasses(line);
   const fix = planLineFix(line, agent, me.user.id, org);
+  const ask = useSendAsk({ what: "agent_ai", agentId });
   // It can think again: a decided request, one pill with "Answer now" in it.
   if (ready)
     return (
@@ -535,11 +540,10 @@ function PlanLineCard({
           >
             {t("noAi.rightHand.useKey")}
           </EventPillAction>
-        ) : undefined
-      }
-      below={
-        connect && fix !== "connectMine" && fix !== "useKey" && fix !== "retry" ? (
-          <span>{t("noAi.lockedAdmins")}</span>
+        ) : connect && !fix ? (
+          <WayOutPill
+            way={{ ...ask, label: askLabel(t, agent, agent && dir.ownerName(agent)), to: "ask", run: ask.send }}
+          />
         ) : undefined
       }
     >
@@ -548,7 +552,10 @@ function PlanLineCard({
   );
 }
 
-/** The one fix for a failed run that this person can make (`failedRunFix`): null when there is none for them. */
+/**
+ * The one thing to do about a failed run (`failedRunFix`), for this person: null when there is nothing. `wayOut`: its AI
+ * refused it and the exact fix is someone else's, so it is the agent's way out (`useAiWayOut`: another AI, or the ask).
+ */
 export function useFailedRunFix(
   code: string | undefined,
   agentId: string | undefined,
@@ -570,13 +577,14 @@ export function useFailedRunFix(
         params,
       )
     : null;
-  return fix === "useKey" && !connect ? null : fix;
+  if (fix === "useKey" && !connect) return null;
+  return fix ?? (agent && !held && isAiFailure(code) ? "wayOut" : null);
 }
 
 /**
  * Beside a failed run's reason: the one thing that fixes it, for who can do it: a key (Connect on the key's step for an
  * agent with no AI, else one more AI), or another model or account ("Who thinks", over the page). A button, or with
- * `className` words in a line (the receipt's action under the message).
+ * `className` words in a line (the receipt's action under the message). An AI that isn't theirs to fix: whom to ask.
  */
 export function FailedRunFix({
   code,
@@ -624,6 +632,8 @@ export function FailedRunFix({
         {t("usageCard.chooseTools")}
       </Link>
     );
+  if (fix === "wayOut")
+    return <AiWayOutButton agentId={agentId} inline {...(className ? { variant: "link" as const, className } : {})} />;
   if (fix !== "changeModel" && fix !== "changeAccount") return null;
   return button(t(`usageCard.${fix}`), () => thinks?.open(agentId, { list: fix === "changeAccount" }));
 }
@@ -652,8 +662,8 @@ export function NoAiChip({ agentId }: { agentId: string }) {
 /**
  * The agents of `agentIds` whose own account is signed out or held by its provider (`signedOut` of their AI status), on
  * an agent's page and on its computer's: it can't think, or another account thinks for it meanwhile. Whose account it
- * is signs it in again right here, or appeals a hold; a held one's agent can be given another account: in its "Who
- * thinks" for who changes it there, else in Connect.
+ * is signs it in again right here, or appeals a hold; anyone else gives the agent another AI or asks its owner. A held
+ * one's agent can be given another account: in its "Who thinks" for who changes it there, else in Connect.
  */
 export function SignedOutLines({ agentIds }: { agentIds: readonly string[] }) {
   const { t } = useTranslation();
@@ -692,7 +702,7 @@ export function SignedOutLines({ agentIds }: { agentIds: readonly string[] }) {
                   )}
                   {connect && mayConnectAi(agent, me.user.id, org) && (
                     <Button
-                      size="sm"
+                      variant="link"
                       onClick={() =>
                         thinks && agent && (managesAgent(agent) || ownsAgentAs(agent, me.user.id, roles))
                           ? thinks.open(agentId, { list: true })
@@ -717,11 +727,13 @@ export function SignedOutLines({ agentIds }: { agentIds: readonly string[] }) {
                 : t("noAi.signedOutAccount", words)
             }
             action={
-              connect &&
-              mine && (
+              connect && mine ? (
                 <Button size="sm" onClick={() => connect.open({ again: signedOut.accountId })}>
                   {t("agentPage.work.brain.signInAgain")}
                 </Button>
+              ) : (
+                // Another account thinks for it meanwhile: nothing stands still.
+                !signedOut.via && <AiWayOutButton agentId={agentId} inline />
               )
             }
           />

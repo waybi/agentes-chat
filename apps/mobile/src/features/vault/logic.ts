@@ -16,7 +16,13 @@ import type {
   VaultUse,
 } from "@agenteschat/client";
 import { joinNames, keepWhole, namesText, relativeTime } from "@agenteschat/client/lib/format";
-import { isReservedKeyName, VAULT_KEY_NAME } from "@agenteschat/client/lib/vault";
+import {
+  type CertificateDraft,
+  certificateInput,
+  isReservedKeyName,
+  NO_CERTIFICATE,
+  VAULT_KEY_NAME,
+} from "@agenteschat/client/lib/vault";
 import type { TFunction } from "i18next";
 import type { IconName } from "@/ui";
 
@@ -31,8 +37,8 @@ import type { IconName } from "@/ui";
 export type VaultTab = "team" | "personal" | "connections";
 export type VaultKindFilter = "all" | VaultItemKind;
 
-/** What a person saves here (a certificate's file is saved on the web, and only an agent makes a server key). */
-export const VAULT_KINDS: readonly VaultItemKind[] = ["login", "key", "contact"];
+/** What a person saves (only an agent makes a server key). */
+export const VAULT_KINDS = ["login", "key", "certificate", "contact"] as const satisfies readonly VaultItemKind[];
 const LISTED_KINDS: readonly VaultItemKind[] = ["login", "key", "certificate", "server_key", "contact"];
 
 /** Each kind's icon (the web's: a globe for a login, a key, a person for contact details). */
@@ -132,32 +138,10 @@ export function kindsIn(items: readonly VaultItem[], tab: Exclude<VaultTab, "con
 /** Who may use what (ADR 0144 §2): what the server enforces, mirrored for the screens. */
 export const ACCESS_CAPS = { roles: 100, people: 500, agents: 200 } as const;
 
-/**
- * A new item's access. Personal: any of the owner's agents, when the owner asks. Team: everyone in the workspace sees
- * it and no agent uses it until someone picks one. Saved from a request card: the agent that asked, either way.
- */
-export function defaultAccess(scope: VaultScope, askingAgentId?: string | null): VaultAccess {
-  if (askingAgentId)
-    return { everyone: scope === "team", roleIds: [], userIds: [], allAgents: false, agentIds: [askingAgentId] };
-  return scope === "personal"
-    ? { everyone: false, roleIds: [], userIds: [], allAgents: true, agentIds: [] }
-    : { everyone: true, roleIds: [], userIds: [], allAgents: false, agentIds: [] };
-}
-
 /** A personal item has no audience: only its owner sees it (the server clears it too). */
 export function forScope(access: VaultAccess, scope: VaultScope): VaultAccess {
   return scope === "personal" ? { ...access, everyone: false, roleIds: [], userIds: [] } : access;
 }
-
-/** Turns one agent on or off (with "All agents" on, the list underneath is kept for when it goes off). */
-export function toggleAgent(access: VaultAccess, agentId: string): VaultAccess {
-  const on = access.agentIds.includes(agentId);
-  return { ...access, agentIds: on ? access.agentIds.filter((id) => id !== agentId) : [...access.agentIds, agentId] };
-}
-
-/** Whether an agent may use it, as the switches show. */
-export const agentOn = (access: Pick<VaultAccess, "allAgents" | "agentIds">, agentId: string) =>
-  access.allAgents || access.agentIds.includes(agentId);
 
 /** Whether two accesses say the same (the access screen saves only a change). */
 export function sameAccess(a: VaultAccess, b: VaultAccess): boolean {
@@ -285,6 +269,8 @@ export interface VaultForm {
   username: string;
   /** A new password or key value; empty keeps the saved one. */
   secret: string;
+  /** A certificate's new file and its password; no file keeps the saved one. */
+  certificate: CertificateDraft;
   keyName: string;
   description: string;
   contact: VaultContactFields;
@@ -297,6 +283,7 @@ export const emptyForm = (kind: VaultItemKind): VaultForm => ({
   match: "site",
   username: "",
   secret: "",
+  certificate: NO_CERTIFICATE,
   keyName: "",
   description: "",
   contact: {},
@@ -310,6 +297,7 @@ export const formOf = (item: VaultItem): VaultForm => ({
   match: item.match,
   username: item.username ?? "",
   secret: "",
+  certificate: NO_CERTIFICATE,
   keyName: item.keyName ?? "",
   description: item.description,
   contact: { ...(item.contact ?? {}) },
@@ -333,29 +321,31 @@ export function titleOf(form: VaultForm): string {
   return form.contact.fullName?.trim() || form.contact.company?.trim() || "";
 }
 
-export type FormProblem = "website" | "secret" | "keyName" | "keyReserved" | "contact" | "title";
+export type FormProblem = "website" | "secret" | "certificate" | "keyName" | "keyReserved" | "contact" | "title";
 
 /** Each problem's words: the server's own refusal for the same thing (`errors.vault.*`), but a missing value. */
 export const PROBLEM_KEY: Record<FormProblem, string> = {
   website: "errors.vault.notHttps",
   secret: "mobile.vault.problem.secret",
+  certificate: "vault.error.certificate",
   keyName: "errors.vault.keyNameInvalid",
   keyReserved: "errors.vault.keyNameReserved",
   contact: "errors.vault.contactEmpty",
   title: "errors.vault.titleRequired",
 };
 
-/** What keeps a form from saving, or null. A new login or key needs its value; an edit keeps the saved one. */
+/** What keeps a form from saving, or null. A new login, key or certificate needs its value; an edit keeps the saved one. */
 export function formProblem(form: VaultForm, isNew: boolean): FormProblem | null {
   if (form.kind === "login") {
     if (!websiteOrigin(form.website)) return "website";
     if (isNew && !form.secret) return "secret";
   }
-  if (form.kind === "key" || form.kind === "server_key") {
+  if (form.kind === "certificate" && isNew && !form.certificate.file) return "certificate";
+  if (form.kind === "key" || form.kind === "certificate" || form.kind === "server_key") {
     const name = form.keyName.trim();
     if (!SECRET_NAME.test(name)) return "keyName";
     if (reservedKeyName(name)) return "keyReserved";
-    if (isNew && !form.secret) return "secret";
+    if (form.kind !== "certificate" && isNew && !form.secret) return "secret";
   }
   if (form.kind === "contact" && Object.keys(trimmedContact(form.contact)).length === 0) return "contact";
   if (!titleOf(form)) return "title";
@@ -391,6 +381,9 @@ export function itemInput(form: VaultForm, scope: VaultScope, access: VaultAcces
   } else if (form.kind === "key") {
     base.keyName = form.keyName.trim();
     base.secret = form.secret;
+  } else if (form.kind === "certificate") {
+    base.keyName = form.keyName.trim();
+    base.certificate = certificateInput(form.certificate);
   } else {
     base.contact = trimmedContact(form.contact);
   }
@@ -405,7 +398,10 @@ export function itemPatch(item: VaultItem, form: VaultForm): VaultItemPatch {
   const patch: VaultItemPatch = {};
   const description = form.description.trim();
   if (description !== item.description) patch.description = description;
-  if ((item.kind === "key" || item.kind === "server_key") && form.keyName.trim() !== (item.keyName ?? ""))
+  if (
+    (item.kind === "key" || item.kind === "certificate" || item.kind === "server_key") &&
+    form.keyName.trim() !== (item.keyName ?? "")
+  )
     patch.keyName = form.keyName.trim();
   if (item.connectionId) return patch;
   const title = titleOf(form);
@@ -421,6 +417,7 @@ export function itemPatch(item: VaultItem, form: VaultForm): VaultItemPatch {
     if (JSON.stringify(next) !== JSON.stringify(trimmedContact(item.contact ?? {}))) patch.contact = next;
   }
   if ((item.kind === "login" || item.kind === "key") && form.secret) patch.secret = form.secret;
+  if (item.kind === "certificate" && form.certificate.file) patch.certificate = certificateInput(form.certificate);
   return patch;
 }
 
@@ -608,7 +605,7 @@ export const vaultHref = {
   envReview: "/settings/vault-env-review",
   itemAccess: (id: string) => `/settings/vault-access?${param("id", id)}`,
   connectionAccess: (id: string) => `/settings/vault-access?${param("connection", id)}`,
-  /** One access for the items chosen on the list (the ids reach it in `openBulkAccess`, never in the link). */
+  /** One access for the items chosen on the list (the ids reach it in `openDraftAccess`, never in the link). */
   bulkAccess: "/settings/vault-access?bulk=1",
   connect: (kind: string) => `/settings/vault-connect?${param("kind", kind)}`,
   reconnect: (kind: string, connectionId: string) =>

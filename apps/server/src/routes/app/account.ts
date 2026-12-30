@@ -50,6 +50,7 @@ import {
   pinnedOwner,
   previewInvitation,
   queueInvitationEmail,
+  queuePlanEmailNow,
   removalPreview,
   removeAvatar,
   removeMember,
@@ -66,6 +67,7 @@ import {
   scheduleAccountDeletion,
   scheduleDeletion,
   sendDeletionCode,
+  setAiSharing,
   setAnalyticsAsk,
   setAvatar,
   setMyLocale,
@@ -215,6 +217,10 @@ const Me = z
         description:
           "The person's own area (`PUT /me/work-area`), asked once during the onboarding, or `skipped`; null until asked.",
       }),
+      aiSharing: z.boolean().nullable().openapi({
+        description:
+          "What they send from a phone where agents are may go to AI companies (`PUT /me/ai-sharing`): null until they choose. Without a yes the phone app sends nothing there (403 `ai.sharing`); the web doesn't ask.",
+      }),
       productAnalytics: z.boolean().openapi({
         description:
           "Their apps track product analytics where the server collects it (`auth-config`'s `analytics`): what they chose (`PUT /me/product-analytics`), else on, but off where the law asks first.",
@@ -314,6 +320,7 @@ export function accountRoutes(deps: AppDeps) {
         locale: account.locale,
         localeAuto: account.localeAuto,
         workArea: isWorkAreaAnswer(account.workArea) ? account.workArea : null,
+        aiSharing: account.aiSharing,
         productAnalytics: account.productAnalytics ?? !asks,
         productAnalyticsAsk: account.productAnalytics === null && asks,
         canCreateWorkspace: creates && !account.deletionDueAt,
@@ -396,6 +403,7 @@ export function accountRoutes(deps: AppDeps) {
     "/me/unread",
     "/me/password",
     "/me/work-area",
+    "/me/ai-sharing",
     "/me/product-analytics",
     "/me/sign-ins",
     "/me/sign-ins/*",
@@ -467,7 +475,7 @@ export function accountRoutes(deps: AppDeps) {
             }),
             referralsUrl: z.string().nullable().openapi({
               description:
-                "The referral service (REFERRALS_URL, ADR 0192): a signed-in person opens it through `POST /api/app/referrals-link`. Null: no referrals.",
+                "The referral service (REFERRALS_URL, ADR 0192): a signed-in person opens it through `POST /api/app/referrals-link`. Null: none here, and a self-hosted server's owners and admins get agentes.chat Cloud's program.",
             }),
             cloud: z.boolean().openapi({
               description:
@@ -763,6 +771,9 @@ export function accountRoutes(deps: AppDeps) {
                 description:
                   "An email invitation: how its address signs in (ADR 0090), so the page asks only what is missing.",
               }),
+            paused: z.literal(true).optional().openapi({
+              description: "With `closed`: its workspace takes nobody now, so a new invitation wouldn't open either.",
+            }),
             full: z
               .literal(true)
               .optional()
@@ -897,6 +908,10 @@ export function accountRoutes(deps: AppDeps) {
                 unread: z.array(z.object({ orgId: z.string(), unread: z.number().int(), waiting: z.number().int() })),
               }),
             ),
+            at: z.string().openapi({
+              description:
+                "This server's clock once everything above was read: where `GET /api/notices` may go on from.",
+            }),
           }),
         ),
       },
@@ -915,7 +930,7 @@ export function accountRoutes(deps: AppDeps) {
         }),
       );
       for (const cookie of cookies) c.header("set-cookie", cookie, { append: true });
-      return c.json({ accounts: listed.filter((a) => a !== null) }, 200);
+      return c.json({ accounts: listed.filter((a) => a !== null), at: new Date().toISOString() }, 200);
     },
   );
 
@@ -1037,6 +1052,24 @@ export function accountRoutes(deps: AppDeps) {
     }),
     async (c) => {
       await setMyWorkArea(db, c.get("user").id, c.req.valid("json").area);
+      return c.body(null, 204);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/me/ai-sharing",
+      tags,
+      security,
+      summary: "Allow, or stop allowing, what you send from a phone to go to AI companies",
+      description:
+        "Kept on the account, for every phone (ADR 0346). An app that sends `X-Agentes-Sharing: 1` asks for it, and is refused (403 `ai.sharing`) what would reach an agent without it. What was already sent stays.",
+      request: { body: body(z.object({ on: z.boolean() })) },
+      responses: { 204: noContent[204], ...errors },
+    }),
+    async (c) => {
+      await setAiSharing(db, c.get("user").id, c.req.valid("json").on);
       return c.body(null, 204);
     },
   );
@@ -1800,10 +1833,16 @@ export function accountRoutes(deps: AppDeps) {
       security,
       summary: "Save how far you got in setting up your workspace",
       description:
-        "Its owner only (403 for anyone else). `step`: the furthest step reached, saved as each one is passed (a skipped one counts); it only moves forward, so an earlier one changes nothing. `finished`: the onboarding is over, for good; the answer then says where the workspace opens (`rightHandId`) and carries `GET /me` as it is now. Until then the apps open the onboarding instead of the workspace (`onboarding` in `GET /me`).",
+        "Its owner only (403 for anyone else). `step`: the furthest step reached, saved as each one is passed (a skipped one counts); it only moves forward, so an earlier one changes nothing. `finished`: the onboarding is over, for good; the answer then says where the workspace opens (`rightHandId`) and carries `GET /me` as it is now. Until then the apps open the onboarding instead of the workspace (`onboarding` in `GET /me`). `planByEmail`, with `finished`: a workspace waiting for its first plan has its owner emailed about it now instead of an hour after, once (an app that can't say where a plan is chosen).",
       request: {
         params: OrgParams,
-        body: body(z.object({ step: z.enum(ONBOARDING_STEPS).optional(), finished: z.literal(true).optional() })),
+        body: body(
+          z.object({
+            step: z.enum(ONBOARDING_STEPS).optional(),
+            finished: z.literal(true).optional(),
+            planByEmail: z.literal(true).optional(),
+          }),
+        ),
       },
       responses: {
         200: json(
@@ -1820,8 +1859,9 @@ export function accountRoutes(deps: AppDeps) {
     async (c) => {
       const user = c.get("user");
       const { orgId } = c.req.valid("param");
-      const input = c.req.valid("json");
+      const { planByEmail, ...input } = c.req.valid("json");
       const saved = await saveOnboarding(db, user.id, orgId, input);
+      if (input.finished && planByEmail) await queuePlanEmailNow(db, user.id, orgId);
       return c.json({ ...saved, ...(input.finished ? await opened(user, orgId, c.req.raw.headers) : {}) }, 200);
     },
   );

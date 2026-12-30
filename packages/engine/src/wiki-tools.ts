@@ -10,6 +10,7 @@ import { can, getMembership } from "./organizations";
 import { chosenAudience, personBehindCall, routineCreatorOfCall, visibleToField, wikiActorOfCall } from "./requester";
 import { isRightHand } from "./right-hand";
 import { audienceOfConversation } from "./task-access";
+import { OFFSET_INPUT, textPage } from "./text-pages";
 import { REFUSALS } from "./tools/run-policy";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { quotedUntrusted } from "./untrusted";
@@ -225,12 +226,7 @@ export function createWikiToolSource(deps: Omit<WikiDeps, "db">): ToolSource {
           page: pageRef,
           slug: pageRef,
           title: pageRef,
-          offset: {
-            type: "integer",
-            minimum: 0,
-            maximum: 200_000,
-            description: "Resume at the returned character offset.",
-          },
+          offset: { ...OFFSET_INPUT, description: "Resume at the returned character offset." },
         },
         additionalProperties: false,
       },
@@ -261,15 +257,12 @@ export function createWikiToolSource(deps: Omit<WikiDeps, "db">): ToolSource {
             kind: "opened",
           });
           const backlinks = p.backlinks.filter((b) => b.kind === "page").map((b) => `[[${b.title}]]`);
-          const offset = typeof input.offset === "number" ? input.offset : 0;
-          const part = cutText(p.body.slice(offset), 40_000);
-          const next = offset + part.length;
+          const { before, part, after } = textPage(p.body, input, ctx);
           return {
             content: [
               `# ${p.title} (slug ${p.slug}, version ${p.version}${p.folder ? `, folder ${p.folder}` : ""}${p.locked ? ", locked" : ""}${p.canEdit ? "" : ", read-only for you"})`,
               p.tags.length ? `Tags: ${p.tags.join(", ")}` : "",
-              part,
-              next < p.body.length ? `Continues: read_wiki_page with offset ${next}.` : "",
+              `${before}${part}${after}`,
               backlinks.length ? `Linked from: ${backlinks.join(", ")}` : "",
             ]
               .filter(Boolean)

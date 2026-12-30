@@ -45,6 +45,7 @@ import { readConversationNotifications, relabelThread, resolveNotifications } fr
 import { can, type Membership, requirePermission } from "./organizations";
 import { enqueue } from "./outbox";
 import { maySql } from "./permissions";
+import { didNotBlockSql } from "./person-blocks";
 import { inChannelRun } from "./run-scope";
 import { fileConversationReaderSql, taskReaderSql } from "./task-access";
 
@@ -1775,11 +1776,12 @@ export const MAX_THREAD_UNREAD = 100;
  * sticker after its reply (ADR 0091) nor its answer to their own AI app (ADR 0071), and landed after their read of the thread, else their joining its channel
  * (`joinedAt`). Reading the channel doesn't count: its main timeline doesn't show replies. Messages moved in from the
  * channel ("Tirar do canal") aren't replies: they were read, or not, in the channel. Nor are a task's old comments
- * (`moveComments`): they were read, or not, in the task, before its conversation existed.
+ * (`moveComments`): they were read, or not, in the task, before its conversation existed. Nor what somebody this person
+ * blocked says (ADR 0347).
  */
 function unreadReplySql(orgId: string, userId: string, root: SQL, joinedAt: SQL): SQL {
   return sql`ur.org_id = ${orgId}::uuid and ur.thread_id = ${root} and ur.deleted_at is null
-    and (ur.author_user_id is null or ur.author_user_id <> ${userId})
+    and (ur.author_user_id is null or (ur.author_user_id <> ${userId} and ${didNotBlockSql(orgId, userId, sql`ur.author_user_id`)}))
     and ${threadActivitySql(sql`ur.meta`)} and not ${answersAppSql(sql`ur.meta`, userId)}
     and ur.meta->>'movedFromIssue' is null
     and ${landedAfterSql({ createdAt: sql`ur.created_at`, id: sql`ur.id` }, sql`greatest(${joinedAt}, ${threadReadAtSql(orgId, userId, root)})`)}
@@ -1857,7 +1859,9 @@ export async function countUnreadThreads(db: Database, userId: string, orgId: st
   await requirePermission(db, userId, orgId, "read");
   const [row] = rowsOf<{ n: number | string }>(
     await db.execute(
-      sql`select count(*)::int as n from (${unreadFollowedThreadsSql(orgId, userId)} limit ${MAX_THREAD_UNREAD}) x`,
+      planOnce(
+        sql`select count(*)::int as n from (${unreadFollowedThreadsSql(orgId, userId)} limit ${MAX_THREAD_UNREAD}) x`,
+      ),
     ),
   );
   return Number(row?.n ?? 0);

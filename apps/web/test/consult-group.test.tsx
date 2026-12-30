@@ -156,9 +156,9 @@ function talkAfter(state: ReturnType<typeof seedState>, count: number) {
   return state;
 }
 
-const open = async (state: ReturnType<typeof seedState>) => {
+const open = async (state: ReturnType<typeof seedState>, path = `c/${ENG_ID}`) => {
   const api = createFakeApi(state);
-  const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+  const r = await renderApp(`/org/${ORG_ID}/${path}`, { api });
   await settle(5);
   const socket = r.sockets.last();
   await act(async () => socket.open());
@@ -677,13 +677,38 @@ describe("the talk line before the reply that asked (ConsultPairRow)", () => {
     const card = screen()
       .getAllByRole("article")
       .find((a) => a.textContent?.includes("fonte paga")) as HTMLElement;
-    expect(card.textContent).toContain("ajudando a Ada");
+    expect(card.textContent).toContain("a pedido da Ada");
     await act(async () => fireEvent.click(within(card).getByRole("button", { name: "Ver conversa" })));
     await settle(3);
     expect(panelLabel()).toBe("Conversa entre Ada e Atlas");
     // Over the conversation, in the kit's modal dialog, as a long message opens whole.
     expect(panel()?.getAttribute("role")).toBe("dialog");
     expect(document.querySelector("aside.thread-panel")).toBeNull();
+  });
+
+  test.each([
+    ["a DM: the file stays under its name, its words in the two agents' conversation", "dm-ada", false],
+    ["a channel: the words stay beside the file", ENG_ID, true],
+  ])("a file the consulted agent hands in, in %s", async (_, channelId, words) => {
+    const c = consultation({ status: "answered", answer: ANSWER, answeredAt: ago(15) });
+    const state = withAsk([c]);
+    state.dms.push({ channelId: "dm-ada", with: { type: "agent", id: ADA_ID, name: "Ada", handle: "ada" } });
+    state.consultations = { [channelId]: [c] };
+    state.messages.push({
+      id: "msg-atlas-file",
+      channelId,
+      threadId: null,
+      author: { type: "agent", id: ATLAS_ID },
+      body: "Ada, a curva está no arquivo.",
+      mentionedAgentIds: [],
+      agentRunId: "atlas-run",
+      meta: { artifacts: [{ id: "curve", version: 1, title: "Curva de juros", kind: "document" }] },
+      createdAt: ago(20),
+    });
+    await open(state, channelId === ENG_ID ? undefined : `dm/agent/${ADA_ID}`);
+    const row = document.querySelector('[data-message-id="msg-atlas-file"]') as HTMLElement;
+    expect(row.textContent).toContain("a pedido da Ada");
+    expect(row.textContent?.includes("a curva está no arquivo")).toBe(words);
   });
 
   test("the consulted agent's words passed on by the agent that asked: no quote, the talk line before the reply opens them", async () => {

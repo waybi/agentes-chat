@@ -3,7 +3,7 @@
  * `call.*` events. The media itself goes to the media server named in a join answer, never through core.
  */
 
-import type { AiStatus } from "../api/types";
+import type { AiStatus, IssueInput } from "../api/types";
 import type { CallMarks } from "../lib/call-room";
 import type { CallAgentActivity } from "../lib/call-store";
 
@@ -269,9 +269,23 @@ export interface CallRecapItem {
   id: string;
   text: string;
   owner: CallRecapOwner | null;
+  /** Who said they would do it, by the name an outside meeting showed: nothing proves who they are (`memberNamed`). */
+  ownerName?: string;
   due: string | null;
   taskNumber: number | null;
 }
+
+/** A step of a recap to make a task of; what is left out is as the card has it. */
+export type RecapTaskInput = Pick<IssueInput, "description" | "assignees" | "dueDate" | "projectId"> & {
+  id: string;
+  title?: string;
+};
+
+/** The card as it is now, with what this press did: a step somebody else made or is making is in neither list. */
+export type RecapTasksMade = CallRecapCard & {
+  made: { id: string; issueId: string; number: number }[];
+  failed: { id: string; code: string }[];
+};
 
 /** A recap message's `meta.callRecap`, posted when a call with an agent ends. */
 export interface CallRecapCard {
@@ -286,7 +300,7 @@ export interface CallRecapCard {
   decisions: string[];
   sections: { title: string; text: string; atMs: number | null }[];
   words: number;
-  /** writing: posted as the call ended, still being summed up; failed: it couldn't be, the transcript stays. */
+  /** writing: posted as the call ended, still being summed up; failed: it couldn't be, the transcript stays; tasks_made: every step has its task. */
   state: CallRecapState;
   /** Why no agent's AI could write it, and whose (`agentId`). While `writing`: it is tried again later. */
   ai?: CallAgentAi & { agentId: string };
@@ -294,8 +308,11 @@ export interface CallRecapCard {
   recordings?: { recordingId: string; messageId: string; artifactId: string | null; durationMs: number | null }[];
   /** Of a meeting held elsewhere, with people from outside. */
   outside?: boolean;
-  /** Its people who aren't of the workspace, by the name it showed (absent from a server from before, or none). */
-  outsiders?: { name: string }[];
+  /**
+   * Its people who aren't of the workspace, by the name it showed (absent from a server from before, or none).
+   * `userId`: a member whose picture to show by that name, and no proof of who they are.
+   */
+  outsiders?: { name: string; userId?: string }[];
 }
 
 /**

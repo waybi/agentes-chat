@@ -205,10 +205,3 @@ export function useSetAgentVoice(agentId: string) {
     },
   });
 }
-
-/** "Make tasks" on a recap: once, for everyone; the recap message comes back changed on its conversation's events. */
-export function useMakeTasks(callId: string) {
-  const calls = useCalls();
-  const orgId = useOrgId();
-  return useMutation({ mutationFn: () => calls.makeTasks(orgId, callId), meta: { silent: true } });
-}

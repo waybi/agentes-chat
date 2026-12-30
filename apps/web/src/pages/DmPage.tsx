@@ -1,5 +1,5 @@
 import type { DmTarget } from "@agenteschat/client";
-import { addDm, type DirectMessage, keys } from "@agenteschat/client";
+import { addDm, type DirectMessage, keys, useBlockedPeople } from "@agenteschat/client";
 import { ownsAgentAs } from "@agenteschat/client/lib/agent-owner";
 import {
   audienceNotice,
@@ -30,6 +30,7 @@ import { ModelPickerButton, type ModelPickerForm } from "@/components/ai/ModelPi
 import { DmMoreMenu, type HeaderOpeners } from "@/components/ConversationMenu";
 import { ComputerButton } from "@/components/computer/ComputerDialog";
 import { ErrorState } from "@/components/Loading";
+import { BlockedNote } from "@/components/moderation/BlockedHere";
 import { COMPACT_QUERY, NavToggle, useMediaQuery } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { PlanOwnerOnlyNote } from "@/components/PlanOwnerOnly";
@@ -86,6 +87,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
   const agent = "agentId" in target ? dir.agentById.get(target.agentId) : undefined;
   const person = "userId" in target ? dir.memberById.get(target.userId) : undefined;
   const name = agent?.name ?? person?.name ?? "";
+  const blocked = useBlockedPeople(org.id);
   // "Lodi · Acme": who it is with names the tab.
   usePageTitle([name]);
   const rightHand = isRightHand(agent);
@@ -322,6 +324,8 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
           ) : agent && planKeepsOut(agent) ? (
             // Its audience takes me, but its plan answers only its owner: why, and the way out, before I write.
             <PlanOwnerOnlyNote agent={agent} />
+          ) : person && blocked.has(person.userId) ? (
+            <BlockedNote userId={person.userId} name={name} />
           ) : undefined,
         emptyText: agent ? (
           <>

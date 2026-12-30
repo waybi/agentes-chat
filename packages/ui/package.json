@@ -18,12 +18,17 @@
       "default": "./src/agent/engine.js"
     },
     "./agent/aura": "./src/agent/aura.ts",
+    "./agent/crew": "./src/agent/crew.ts",
     "./agent/group": "./src/agent/group.ts",
     "./agent/stickers": "./src/agent/stickers.ts",
     "./camera/catalog": "./src/camera/catalog.ts",
     "./camera/scenes": "./src/camera/scenes.ts",
     "./camera/hand": "./src/camera/hand.ts",
     "./camera/office": "./src/camera/office.ts",
+    "./person/engine": {
+      "types": "./src/person/engine.d.ts",
+      "default": "./src/person/engine.js"
+    },
     "./computer/portrait": {
       "types": "./src/computer/portrait.d.ts",
       "default": "./src/computer/portrait.js"
@@ -43,6 +48,7 @@
     "./sky/horizon": "./src/sky/horizon.ts",
     "./sky/chart": "./src/sky/chart.ts",
     "./sky/accent": "./src/sky/accent.ts",
+    "./sky/agent": "./src/sky/agent.ts",
     "./sky/avatar": "./src/sky/avatar.ts",
     "./sky/wallpaper": "./src/sky/wallpaper.ts",
     "./sky/call-art": "./src/sky/call-art.ts",

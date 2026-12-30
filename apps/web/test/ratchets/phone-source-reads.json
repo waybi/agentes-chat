@@ -26,7 +26,6 @@
   "apps/mobile/test/features/chat.test.ts": 1,
   "apps/mobile/test/features/coding-terminal.test.ts": 1,
   "apps/mobile/test/features/computer.test.ts": 2,
-  "apps/mobile/test/features/connector-headers.test.ts": 1,
   "apps/mobile/test/features/connectors.test.ts": 1,
   "apps/mobile/test/features/consultation.test.ts": 1,
   "apps/mobile/test/features/convites.test.ts": 1,

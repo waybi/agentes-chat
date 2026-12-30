@@ -373,6 +373,7 @@ describe("the bar's hand-off (ADR 0095 addendum)", () => {
       );
     expect(lines({ id: "q1" })).toEqual({
       worker: { id: "atlas", name: "Atlas" },
+      other: { id: "ada", name: "Ada" },
       time: "22 min",
       step: "Ajudando a Ada",
       tone: "muted",
@@ -402,6 +403,7 @@ describe("the bar's hand-off (ADR 0095 addendum)", () => {
     // It came back: whoever asked writes, under its own name.
     expect(lines({ kind: "question", status: "answered" })).toMatchObject({
       worker: { id: "ada", name: "Ada" },
+      other: { id: "atlas", name: "Atlas" },
       time: null,
       step: "Escrevendo, o Atlas respondeu",
       atWork: true,

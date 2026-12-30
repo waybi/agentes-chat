@@ -1,5 +1,6 @@
 import type { ThreadActor, ThreadInfo } from "@agenteschat/client";
 import {
+  useBlockedPeople,
   useChannels,
   useMarkAllThreadsRead,
   useMissionList,
@@ -601,6 +602,7 @@ function ThreadRow({
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const actors = useActors();
+  const blocked = useBlockedPeople(org.id);
   const toast = useToast();
   const mutation = useThreadMutation(org.id);
   const [editing, setEditing] = useState(false);
@@ -714,10 +716,12 @@ function ThreadRow({
           last &&
           !stale && (
             <span className="thread-row__last">
-              {t("threads.lastLine", {
-                name: actors.name(lastActor(last.author)),
-                text: previewBody(t, last.excerpt, last.meta ?? null, last.mediaKind),
-              })}
+              {last.author.type === "person" && blocked.has(last.author.id ?? "")
+                ? t("moderation.block.foldedLine")
+                : t("threads.lastLine", {
+                    name: actors.name(lastActor(last.author)),
+                    text: previewBody(t, last.excerpt, last.meta ?? null, last.mediaKind),
+                  })}
             </span>
           )
         )}

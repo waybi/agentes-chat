@@ -49,7 +49,6 @@
 }
 /* "Ver tudo" and "Ocultar": quiet, at the head's end. */
 .home-sec__more {
-  margin-left: auto;
   padding: 0;
   border: 0;
   background: none;

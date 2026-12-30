@@ -10,7 +10,14 @@ import {
   useDisconnect,
   useGitHubApp,
 } from "@agenteschat/client";
-import { type Level, type LevelState, levelIn, resourcesOf, saveLevels } from "@agenteschat/client/lib/access-levels";
+import {
+  type Level,
+  type LevelState,
+  levelIn,
+  resourcesOf,
+  saveLevels,
+  sharedLevel,
+} from "@agenteschat/client/lib/access-levels";
 import { canEditAudience, managesAgent } from "@agenteschat/client/lib/audience";
 import { type ConnectedItem, connectedItems, itemName } from "@agenteschat/client/lib/connected";
 import { connectChosen, levelChoices, topLevel } from "@agenteschat/client/lib/connector-use";
@@ -26,11 +33,13 @@ import {
   Button,
   EmptyState,
   FacePile,
+  GROUPED_ROW,
   GroupedFooter,
   GroupedList,
   GroupedRow,
-  rowFace,
   SearchField,
+  SheetFoot,
+  SheetTitle,
   SkeletonList,
   Text,
   useToast,
@@ -40,7 +49,6 @@ import { Gap, SettingsPage } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useDirectory, useMeId, useMyRoleIds, useOrgId } from "../shared/hooks";
-import { SheetTitle } from "../shared/PromptForm";
 import { errorHaptic, goBack, successHaptic } from "../shared/parts";
 import { useSheet } from "../shared/SheetHost";
 import { ConnectionCover } from "./ConnectionCover";
@@ -56,9 +64,6 @@ import {
   whoShown,
 } from "./logic";
 import { pickLevel } from "./pick-level";
-
-/** A face in the rows' 36 pt leading column, as the other pickers'. */
-const FACE = rowFace(36);
 
 /** The agents that have a connection now, read from their access trees, and how many the team has. */
 export function useConnectionUsers(item: ConnectedItem | undefined) {
@@ -105,7 +110,8 @@ export function useConnectionItem(connectionId: string) {
   const loading = !item && (catalog.isPending || connections.isPending || servers.isPending);
   const failed = !item && !loading && (catalog.isError || connections.isError || servers.isError);
   const retry = () => void Promise.all([catalog.refetch(), connections.refetch(), servers.refetch()]);
-  return { item, loading, failed, retry };
+  const error = catalog.error ?? connections.error ?? servers.error;
+  return { item, loading, failed, retry, error };
 }
 
 /**
@@ -171,6 +177,8 @@ export function useWhoAccess(item: ConnectedItem) {
   const set = (ids: string[], on: boolean) => save(levelChanges(ids, on, level, levels));
   /** One agent's own level, picked in its row. */
   const setLevel = (agentId: string, to: Level) => save(levelChangesTo([agentId], level, to));
+  /** One level for every agent picked. */
+  const setLevels = (ids: readonly string[], to: Level) => save(levelChangesTo([...ids], level, to));
   /** "All agents": every agent listed at the connection's top level, one that reads or has a few tools too. */
   const all = () =>
     save(
@@ -189,6 +197,7 @@ export function useWhoAccess(item: ConnectedItem) {
     levels,
     set,
     setLevel,
+    setLevels,
     all,
     busy,
     known,
@@ -213,7 +222,7 @@ function AgentRow({
   const line = agentUseLine(t, level, agent.role);
   return (
     <GroupedRow
-      leading={<AgentFace agentId={agent.id} size={FACE} live={false} />}
+      leading={<AgentFace agentId={agent.id} size={GROUPED_ROW.lead} live={false} />}
       label={agent.name}
       {...(line ? { sub: line } : {})}
       many
@@ -248,7 +257,7 @@ function AgentLevelRow({
     });
   return (
     <GroupedRow
-      leading={<AgentFace agentId={agent.id} size={FACE} live={false} />}
+      leading={<AgentFace agentId={agent.id} size={GROUPED_ROW.lead} live={false} />}
       label={agent.name}
       {...(agent.role ? { sub: agent.role } : {})}
       {...(choices.length > 0
@@ -264,13 +273,13 @@ function AgentLevelRow({
  * cover: "All agents", which gives every agent listed the connection's whole level, or "Specific agents", which opens
  * "Pick agents"; the one checked is what the agents have now (`whoShown`: all only while each has the whole level).
  * Under "Specific agents" every agent that has it, each with its level ("Read", "Read and write") picked in its row,
- * then the way to pick again. Each change is saved as it is made (no Save). With one agent to give it to, there is no
- * "all" to choose: that agent's row alone, its level picked there as a mailbox's agent's (no access too), or its check
- * when the connection has one level only.
+ * one level for all of them in the row over theirs, then the way to pick again. Each change is saved as it is made (no
+ * Save). With one agent to give it to, there is no "all" to choose: that agent's row alone, its level picked there as a
+ * mailbox's agent's (no access too), or its check when the connection has one level only.
  */
 export function WhoScreen({ connectionId }: { connectionId: string }) {
   const { t } = useTranslation();
-  const { item, loading, failed, retry } = useConnectionItem(connectionId);
+  const { item, loading, failed, retry, error } = useConnectionItem(connectionId);
   return (
     <ConnectionCover
       item={item}
@@ -288,7 +297,7 @@ export function WhoScreen({ connectionId }: { connectionId: string }) {
       ) : loading ? (
         <SkeletonList rows={2} />
       ) : failed ? (
-        <LoadFailed onRetry={retry} />
+        <LoadFailed error={error} onRetry={retry} />
       ) : (
         <EmptyState size="inline" title={t("common.gone")} />
       )}
@@ -330,6 +339,7 @@ function WhoChoices({ item }: { item: ConnectedItem }) {
   const { mode, using } = whoShown(who.list, who.level, who.levels);
   const all = mode === "all";
   const pick = () => openWhoPick(item.id);
+  const shared = sharedLevel(using.map((a) => who.level(a.id)));
   return (
     <>
       <GroupedList>
@@ -347,8 +357,27 @@ function WhoChoices({ item }: { item: ConnectedItem }) {
           onPress={pick}
         />
       </GroupedList>
+      {all ? null : <Gap />}
       {all ? null : (
         <GroupedList>
+          {using.length > 1 && choices.length > 0 ? (
+            <GroupedRow
+              icon="members"
+              label={t("connectorUse.who.every")}
+              value={shared ? t(`access.level.${shared}`) : t("connectorUse.who.mixed")}
+              menu
+              disabled={who.busy}
+              onPress={() =>
+                void pickLevel(t, t("connectorUse.who.allLevel"), shared, choices).then((to) => {
+                  if (to)
+                    void who.setLevels(
+                      using.map((a) => a.id),
+                      to,
+                    );
+                })
+              }
+            />
+          ) : null}
           {using.map((a) => (
             <AgentLevelRow
               key={a.id}
@@ -382,7 +411,7 @@ function WhoChoices({ item }: { item: ConnectedItem }) {
  */
 export function WhoPickScreen({ connectionId, fresh = false }: { connectionId: string; fresh?: boolean }) {
   const { t } = useTranslation();
-  const { item, loading, failed, retry } = useConnectionItem(connectionId);
+  const { item, loading, failed, retry, error } = useConnectionItem(connectionId);
   // Connecting's last step says it connected; its screen's line, who uses it.
   const title = fresh && item ? t("connectFlow.done.title", { name: itemName(t, item) }) : t("connectorUse.who.pick");
   const subtitle = fresh ? t("connectors.who") : item ? itemName(t, item) : undefined;
@@ -399,7 +428,7 @@ export function WhoPickScreen({ connectionId, fresh = false }: { connectionId: s
       ) : loading ? (
         <SkeletonList rows={3} />
       ) : failed ? (
-        <LoadFailed onRetry={retry} />
+        <LoadFailed error={error} onRetry={retry} />
       ) : (
         <EmptyState size="inline" title={t("common.gone")} />
       )}
@@ -418,7 +447,6 @@ function WhoPickList({ item, fresh }: { item: ConnectedItem; fresh: boolean }) {
   const orgId = useOrgId();
   const who = useWhoAccess(item);
   const say = useSayConnected();
-  const [query, setQuery] = useState("");
   // Only the first read is waited for: each check reads the agents' access again too, and the list stays up meanwhile.
   const [read, setRead] = useState(!fresh);
   const [ready, setReady] = useState(false);
@@ -450,6 +478,20 @@ function WhoPickList({ item, fresh }: { item: ConnectedItem; fresh: boolean }) {
     ) : (
       <SkeletonList rows={3} />
     );
+  return <AgentChecks who={who} />;
+}
+
+/**
+ * The agents an app is for, a check each and one for all of them, with a search once the list is long: a new
+ * connection's before it is made (`WhoBeforeSheet`), or an existing one's, saved at each check.
+ */
+export function AgentChecks({
+  who,
+}: {
+  who: Pick<ReturnType<typeof useWhoAccess>, "list" | "level" | "set" | "busy">;
+}) {
+  const { t } = useTranslation();
+  const [query, setQuery] = useState("");
   const q = query.trim();
   const shown = agentsMatching(who.list, q);
   const allOn = shown.every((a) => who.level(a.id) !== "none");
@@ -557,8 +599,8 @@ export function DisconnectSheet({
   return (
     <View style={styles.sheet}>
       <SheetTitle title={t("connectors.disconnectTitle", { name })} />
-      {using.length > 0 ? <AgentFaces agents={using} size={36} ground={c.grouped} max={5} /> : null}
-      <Text variant="body">
+      {using.length > 0 ? <AgentFaces agents={using} size={GROUPED_ROW.lead} ground={c.grouped} max={5} /> : null}
+      <Text variant="body" tone="ink2">
         {losesText(
           t,
           using.map((a) => a.name),
@@ -574,8 +616,9 @@ export function DisconnectSheet({
           {githubNote}
         </Text>
       ) : null}
-      <Button variant="secondary" danger wide label={t("connectors.disconnect")} loading={pending} onPress={run} />
-      <Button variant="text" wide label={t("common.cancel")} disabled={pending} onPress={sheet.close} />
+      <SheetFoot>
+        <Button variant="secondary" danger wide label={t("connectors.disconnect")} loading={pending} onPress={run} />
+      </SheetFoot>
     </View>
   );
 }

@@ -35,8 +35,10 @@ import {
   MSG_INSET,
   PAGE_MINE_LEFT,
   PAGE_X,
+  pillLook,
   quietInset,
   ROW_BODY_INSET,
+  refLook,
   rhythmOf,
   rowBodyInset,
   textOf,
@@ -93,11 +95,10 @@ export function chipLineOf(
   };
 }
 
-/** The line of a chip whose words don't say theirs (`chipLineOf`): a conversation's words, else the body's. */
-export function useChipLine(line: ChipLine | undefined): ChipLine {
-  const text = useRowLook().text;
+/** The line a chip or a mark stands in: `line`, or a variant's own (a card's footnote). */
+export function useChipLine(line: ChipLine | TextVariant): ChipLine {
   const textScale = useTextScale();
-  return line ?? chipLineOf(text, "body", undefined, textScale);
+  return typeof line === "object" ? line : chipLineOf(null, line, undefined, textScale);
 }
 
 /**
@@ -274,6 +275,32 @@ export function useWordsCard(): { fill: string; edge: string } {
 export const WordsSurfaceContext = createContext<string | null>(null);
 
 /**
+ * Whether what is drawn stands on my bubble of a light tint, where a gray plate would leave its words too faint. The
+ * looks whose other messages stand on the page have that bubble too.
+ */
+export const MyTintContext = createContext(false);
+
+/** Whether the words here stand in a bubble: anyone's where every message has one, mine alone in the other looks. */
+export function useInBubble(): boolean {
+  const mine = useContext(MyTintContext);
+  return useRowLook().style === "bubbles" || mine;
+}
+
+/** A message's or a session's chip, or an id's while it loads, where it stands (`refLook`). */
+export function useRefLook(ink: string | undefined) {
+  return refLook(useTheme().colors, ink, useInBubble());
+}
+
+/**
+ * A file's or a task's pill where it stands. Its name wraps, and a plate behind wrapped words is a stepped rectangle:
+ * in a bubble it is drawn as an address there (`pillLook`), on the page on its plate (`refLook`).
+ */
+export function useNamedLook(ink: string | undefined) {
+  const { colors } = useTheme();
+  return useInBubble() || ink ? pillLook(true, colors, ink) : { pill: refLook(colors), words: null };
+}
+
+/**
  * What a block lying flat on a message's words paints where it must hide what is under it (a chart's open points, a
  * table's standing column and its fade): the color its row says, else the look's own (the bubble's gray, lifted over a
  * background, or the screen with no bubbles).
@@ -338,3 +365,12 @@ export const lookRows = StyleSheet.create({
     borderRadius: BUBBLE_RADIUS,
   },
 });
+
+/** A flat card in a conversation: a hairline and the app's cut corner, top left. */
+export const CUT_CARD = {
+  borderWidth: StyleSheet.hairlineWidth,
+  borderTopLeftRadius: 6,
+  borderTopRightRadius: 14,
+  borderBottomRightRadius: 14,
+  borderBottomLeftRadius: 14,
+} as const;

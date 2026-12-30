@@ -135,7 +135,7 @@ import { isReturnLine } from "@agenteschat/client/lib/notices";
 import { nextMonthIso, usageWhen } from "@agenteschat/client/lib/plan-usage";
 import { hearRelay } from "@agenteschat/client/lib/relay";
 import { useSeat } from "@agenteschat/client/lib/seat-context";
-import { playSound, soundForEvent } from "@agenteschat/client/lib/sounds";
+import { playSound, type SoundName, soundForEvent } from "@agenteschat/client/lib/sounds";
 import { playAgentReaction } from "@agenteschat/ui";
 import { pageHidden } from "@agenteschat/ui/sight";
 import { useQueryClient } from "@tanstack/react-query";
@@ -154,9 +154,9 @@ import {
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { checkAppVersion } from "@/lib/app-version";
-import { desktopNotice, desktopRelays, inDesktopApp, thisMac } from "@/lib/desktop";
+import { desktopNotice, desktopRelays, inDesktopApp, pageHeard, thisMac } from "@/lib/desktop";
 import { feedIsland, island } from "@/lib/island";
-import { notificationAudience } from "@/lib/sounds";
+import { notificationAudience, soundChoice, soundPrefs } from "@/lib/sounds";
 import { useToast } from "@/lib/toast";
 import { countReconnect } from "@/lib/vitals";
 import { settleShownPushes } from "@/lib/web-push";
@@ -561,6 +561,8 @@ export function RealtimeProvider({
       void checkAppVersion();
       countReconnect();
     });
+    // A deploy that moves the socket to the next process is no reconnect, and asks the same.
+    const offMove = conn.onMove(() => void checkAppVersion());
     // Catch up over HTTP after a reconnect or a server's resync: events sent meanwhile are gone.
     const catchUp = createCatchUp(qc, orgId, batchFrames() ? {} : { restAfterMs: [0, 0] });
     const offCatchUp = conn.onCatchUp(catchUp.run);
@@ -625,16 +627,18 @@ export function RealtimeProvider({
       // The island at the top (ADR 0071 §9): what reaches me while I'm here, and what I settled elsewhere leaves.
       if (isNotificationEvent(event)) feedIsland(event);
       // Its sound (ADR 0070): in one tab only, and in the background only what matters.
+      let played: SoundName | null = null;
       if (isNotificationEvent(event) && event.type === "notification.upserted") {
         const { mine, background } = notificationAudience();
-        const sound = mine ? soundForEvent(event, background) : null;
-        if (sound) playSound(sound);
+        played = mine ? soundForEvent(event, background) : null;
+        if (played) playSound(played);
       }
       // Notifications in this browser (ADR 0071): what was read, done or snoozed closes there too; a drop in
       // the badge ("Marcar tudo como lido") has one tab ask the server which shown ones went stale.
       if (isNotificationEvent(event)) settleShownPushes(orgId, event, notificationAudience().mine);
       // In the desktop app: what a phone would get pushed, shown by the app while its window is in the background,
-      // unless the person turned that kind off (`alert`, ADR 0071 §8).
+      // unless the person turned that kind off (`alert`, ADR 0071 §8). One the page left silent (another tab had the
+      // person, a reply in the background, a kind with no sound of its own) plays the system's sound with it.
       if (
         isNotificationEvent(event) &&
         event.type === "notification.upserted" &&
@@ -644,7 +648,8 @@ export function RealtimeProvider({
         const agentName = (id: string) => qc.getQueryData<Agent[]>(keys.agents(orgId))?.find((a) => a.id === id)?.name;
         const personName = (id: string) =>
           qc.getQueryData<Member[]>(keys.members(orgId))?.find((m) => m.userId === id)?.name;
-        const notice = desktopNotice(tRef.current, orgId, event.notification, agentName, personName);
+        const heard = pageHeard(played, soundForEvent(event, false), soundChoice(), soundPrefs().off);
+        const notice = desktopNotice(tRef.current, orgId, event.notification, agentName, personName, heard);
         if (notice)
           void thisMac
             .notify(
@@ -653,6 +658,8 @@ export function RealtimeProvider({
               notice.path,
               notice.phoneId ? { orgId, phoneId: notice.phoneId } : undefined,
               notice.ring,
+              false,
+              notice.sound,
             )
             .catch(() => {});
       }
@@ -721,6 +728,7 @@ export function RealtimeProvider({
       document.removeEventListener("visibilitychange", wake);
       window.removeEventListener("online", wake);
       offReconnect();
+      offMove();
       offCatchUp();
       catchUp.stop();
       offOpen();

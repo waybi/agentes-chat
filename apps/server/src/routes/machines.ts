@@ -33,6 +33,7 @@ import {
   listMachines,
   MACHINE_TOOLS,
   machineCliInstall,
+  machinePartAddress,
   moveAgentsFromMachine,
   NotFoundError,
   openFilePull,
@@ -251,6 +252,17 @@ export const Machine = z
       description:
         "Windows: what holds Codex's commands there (`mxc`; `unelevated`, Codex's own sandbox where MXC is missing; `none`, nothing could). Null elsewhere, or until its runner knows.",
     }),
+    geminiHeld: z
+      .object({
+        program: z.string().nullable().openapi({
+          description: "The program an AppArmor profile has to let through, where AppArmor is what holds it.",
+        }),
+      })
+      .nullable()
+      .openapi({
+        description:
+          "Linux: the Antigravity CLI's terminal sandbox doesn't start there, so Gemini's own commands never run. Null where it does, or until its runner knows.",
+      }),
     remotePause: z.boolean().openapi({
       description:
         "Its app takes a pause from here (`POST …/pause`); `false`: update the app on it. Never the workspace's own computer.",
@@ -729,7 +741,7 @@ export function machineAppRoutes(deps: AppDeps) {
       security,
       summary: "Connected computers of the organization (every member)",
       description:
-        "A connected computer's `hostname`, `arch`, `model`, `runnerVersion`, `lastSeenAt`, `codexSandbox` and browser versions come empty or null unless you paired it or may configure the workspace (`canManage`).",
+        "A connected computer's `hostname`, `arch`, `model`, `runnerVersion`, `lastSeenAt`, `codexSandbox`, `geminiHeld` and browser versions come empty or null unless you paired it or may configure the workspace (`canManage`).",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ machines: z.array(Machine) })), ...errors },
     }),
@@ -1413,7 +1425,8 @@ const UploadPartsStart = z.object({
   size: z.number().int().min(1),
   contentType: z.string().max(200).nullable(),
 });
-const UploadPartsFinish = z.object({ sha256: z.string().regex(/^[0-9a-f]{64}$/) });
+/** The hash of one part, or of the whole file at the finish. */
+const UploadHash = z.object({ sha256: z.string().regex(/^[0-9a-f]{64}$/) });
 
 const DeviceBody = z.object({
   name: z.string().max(80).default(""),
@@ -1736,8 +1749,8 @@ export function registerMachinePublicRoutes(api: OpenAPIHono, deps: AppDeps) {
     uploadStep(c, async (id) => {
       const body = await stepBody(c, UploadPartsStart);
       if (!body) return badStep(c);
-      const { partSize, parts } = await startMachineParts(uploadDeps(), { ...id, ...body });
-      return c.json({ partSize, parts }, 201);
+      const { partSize, parts, direct } = await startMachineParts(uploadDeps(), { ...id, ...body });
+      return c.json({ partSize, parts, direct }, 201);
     }),
   );
   api.put("/machines/uploads/:uploadId/parts/:number", (c) =>
@@ -1747,9 +1760,18 @@ export function registerMachinePublicRoutes(api: OpenAPIHono, deps: AppDeps) {
       return c.body(null, 204);
     }),
   );
+  // The part straight to the bucket instead, from a runner that asks for it (`direct` in the start's answer).
+  api.post("/machines/uploads/:uploadId/parts/:number/address", (c) =>
+    uploadStep(c, async (id) => {
+      const body = await stepBody(c, UploadHash);
+      if (!body) return badStep(c);
+      const part = { ...id, ...body, number: Number(c.req.param("number")) };
+      return c.json({ address: await machinePartAddress(uploadDeps(), part) }, 200);
+    }),
+  );
   api.post("/machines/uploads/:uploadId/finish", (c) =>
     uploadStep(c, async (id) => {
-      const body = await stepBody(c, UploadPartsFinish);
+      const body = await stepBody(c, UploadHash);
       if (!body) return badStep(c);
       return c.json({ ok: true, ...(await finishMachineParts(uploadDeps(), { ...id, ...body })) }, 200);
     }),

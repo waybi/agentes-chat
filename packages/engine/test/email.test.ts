@@ -176,6 +176,13 @@ describe("every email, in both languages", () => {
   });
 });
 
+test("the agents' report names its day in words, in the reader's language", () => {
+  const sample = EMAIL_SAMPLES["autonomy_report.en"] as EmailTemplate;
+  const on = (locale: "en" | "pt-BR") => renderEmail({ ...sample, day: "2026-10-27", locale } as EmailTemplate, art);
+  expect(headline(on("en").html)).toBe("Stalls and noise on October 27, 2026");
+  expect(on("pt-BR").subject).toStartWith("Agentes em 27 de outubro de 2026:");
+});
+
 describe("the look", () => {
   const verify = EMAIL_SAMPLES["verify_email.en"] as EmailTemplate;
 
@@ -193,7 +200,9 @@ describe("the look", () => {
     const { html } = renderEmail(verify, art);
     expect(html).toContain('<meta name="color-scheme" content="light dark">');
     expect(html).toContain(":root{color-scheme:light dark;");
-    expect(html).toContain("@media (prefers-color-scheme:dark){.bg{background:#202024!important}");
+    expect(html).toContain("@media (prefers-color-scheme:dark){.bg{background:#0c0c0d!important}");
+    // Ignored in a dark rule, either would leave the light design's colour there: dark words on a dark card.
+    expect(EMAIL_DARK_HEAD).not.toMatch(/#(ffffff|000000)/);
     expect(html).toContain("[data-ogsb] .logo-ink{display:none!important}");
     expect(html).toContain('<!--[if !mso]><!--><img class="logo-bone"');
   });
@@ -201,17 +210,17 @@ describe("the look", () => {
   test("the button is the app's primary at its large size, in layers a client can drop one by one", () => {
     const { html } = renderEmail(EMAIL_SAMPLES["join_request.en"] as EmailTemplate, art);
     // The flat fill inline, with no shadow, as the app's; the gradient only where a client reads the colour scheme.
-    expect(html).toContain("background-color:#111317;border:1px solid #111317;border-radius:14px;color:#ffffff");
+    expect(html).toContain("background-color:#0d0d0f;border:1px solid #0d0d0f;border-radius:14px;color:#ffffff");
     expect(html).not.toContain("box-shadow");
     expect(html).toContain(
-      "@media (prefers-color-scheme:light){.btn{background-image:linear-gradient(180deg,#2b2d31 0%,#111317 100%)!important}}",
+      "@media (prefers-color-scheme:light){.btn{background-image:linear-gradient(180deg,#282829 0%,#0d0d0f 100%)!important}}",
     );
     expect(html).not.toMatch(/style="[^"]*background-image/);
     expect(html).toContain("font-size:15px;line-height:20px;font-weight:600;text-decoration:none;padding:13px 15px");
     // Dark: the flat bone wherever our dark applies, and the bone gradient in a block of its own after Outlook's hooks.
-    expect(html).toContain(".btn{background:#efeff0!important;color:#202024!important;border-color:#efeff0!important}");
+    expect(html).toContain(".btn{background:#f1f1f3!important;color:#0c0c0d!important;border-color:#f1f1f3!important}");
     const gradient =
-      "<style>\n@media (prefers-color-scheme:dark){.btn{background-image:linear-gradient(180deg,#efeff0 0%,#dadadc 100%)!important}}\n</style>";
+      "<style>\n@media (prefers-color-scheme:dark){.btn{background-image:linear-gradient(180deg,#f1f1f3 0%,#dadadc 100%)!important}}\n</style>";
     expect(html.indexOf(gradient)).toBeGreaterThan(html.lastIndexOf("[data-ogsb] "));
     // Classic Outlook: its spacers in em at the 15 px label, both labels raised alike, no exact line height on a link.
     expect(html).toContain('<i style="mso-font-width:107%;mso-text-raise:187%" hidden>&emsp;</i>');
@@ -381,7 +390,7 @@ describe("the look", () => {
       expect(e.subject).toBe(subject);
       expect(e.text).toContain(`\n\n${body} Acme evil.${BREAK}com.\n\n482913\n\n`);
       expect(e.html).toContain(
-        'letter-spacing:8px;font-variant-numeric:tabular-nums;color:#111317;text-align:center">482913</td>',
+        'letter-spacing:8px;font-variant-numeric:tabular-nums;color:#0d0d0f;text-align:center">482913</td>',
       );
       expect(e.html).toContain('<table width="100%" class="well"');
       expect(e.html).not.toContain('class="btn"');
@@ -508,7 +517,7 @@ describe("the look", () => {
     expect(html("join_code.en")).toContain(`Souza Bakery ${nobr}on agentes.chat.</span></p>`);
     // A name in bold moves down with its period, still bold.
     expect(html("join_code.en")).toContain(
-      `to ask to join ${nobr}<b class="ink" style="font-weight:600;color:#111317">Souza Bakery</b>.</span></p>`,
+      `to ask to join ${nobr}<b class="ink" style="font-weight:600;color:#0d0d0f">Souza Bakery</b>.</span></p>`,
     );
     expect(html("verify_email.en")).toContain(`Confirm ${nobr}your email</span></h1>`);
     // A pair longer than half a phone's line is left free: held, it would push the word before it onto a line alone.
@@ -581,7 +590,7 @@ describe("the computer ready email's button: its first step", () => {
     expect(steps({ needsAi: false })).toContain("Next steps\n\n1. Give a first task.");
     expect(steps({ needsAi: false })).toContain("\n2. Watch them work.");
     expect(steps({ hasAgents: false })).toContain(
-      "\n1. Create an agent. It works on this computer from the start.\n2. Connect an AI.",
+      "\n1. Create an agent. They work on this computer from the start.\n2. Connect an AI.",
     );
     expect(steps({ hasAgents: false, needsAi: false })).not.toContain("Connect an AI");
     // Its size is the computer's page's to say: the email keeps to what to do next.

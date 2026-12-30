@@ -7,7 +7,7 @@ import { ApiError } from "@agenteschat/client";
 import { SEND_SERVER_TRIES } from "@agenteschat/client/lib/errors";
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { ADA_ID, ATLAS_ID, comfortable, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { renderApp, saidIn, screen, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -181,7 +181,7 @@ const lastPerson = (state: ReturnType<typeof seedState>) => state.messages[state
 
 /** The line above the composer: people typing or recording. */
 const typers = () => document.querySelector(".channel__composer > .ac-typing") as HTMLElement;
-const typersText = () => typers().querySelector(".ac-typing__text")?.textContent ?? "";
+const typersText = () => saidIn(typers().querySelector(".ac-typing__text"));
 
 /** The face's column of the conversation's last row while someone works here. */
 const tailFace = () => document.querySelector(".working-tail__face");
@@ -237,18 +237,18 @@ describe("the working row at the conversation's end (the bar above the composer 
     ]);
   });
 
-  test("someone typing alone: the dots and 'João está digitando…' above the composer, no face, gone once their message comes", async () => {
+  test("someone typing alone: the dots and 'João está digitando…' above the composer, his face before his name, gone once their message comes", async () => {
     const { socket } = await open();
     expect(typers().dataset.typing).toBeUndefined();
     await push(socket, { type: "user.typing", userId: "u-joao", threadId: null, ttlMs: 6000 });
     await settle();
     expect(typers().dataset.typing).toBe("true");
     expect(typersText()).toBe("João está digitando…");
-    // People only: no working row in the conversation (that is the agents'), the dots lead the line, no face, no clock
-    // and no stop.
+    // People only: no working row in the conversation (that is the agents'), the dots lead the line, his face
+    // right before his name, no clock and no stop.
     expect(document.querySelector(".working-tail")).toBeNull();
     expect(typers().querySelector(":scope > .ac-typing__dots")).not.toBeNull();
-    expect(typers().querySelector(".ac-typing__tok, .ac-avatar")).toBeNull();
+    expect(typers().querySelector('.ac-who > .ac-avatar[data-kind="person"] + b')?.textContent).toBe("João");
     expect(typers().querySelector(".ac-typing__elapsed, .stop-run")).toBeNull();
     await push(socket, {
       type: "message.created",
@@ -312,7 +312,7 @@ describe("the working row at the conversation's end (the bar above the composer 
     expect((panel.querySelector(".ac-typing") as HTMLElement).dataset.typing).toBeUndefined();
     await push(socket, { type: "user.typing", userId: "u-joao", threadId: "m-1", ttlMs: 6000 });
     await settle();
-    expect(panel.querySelector(".ac-typing .ac-typing__text")?.textContent).toBe("João está digitando…");
+    expect(saidIn(panel.querySelector(".ac-typing .ac-typing__text"))).toBe("João está digitando…");
     const reply = within(panel).getByRole("combobox", { name: /Responder na thread/ });
     await act(async () => fireEvent.change(reply, { target: { value: "vou olhar" } }));
     expect(socket.sent.filter((f) => (f as { type: string }).type === "typing")).toEqual([
@@ -337,8 +337,8 @@ describe("the working row at the conversation's end (the bar above the composer 
     expect(typingBar().querySelector(".ac-typing__people")).toBeNull();
     // Who is typing is the line above the composer, its names giving way first, never what they do.
     const people = typers().querySelector(".ac-typing__people");
-    expect(people?.textContent).toBe("João está digitando…");
-    expect(people?.querySelector(".ac-typing__typers")?.textContent).toBe("João");
+    expect(saidIn(people)).toBe("João está digitando…");
+    expect(saidIn(people?.querySelector(".ac-typing__typers"))).toBe("João");
     // Two agents, two faces in the row's own column, each in its aura; never a person's.
     expect(tailFace()?.querySelectorAll(".ac-aura")).toHaveLength(2);
     expect(typingBar().querySelector(".ac-avatar--person")).toBeNull();

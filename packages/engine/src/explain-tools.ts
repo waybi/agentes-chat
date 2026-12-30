@@ -161,6 +161,7 @@ export function explainTools(deps: { ai?: Pick<AiStatusDeps, "gateway" | "machin
             name: routines.name,
             agentId: routines.agentId,
             createdByUserId: routines.createdByUserId,
+            target: routines.target,
             pausedReason: routines.pausedReason,
             active: routines.active,
             failuresInRow: routines.failuresInRow,
@@ -228,7 +229,7 @@ export function explainTools(deps: { ai?: Pick<AiStatusDeps, "gateway" | "machin
           : `Channels: ${shown
               .map(
                 (s) =>
-                  `#${s.name} (${s.autoReply ? "answers on its own" : 'only when mentioned. Way out: turn on "On its own" here (propose_settings_change reply_mode)'}${leads.has(s.id) ? ", responsible for the channel" : ""})`,
+                  `#${s.name} (${s.autoReply ? "answers on its own" : 'only when mentioned. Way out: turn on "On their own" here (propose_settings_change reply_mode)'}${leads.has(s.id) ? ", responsible for the channel" : ""})`,
               )
               .join(", ")}.`,
       );

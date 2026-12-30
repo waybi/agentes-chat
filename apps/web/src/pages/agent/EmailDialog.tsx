@@ -26,6 +26,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AddressList } from "@/components/AddressList";
 import { ApprovalsLevelDialog } from "@/components/ApprovalsLevelDialog";
+import { SignatureSample } from "@/components/EmailSignature";
+import { EmailSignatureDialog } from "@/components/EmailSignatureDialog";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -49,16 +51,19 @@ export function AgentEmailDialog({
   const { update } = useAgentEmailMutations(org.id);
   const level = useUpdateAgent(org.id, agent.id);
   const [asks, setAsks] = useState(false);
+  const [signs, setSigns] = useState(false);
   const g = agentGrammar(agent.name);
   const s = settings.data;
   // What was chosen shows while it saves; refused, what is saved is back.
   const shown = s && { ...s, ...(update.isPending ? update.variables : {}) };
   const save = (input: AgentEmailInput) => update.mutate({ agentId: agent.id, ...input });
   const asked = shownApprovalsLevel(agent, level);
+  const signature = s?.signature;
+  const used = signature?.used;
   return (
     <>
       <Dialog
-        open={open && !asks}
+        open={open && !asks && !signs}
         onOpenChange={onOpenChange}
         title={t("agentEmail.dialog.title", g)}
         closeLabel={t("common.close")}
@@ -121,6 +126,33 @@ export function AgentEmailDialog({
                     }))}
                   />
                 </SettingRow>
+                {signature && used && (
+                  <SettingRow
+                    id="agent-email-signature"
+                    title={t("agentEmail.signature.title")}
+                    status={
+                      signature.locked
+                        ? t("agentEmail.signature.locked")
+                        : used.kind === "made"
+                          ? t("agentEmail.signature.made", g)
+                          : signature.own
+                            ? t(`agentEmail.signature.${used.kind}`)
+                            : t("agentEmail.signature.workspaces")
+                    }
+                  >
+                    <SignatureSample
+                      row
+                      of={{ agentId: agent.id, everyone: false }}
+                      name={agent.name}
+                      signature={used}
+                    />
+                    {!signature.locked && (
+                      <Button size="sm" aria-describedby="agent-email-signature-status" onClick={() => setSigns(true)}>
+                        {t("approvalsLevel.edit")}
+                      </Button>
+                    )}
+                  </SettingRow>
+                )}
               </SettingRows>
               <SettingNote
                 icon="approve"
@@ -151,6 +183,15 @@ export function AgentEmailDialog({
           </Button>
         </DialogFooter>
       </Dialog>
+      {used && (
+        <EmailSignatureDialog
+          agent={agent}
+          signature={used}
+          own={Boolean(signature?.own)}
+          open={open && signs}
+          onOpenChange={setSigns}
+        />
+      )}
       <ApprovalsLevelDialog
         open={open && asks}
         onOpenChange={setAsks}

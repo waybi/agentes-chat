@@ -25,6 +25,7 @@ import { type AgentsDmReads, agentsDmReads, readerOfMessage, readerOfRun } from 
 import { fileHitsForAgent, filesForEveryone } from "../artifacts";
 import { runAuthorityById, UUID } from "../authority";
 import { caches } from "../cache";
+import { callRecapOf, recapText } from "../calls/recap-text";
 import { callTranscriptTool } from "../calls/tools";
 import { isChannelMember, onlyReaderOf, peopleAllIn, personReach, publicChannelIds } from "../channels";
 import { cliStepOf, cliWorkLine, cliWorkSql } from "../cli-work";
@@ -291,9 +292,9 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         const searchKinds = searchKindsForWikiAccess(kinds, canSearchWiki);
         const limit = typeof input.limit === "number" ? input.limit : 8;
         const wordsOnly = ctx.confidential === true;
-        // Every word first; when nothing has them all (another inflection, a word the text doesn't use), any of them
-        // over the retrieval floor, so one different word doesn't end in "No results". That retry ranks by words
-        // alone: past the floor a vector only reorders, not worth a second embedding.
+        // Every word first; when nothing said before this request has them all (another inflection, a word the text
+        // doesn't use), any of them over the retrieval floor, so one different word doesn't end in "No results". That
+        // retry ranks by words alone: past the floor a vector only reorders, not worth a second embedding.
         const anyWords = withoutKindWords(str(input.query));
         const search = async (anyWord: boolean, limit: number) => {
           if (searchKinds === null) return [];
@@ -311,7 +312,8 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
               });
         };
         const openTo = async (hits: SearchHit[]) => {
-          const pages = await wikiHitsForAgent(ctx.db, await wikiActorOfCall(ctx), hits, ctx.orgId);
+          const before = await saidBeforeThis(ctx, hits);
+          const pages = await wikiHitsForAgent(ctx.db, await wikiActorOfCall(ctx), before, ctx.orgId);
           const open = await fileHitsForAgent(ctx.db, ctx, pages);
           return ctx.everyMember ? hitsForEveryone(ctx, open, channels) : open;
         };
@@ -325,7 +327,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             : [],
         ]);
         const usual =
-          allWords.length === 0 && steps.length === 0 && handedHits.length === 0 && anyWords
+          allWords.length === 0 && handedHits.length === 0 && anyWords
             ? await openHits(limit, (most) => search(true, most), openTo)
             : allWords;
         const usualIds = new Set(usual.map((h) => h.sourceId));
@@ -393,7 +395,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             // Only what came from outside stays in the envelope (ADR 0167): the team's trusted memory, its messages
             // that relay nothing from outside and the wiki read as the team's.
             const inside = item ? item.trust === "low" : m ? m.meta?.readOutside === true : h.kind !== "wiki";
-            return { text, inside };
+            return { text, inside, message: m };
           });
         if (shown.length === 0 && steps.length === 0) return { content: "No results." };
         const own = shown.filter((l) => !l.inside).map((l) => neutralizeUntrusted(l.text));
@@ -403,6 +405,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             "\n",
           ),
           data: { hits: hits.length + steps.length },
+          ...strangersIn(shown.flatMap((l) => l.message ?? [])),
         };
       },
     },
@@ -617,10 +620,13 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           const only = post ? outsideContextNote(message.meta, { only: Number(post) }) : null;
           if (only === "") return nothingToExpand;
           const said = (text: string) => (message.meta?.readOutside === true ? neutralizeUntrusted(text) : text);
+          const card = recapText(message.meta);
+          const recap =
+            card && carriesOutside(message.meta) ? untrustedBlock("meeting recap", card, RECAP_CHARS) : card;
           const edited = message.authorType === "person" && message.editedAt && !isConfidential(message.meta);
           const [, ...earlier] = edited ? await versionsOf(ctx.db, message) : [];
           const body = [
-            [said(message.body), forwardedNote(message)].filter(Boolean).join("\n"),
+            [recap ?? said(message.body), forwardedNote(message)].filter(Boolean).join("\n"),
             ...(earlier.length > 0 ? ["Earlier versions, newest first:"] : []),
             ...earlier.map((v) => `[${v.at.slice(0, 16).replace("T", " ")} UTC]: ${said(v.body)}`),
           ].join("\n\n");
@@ -741,7 +747,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           if (!allowed.includes(m.channelId)) {
             const readable = await originReadable(ctx, m);
             if (!readable) return unreadable(m.channelId);
-            if (readable === "message") return { content: conversationText([m], { focus: m.id }) };
+            if (readable === "message") return { content: conversationText([m], { focus: m.id }), ...strangersIn([m]) };
           }
           place = { channelId: m.channelId, threadId: m.threadId };
           pivot = m.createdAt;
@@ -825,7 +831,10 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           rows = rows.map((m) => ({ ...m, where: privateFrom(asker.name) }));
         }
         if (rows.length === 0) return { content: "No messages there." };
-        return { content: conversationText(rows, { focus, pivot, opens: allowed.includes(place.channelId) }) };
+        return {
+          content: conversationText(rows, { focus, pivot, opens: allowed.includes(place.channelId) }),
+          ...strangersIn(rows),
+        };
       },
     },
     {
@@ -1309,7 +1318,11 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
     },
   ];
   // A personal workspace (ADR 0159): the same memory, about one person and their life rather than a company.
-  return { name: "context", tools: async (ctx) => inWorkspaceWords(ctx.db, ctx.orgId, tools, personalWords(tools)) };
+  return {
+    name: "context",
+    serves: tools.map((t) => t.name),
+    tools: async (ctx) => inWorkspaceWords(ctx.db, ctx.orgId, tools, personalWords(tools)),
+  };
 }
 
 /** Memory tools only act on a person's request in the current turn (never on tool, webhook or document text). */
@@ -1322,6 +1335,12 @@ const CONVERSATION_MAX = 40;
 const CONVERSATION_MESSAGE_CHARS = 1500;
 
 const CONVERSATION_CHARS = 16_000;
+/** An outside meeting's recap opened whole: under the Tool Gateway's own cap, which would cut its envelope's end. */
+const RECAP_CHARS = 45_000;
+
+/** Marks a result that prints an outside meeting's recap: what strangers said there. */
+const strangersIn = (rows: DescribedMessage[]) =>
+  rows.some((m) => callRecapOf(m.meta)?.outside) ? { outside: true as const } : {};
 
 /**
  * `read_conversation`'s lines: who, where, when and the link above each text; `focus` marked. Past
@@ -1443,6 +1462,30 @@ const SEARCH_POOL = 20;
 
 /** The kinds a search of what every member reads looks in, unless it names some (`ToolContext.everyMember`). */
 const EVERY_MEMBER_KINDS: SearchKind[] = ["message", "context_item", "issue", "file", "wiki"];
+
+/**
+ * Without this request's own words: the message being answered, the ones that came while the run worked and what the
+ * run has said. The agent takes its query from them, so they match every word and would hide what was said before.
+ */
+async function saidBeforeThis(ctx: ToolContext, hits: SearchHit[]): Promise<SearchHit[]> {
+  const here = hits.filter((h) => h.kind === "message" && h.channelIds.includes(ctx.channelId));
+  if (here.length === 0) return hits;
+  const ids = here.map((h) => h.sourceId);
+  const said = UUID.test(ctx.runId)
+    ? await ctx.db
+        .select({ id: messages.id })
+        .from(messages)
+        .where(
+          and(
+            eq(messages.orgId, ctx.orgId),
+            inArray(messages.id, ids),
+            or(eq(messages.agentRunId, ctx.runId), sql`${messages.meta}->'steeredRunIds' ? ${ctx.runId}::text`),
+          ),
+        )
+    : [];
+  const own = new Set([ctx.triggerMessageId, ...said.map((m) => m.id)]);
+  return hits.filter((h) => !own.has(h.sourceId));
+}
 
 /**
  * Of a search's hits, those every member of the workspace may read, told by the rows: the index says which channels a

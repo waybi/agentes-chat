@@ -18,6 +18,7 @@ import {
   heldLine,
   unansweredLine,
   waitsLine,
+  withoutSignature,
 } from "@agenteschat/client/lib/agent-email";
 import { formatBytes } from "@agenteschat/client/lib/files";
 import { clockAt, formatShortDate, formatTime } from "@agenteschat/client/lib/format";
@@ -34,6 +35,7 @@ import { saveBlob } from "@/components/artifacts/fileSaver";
 import { MenuEntries } from "@/components/DesktopMenus";
 import { DetailsLink } from "@/components/details-link";
 import { useOpenEmailFile } from "@/components/EmailFiles";
+import { EmailSignature } from "@/components/EmailSignature";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -109,7 +111,7 @@ export function AsksLine({ ask, children }: { ask: EmailAsk; children: ReactNode
 
 /**
  * One conversation, the oldest email first. Opened, it is read. Every name, subject and text in it was typed by a
- * stranger: shown as text, its links as they are written, no picture loaded, and with the characters that turn its
+ * stranger: shown as text, its links as they are written, no picture of theirs loaded, and with the characters that turn its
  * direction written out (`sentText`), or a file's name could pass for another. An address has every unseen character
  * written out (`visibleText`): it is what tells who really wrote. `row`: its line in the list, shown until the
  * conversation comes.
@@ -355,6 +357,9 @@ function EmailItem({
   const sender = useRef<HTMLButtonElement>(null);
   const ours = item.direction === "out";
   const held = item.state === "held";
+  // The server's own picture of the agent's, never one that came in.
+  const signature = ours && item.signature?.picture ? item.signature : null;
+  const text = signature && item.text ? withoutSignature(item.text, signature) : item.text;
   const who = ours ? agent.name : emailWho(item.fromName, item.fromAddress, names);
   const [to, more] = [item.to[0], item.to.length + item.cc.length - 1];
   const line = emailLine(
@@ -419,12 +424,13 @@ function EmailItem({
         {held ? (
           <HeldEmail threadId={threadId} item={item} agent={agent} onReleased={() => sender.current?.focus()} />
         ) : (
-          item.text && (
+          text && (
             <p className="agp-mail__text" dir="auto">
-              {sentText(item.text)}
+              {sentText(text)}
             </p>
           )
         )}
+        {signature && <EmailSignature shown={signature} name={agent.name} />}
         <EmailFiles email={{ threadId, itemId: item.id }} files={item.attachments} agentId={agent.id} />
         {line && <FactLine icon={line.sign}>{line.text}</FactLine>}
       </div>

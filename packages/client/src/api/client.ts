@@ -1,5 +1,6 @@
 import type { TrackerSend } from "@agenteschat/analytics";
 import type { AppLocale } from "@agenteschat/i18n/locale";
+import type { CodingMode } from "@agenteschat/providers/coding";
 import type { PlanModel } from "@agenteschat/providers/plans";
 import type { PackageCard, PackageChoices, PackageDetails } from "@agenteschat/tokens/agent-package";
 import type { DriveLinkMinutes } from "@agenteschat/tokens/files";
@@ -8,6 +9,7 @@ import type { CodeApi } from "../code/api";
 import type { DashboardsApi } from "../dashboards/api";
 import type { ChatPrefs } from "../lib/chat-look";
 import type { OnboardingStepId } from "../lib/onboarding";
+import type { PostedQuote } from "../lib/quotes";
 import type { LegacyPrefsPatch, LodiPrefs, LodiPrefsPatch } from "../lib/right-hand-prefs";
 import type { Seat } from "../lib/seat";
 import type { ServerRelease } from "../lib/server-release";
@@ -104,6 +106,7 @@ import type {
   AgentSecret,
   AgentSetup,
   AgentSetupResult,
+  AgentSignature,
   AgentSkill,
   AgentStatus,
   AgentStyle,
@@ -172,6 +175,7 @@ import type {
   ComputerSetup,
   ComputerTarget,
   Connection,
+  ConnectionResources,
   ConnectLink,
   ConnectLinkState,
   ConnectOutcome,
@@ -183,6 +187,7 @@ import type {
   CustomConnectStart,
   CustomServer,
   DatabaseActionName,
+  DatabaseConnected,
   DatabaseConnection,
   DatabaseConnectionInput,
   DatabaseTable,
@@ -293,7 +298,9 @@ import type {
   Message,
   MessageCard,
   MessageCards,
+  MessageChanges,
   MessagePin,
+  MessageReportReason,
   MessageVersion,
   Mission,
   MissionBrain,
@@ -360,6 +367,7 @@ import type {
   ReminderInput,
   RemovalPreview,
   RequestHeader,
+  ResourceChoice,
   RightHandApprovals,
   RightHandApprovalsInput,
   RightHandPlace,
@@ -389,6 +397,7 @@ import type {
   SecretBox,
   SecretRequest,
   SeriesScope,
+  ServerId,
   ServerTelemetry,
   SetupStep,
   SharedLocationInput,
@@ -397,6 +406,9 @@ import type {
   SidebarPlace,
   SidebarSection,
   SidebarView,
+  SignatureOf,
+  SignaturePictureInput,
+  SignatureShown,
   SignInMethod,
   SignInOptions,
   SignInProvider,
@@ -506,6 +518,12 @@ export interface ApiClient {
     /** `null` unless I am the installation's owner (and not on agentes.chat itself). */
     telemetry(): Promise<ServerTelemetry | null>;
     setTelemetry(enabled: boolean): Promise<ServerTelemetry>;
+    /** `null` unless I am the installation's owner on a self-hosted server whose calls can go through agentes.chat. */
+    serverId(): Promise<ServerId | null>;
+    /** I copied it: from here the server asks agentes.chat whether it has calls. */
+    copiedServerId(): Promise<ServerId>;
+    /** The server asks now; nothing unless `waiting`. */
+    checkServerId(): Promise<ServerId>;
     /** How fast this app ran (`ClientVitalsReport`); absent from fakes that don't take it. */
     reportVitals?(report: ClientVitalsReport): Promise<void>;
     /** A problem report to show in full before it's sent (self-hosted servers; 404 on agentes.chat itself). */
@@ -573,6 +591,8 @@ export interface ApiClient {
         liveRef?: { artifactId: string; selection?: unknown };
         /** Sent from the thread panel ("Responder"): the server marks the thread opened by the reply, as for text. */
         openThread?: boolean;
+        /** The passages quoted in `text`, as `chat.post` takes them; an older server ignores them. */
+        quotes?: PostedQuote[];
       },
     ): Promise<{ clipId: string }>;
   };
@@ -612,6 +632,8 @@ export interface ApiClient {
     updateMe(input: { locale: AppLocale; auto?: boolean }): Promise<void>;
     /** My own area, asked once during the onboarding, or `skipped` (`PUT /me/work-area`). */
     setWorkArea(area: WorkAreaAnswer): Promise<void>;
+    /** What I send from a phone where agents are may go to AI companies (`PUT /me/ai-sharing`), on every phone. */
+    setAiSharing(on: boolean): Promise<void>;
     /** Whether the server sends product analytics about me (`PUT /me/product-analytics`), on every device. */
     setProductAnalytics(on: boolean): Promise<void>;
     /**
@@ -800,11 +822,12 @@ export interface ApiClient {
     }): Promise<{ organization: Organization; generalChannelId: string } & OpenedWorkspace>;
     /**
      * Its owner's progress in setting it up: the furthest step reached (it only moves forward), or `finished`, whose
-     * answer says where it opens and carries `/me`. Null from a server that doesn't keep it.
+     * answer says where it opens and carries `/me` (`planByEmail`: a workspace waiting for its first plan has its
+     * owner emailed about it now). Null from a server that doesn't keep it.
      */
     saveOnboarding(
       orgId: string,
-      input: { step: OnboardingStepId } | { finished: true },
+      input: { step: OnboardingStepId } | { finished: true; planByEmail?: true },
     ): Promise<({ step: OnboardingStepId; finished: boolean } & OpenedWorkspace) | null>;
     /** Owners: emails me the code that deleting this workspace takes (as `account.deletionCode`). */
     deletionCode(orgId: string): Promise<CodeSent>;
@@ -1373,6 +1396,8 @@ export interface ApiClient {
         limit?: number;
         /** Also what the page's cards show (`include=cards`), handed here before the messages return. */
         onCards?: (cards: MessageCards) => void;
+        /** Also what changed here in the last two minutes (`include=changes`); never called by an older server. */
+        onChanges?: (changes: MessageChanges) => void;
       },
     ): Promise<Message[]>;
     post(
@@ -1404,7 +1429,7 @@ export interface ApiClient {
          */
         liveRef?: LiveRefInput;
         /** "Citar": the passages quoted in `body`, in order, each with its message or file. Stored as `meta.quotes`. */
-        quotes?: { text: string; messageId?: string; artifactId?: string }[];
+        quotes?: PostedQuote[];
         /**
          * "Encaminhar" (ADR 0337): a message I can read, passed on here with `body` as my comment (may be empty). The
          * server stores `meta.forwarded` and brings its files. 404 `message.forward_not_found`, 403
@@ -1492,6 +1517,8 @@ export interface ApiClient {
     addRule(orgId: string, agentId: string, input: { connectionId: string; tool: string }): Promise<void>;
     /** The agent asks again for that kind (admins, the agent's owner, a personal connection's person). */
     removeRule(orgId: string, agentId: string, ruleId: string): Promise<void>;
+    /** Undo of `removeRule` by whoever took it off: the same rule again, under an id of its own. */
+    restoreRule(orgId: string, agentId: string, ruleId: string): Promise<void>;
     /** Who approves for me, and whom I approve for (ADR 0139). */
     covers(orgId: string): Promise<ApprovalCovers>;
     setCover(orgId: string, input: ApprovalCoverInput): Promise<ApprovalCovers>;
@@ -1571,6 +1598,10 @@ export interface ApiClient {
     rename(orgId: string, connectionId: string, label: string): Promise<Connection>;
     /** Moves the person's own connection to the team (they must manage connectors). 409: the team already has it. */
     moveToTeam(orgId: string, connectionId: string): Promise<Connection>;
+    /** Meta Ads: the ad accounts and Pages its sign-in shares, read from Meta now, and which of them agents use. */
+    resources(orgId: string, connectionId: string): Promise<ConnectionResources>;
+    /** Null: all of a kind; one left out stays as it was. */
+    setResources(orgId: string, connectionId: string, choice: ResourceChoice): Promise<Required<ResourceChoice>>;
     /**
      * "Tirar de um agente": every grant the agent has on the connection goes (its person, who manages connectors or
      * agents, or the agent's owner). Any kind of connection, a mailbox aside.
@@ -2026,6 +2057,8 @@ export interface ApiClient {
         useInstructions?: boolean;
       },
     ): Promise<CustomServer>;
+    /** How much a coding app does on its own in the sessions agents start through this connection. */
+    setCodingMode(orgId: string, serverId: string, mode: CodingMode): Promise<CustomServer>;
     disconnect(orgId: string, serverId: string): Promise<void>;
     /**
      * The workspace's own OAuth client for the server at this address, and the redirect URI to register (who manages
@@ -2043,6 +2076,15 @@ export interface ApiClient {
     ): Promise<OwnOAuthClient>;
     /** Removes it; a 409 `connector.oauth_client_in_use` while accounts sign in with it. */
     removeOwnClient(orgId: string, issuer: string): Promise<void>;
+  };
+  /** Reporting a message and blocking a person (ADR 0347). */
+  moderation: {
+    /** To whoever runs the server: the server sends the words it keeps, never ones from here. */
+    report(orgId: string, messageId: string, reason: MessageReportReason): Promise<void>;
+    /** The people I blocked in this workspace, the latest first. Nobody else reads them. */
+    blocks(orgId: string): Promise<{ userIds: string[] }>;
+    block(orgId: string, userId: string): Promise<void>;
+    unblock(orgId: string, userId: string): Promise<void>;
   };
   dms: {
     /** My direct conversations, with unread counts. */
@@ -2798,7 +2840,7 @@ export interface ApiClient {
   databases: {
     list(orgId: string): Promise<DatabaseConnection[]>;
     /** Tested first; a `422` carries `DatabaseConnectError` as its code. */
-    connect(orgId: string, input: DatabaseConnectionInput): Promise<DatabaseConnection>;
+    connect(orgId: string, input: DatabaseConnectionInput): Promise<DatabaseConnected>;
     /** A new name, tools on or off, or a new address or password (tested first). */
     update(
       orgId: string,
@@ -2899,11 +2941,20 @@ export interface ApiClient {
      */
     release(orgId: string, agentId: string, threadId: string, itemId: string): Promise<AgentEmailConversation>;
     settings(orgId: string, agentId: string): Promise<AgentEmailSettings>;
-    /** 422 `agent_mail.rule` (`params.entry`: the one that is neither an address nor a domain); nothing is saved. */
+    /**
+     * 422 `agent_mail.rule` (`params.entry`: the one that is neither an address nor a domain); nothing is saved. Of a
+     * signature: 422 `agent_mail.signature_refused` (`params.reason`: `money`, `poses`, `link`, `unsafe`), 503
+     * `agent_mail.signature_unchecked` (nothing could check it).
+     */
     update(orgId: string, agentId: string, input: AgentEmailInput): Promise<AgentEmailSettings>;
     /** The workspace's, for who may `configure`. */
     workspace(orgId: string): Promise<WorkspaceEmail>;
+    /** As `update`'s, of its `signature`. */
     updateWorkspace(orgId: string, input: WorkspaceEmailInput): Promise<WorkspaceEmail>;
+    /** A signature as it would leave under an agent's first email. Saves nothing. */
+    signaturePreview(orgId: string, of: SignatureOf, signature: AgentSignature): Promise<SignatureShown>;
+    /** Keeps a picture for a signature that then names it. Refused as `update` refuses a signature. */
+    signaturePicture(orgId: string, of: SignatureOf, input: SignaturePictureInput): Promise<{ id: string }>;
   };
   /**
    * Proxies for agents (ADR 0262): the workspace's and each computer's own, never with their user or password. A

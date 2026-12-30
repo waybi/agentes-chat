@@ -1,4 +1,4 @@
-import type { Actor, Agent, AgentAudience, DmTarget } from "@agenteschat/client";
+import type { Actor, Agent, AgentAudience, Channel, DmTarget } from "@agenteschat/client";
 import {
   agentWorkingIn,
   useAgentDetail,
@@ -106,6 +106,7 @@ export function ProfileTrigger({
   decorative,
   describedBy,
   side = "bottom",
+  channelRemove,
 }: {
   actor: Actor;
   /** Accessible name of the button ("Perfil de Ada"). */
@@ -118,6 +119,7 @@ export function ProfileTrigger({
   decorative?: boolean;
   /** Where the card opens: the members column opens it to its left. */
   side?: "bottom" | "left";
+  channelRemove?: { channel: Channel; run: () => void };
 }) {
   const { t } = useTranslation();
   // Hover leaves the focus where it is (the box someone types in), a press or a key brings it in.
@@ -139,7 +141,14 @@ export function ProfileTrigger({
   });
   return (
     <>
-      {menuWanted && <ProfileMenuBuilder actor={actor} build={build} openCard={() => button.current?.click()} />}
+      {menuWanted && (
+        <ProfileMenuBuilder
+          actor={actor}
+          build={build}
+          openCard={() => button.current?.click()}
+          {...(channelRemove ? { channelRemove } : {})}
+        />
+      )}
       <Popover
         hover={card}
         label={t("profile.cardLabel")}
@@ -181,10 +190,12 @@ function ProfileMenuBuilder({
   actor,
   build,
   openCard,
+  channelRemove,
 }: {
   actor: Actor;
   build: RefObject<(() => MenuEntry[]) | null>;
   openCard: () => void;
+  channelRemove?: { channel: Channel; run: () => void };
 }) {
   const { org } = useOrg();
   const dir = useDirectory(org.id);
@@ -194,7 +205,7 @@ function ProfileMenuBuilder({
     build.current = () => {
       if (actor.type === "agent") {
         const agent = dir.agentById.get(actor.id);
-        return agent ? agentEntries(agent) : [];
+        return agent ? agentEntries(agent, [], undefined, false, channelRemove) : [];
       }
       const member = dir.memberById.get(actor.id);
       return member ? personEntries(member, openCard) : [];
@@ -350,7 +361,9 @@ function PersonCard({ userId, onDone }: { userId: string; onDone: () => void }) 
   // The roles they hold, top first (ADR 0085); who manages members gives and takes the ones below their own.
   const roleIds = person?.roleIds ?? member?.roleIds ?? [];
   const held = rolesOf({ roleIds }, roles);
-  const gives = can(org, "manage_members") && (!owner || org.role === "owner") && roles.some((r) => r.givable);
+  // Never before their own are here: a role given is saved with the ones they have.
+  const known = (person ?? member) !== undefined;
+  const gives = known && can(org, "manage_members") && (!owner || org.role === "owner") && roles.some((r) => r.givable);
   // A personal workspace's owner learns nothing from their own roles (ADR 0159): their card leaves them out; anyone
   // else's keeps them, and the "+" to give one.
   const ownRoles = isPersonal(org) && owner && userId === me.user.id;

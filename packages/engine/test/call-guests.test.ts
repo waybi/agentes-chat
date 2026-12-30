@@ -1428,7 +1428,12 @@ test("no step of older work reaches the call while a guest is there, nor the wor
 test("the recap's tasks for a guest are made with nobody on them: what was agreed there isn't handed to them", async () => {
   const { callId, guest, dm } = await directCall("ugo");
   await endCall(calls, callId, "empty");
-  const task = (text: string, id: string) => ({ text, owner: { kind: "person", id, name: "Someone" }, due: null });
+  const task = (text: string, id: string) => ({
+    id: `step-${id}`,
+    text,
+    owner: { kind: "person", id, name: "Someone" },
+    due: null,
+  });
   const recap = await insertMessage(f.db, {
     orgId: f.org.id,
     channelId: dm.id,

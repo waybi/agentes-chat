@@ -12,7 +12,7 @@ type RunRef = { orgId: string; agentId: string; triggerMessageId: string };
  * The ask said out loud in a call that a run works on: its own trigger (`call_ask`), or the one its work began with
  * when another agent's reply woke it (`consult_reply`), in the same conversation. The second counts only
  * while the call hears the agent. `askedAt`: when it was said. `meta`: the trigger's, when the caller has it: any other
- * message costs no read. `unheard`: also when the call no longer hears the agent.
+ * message costs no read. `unheard`: also when the call no longer hears the agent. `later`: the second.
  */
 export async function callAskBehind(
   db: Executor,
@@ -24,7 +24,7 @@ export async function callAskBehind(
   const ask = await caches.callAsks.getOrLoad(`${run.orgId}:${run.triggerMessageId}`, () => follow(db, run));
   if (ask?.agentId !== run.agentId) return null;
   if (ask.later && !options.unheard && !(await callHears(db, ask.callId, run.agentId))) return null;
-  return { callId: ask.callId, personId: ask.personId, askedAt: ask.askedAt };
+  return { callId: ask.callId, personId: ask.personId, askedAt: ask.askedAt, later: ask.later };
 }
 
 /**
@@ -78,12 +78,12 @@ export async function callHears(db: Executor, callId: string, agentId: string) {
 
 /**
  * Another run of the agent at work, or about to be, where work of the call goes (`workChannels`): on what the call asked,
- * or with `any`, on anything there.
+ * or with `any`, on anything there. `personId`: only on what they asked. `later`: only one another agent's reply woke.
  */
 export async function otherWork(
   db: Executor,
   run: { orgId: string; agentId: string; callId: string; runId: string },
-  any = false,
+  only: { any?: boolean; personId?: string | null; later?: boolean } = {},
 ): Promise<string | null> {
   const busy = await db
     .select({
@@ -104,6 +104,11 @@ export async function otherWork(
     )
     .orderBy(sql`${agentRuns.createdAt} desc`)
     .limit(20);
-  for (const r of busy) if (any || (await callAskBehind(db, r))?.callId === run.callId) return r.id;
+  for (const r of busy) {
+    if (only.any) return r.id;
+    const ask = await callAskBehind(db, r);
+    if (ask?.callId !== run.callId || (only.later && !ask.later)) continue;
+    if (only.personId === undefined || ask.personId === only.personId) return r.id;
+  }
   return null;
 }

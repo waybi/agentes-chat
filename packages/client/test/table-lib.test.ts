@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  linkedName,
   linkSite,
   TABLE_PREVIEW_ROWS,
   tableCellRead,
@@ -49,6 +50,16 @@ describe("a link's site", () => {
     expect(linkSite("mailto:ana@example.com")).toBeNull();
     expect(linkSite("not a link")).toBeNull();
   });
+
+  test("a link in plain words says where it leads, once", () => {
+    expect(linkedName("October", "https://www.example.com/a?b=1")).toBe("October (example.com)");
+    expect(linkedName("bank.example.com", "https://bank.example.com@example.net/x")).toBe(
+      "bank.example.com (example.net)",
+    );
+    expect(linkedName("https://example.com/a", "https://example.com/a")).toBe("https://example.com/a");
+    expect(linkedName("Write to us", "mailto:ana@example.com")).toBe("Write to us (ana@example.com)");
+    expect(linkedName("Chart", "data:image/png;base64,AAAA")).toBe("Chart");
+  });
 });
 
 describe("a table copied", () => {
@@ -56,6 +67,10 @@ describe("a table copied", () => {
     expect(
       tableTsv(["Name", "Site"], [["Aurora\tLtda.", "a.example"], ["Vale", "b.example\nhome"], ["Horizonte"]]),
     ).toBe("Name\tSite\nAurora Ltda.\ta.example\nVale\tb.example home\nHorizonte\t");
+  });
+
+  test("columns with no names bring no empty row on top", () => {
+    expect(tableTsv(["", " "], [["Aurora", "a.example"], ["Vale"]])).toBe("Aurora\ta.example\nVale\t");
   });
 
   test("a long table shows its first rows only when more than two are left out", () => {

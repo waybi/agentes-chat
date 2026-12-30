@@ -34,6 +34,10 @@ export interface Words {
 export const isRunAtWork = (status: RoutineRunStatus, code?: string | null) =>
   (status === "queued" && code !== "waiting_ai_back") || status === "running" || status === "waiting";
 
+/** The run it has at work; undefined with none. A question about stopping one is over once this is another's id. */
+export const runAtWork = (r: Pick<Routine, "recentRuns">) =>
+  r.recentRuns.filter((x) => isRunAtWork(x.status, x.code)).at(-1)?.id;
+
 /** Parar, not "Rodar agora": a run working now, or one waiting on its plan or budget (it picks up again by itself). */
 export const isStoppable = (r: Pick<Routine, "state">) => r.state === "running" || r.state === "usage_paused";
 
@@ -83,6 +87,9 @@ export function runPixels(runs: readonly RoutineRun[]): { status: RunStatus; wei
 export const RUN_CODES = [
   "previous_running",
   "previous_waiting",
+  "previous_in_line",
+  "previous_paused",
+  "previous_outage",
   "waiting_computer",
   "waiting_ai",
   "waiting_plan",

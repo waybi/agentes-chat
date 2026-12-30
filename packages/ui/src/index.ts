@@ -545,7 +545,7 @@ export {
   wrapSelection,
 } from "./format";
 export { useCentreCurrent } from "./hooks/useCentreCurrent";
-export { DarkSurface, useDarkTheme } from "./hooks/useDarkTheme";
+export { DarkSurface, SolidBubble, useDarkTheme } from "./hooks/useDarkTheme";
 export { DAWN_MS, useDawn } from "./hooks/useDawn";
 export { useDragScroll } from "./hooks/useDragScroll";
 export {
@@ -609,6 +609,7 @@ export {
   watchSight,
 } from "./sight";
 export { workspaceSky } from "./sky/accent";
+export { agentCoverSky, agentLightGround, agentProfileSky } from "./sky/agent";
 export { pixelBurst, pixelVeil } from "./sky/burst";
 export { ditherCells, ditherSvg, ditherTones, ditherUrl } from "./sky/dither";
 export {
@@ -656,8 +657,13 @@ export {
 } from "./sky/workspace";
 export {
   ACCENT_ATTR,
+  DARK_TONE_ATTR,
+  DARK_TONES,
+  type DarkTone,
+  DEFAULT_DARK_TONE,
   onThemeChange,
   PAINT_ATTRS,
+  switchDarkTone,
   switchTheme,
   THEME_SWITCHING_ATTR,
   type Theme,

@@ -1,6 +1,14 @@
-import { useMoveConnectionToTeam, useRenameConnection } from "@agenteschat/client";
+import { useConnections, useMoveConnectionToTeam, useRenameConnection } from "@agenteschat/client";
 import { connectRoutineOf } from "@agenteschat/client/lib/connect-routines";
-import { accountUnchecked, connectionActs, itemName, reconnectAddsText } from "@agenteschat/client/lib/connected";
+import {
+  accountUnchecked,
+  connectionActs,
+  connectionReplaced,
+  hasResources,
+  itemName,
+  reconnectAddsText,
+  replacesText,
+} from "@agenteschat/client/lib/connected";
 import { knownErrorText } from "@agenteschat/client/lib/errors";
 import { appAccountsText } from "@agenteschat/client/lib/github-app";
 import { can } from "@agenteschat/client/lib/permissions";
@@ -11,6 +19,7 @@ import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import {
   Button,
+  confirmAction,
   EmptyState,
   GroupedFooter,
   GroupedHeader,
@@ -18,6 +27,7 @@ import {
   GroupedRow,
   type HeaderAction,
   type HeaderMenuItem,
+  RowBones,
   SkeletonList,
   Text,
   useTheme,
@@ -25,14 +35,14 @@ import {
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { Note } from "../ai/parts";
-import { RowBones } from "../roles/parts";
-import { chooseAction, confirmAction, SettingsPage, useUnsavedGuard } from "../settings/parts";
+import { chooseAction, SettingsPage, useUnsavedGuard } from "../settings/parts";
 import { LoadFailed } from "../shared/FirstUse";
 import { useErrorToast, useMeId, useOrgId } from "../shared/hooks";
 import { errorHaptic, goBack, successHaptic } from "../shared/parts";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { TextArea } from "../shared/TextArea";
 import { AgentFaces, DisconnectSheet, useConnectionItem, useConnectionUsers } from "./Access";
+import { CodingModeRow } from "./CodingModeRow";
 import { ConnectionCover } from "./ConnectionCover";
 import { openWho, useConnectNow } from "./connect";
 import { GitHubAppGroup } from "./GitHubApp";
@@ -40,6 +50,7 @@ import { GithubOrgs } from "./GithubOrgs";
 import { accountActions, headerNamesText, whoUsesValue } from "./logic";
 import { connectorsHref } from "./nav";
 import { Problem } from "./Problem";
+import { ResourcesRow } from "./ResourcesScreen";
 import { RoutineRow } from "./RoutineRow";
 import { RefreshToolsRow } from "./ToolReview";
 import { openTools } from "./ToolsScreen";
@@ -77,7 +88,8 @@ function Connection({ id }: { id: string }) {
   const toast = useToast();
   const sheet = useSheet();
   const connect = useConnectNow();
-  const { item, loading, failed: notLoaded, retry } = useConnectionItem(id);
+  const connections = useConnections(orgId);
+  const { item, loading, failed: notLoaded, retry, error } = useConnectionItem(id);
   const { using, total } = useConnectionUsers(item);
   // The team's: who manages connectors changes it. One's own: its person, who may also hand it to the team.
   const acts = connectionActs(item ?? {}, me, can(org, "manage_connectors"));
@@ -102,13 +114,20 @@ function Connection({ id }: { id: string }) {
         : null;
   // The request headers a server by address is also sent, by name: their values are never shown.
   const sent = item?.server?.headerNames ?? [];
+  // What a new sign-in takes the place of; an account the server can't name says so under its rows instead.
+  const replaces =
+    !mayReconnect || !item || (item.custom && accountUnchecked([item.server]))
+      ? null
+      : replacesText(
+          t,
+          (item.server ?? connectionReplaced(connections.data, item.def?.id, item.ownerUserId))?.accountLabel,
+        );
   const reconnect = () => void (item && connect.run({ def: item.def, item, mode: "reconnect" }));
   const toTeam = () =>
     confirmAction({
       title: t("connectors.personal.moveTitle", { name }),
       text: t("connectors.personal.moveText"),
       action: t("connectors.personal.moveToTeam"),
-      cancel: t("common.cancel"),
       destructive: false,
       onConfirm: () =>
         item &&
@@ -130,6 +149,7 @@ function Connection({ id }: { id: string }) {
                 icon: "replay" as const,
                 sf: "arrow.clockwise" as const,
                 label: t("connectors.detail.reconnect"),
+                ...(replaces ? { sub: replaces } : {}),
                 onPress: reconnect,
               },
             ]
@@ -227,6 +247,11 @@ function Connection({ id }: { id: string }) {
               />
             </View>
           ) : null}
+          {need && replaces ? (
+            <Text variant="footnote" tone="muted" style={styles.center}>
+              {replaces}
+            </Text>
+          ) : null}
         </>
       }
     >
@@ -238,7 +263,7 @@ function Connection({ id }: { id: string }) {
         </GroupedList>
       ) : notLoaded ? (
         // Not loaded is not gone: what happened, and the way to ask again.
-        <LoadFailed onRetry={retry} />
+        <LoadFailed error={error} onRetry={retry} />
       ) : !item ? (
         // Disconnected meanwhile (here, on the web, by someone else): said, never a blank page.
         <EmptyState size="inline" title={t("common.gone")} />
@@ -267,6 +292,8 @@ function Connection({ id }: { id: string }) {
               chevron
               onPress={() => openTools(item.id)}
             />
+            {hasResources(item) ? <ResourcesRow item={item} /> : null}
+            {item.server ? <CodingModeRow server={item.server} editable={acts.change} /> : null}
             {routine ? <RoutineRow item={item} /> : null}
           </GroupedList>
           {item.custom && accountUnchecked([item.server]) ? (
@@ -302,7 +329,7 @@ function Connection({ id }: { id: string }) {
 export function RenameConnectionScreen({ id }: { id: string }) {
   const { t } = useTranslation();
   const rename = useRenameConnection(useOrgId());
-  const { item, loading, failed, retry } = useConnectionItem(id);
+  const { item, loading, failed, retry, error: loadError } = useConnectionItem(id);
   const [label, setLabel] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const value = label ?? item?.label ?? "";
@@ -353,16 +380,12 @@ export function RenameConnectionScreen({ id }: { id: string }) {
             onSubmitEditing={save}
             accessibilityLabel={t("connectFlow.name")}
           />
-          {error ? (
-            <Text variant="footnote" tone="danger" style={styles.error} accessibilityLiveRegion="polite">
-              {error}
-            </Text>
-          ) : null}
+          {error ? <GroupedFooter wrong>{error}</GroupedFooter> : null}
         </>
       ) : loading ? (
         <SkeletonList rows={1} />
       ) : failed ? (
-        <LoadFailed onRetry={retry} />
+        <LoadFailed error={loadError} onRetry={retry} />
       ) : (
         <EmptyState size="inline" title={t("common.gone")} />
       )}
@@ -375,5 +398,4 @@ const styles = StyleSheet.create({
   button: { alignSelf: "stretch", marginTop: 12 },
   // What isn't a grouped list (what went wrong, GitHub's organizations) keeps the lists' rhythm.
   block: { gap: 12, paddingTop: 16 },
-  error: { paddingTop: 8, paddingHorizontal: 16 },
 });

@@ -326,7 +326,11 @@ export async function requireActiveMembership(db: Database, userId: string, orgI
  * workspace. Returns the membership.
  */
 export async function requirePermission(db: Database, userId: string, orgId: string, permission: Permission) {
-  const membership = await requireActiveMembership(db, userId, orgId);
+  return requireKey(await requireActiveMembership(db, userId, orgId), permission);
+}
+
+/** `requirePermission` of a membership read already. */
+export function requireKey(membership: Membership, permission: Permission): Membership {
   if (!can(membership, permission)) throw new ForbiddenError();
   return membership;
 }
@@ -1092,6 +1096,7 @@ export async function myAccount(db: Database, userId: string) {
       locale: users.locale,
       localeAuto: users.localeAuto,
       workArea: users.workArea,
+      aiSharing: users.aiSharing,
       productAnalytics: users.productAnalytics,
       productAnalyticsAsk: users.productAnalyticsAsk,
       deletionDueAt: users.deletionDueAt,
@@ -1108,6 +1113,7 @@ export async function myAccount(db: Database, userId: string) {
     locale: row?.locale ?? null,
     localeAuto: row?.localeAuto ?? true,
     workArea: row?.workArea ?? null,
+    aiSharing: row?.aiSharing ?? null,
     productAnalytics: row?.productAnalytics ?? null,
     productAnalyticsAsk: row?.productAnalyticsAsk ?? true,
     emailUndelivered: row?.emailUndelivered ?? null,
@@ -2336,7 +2342,7 @@ async function invitedAccount(db: Database, email: string) {
 }
 
 /** Whether the workspace has no seat left (`assertMemberRoom`), said on the invite page before any account is made. */
-async function seatsFull(db: Executor, orgId: string) {
+export async function seatsFull(db: Executor, orgId: string) {
   try {
     await assertMemberRoom(db, orgId);
     return false;
@@ -2350,7 +2356,8 @@ async function seatsFull(db: Executor, orgId: string) {
  * What the invite page shows before signing in (`email` is empty for an org link): the organization and its logo,
  * who invited (their name), the role and its first agents. Only for a valid token, which reached the person.
  * A link that was turned off, expired, or whose workspace is paused or being deleted, and an email invitation to a
- * workspace paused or being deleted, say only that (`closed`), never why. An email invitation also says how its
+ * workspace paused or being deleted, say only that (`closed`), and whether it's the workspace that takes nobody now
+ * (`paused`), never why. An email invitation also says how its
  * address signs in (`account`) and whether the workspace is full (`full`), before anyone makes an account
  * (ADR 0090). One that works also says who the workspace is for (`mode`): a personal one's page speaks of the
  * person who invited, not of a team or of its name ("Personal"), ADR 0159.
@@ -2403,6 +2410,7 @@ export async function previewInvitation(db: Database, token: string, now = new D
         invitedBy: null,
         agents: [],
         closed: true as const,
+        ...(link.open ? {} : { paused: true as const }),
       };
     }
     const [creator] = link.link.createdByUserId
@@ -2432,6 +2440,7 @@ export async function previewInvitation(db: Database, token: string, now = new D
       invitedBy: null,
       agents: [],
       closed: true as const,
+      paused: true as const,
     };
   }
   // What accepting would give now, and who sent it only while they're still here.

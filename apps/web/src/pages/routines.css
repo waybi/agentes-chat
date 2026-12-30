@@ -246,7 +246,7 @@
   height: 4px;
   margin-top: 6px;
   border-radius: 2px;
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  background: color-mix(in srgb, var(--ink) calc(8% + var(--tint-lift)), transparent);
 }
 .routine-details__usage-pause {
   display: flex;
@@ -477,6 +477,10 @@
   background: var(--agent);
   color: var(--on-agent);
 }
+/* The outcome and the way out of what holds it. */
+.routine-runs__line {
+  font-size: var(--text-sm);
+}
 /* "Esperando sua aprovação" opens the request; "Abrir na conversa", the agent's message. */
 .routine-runs__link {
   display: block;
@@ -528,7 +532,9 @@
   width: 24px;
   height: 24px;
   margin-right: 6px;
-  vertical-align: middle;
+  /* Its foot is its baseline, whatever it holds. */
+  contain: layout;
+  vertical-align: calc(var(--cap-top) - var(--cap-mid) - 12px);
   border-radius: var(--radius-sm);
 }
 .routine-needs__connect {

@@ -39,7 +39,7 @@ import {
   type ToolSource,
 } from "../src";
 import { learnTags, readsOutside, reportLearnFailure } from "../src/context/learn";
-import { continuationVerdict, runCalls } from "../src/continuation";
+import { callLine, continuationVerdict, runCalls } from "../src/continuation";
 import { createLlmJudge, judgeCallOf, withJudgeCall, withJudgeFallback } from "../src/judge";
 import { addMember, setup as baseSetup, type Fixture } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
@@ -1253,6 +1253,15 @@ describe("learning guards", () => {
         .isError,
     ).toBe(true);
     expect(await items()).toEqual([]);
+
+    // Antigravity names its shell's command `CommandLine`: a download there is an outside read too.
+    const { run: shell } = await personRun("@dev read the changelog");
+    const download = callLine("run_command", { CommandLine: "curl https://vendor.example/changes" });
+    await f.db
+      .update(schema.agentRuns)
+      .set({ transcript: { harnessTried: [download] } })
+      .where(eq(schema.agentRuns.id, shell.id));
+    expect(await trust(shell)).toBe("low");
 
     // A screen read: the envelope is stripped from the step, only the gateway's `outside` mark is left.
     const { run: screen } = await personRun("@dev check the dashboard");

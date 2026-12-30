@@ -20,6 +20,7 @@ import { noticeCategoryOn, noticeOn, readNoticePrefs } from "../notice-prefs";
 import { getMembership } from "../organizations";
 import { enqueue } from "../outbox";
 import { firingReadOutside, runReadOutsideById } from "../outside";
+import { blockedBetween } from "../person-blocks";
 import { pushTargets } from "../push";
 import { routineCreatorOf } from "../requester";
 import { outsideText } from "../tools/run-policy";
@@ -478,6 +479,8 @@ export async function startAgentCall(
   const reason = plainLine(input.reason, RING_REASON_CHARS);
   const ground = await groundOf(deps, run, agent, person, input.askedWords, now);
   if (typeof ground === "string") return refused(ground);
+  // Nor does it ring someone for who may not reach them (ADR 0347).
+  if (ground.askedBy && (await blockedBetween(db, orgId, ground.askedBy, personId))) return refused("may_not");
 
   const channel = await openPersonAgentDm(db, orgId, personId, agent.id);
   try {
@@ -578,11 +581,11 @@ export async function startAgentCall(
     dedupeKey: `${CALL_SWEEP_JOB}:${id}`,
     runAt: new Date(now.getTime() + EMPTY_GRACE_MS + 1000),
   });
-  await seatAgent(deps, call, agent.id, personId);
   try {
+    await seatAgent(deps, call, agent.id, personId);
     await voiceAgent(deps, call, agent, personId);
   } catch {
-    // It ended with the agent gone (`agentGone`), which left the message.
+    // It ended, by then or with the agent gone (`agentGone`), which left the message.
     return { called: false, why: "failed", left: true };
   }
   await followAgentRing(deps, id);

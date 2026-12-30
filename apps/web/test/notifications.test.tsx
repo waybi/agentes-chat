@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
@@ -6,8 +6,9 @@ setupDom();
 import { type AgentQuestion, ApiError, type AppNotification } from "@agenteschat/client";
 import { type SoundName, setSoundPlayer } from "@agenteschat/client/lib/sounds";
 import { applyStyles, seen } from "@agenteschat/ui/testing";
-import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { dispatchPushOpen, pushOpenPath } from "../src/lib/push-open";
+import { setSoundChoice } from "../src/lib/sounds";
 import { appCss } from "./app-css";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, type FakeState, fakeMachinesOf, ORG_ID, seedState } from "./fake-api";
 import { notification } from "./fakes/notifications";
@@ -228,6 +229,29 @@ describe("Notificações", () => {
     const line = (id: string) => row(id).querySelector(".ib-row__line")?.textContent;
     expect(line("Backup")).toBe("Atlas espera o computador para rodar uma rotina");
     expect(line("Resumo")).toBe("Esperando: a IA do agente não consegue rodar no computador");
+  });
+
+  test("an ask several people made names them all, whatever it is for", async () => {
+    const people = [
+      { type: "user" as const, id: "u-joao" },
+      { type: "user" as const, id: "u-marina" },
+    ];
+    const reasons = ["channel_agent", "webhook", "voice", "connector", "agent_ai"];
+    const ask = (reason: string, n: number) =>
+      notification({
+        id: `${reason}-${n}`,
+        kind: "admin_ask",
+        actors: people.slice(0, n),
+        count: n,
+        source: { agentId: ADA_ID, label: "Ada" },
+        latest: { reason, title: "GitHub" },
+      });
+    await go(seed(reasons.flatMap((r) => [ask(r, 1), ask(r, 2)])));
+    const line = (id: string) => row(id).querySelector(".ib-row__line")?.textContent;
+    for (const r of reasons) {
+      expect(line(`${r}-1`)).toStartWith("João pede ");
+      expect(line(`${r}-2`)).toMatch(/^João e .+ pedem /);
+    }
   });
 
   test("routines waiting on a plan: how many and when it comes back, its day when that isn't today", async () => {
@@ -951,6 +975,60 @@ describe("Notificações", () => {
     setSoundPlayer(null);
   });
 
+  test("in the desktop app, what the page left silent plays the system's sound with its notification, never both", async () => {
+    const w = window as { __agentesDesktop?: unknown; __TAURI_INTERNALS__?: unknown };
+    const notified: Record<string, unknown>[] = [];
+    w.__agentesDesktop = { version: "0.9.13" };
+    w.__TAURI_INTERNALS__ = {
+      invoke: async (cmd: string, args?: { request?: Record<string, unknown> }) => {
+        if (args?.request?.kind === "notify") notified.push(args.request);
+        return cmd === "this_mac" ? { orgs: [] } : {};
+      },
+    };
+    // The window behind others: a reply plays nothing (only in front), a mention plays its sound.
+    const away = spyOn(document, "hasFocus").mockReturnValue(false);
+    const heard: SoundName[] = [];
+    setSoundPlayer((name) => heard.push(name));
+    try {
+      const { sockets } = await go();
+      const socket = sockets.last();
+      await act(async () => socket.open());
+      const push = (id: string, kind: AppNotification["kind"]) =>
+        act(async () =>
+          socket.push({
+            type: "event",
+            scope: "user",
+            event: {
+              type: "notification.upserted",
+              notification: notification({
+                id,
+                kind,
+                actors: [{ type: "user", id: "u-joao" }],
+                source: { dmId: "dm-1" },
+              }),
+            },
+          }),
+        );
+      await push("n-dm", "dm");
+      await push("n-mention", "mention");
+      // The second waits its turn behind the first.
+      await waitFor(() => expect(notified).toHaveLength(2), { timeout: 8000 });
+      expect(heard).toEqual(["mention"]);
+      expect(notified.map((r) => r.sound ?? null)).toEqual([true, null]);
+      // Every sound off on this device: no sound from the notification either.
+      setSoundChoice("off");
+      await push("n-dm-2", "dm");
+      await waitFor(() => expect(notified).toHaveLength(3), { timeout: 8000 });
+      expect(notified.map((r) => r.sound ?? null)).toEqual([true, null, null]);
+    } finally {
+      setSoundChoice("tactile");
+      setSoundPlayer(null);
+      away.mockRestore();
+      delete w.__agentesDesktop;
+      delete w.__TAURI_INTERNALS__;
+    }
+  });
+
   test("Marcar tudo como lido, then Desfazer marks the same ones unread", async () => {
     const { state } = await go();
     // The header's button, not a second one in the filters' menu.
@@ -1143,6 +1221,26 @@ describe("a plan almost at its weekly or monthly limit", () => {
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/usage`);
     expect(router.state.location.search).toMatchObject({ tab: "accounts" });
   });
+});
+
+test("a department near its budget: said once, in percent; Abrir goes to Consumo by department", async () => {
+  const state = seed([
+    notification({
+      id: "n-dept",
+      kind: "department_budget",
+      source: { label: "Vendas" },
+      latest: { percent: 84, text: "Vendas usou 84% do orçamento deste mês." },
+      updatedAt: ago(3),
+    }),
+  ]);
+  state.agentGroups = [{ id: "g-sales", name: "Vendas", agentIds: [ADA_ID] }];
+  const { router } = await go(state);
+  expect(row("n-dept").textContent?.match(/84% do orçamento deste mês/g)).toHaveLength(1);
+  await open("n-dept");
+  await click(within(read()).getByRole("button", { name: "Abrir" }));
+  await settle(8);
+  expect(router.state.location.search).toMatchObject({ tab: "usage", by: "departments" });
+  expect(screen().getByRole("radio", { name: "Setores" }).getAttribute("aria-checked")).toBe("true");
 });
 
 describe("a team, an app to connect and a skill to install", () => {

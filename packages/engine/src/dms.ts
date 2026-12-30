@@ -27,6 +27,7 @@ import { type PreviewMeta, previewMediaKind, previewMeta, readableBody } from ".
 import { agentsTalkSql, quietNoticeSql } from "./notices";
 import { readConversationNotifications, resolveNotifications, unaskedGroup } from "./notifications";
 import { can, getMembership, type Membership, requirePermission } from "./organizations";
+import { requireContact } from "./person-blocks";
 import { isRightHand } from "./right-hand";
 import { accountInUse, closedRefusal } from "./standing";
 
@@ -63,7 +64,10 @@ export async function requireDmWriter(
   membership: Pick<Membership, "permissions">,
   channel: { kind: string; dmKey: string | null },
 ) {
-  if (channel.kind !== "dm" || can(membership, "dm_agents")) return;
+  if (channel.kind !== "dm") return;
+  const [first, second] = dmPeople(channel.dmKey);
+  if (first && second) await requireContact(db, orgId, first, second);
+  if (can(membership, "dm_agents")) return;
   const agentId = (channel.dmKey ?? "")
     .split("|")
     .find((p) => p.startsWith("a:"))

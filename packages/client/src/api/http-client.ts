@@ -131,6 +131,7 @@ import type {
   ComputerSetup,
   ComputerTarget,
   Connection,
+  ConnectionResources,
   ConnectLink,
   ConnectLinkState,
   ConnectOutcome,
@@ -224,6 +225,7 @@ import type {
   Message,
   MessageCard,
   MessageCards,
+  MessageChanges,
   MessagePin,
   MessageVersion,
   Mission,
@@ -273,6 +275,7 @@ import type {
   RecentPlace,
   Reminder,
   RemovalPreview,
+  ResourceChoice,
   RightHandApprovals,
   RightHandPlace,
   RoleMailLoss,
@@ -291,11 +294,14 @@ import type {
   SearchFilterInput,
   SearchHit,
   SecretRequest,
+  ServerId,
   ServerTelemetry,
   SidebarItem,
   SidebarItems,
   SidebarSection,
   SidebarView,
+  SignatureOf,
+  SignatureShown,
   SignInMethod,
   SignInOptions,
   Skill,
@@ -372,6 +378,8 @@ const filterQuery = (f: SearchFilterInput | undefined) =>
 
 const pageBody = (to: PageTarget) => (typeof to === "string" ? { url: to } : to);
 const org = (orgId: string) => `/api/app/organizations/${enc(orgId)}`;
+const signatureOf = (orgId: string, { agentId, everyone }: SignatureOf) =>
+  `${org(orgId)}${everyone ? "" : `/agents/${enc(agentId)}`}/email/signature`;
 /** Who talks to an agent made from a card, for its body: nothing when the person chose nobody. */
 const withAudience = (audience: AgentAudience | undefined) => (audience ? { audience } : {});
 /** A view page's secret on its request: the page has no session cookie to send. */
@@ -556,8 +564,12 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     databases: {
       list: async (orgId) =>
         (await request<{ connections: DatabaseConnection[] }>(`${org(orgId)}/databases`)).connections,
-      connect: async (orgId, input) =>
-        (await request<{ connection: DatabaseConnection }>(`${org(orgId)}/databases`, { json: input })).connection,
+      connect: async (orgId, input) => {
+        const r = await request<{ connection: DatabaseConnection; otherDatabases: number }>(`${org(orgId)}/databases`, {
+          json: input,
+        });
+        return { ...r.connection, otherDatabases: r.otherDatabases };
+      },
       update: async (orgId, connectionId, input) =>
         (
           await request<{ connection: DatabaseConnection }>(`${org(orgId)}/databases/${enc(connectionId)}`, {
@@ -692,6 +704,12 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       workspace: (orgId) => request<WorkspaceEmail>(`${org(orgId)}/email`),
       updateWorkspace: (orgId, input) =>
         request<WorkspaceEmail>(`${org(orgId)}/email`, { method: "PATCH", json: input }),
+      signaturePreview: (orgId, of, signature) =>
+        request<SignatureShown>(`${signatureOf(orgId, of)}/preview`, {
+          json: of.everyone ? { signature, agentId: of.agentId } : { signature },
+        }),
+      signaturePicture: (orgId, of, input) =>
+        request<{ id: string }>(`${signatureOf(orgId, of)}/pictures`, { json: input }),
     },
     agentProxies: {
       list: (orgId) => request<AgentProxies>(`${org(orgId)}/agent-proxies`),
@@ -825,6 +843,9 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       serverRelease: () => fetchServerRelease(options.fetch ?? ((input, init) => fetch(input, init))),
       telemetry: () => nullOn(404, () => request<ServerTelemetry>("/api/app/telemetry")),
       setTelemetry: (enabled) => request<ServerTelemetry>("/api/app/telemetry", { method: "PUT", json: { enabled } }),
+      serverId: () => nullOn(404, () => request<ServerId>("/api/app/server-id")),
+      copiedServerId: () => request<ServerId>("/api/app/server-id/copied", { json: {} }),
+      checkServerId: () => request<ServerId>("/api/app/server-id/check", { json: {} }),
       reportVitals: (report) => request<void>("/api/app/client-vitals", { json: report }),
       previewProblemReport: (input) =>
         request<ProblemReportPreview>("/api/app/problem-reports/preview", { json: input }),
@@ -880,6 +901,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         }),
       updateMe: (input) => request<void>("/api/app/me", { method: "PATCH", json: input }),
       setWorkArea: (area) => request<void>("/api/app/me/work-area", { method: "PUT", json: { area } }),
+      setAiSharing: (on) => request<void>("/api/app/me/ai-sharing", { method: "PUT", json: { on } }),
       setProductAnalytics: (on) => request<void>("/api/app/me/product-analytics", { method: "PUT", json: { on } }),
       track: (call, body) => request<unknown>(`/api/app/t/${call}`, { json: body, keepalive: true }),
       phoneSignIn: () => request<PhoneSignIn>("/api/app/phone-sign-in", { json: {} }),
@@ -1471,6 +1493,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         if (input.attachments?.length) form.set("attachments", JSON.stringify(input.attachments));
         if (input.liveRef) form.set("liveRef", JSON.stringify(input.liveRef));
         if (input.openThread) form.set("openThread", "true");
+        if (input.quotes?.length) form.set("quotes", JSON.stringify(input.quotes));
         return files.upload<{ clipId: string }>(`${org(orgId)}/channels/${enc(channelId)}/voice`, form);
       },
     },
@@ -1567,18 +1590,26 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         })) ?? null,
       messages: async (orgId, channelId, options = {}) => {
         const path = `${org(orgId)}/channels/${enc(channelId)}/messages`;
-        const { threadId, before, after, around, limit, onCards } = options;
-        const query = { threadId, before, after, around, limit, include: onCards ? "cards" : undefined };
+        const { threadId, before, after, around, limit, onCards, onChanges } = options;
+        const include = [onCards && "cards", onChanges && "changes"].filter(Boolean).join(",") || undefined;
+        const query = { threadId, before, after, around, limit, include };
         const asked = performance.now();
-        const { messages, cards } = await request<{ messages: Message[]; cards?: MessageCards }>(path, { query });
+        const askedAt = Date.now();
+        const { messages, cards, changed } = await request<{
+          messages: Message[];
+          cards?: MessageCards;
+          changed?: MessageChanges;
+        }>(path, { query });
         if (before && !threadId) sampleVital("historyPageMs", performance.now() - asked);
-        steerStore.seed(channelId, messages);
+        steerStore.seed(channelId, messages, askedAt);
         if (cards) onCards?.(cards);
+        if (changed) onChanges?.(changed);
         return messages;
       },
       post: async (orgId, channelId, input) => {
+        const askedAt = Date.now();
         const message = await request<Message>(`${org(orgId)}/channels/${enc(channelId)}/messages`, { json: input });
-        steerStore.seed(channelId, [message]);
+        steerStore.seed(channelId, [message], askedAt);
         return message;
       },
     },
@@ -1613,6 +1644,11 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<void>(`${org(orgId)}/agents/${enc(agentId)}/approval-rules`, { json: input }),
       removeRule: (orgId, agentId, ruleId) =>
         request<void>(`${org(orgId)}/agents/${enc(agentId)}/approval-rules/${enc(ruleId)}`, { method: "DELETE" }),
+      restoreRule: (orgId, agentId, ruleId) =>
+        request<void>(`${org(orgId)}/agents/${enc(agentId)}/approval-rules/${enc(ruleId)}`, {
+          method: "PUT",
+          json: {},
+        }),
       covers: (orgId) => request<ApprovalCovers>(`${org(orgId)}/me/approval-cover`),
       setCover: (orgId, input) =>
         request<ApprovalCovers>(`${org(orgId)}/me/approval-cover`, { method: "PUT", json: input }),
@@ -1647,6 +1683,13 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         ),
       rename: (orgId, connectionId, label) =>
         request<Connection>(`${org(orgId)}/connectors/${enc(connectionId)}`, { method: "PATCH", json: { label } }),
+      resources: (orgId, connectionId) =>
+        request<ConnectionResources>(`${org(orgId)}/connectors/${enc(connectionId)}/resources`),
+      setResources: (orgId, connectionId, choice) =>
+        request<Required<ResourceChoice>>(`${org(orgId)}/connectors/${enc(connectionId)}/resources`, {
+          method: "PUT",
+          json: choice,
+        }),
       takeOffAgent: (orgId, connectionId, agentId) =>
         request<void>(`${org(orgId)}/connectors/${enc(connectionId)}/agents/${enc(agentId)}`, { method: "DELETE" }),
       moveToTeam: (orgId, connectionId) =>
@@ -1717,6 +1760,13 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
           method: "PUT",
           json: { page, content },
         }),
+    },
+    moderation: {
+      report: (orgId, messageId, reason) =>
+        request<void>(`${org(orgId)}/messages/${enc(messageId)}/report`, { json: { reason } }),
+      blocks: (orgId) => request<{ userIds: string[] }>(`${org(orgId)}/me/blocks`),
+      block: (orgId, userId) => request<void>(`${org(orgId)}/me/blocks/${enc(userId)}`, { method: "PUT", json: {} }),
+      unblock: (orgId, userId) => request<void>(`${org(orgId)}/me/blocks/${enc(userId)}`, { method: "DELETE" }),
     },
     dms: {
       list: async (orgId) => (await request<{ dms: DirectMessage[] }>(`${org(orgId)}/dms`)).dms,
@@ -2576,6 +2626,11 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<CustomServer>(`${org(orgId)}/connectors/custom/${enc(serverId)}/tools`, {
           method: "PUT",
           json: input,
+        }),
+      setCodingMode: (orgId, serverId, mode) =>
+        request<CustomServer>(`${org(orgId)}/connectors/custom/${enc(serverId)}/coding-mode`, {
+          method: "PUT",
+          json: { mode },
         }),
       disconnect: (orgId, serverId) =>
         request<void>(`${org(orgId)}/connectors/custom/${enc(serverId)}`, { method: "DELETE" }),

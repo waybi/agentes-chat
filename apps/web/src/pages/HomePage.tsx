@@ -1,6 +1,7 @@
 import type { Agent, AppNotification, Mission, RecentPlace, Routine } from "@agenteschat/client";
 import {
   useAiStatus,
+  useBlockedPeople,
   useChannels,
   useDms,
   useMissionList,
@@ -28,7 +29,7 @@ import { Button, Composer, Icon, PageHeader, Select } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActorAvatar, AgentAvatar } from "@/components/AgentAvatar";
+import { ActorAvatar, AgentAvatar, withAgentFace } from "@/components/AgentAvatar";
 import { useActors } from "@/components/actors";
 import { useFirstRun } from "@/components/FirstRun";
 import { ErrorState, LoadingList } from "@/components/Loading";
@@ -425,10 +426,13 @@ function RecentRow({ p, now }: { p: RecentPlace; now: number }) {
   const { org } = useOrg();
   const navigate = useNavigate();
   const actors = useActors();
+  const blocked = useBlockedPeople(org.id);
   const face = recentFace(p);
   const last = p.lastMessage;
-  const sub =
-    last && last.author.type !== "app" && last.author.id
+  const folds = p.kind !== "dm" && last?.author.type === "person" && blocked.has(last.author.id ?? "");
+  const sub = folds
+    ? t("moderation.block.foldedLine")
+    : last && last.author.type !== "app" && last.author.id
       ? t("threads.lastLine", {
           name: actors.name({ type: last.author.type, id: last.author.id }),
           text: previewBody(t, last.excerpt, last.meta, last.mediaKind),
@@ -612,7 +616,10 @@ function WorkRow({ w, dir, now }: { w: WorkItem; dir: Dir; now: number }) {
   const agent = dir.agentById.get(w.agentId);
   const shown = useAgentPresence(w.agentId);
   const forName = w.forAgentId ? dir.anyAgent(w.forAgentId)?.name : undefined;
-  const helping = forName ? t("chat.consultPanel.helping", agentGrammar(forName)) : null;
+  const helping =
+    forName && w.forAgentId
+      ? withAgentFace(t("chat.consultPanel.helping", agentGrammar(forName)), forName, w.forAgentId)
+      : null;
   const line = agentLine(t, shown?.line ?? null, i18n.language);
   const name = agent?.name ?? t("channel.unknownAgent");
   const where =

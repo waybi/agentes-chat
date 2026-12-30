@@ -1,4 +1,4 @@
-import { and, desc, type Executor, eq, gte, inArray, isNull, lt, schema } from "@agenteschat/db";
+import { and, asc, desc, type Executor, eq, gte, inArray, isNull, lt, schema } from "@agenteschat/db";
 import { appLocale } from "@agenteschat/i18n/locale";
 import {
   accountablePerson,
@@ -16,7 +16,7 @@ import type { Audience } from "./task-access";
 import type { ToolContext } from "./tools/types";
 import type { WikiActor } from "./wiki";
 
-const { agentRuns, messages, users } = schema;
+const { agentRuns, messages, organizationMembers, users } = schema;
 
 /**
  * The person a tool call acts for (ADR 0053): the person behind its run (`authority.ts`), or null when
@@ -156,6 +156,18 @@ export async function askedInOwnWords(
 export async function personLocale(db: Executor, userId: string | null, preferred?: string | null) {
   const [row] = userId ? await db.select({ locale: users.locale }).from(users).where(eq(users.id, userId)) : [];
   return appLocale([preferred, row?.locale], true) ?? "en";
+}
+
+/** The workspace's language for what agents sign: its first owner's, as the workspace's computer is named. */
+export async function workspaceLocale(db: Executor, orgId: string) {
+  const [owner] = await db
+    .select({ locale: users.locale })
+    .from(organizationMembers)
+    .innerJoin(users, eq(users.id, organizationMembers.userId))
+    .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.role, "owner")))
+    .orderBy(asc(organizationMembers.createdAt))
+    .limit(1);
+  return appLocale([owner?.locale], true) ?? "en";
 }
 
 /**

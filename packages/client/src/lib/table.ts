@@ -66,10 +66,22 @@ export function linkSite(href: string): string | null {
 }
 
 /**
+ * A link where only words show, before somebody decides on them: its name, then where it leads ("October
+ * (files.example.com)"), said once when the name is that site. Its whole address when that is no web page's.
+ */
+export function linkedName(name: string, href: string): string {
+  if (/^data:/i.test(href)) return name;
+  const to = linkSite(href) ?? href.replace(/^mailto:/i, "");
+  return name === to || linkSite(name) === to ? name : `${name} (${to})`;
+}
+
+/**
  * A table as a spreadsheet takes it from the clipboard: cells split by tabs, rows by line breaks, so pasted into a
- * sheet each value lands in its own cell. A tab or a line break inside a cell becomes a space.
+ * sheet each value lands in its own cell. A tab or a line break inside a cell becomes a space. A header that says
+ * nothing is no row of it.
  */
 export function tableTsv(header: readonly string[], rows: readonly (readonly string[])[]): string {
   const clean = (cell: string) => cell.replace(/[\t\r\n]+/g, " ").trim();
-  return [header, ...rows].map((r) => header.map((_, c) => clean(r[c] ?? "")).join("\t")).join("\n");
+  const named = header.some(clean);
+  return (named ? [header, ...rows] : rows).map((r) => header.map((_, c) => clean(r[c] ?? "")).join("\t")).join("\n");
 }

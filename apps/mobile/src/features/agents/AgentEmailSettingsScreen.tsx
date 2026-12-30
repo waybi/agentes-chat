@@ -1,5 +1,7 @@
 import {
+  type Agent,
   type AgentEmailInput,
+  type AgentEmailSettings,
   type AgentEmailWriters,
   useAgentEmailMutations,
   useAgentEmailSettings,
@@ -23,6 +25,8 @@ import { Loaded } from "../shared/parts";
 import { EmailHealthNotice, NoAgentEmail, useAnswersLine } from "./AgentEmailScreen";
 import { ApprovalsLevelRow } from "./ApprovalsLevelRow";
 import { withWriters } from "./agent-email";
+import { madeFor, SignatureThumb } from "./SignatureParts";
+import { openAgentSignature } from "./SignatureScreen";
 
 const WRITERS: readonly AgentEmailWriters[] = ["anyone", "team", "list"];
 
@@ -54,6 +58,7 @@ export function AgentEmailSettingsScreen({ id }: { id: string }) {
   const facts = { ...agentGrammar(agent.name), org: org?.name ?? "" };
   // What is being saved shows at once.
   const shown = settings.data && { ...settings.data, ...(update.isPending ? update.variables : {}) };
+  const signature = settings.data?.signature;
   const answers = answersLine(agent, shown ?? {});
   const save = (input: AgentEmailInput, onSuccess?: () => void) =>
     update.mutate({ agentId: id, ...input }, { onError: failed, ...(onSuccess ? { onSuccess } : {}) });
@@ -72,7 +77,7 @@ export function AgentEmailSettingsScreen({ id }: { id: string }) {
     >
       {!shown ? (
         settings.isError ? (
-          <LoadFailed onRetry={() => void settings.refetch()} />
+          <LoadFailed error={settings.error} onRetry={() => void settings.refetch()} />
         ) : (
           <SkeletonList rows={4} />
         )
@@ -164,11 +169,12 @@ export function AgentEmailSettingsScreen({ id }: { id: string }) {
                       submitBehavior="submit"
                       onSubmitEditing={add}
                     />
-                    {typed.trim() ? <GroupedRow icon="plus" accent label={t("mail.list.add")} onPress={add} /> : null}
+                    {typed.trim() ? <GroupedRow icon="plus" label={t("mail.list.add")} onPress={add} /> : null}
                   </GroupedList>
                   {wrong ? <Problem text={t("mail.list.invalid")} /> : null}
                 </>
               ) : null}
+              {signature ? <SignatureRow agent={agent} signature={signature} /> : null}
               <Gap />
               <ApprovalsLevelRow agent={agent} />
               <GroupedFooter>{t(`agentEmail.dialog.asks.${approvalsLevelOf(agent)}`)}</GroupedFooter>
@@ -177,5 +183,38 @@ export function AgentEmailSettingsScreen({ id }: { id: string }) {
         </Loaded>
       )}
     </SettingsPage>
+  );
+}
+
+/** What stands under its emails, which opens to be changed unless the workspace uses one for every agent. */
+function SignatureRow({
+  agent,
+  signature: { own, used, locked },
+}: {
+  agent: Agent;
+  signature: NonNullable<AgentEmailSettings["signature"]>;
+}) {
+  const { t } = useTranslation();
+  const of = { agentId: agent.id, everyone: false };
+  return (
+    <>
+      <Gap />
+      <GroupedList>
+        <GroupedRow
+          icon="pen"
+          label={t("agentEmail.signature.title")}
+          sub={
+            locked
+              ? t("agentEmail.signature.locked")
+              : used.kind === "made"
+                ? madeFor(t, agent.name)
+                : t(own ? `agentEmail.signature.${used.kind}` : "agentEmail.signature.workspaces")
+          }
+          subLines={0}
+          valueLeading={<SignatureThumb of={of} agent={agent.name} signature={used} />}
+          {...(locked ? {} : { chevron: true, onPress: () => openAgentSignature(agent.id) })}
+        />
+      </GroupedList>
+    </>
   );
 }

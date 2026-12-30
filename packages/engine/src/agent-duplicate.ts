@@ -8,7 +8,7 @@ import {
   giveAddress,
   givesAddresses,
   holdAgents,
-  setAddressWriters,
+  setAddressSettings,
 } from "./agent-mail/addresses";
 import { applyAgentSetup, setupBefore } from "./agent-setup";
 import { type Agent, createAgent, freeHandle, NEW_AGENT_DEFAULTS, takenHandles } from "./agents";
@@ -120,7 +120,7 @@ export async function duplicateAgent(
     if (!source) throw new NotFoundError("Agent not found");
     if (isRightHand(source)) throw rightHandPermanent("duplicated");
     if (!ownsOrManagesAgent(source, actorId, membership))
-      throw new ForbiddenError("Only the agent's owner or an admin can duplicate it");
+      throw new ForbiddenError("Only the agent's owner or an admin can duplicate the agent");
     // A copy would walk out of the hold of whoever runs this server.
     if (source.operatorHoldAt) throw (await standingRefusal(db, orgId, agentId)) ?? new ForbiddenError();
     const manages = managesAgent(source, actorId, membership);
@@ -153,7 +153,7 @@ export async function duplicateAgent(
     if (email) {
       // Creating an agent hides a failure to give it an address, and the one it got later would answer anyone.
       await giveAddress(db, copy, emailOn);
-      await setAddressWriters(db, copy, email);
+      await setAddressSettings(db, copy, email);
     }
 
     // Its grants in place of a new agent's: its built-in tools, the team's apps it had, and a person's own app only

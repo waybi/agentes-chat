@@ -35,7 +35,7 @@ import { createContext, useContext, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentTalkLine } from "@/chat/AgentTalkLine";
 import { MessageBody } from "@/chat/MessageBody";
-import { withAgentFace } from "@/components/AgentAvatar";
+import { withAgentFace, withAgentFaces } from "@/components/AgentAvatar";
 import { useChannelActions } from "@/components/channel-actions";
 import { useNow } from "@/components/missions/MissionBits";
 import { useOrg } from "@/components/org-context";
@@ -70,6 +70,7 @@ const EMPTY: ConsultGroups = {
   elsewhere: new Set(),
   folds: new Map(),
   relayed: new Set(),
+  wordless: new Set(),
   standIns: new Map(),
   earlier: new Map(),
 };
@@ -302,14 +303,22 @@ function ConsultInPlace({
           mentionTone={dir.mentionTone}
         />
       </div>
-      <small>{t("chat.consultation.answerOf", { name: to.name, context: to.context })}</small>
+      <small>
+        {withAgentFace(
+          t("chat.consultation.answerOf", { name: to.name, context: to.context }),
+          to.name,
+          c.consultedAgentId,
+        )}
+      </small>
       {state === "answered" && c.answer ? (
         <div className="ac-consult__text">
           <MessageBody body={c.answer ?? ""} resolveMention={dir.mentionName} mentionTone={dir.mentionTone} />
         </div>
       ) : (
         <p className="ac-consult__text ac-consult__text--q">
-          {consultLineLabel(t, state, c, to)}
+          {withAgentFaces(consultLineLabel(t, state, c, to), [
+            { name: to.name, agentId: c.consultedAgentId, working: state === "working" },
+          ])}
           {reason && (
             <>
               <br />
@@ -336,8 +345,8 @@ export function ConsultAnswerLine({ message, consultation: c }: { message: Messa
 }
 
 /**
- * On a card the consulted agent posted here (its approval, question or secret request): whom it is helping, and
- * "Ver conversa" opening the two agents' conversation over the channel ("ajudando o Theo  Ver conversa").
+ * Beside the consulted agent's name on what it posted here (its approval, question, secret request or file): who asked
+ * it, and "Ver conversa" opening the two agents' conversation over the channel ("a pedido do Theo  Ver conversa").
  */
 export function ConsultHelpingTag({ consultation: c }: { consultation: RunConsultation }) {
   const { t } = useTranslation();
@@ -347,7 +356,7 @@ export function ConsultHelpingTag({ consultation: c }: { consultation: RunConsul
   const from = agentGrammar(dir.agentById.get(c.agentId)?.name ?? t("channel.unknownAgent"));
   return (
     <span className="msg-reminder msg-talker">
-      {withAgentFace(t("chat.consultPanel.helping", { name: from.name, context: from.context }), from.name, c.agentId)}
+      {withAgentFace(t("chat.consultPanel.asked", { name: from.name, context: from.context }), from.name, c.agentId)}
       {actions?.openConsultation && (
         <>
           {" "}

@@ -639,7 +639,7 @@ html:not([data-pointer]) .cal-chip:focus-visible {
   border: 0;
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--k) var(--a), var(--bg));
+  background: color-mix(in srgb, var(--k) calc(var(--a) + var(--tint-lift)), var(--bg));
   font: inherit;
   font-size: var(--text-sm);
   line-height: 16px;

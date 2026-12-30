@@ -14,7 +14,8 @@ export type MeetingPlatform = "meet" | "teams";
  * a guest now (absent: none). `ownAiOrgs`: the workspaces whose agents think on their own AI in calls (absent: none).
  * `agentCallOrgs`: the ones of those whose agents may call a person (absent: none).
  * `guests`: its agents can forget what they heard (`VoiceAgentNow.fresh`), so someone from outside a direct
- * conversation may be brought into its call (absent: no).
+ * conversation may be brought into its call (absent: no). `rejoins`: with calls off, a call going on still takes people
+ * in (absent: no). `outdated`: calls are off only because this server is older than the service takes (absent: no).
  */
 export type VoiceServiceConfig = {
   calls: "off" | "on";
@@ -24,6 +25,8 @@ export type VoiceServiceConfig = {
   ownAiOrgs?: "all" | string[];
   agentCallOrgs?: "all" | string[];
   guests?: boolean;
+  rejoins?: boolean;
+  outdated?: boolean;
 };
 
 /**
@@ -226,6 +229,10 @@ export interface VoiceService {
   config(): Promise<VoiceServiceConfig>;
   /** Opens the call's room; calling it again for the same call is a no-op. */
   createCall(input: { callId: string; orgId: string; kind: "dm" | "channel"; title: string }): Promise<void>;
+  /**
+   * A join to the call's room, which may still be on its way (`createCall` not answered yet). The service opens it, or
+   * answers 404: core then asks for the room again and once more for the join, so that 404 must not end the call.
+   */
   token(
     orgId: string,
     callId: string,
@@ -272,7 +279,8 @@ export interface VoiceService {
    * now). An empty `text`: the run ended with nothing to say, and the agent stops showing it works. `unposted`: the
    * reply isn't in the call's chat, so the service posts it there when it can't say it (the agent stopped speaking, or
    * its moment never came). `askedBy`: whose ask it answers (`u:<id>`), when known: an agent works for several people
-   * at once, and only this one's work ended. An older service reads neither.
+   * at once, and only this one's work ended. `more`: its work goes on after this line (it waits for another agent's
+   * answer), and a later line without it takes the place of one still waiting to be said. An older service reads none.
    */
   say(
     orgId: string,
@@ -280,7 +288,7 @@ export interface VoiceService {
     agentId: string,
     text: string,
     voiceId?: string | null,
-    options?: { unposted?: boolean; askedBy?: string },
+    options?: { unposted?: boolean; askedBy?: string; more?: boolean },
   ): Promise<void>;
   /**
    * Whether the service still holds the call's room (`GET /v1/calls/{callId}`). Anything but a clear 404 counts as
@@ -316,6 +324,8 @@ export function createVoiceService(options: {
   url?: string;
   token?: string;
   fetch?: typeof fetch;
+  /** Told of each request the service didn't answer, or answered with a 5xx, once its tries are over (`status` 0: none). */
+  onFailure?: (failure: { method: string; path: string; status: number; ms: number; error?: string }) => void;
 }): VoiceService | null {
   if (!options.url || !options.token) return null;
   const base = withoutTrailingSlashes(options.url);
@@ -328,6 +338,9 @@ export function createVoiceService(options: {
     const headers: Record<string, string> = { authorization: `Bearer ${token}` };
     if (init.orgId) headers["x-agentes-org"] = init.orgId;
     if (init.body !== undefined) headers["content-type"] = "application/json";
+    const started = Date.now();
+    const failed = (status: number, error?: string) =>
+      options.onFailure?.({ method, path, status, ms: Date.now() - started, ...(error ? { error } : {}) });
     for (let attempt = 0; ; attempt++) {
       let res: Response | null = null;
       try {
@@ -342,12 +355,14 @@ export function createVoiceService(options: {
           await jitter();
           continue;
         }
+        failed(0, (err as Error).message);
         throw new VoiceServiceError(`voice service unreachable: ${(err as Error).message}`, 0);
       }
       if (res.status >= 500 && attempt === 0 && retry) {
         await jitter();
         continue;
       }
+      if (res.status >= 500) failed(res.status);
       return res;
     }
   }
@@ -423,6 +438,7 @@ export function createVoiceService(options: {
           ...(voiceId ? { voiceId } : {}),
           ...(options?.unposted ? { unposted: true } : {}),
           ...(options?.askedBy ? { askedBy: options.askedBy } : {}),
+          ...(options?.more ? { more: true } : {}),
         },
       });
     },
@@ -508,7 +524,15 @@ export type FakeVoiceService = VoiceService & {
   setAgentAnswer(answer: Partial<Omit<VoiceAgentAnswer, "voiceId">>): void;
   rooms: Set<string>;
   agentsIn: Map<string, Set<string>>;
-  said: { callId: string; agentId: string; text: string; voiceId?: string | null; unposted?: true; askedBy?: string }[];
+  said: {
+    callId: string;
+    agentId: string;
+    text: string;
+    voiceId?: string | null;
+    unposted?: true;
+    askedBy?: string;
+    more?: true;
+  }[];
   /** Agents kept quiet, as `callId:agentId`. */
   quiet: Set<string>;
   /** Agents' screens turned on or off by `shareAgent`, in order. */
@@ -739,6 +763,7 @@ export function createFakeVoiceService(initial?: Partial<VoiceServiceConfig>): F
         ...(voiceId ? { voiceId } : {}),
         ...(options?.unposted ? { unposted: true } : {}),
         ...(options?.askedBy ? { askedBy: options.askedBy } : {}),
+        ...(options?.more ? { more: true } : {}),
       });
     },
     async startRecording(_orgId, callId, input) {

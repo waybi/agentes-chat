@@ -26,6 +26,7 @@ import {
   computerState,
   egressOnlyEndedText,
   folderName,
+  geminiHeldWayOut,
   hostDescKey,
   isPaused,
   MACHINE_TOOLS,
@@ -60,6 +61,7 @@ import {
   MoreMenu,
   ProviderLogo,
   Select,
+  SettingNote,
   Tip,
 } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -81,7 +83,7 @@ import { MachineBrowserCard } from "./browser/MachineBrowserCard";
 import { AgentProxyCard } from "./computer/AgentProxy";
 import { Egress } from "./computer/Egress";
 import { MachineDesktopUseCard } from "./desktop/MachineDesktopUseCard";
-import { MachineChip, osOf, TerminalFallback } from "./machine-bits";
+import { CommandBlock, MachineChip, osOf, TerminalFallback } from "./machine-bits";
 import { ComputerTitle, SetupFacts, useSetupView } from "./WorkspaceComputer";
 
 /** "Pausado até 16:24" (another day: "Pausado até 18 out 09:00"), "Pausado"; null when not paused now. */
@@ -636,6 +638,7 @@ function ToolsCard({ machine: m, onReduce }: { machine: Machine; onReduce: (r: R
     tool === "doubao"
       ? (access.tools[tool] ?? access.tools.codex)
       : access.tools[tool];
+  const held = isOn("antigravity") ? geminiHeldWayOut(t, m) : null;
   return (
     <Card aria-labelledby="sec-machine-tools">
       <CardHeader id="sec-machine-tools" icon="cog" title={t("machines.access.tools")} />
@@ -697,6 +700,12 @@ function ToolsCard({ machine: m, onReduce }: { machine: Machine; onReduce: (r: R
           );
         })}
       </List>
+      {held && (
+        <>
+          <SettingNote icon="alert">{held.text}</SettingNote>
+          {held.command && <CommandBlock command={held.command} />}
+        </>
+      )}
       {here && oneClick?.kind !== "allow" && !MACHINE_TOOLS.every(isOn) && <ToolsOffHereNote />}
     </Card>
   );

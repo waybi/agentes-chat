@@ -62,7 +62,6 @@ export const SKILL_LIMITS = {
   assetBytes: SKILL_ASSET_BYTES,
   imageBytes: 3_750_000,
   bodyChars: 200_000,
-  fileReadChars: 40_000,
 };
 export const SKILL_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
@@ -2403,7 +2402,7 @@ export async function setAgentSkills(
   const agent = await getAgent(db, orgId, agentId);
   if (!agent) throw new NotFoundError("Agent not found");
   if (!editsAgent(agent, actorId, membership)) {
-    throw new ForbiddenError("Only who can edit the agent changes its skills");
+    throw new ForbiddenError("Only who can edit the agent changes the agent's skills");
   }
   const ids = [...new Set(input.map((i) => i.skillId))];
   if (ids.length > 0) {

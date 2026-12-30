@@ -202,6 +202,8 @@ export type ChannelEvent =
       runId: string;
       agentId: string;
       status: RunStatus;
+      /** `running`: who asked for it, when the people here can read that request (`askerHere`). */
+      askedById?: string;
       /** Background work (a routine's run): not the conversation's "working" indicator. */
       background?: true;
       /** `waiting_input` parked on a provider outage: it retries by itself, nobody is asked. */
@@ -1018,7 +1020,7 @@ export async function publishMessageCreated(
   options: { activity?: boolean; goesOn?: boolean; changed?: boolean; byWriter?: boolean } = {},
 ) {
   // The parts of a long agent text written ahead of this one go out first, each as the message it is.
-  const { before, ...message } = posted;
+  const { before, after, ...message } = posted;
   if (message.deleted) return;
   for (const part of before ?? []) await publishMessageCreated(pubsub, part, { goesOn: options.goesOn });
   const inline = Buffer.byteLength(JSON.stringify(message)) <= INLINE_LIMIT;
@@ -1034,20 +1036,22 @@ export async function publishMessageCreated(
     ...(options.goesOn ? { goesOn: true as const } : {}),
     ...(options.changed ? { changed: true as const } : {}),
   });
-  if (options.activity === false) return;
-  try {
-    const line = activityLine(message);
-    await pubsub.publish(chatActivityTopic, {
-      type: "channel.activity",
-      channelId: message.channelId,
-      threadId: message.threadId,
-      authorUserId,
-      mentionedUserIds: message.mentionedUserIds,
-      ...(line ? { line } : {}),
-    });
-  } catch {
-    // Best effort: the lists catch up when they're read again.
+  if (options.activity !== false) {
+    try {
+      const line = activityLine(message);
+      await pubsub.publish(chatActivityTopic, {
+        type: "channel.activity",
+        channelId: message.channelId,
+        threadId: message.threadId,
+        authorUserId,
+        mentionedUserIds: message.mentionedUserIds,
+        ...(line ? { line } : {}),
+      });
+    } catch {
+      // Best effort: the lists catch up when they're read again.
+    }
   }
+  for (const card of after ?? []) await publishMessageCreated(pubsub, card, { goesOn: options.goesOn });
 }
 
 /**

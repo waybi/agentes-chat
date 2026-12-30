@@ -2,60 +2,50 @@
 /* agentes — design system 2026-10 (spec: docs/design/refresh-2026-10.md) */
 :root,
 [data-theme="light"] {
-  /* Light is crisp paper: pure white chat canvas and raised cards, light cloud-grey sidebar, and a subtle cool-slate
-     pane beside the chat (topic list, details column, card wells). Solid colors so every platform reads the same. */
+  /* Light is white: the work area and every page, beside a cool paper sidebar; gray only in fields' tracks and chosen
+     states. Every gray leans cool, never warm. */
   --bg: #ffffff;
   --raised: #ffffff;
   --raised-2: #ffffff;
-  --sunken: #f8f9fb;
-  /* The app shell: the sidebar's light cloud gray, and the pane beside the chat (a topic list, a details column). */
-  --side: #f4f5f7;
-  --pane: #f8f9fb;
-  /* A sidebar row under the pointer, and the open one: subtle ink wash on hover, floating white card when active. */
-  --side-hover: color-mix(in srgb, var(--ink) 4.5%, var(--side));
-  --side-chosen: #ffffff;
-  --glass: rgba(255, 255, 255, 0.92);
-  --glass-solid: #f6f7f9;
-  /* The glass of a toolbar's capsule and its buttons. */
-  --glass-ctl: rgba(255, 255, 255, 0.72);
-  --line: rgba(15, 23, 42, 0.09);
-  --line2: rgba(15, 23, 42, 0.14);
-  --line-strong: rgba(15, 23, 42, 0.55);
-  --field-line: rgba(23, 23, 22, 0.13);
+  --sunken: #f4f4f6;
+  /* The app shell: the sidebar on the sky's paper (the faintest cool tint) and the work area beside it. */
+  --side: #f3f4f7;
+  --pane: #ffffff;
+  /* A sidebar row under the pointer, and the open one: one plate each, a step of ink into the paper. */
+  --side-hover: color-mix(in srgb, var(--ink) 5%, var(--side));
+  --side-chosen: color-mix(in srgb, var(--ink) 10%, var(--side));
+  --glass: rgba(255, 255, 255, 0.88);
+  --glass-solid: #fafafb;
+  --line: rgba(13, 13, 15, 0.09);
+  --line2: rgba(13, 13, 15, 0.14);
+  --line-strong: #7f7f87;
+  --field-line: rgba(13, 13, 15, 0.15);
   --field-highlight: transparent;
   --field-shade: transparent;
-  --ink: #111317;
-  --ink2: #24272e;
-  --muted: #4b5058;
-  --faint: #636973;
+  --ink: #0d0d0f;
+  --ink2: #26262b;
+  --muted: #55555c;
+  --faint: #63636a;
   --agent: #0063d1;
   --agent2: #3d8bff;
   --agent-soft: #e3eefd;
   --on-agent: #ffffff;
-  /* The system's accent (what is selected, a pressed tool, a link): never an agent's identity. */
-  --accent: #007aff;
-  --accent-soft: rgba(0, 122, 255, 0.14);
-  --on-accent: #ffffff;
-  /* The system's palette, for a state that is not an agent (a green "in progress", an orange "waiting", a purple
-     "working"): a tint mixed into the ink, never words on white. */
-  --green: #34c759;
-  --orange: #ff9500;
-  --red: #ff3b30;
-  --purple: #af52de;
   --ok: #1f7a45;
   --warn: #9a5b00;
   --warn-soft: #fbeed5;
   --on-warn: #ffffff;
   --danger: #b42a20;
   --info: #0a6f9e;
-  --plate: rgba(0, 0, 0, 0.055);
-  --plate-soft: rgba(0, 0, 0, 0.03);
-  /* A card's hairline and short shadow; a popover's and a dialog's one long shadow. */
-  --e1: inset 0 0 0 0.5px rgba(0, 0, 0, 0.13), 0 1px 2px rgba(0, 0, 0, 0.06);
-  --e2: 0 14px 44px rgba(0, 0, 0, 0.24), 0 0 0 0.5px rgba(0, 0, 0, 0.2);
-  --e3: 0 14px 44px rgba(0, 0, 0, 0.24), 0 0 0 0.5px rgba(0, 0, 0, 0.2);
-  --top: 0 0 0 0 transparent;
-  --scrim: rgba(0, 0, 0, 0.2);
+  --plate: rgba(120, 120, 130, 0.11);
+  --plate-soft: rgba(120, 120, 130, 0.07);
+  /* What a fill made of a share of the ink adds to that share on the page (`calc(4% + var(--tint-lift))`): nothing
+     here. See the dark theme's. */
+  --tint-lift: 0%;
+  --e1: 0 1px 1px rgba(23, 23, 22, 0.04), 0 2px 4px -1px rgba(23, 23, 22, 0.05), 0 0 0 1px var(--line);
+  --e2: 0 1px 1px rgba(23, 23, 22, 0.04), 0 6px 16px -4px rgba(23, 23, 22, 0.1), 0 0 0 1px var(--line);
+  --e3: 0 2px 4px rgba(23, 23, 22, 0.04), 0 24px 56px -16px rgba(23, 23, 22, 0.3), 0 0 0 1px var(--line2);
+  --top: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --scrim: rgba(10, 10, 10, 0.32);
   /* Chosen: held down into the page like a pressed key (--chosen-shadow below). */
   --chosen-bg: var(--sunken);
   --chosen-press: inset 0 2px 5px rgba(0, 0, 0, 0.16), inset 0 1px 1.5px rgba(0, 0, 0, 0.12);
@@ -67,61 +57,83 @@
   --msg-key-lift: 0 1px 2px rgba(23, 23, 22, 0.08), 0 0 0 1px rgba(23, 23, 22, 0.04);
 }
 [data-theme="dark"] {
-  --bg: #202024;
-  --raised: #2c2c31;
-  --raised-2: #34343a;
-  --sunken: #2e2e33;
-  /* Three columns, two steps: the sidebar and the pane beside the chat each a step above it, so a column reads as
-     a surface of its own over the chat. */
-  --side: #26262b;
-  --pane: #2e2e33;
-  --side-hover: color-mix(in srgb, var(--ink) 6%, var(--side));
-  --side-chosen: color-mix(in srgb, var(--ink) 13%, var(--side));
-  --glass: rgba(38, 38, 43, 0.86);
-  --glass-solid: #34343a;
-  --glass-ctl: rgba(255, 255, 255, 0.13);
-  --line: rgba(255, 255, 255, 0.12);
-  --line2: rgba(255, 255, 255, 0.22);
-  --line-strong: rgba(255, 255, 255, 0.4);
-  --field-line: rgba(255, 255, 255, 0.07);
-  --field-highlight: rgba(255, 255, 255, 0.035);
-  --field-shade: rgba(0, 0, 0, 0.32);
-  --ink: #efeff0;
-  --ink2: #efeff0;
-  --muted: #bcbcb7;
-  --faint: #b4b4b0;
+  /* Near-black paper in cool grays. A person picks one of three tones for it (`DARK_TONES`): this is the default, and
+     the other two, under this block, change only the grounds. */
+  --bg: #000000;
+  --raised: #161618;
+  --raised-2: #1e1e20;
+  --sunken: #000000;
+  /* Three columns, two steps: both sidebars black in every tone, a step under the chat, so the conversation reads as
+     the surface on top. */
+  --side: #000000;
+  --pane: #0c0c0d;
+  --side-hover: color-mix(in srgb, var(--ink) 8%, var(--side));
+  --side-chosen: color-mix(in srgb, var(--ink) 16%, var(--side));
+  --glass: rgba(23, 23, 26, 0.86);
+  --glass-solid: #17171a;
+  /* Hairlines about 1.6:1 on every surface, separators 2.1:1, strong edges and the focus ring 3:1 even on a chosen row
+     or a hover plate. Both grays for words keep 4.5:1 on a hover plate inside a dialog. */
+  --line: rgba(255, 255, 255, 0.18);
+  --line2: rgba(255, 255, 255, 0.26);
+  --line-strong: #7e7e86;
+  /* Fields catch the light along the top, with a narrow shade under the face. */
+  --field-line: rgba(255, 255, 255, 0.09);
+  --field-highlight: rgba(255, 255, 255, 0.04);
+  --field-shade: rgba(0, 0, 0, 0.4);
+  --ink: #f1f1f3;
+  --ink2: #d8d8de;
+  --muted: #adadb4;
+  --faint: #a0a0a7;
   --agent: #5aa8ff;
   --agent2: #8cc3ff;
   --agent-soft: #11253f;
   --on-agent: #00203f;
-  --accent: #3b9bff;
-  --accent-soft: rgba(10, 132, 255, 0.26);
-  --on-accent: #ffffff;
-  --green: #30d158;
-  --orange: #ff9f0a;
-  --red: #ff453a;
-  --purple: #bf5af2;
   --ok: #5fc48a;
   --warn: #e0a84a;
   --warn-soft: #33260e;
   --on-warn: #2a1c00;
   --danger: #f08a80;
   --info: #5cc4ea;
-  --plate: rgba(255, 255, 255, 0.08);
-  --plate-soft: rgba(255, 255, 255, 0.04);
-  --e1: inset 0 0 0 0.5px rgba(255, 255, 255, 0.16), 0 1px 2px rgba(0, 0, 0, 0.5);
-  --e2: 0 14px 44px rgba(0, 0, 0, 0.55), 0 0 0 0.5px rgba(255, 255, 255, 0.16);
-  --e3: 0 14px 44px rgba(0, 0, 0, 0.55), 0 0 0 0.5px rgba(255, 255, 255, 0.16);
-  --top: 0 0 0 0 transparent;
-  --scrim: rgba(0, 0, 0, 0.5);
-  /* A black press shows only on a face it can darken: dark's chosen face sits lighter than a card, as light as the
-     faint words on it allow (4.5:1), under light's shadow made deeper. */
-  --chosen-bg: #323237;
+  --plate: rgba(125, 125, 133, 0.17);
+  --plate-soft: rgba(125, 125, 133, 0.12);
+  /* A share of the ink gives less light the darker the page under it, so a row lit by 4% on graphite all but vanishes
+     on black. This much more on each tone's page, and it stands off all three the same. */
+  --tint-lift: 1.5%;
+  --e1: 0 1px 2px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--line);
+  --e2: 0 8px 20px -6px rgba(0, 0, 0, 0.6), 0 0 0 1px var(--line);
+  --e3: 0 28px 64px -16px rgba(0, 0, 0, 0.8), 0 0 0 1px var(--line2);
+  --top: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --scrim: rgba(0, 0, 0, 0.6);
+  /* A black press shows only on a face it can darken: dark's chosen face sits lighter than a card, the faint words on
+     it still 4.5:1, under light's shadow made deeper. */
+  --chosen-bg: #29292c;
   --chosen-press: inset 0 2px 5px rgba(0, 0, 0, 0.9), inset 0 1px 1.5px rgba(0, 0, 0, 0.7);
   --msg-bubble: var(--raised-2);
   /* A key here is a lighter plate on the bubble: no shadow reads on it. */
   --msg-key: rgba(255, 255, 255, 0.1);
   --msg-key-lift: none;
+}
+/*
+ * The dark theme's other two tones, lighter and darker than the default above (the choice in Settings › Appearance, kept
+ * on the device): `data-dark` on <html>, which a dark part of a light page follows too. The sidebar, the words, the
+ * lines and every color stay. `:where` keeps a tone's weight at the block's above, so what comes after both still wins.
+ */
+/* Cards, fields and menus stand as far from this page as the default's do from its own: page and cards go down together
+   from one to the other. */
+[data-theme="dark"]:where([data-dark="graphite"], [data-dark="graphite"] *) {
+  --raised: #1c1c1e;
+  --raised-2: #242426;
+  --sunken: #0a0a0b;
+  --pane: #121213;
+  --glass: rgba(28, 28, 31, 0.86);
+  --glass-solid: #1c1c1f;
+  --tint-lift: 0.5%;
+}
+/* The default's cards on a black page. What is pressed in can't be darker than that: a well there is a step lighter. */
+[data-theme="dark"]:where([data-dark="black"], [data-dark="black"] *) {
+  --sunken: #0e0e10;
+  --pane: #000000;
+  --tint-lift: 3.5%;
 }
 :root,
 [data-theme] {
@@ -136,13 +148,12 @@
   --on-attention: var(--on-warn);
   --attention-soft: var(--warn-soft);
   --success: var(--ink);
-  /* Keyboard focus: a 3px ring of the system's accent at 55%, a pixel off the control (prototype v2). `--focus-color`
-     is what a platform without CSS reads for it: the accent itself. */
-  --focus-color: var(--accent);
-  --focus-ring: 0 0 0 1px var(--raised), 0 0 0 3px color-mix(in srgb, var(--accent) 55%, transparent);
+  /* Keyboard focus: a gray ring a pixel off the control, as strong as a control's border (3:1). */
+  --focus-color: var(--line-strong);
+  --focus-ring: 0 0 0 1px var(--raised), 0 0 0 3px var(--focus-color);
   /* The same ring drawn inside: for a row flush with a box that clips it (a list's rounded card, a scroller). Not
      `inset var(--focus-ring)`: that insets only the first of its two shadows, and the ring itself stays outside. */
-  --focus-ring-inset: inset 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent);
+  --focus-ring-inset: inset 0 0 0 2px var(--focus-color);
   --overlay: var(--e3);
   /* Chosen, pressed the same in both themes (each theme's --chosen-bg and --chosen-press): held down into the page
      like a pressed key, inside a hairline (--chosen-press alone for a card that keeps its own outline). Never a thick
@@ -223,10 +234,6 @@
   --icon-gap-lg: var(--space-2h);
   --radius-xs: 4px;
   --radius-sm: 6px;
-  /* A row in a list, and a compact tool (28px): between xs and item. */
-  --radius-row: 8px;
-  /* The composer card's corner. */
-  --radius-composer: 16px;
   --radius-item: 10px;
   --radius-md: 10px;
   --radius-btn: 12px;
@@ -241,28 +248,22 @@
    * them, `calc(outer - gap)` (or the box `calc(inner + gap)`), never the same radius as the box. Each pair names its
    * radius and its gap as properties (`--menu-pad`, `--bar-r`/`--bar-pad`, `--seg-r`/`--seg-in`, `--palette-pad`).
    */
-  /* The control ruler: everything you click or type in is one of four heights, radius
-     about 30% of the height. xs 28 = a tool in a header's or a list's toolbar (the workbench's compact ruler); sm 32 =
-     toolbars, list filters, in-row actions, composer; md 40 = forms, page and dialog buttons, search, selects,
-     sidebar items; lg 48 = only the main action of a full screen. Pills (radius-full) are only for labels you don't
-     press (status, counters, mentions). */
-  --control-h-xs: 28px;
+  /* The control ruler: everything you click or type in is one of three heights, radius
+     30% of the height. sm 32 = toolbars, list filters, in-row actions, composer; md 40 = forms, page and dialog
+     buttons, search, selects, sidebar items; lg 48 = only the main action of a full screen. Pills (radius-full)
+     are only for labels you don't press (status, counters, mentions). */
   --control-h-sm: 32px;
   --control-h-md: 40px;
   --control-h-lg: 48px;
-  --control-r-xs: var(--radius-row);
   --control-r-sm: var(--radius-item);
   --control-r-md: var(--radius-btn);
   --control-r-lg: var(--radius-lg);
-  --control-px-xs: var(--space-3);
   --control-px-sm: var(--space-3);
   --control-px-md: 14px;
   --control-px-lg: var(--space-4);
-  --control-fs-xs: var(--text-sm);
   --control-fs-sm: 13px;
   --control-fs-md: var(--text-md);
   --control-fs-lg: 15px;
-  --control-icon-xs: 16px;
   --control-icon-sm: 16px;
   --control-icon-md: 18px;
   --control-icon-lg: 20px;

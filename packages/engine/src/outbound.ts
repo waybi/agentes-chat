@@ -7,7 +7,7 @@ import {
   urlsIn,
 } from "@agenteschat/adapters";
 import { and, desc, eq, gt, inArray, isNull, not, or, schema, sql } from "@agenteschat/db";
-import { stringsIn } from "./format";
+import { stringsIn, stringsOf } from "./format";
 import type { ToolContext, ToolOutput } from "./tools/types";
 import { IMAGE_SEARCH_TOOL, WEB_FETCH_TOOL, WEB_SEARCH_TOOL } from "./web-tools";
 
@@ -135,22 +135,34 @@ function browserPage(tool: string, data: unknown): string | null {
   return normalizeUrl(d.url);
 }
 
+/** The links in the emails a mailbox tool shows, as the tool itself says (`mailedLinks`); null: it shows none. */
+function mailShown(tool: string, data: unknown) {
+  const d = (data ?? {}) as { sentLinks?: unknown; newLinks?: unknown; sentTo?: unknown };
+  if (!tool.startsWith("mail_") || !Array.isArray(d.sentTo)) return null;
+  return { sentLinks: stringsOf(d.sentLinks), newLinks: stringsOf(d.newLinks), sentTo: stringsOf(d.sentTo) };
+}
+
 /**
  * One tool result into what the run read. A private result's address that copies text the run read before is no
  * seen address: the agent made it (printed by run_code, echoed by any tool), so it gets the full check. The page the
  * browser is on is the exception, with the addresses that page shows on its own site: that server already has what
  * they carry, so going back sends nothing new. Unless the agent wrote that text to the browser itself: a tool's answer
  * repeats what it was asked (`find`, a target) beside the page, and a field shows what was typed in it, and neither
- * came from the server.
+ * came from the server. A link in an email is seen too when the email is older than the run, whatever it carries. In a
+ * newer one, which may bring back what the agent wrote to a service, it may repeat only the reader's address and the
+ * site of a page to go back to.
  */
 function addResult(reads: RunReads, tool: string, content: string, data?: unknown) {
   const web = tool === WEB_SEARCH_TOOL || tool === WEB_FETCH_TOOL || tool === IMAGE_SEARCH_TOOL;
   const page = browserPage(tool, data);
   if (page) reads.seen.add(page);
+  const mail = mailShown(tool, data);
+  for (const u of mail?.sentLinks ?? []) reads.seen.add(u);
   const site = page && new URL(page).host;
-  for (const u of urlsIn(content)) {
+  // A step keeps the start of a long email, and all its links.
+  for (const u of [...urlsIn(content), ...(mail?.newLinks ?? [])]) {
     const own = site !== null && new URL(u).host === site && !urlCopiesPrivateText(u, reads.written);
-    if (web || own || reads.seen.has(u) || !urlCopiesPrivateText(u, reads.privateText)) reads.seen.add(u);
+    if (web || own || reads.seen.has(u) || !urlCopiesPrivateText(u, reads.privateText, mail?.sentTo)) reads.seen.add(u);
   }
   // The public web's results are no private text.
   if (web) return;

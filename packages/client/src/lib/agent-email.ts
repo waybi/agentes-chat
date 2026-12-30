@@ -11,8 +11,11 @@ import type {
   AgentEmailSettings,
   AgentEmailThread,
   AgentEmailWriters,
+  AgentSignature,
   EmailDomain,
   EmailDomainRecord,
+  SignatureBackground,
+  SignatureShown,
 } from "../api/types";
 import { hasAgentOwner } from "./agent-owner";
 import { audienceNames, audienceNotice, modeOf } from "./audience";
@@ -99,6 +102,65 @@ export function firstShown(items: readonly (InFolder & Pick<AgentEmailItem, "unr
   );
   const from = Math.min(Math.max(0, items.length - LAST_SHOWN), came < 0 ? items.length : came);
   return from < 2 ? 0 : from;
+}
+
+/** How many lines a signature of words alone holds, its name and the line that says it is an AI aside. */
+export const SIGNATURE_LINES = 2;
+
+/** The lines a person wrote for a signature, as they stand in it. */
+export const signatureWords = (written: string): string[] =>
+  written
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+/** What an editor of a signature holds: each kind keeps what was chosen for it while another is looked at. */
+export interface SignatureDraft {
+  kind: AgentSignature["kind"];
+  background: SignatureBackground;
+  /** The uploaded photo's id, kept while another background is looked at; the uploaded picture's. */
+  photo: string | null;
+  picture: string | null;
+  logo: boolean;
+  line: string;
+  text: string;
+}
+
+export const signatureDraft = (now: AgentSignature): SignatureDraft => ({
+  kind: now.kind,
+  background: now.kind === "made" ? now.background : "color",
+  photo: now.kind === "made" && typeof now.background === "object" ? now.background.photo : null,
+  picture: now.kind === "picture" ? now.picture : null,
+  logo: now.kind !== "made" || now.logo,
+  line: (now.kind !== "text" && now.line) || "",
+  text: (now.kind === "text" && now.text) || "",
+});
+
+/** What an editor saves; null while the kind chosen has no picture yet. */
+export function draftedSignature({ kind, background, picture, logo, line, text }: SignatureDraft) {
+  const words = signatureWords(kind === "text" ? text : line).join("\n") || null;
+  const signature: AgentSignature | null =
+    kind === "text"
+      ? { kind, text: words }
+      : kind === "made"
+        ? { kind, background, logo, line: words }
+        : picture
+          ? { kind, picture, line: words }
+          : null;
+  return signature;
+}
+
+/** A signature without the person's own words. */
+export const drawnSignature = (signature: AgentSignature): AgentSignature =>
+  signature.kind === "text" ? { ...signature, text: null } : { ...signature, line: null };
+
+/**
+ * An email's text without its signature, which stands beside it as it left: its last paragraph, when that ends in the
+ * line that says it is an AI. A text cut before its end keeps every word.
+ */
+export function withoutSignature(text: string, { ai }: Pick<SignatureShown, "ai">): string {
+  const last = text.slice(text.lastIndexOf("\n") + 1);
+  return last && ai.endsWith(last) ? text.slice(0, Math.max(0, text.lastIndexOf("\n\n"))) : text;
 }
 
 const UNANSWERED = {

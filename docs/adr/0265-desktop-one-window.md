@@ -255,6 +255,12 @@ notification gone in seconds and a bouncing icon: Answer was in a window nobody 
   and the window manager may leave it behind. On Wayland a window can ask for neither, and one that appears may be handed
   the keyboard, so it stays where it is. On X11 the order of the windows isn't kept: a window that was behind others goes
   below them all when the ring ends, and stays in front after Decline.
+  *Amended 2026-12-28:* on Xfce the window asks to go over the window on top, by name: its window manager answers a plain
+  raise with the keyboard too. Only there: GNOME 46 gives a window that asks so its smallest size. The person's next opening of the window has the keyboard again
+  (`comeback::with_keyboard`): GTK would keep asking for none. On GNOME's X11 a closed or minimized window comes too: on
+  Ubuntu 24.04 over the window in use, on 22.04 just under it. mutter marks it as calling when the two overlap, so it
+  comes in no taskbar for its first 2 s (`comeback::without_keyboard`): GNOME Shell makes no notification of the mark
+  for such a window. One behind the window in use stays there: mutter never raises it, and would only mark it.
 - **When it doesn't come,** and the ring keeps its sound, notification and icon: the app's notifications are off, its
   settings cover the page, the window is full screen on another desktop or floats for another call, or the system says
   not to interrupt. On Windows that is `SHQueryUserNotificationState` (a full-screen app, a presentation) and Do Not
@@ -305,7 +311,8 @@ the app hears that it was sent.
 
 The window shows one workspace and notified only of it. It now notifies of every workspace of the person on that server,
 named after its workspace, and a click opens it there: ADR 0071, amendment of the same day. The page asks for them with
-the `notify` it already had, so the app needs no update. Other servers and accounts stay a count.
+the `notify` it already had, so the app needs no update. Other servers and accounts are the app's own to tell (addendum
+of 2026-12-27).
 
 The app shows no notification within 3 seconds of the one before it, a call's aside, nor more than 60 an hour
 (`notice_fits`). With every workspace sharing that, one's would silence another's, so the page sends them in turns a
@@ -315,3 +322,31 @@ the focus, where the app shows none, what still waited is dropped. The 60 an hou
 workspaces together, so another workspace's news stops once 30 were shown in the last hour (`NEWS_AN_HOUR`): the other
 half is kept for what waits on the person, their direct messages, mentions and missed calls anywhere, and the workspace
 on screen. Past the 60 the app shows nothing until the hour frees one.
+
+## Addendum 2026-12-27: other servers' notifications, and one line for all
+
+What comes to a server or account the window isn't on is now told by the app itself, in its own words and as it comes
+(ADR 0154, addendum of the same day). Two tell now, the page and the app, and the app dropped whatever came within
+3 seconds of the one before: each would silence the other.
+
+- The app keeps the line (`NoticeState`, main_window.rs): one every 3 seconds, what waits on the person, their direct
+  messages, mentions and missed calls before the news of others, at most 10 waiting, and news stops once 30 were shown in
+  the last hour, whoever tells it. A call's comes at once. The page still sends its own in turns, for apps from before,
+  and says which are news (`yields`). An app from before ignores it, and a page from before has all of its own taken as
+  not news.
+- With the window in front the app still shows none of the page's. It shows another server's there too, since the page
+  says nothing of it.
+- What waited is dropped once the person turns notifications off, and the page's once the window has the focus.
+
+## Addendum 2026-12-28: the app's icon and a notification's click on GNOME
+
+- **On GNOME the app doesn't mark its window as calling** (`dock::call`), for a call, an approval or a call on another
+  server. GNOME Shell turns that mark into a notification of its own, over the title of the page open in the window, and
+  shows it in line with the app's, which it can hold back. There the app's own notification tells, and the launcher has
+  the number. Other desktops keep the mark, on the taskbar, GNOME Flashback and Budgie too: they name GNOME among the
+  desktops they are, over a shell of their own.
+- **A window that comes without the keyboard makes no such notification either,** for a call or after an update nobody
+  asked for: mutter marks it by itself, and the same 2 s out of the taskbar keep GNOME Shell from telling it.
+- **On Wayland a click brings the window from behind others.** A window comes in front there only with a token of the
+  desktop's, which arrives in a signal of its own with the click (`ActivationToken`). The notification plugin drops it, so
+  the app hears that signal itself and hands the token to GDK (`notices::wayland`).

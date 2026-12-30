@@ -5,6 +5,7 @@ import { actsForNobody, fromApp, runAuthorityById, UUID } from "./authority";
 import { BROWSER_SCOPE, DESKTOP_SCOPE } from "./browser/types";
 import { ForbiddenError, NotFoundError } from "./errors";
 import type { MachineCaller } from "./machine-hub";
+import type { MachineRow } from "./machines";
 import { can, getMembership } from "./organizations";
 import { place } from "./places";
 import { personBehindCall } from "./requester";
@@ -543,9 +544,13 @@ type SeatRunRow = { orgId: string; agentId: string; channelId: string; id: strin
  * What a run of the right hand has of a computer, for what its prompt says: its `state`, and `oneUser` when the
  * workspace's computer runs every agent as one OS user, so a seat there is a folder the other agents' commands can
  * read. It makes no seat: the first request does. `none` too while every tool of a computer is off for it (its
- * grants, the workspace's switch for commands): a prompt never names a computer the run can't use.
+ * grants, the workspace's switch for commands): a prompt never names a computer the run can't use. `machine`: its row,
+ * for its disk (`rightHandDiskNote`), when it may run commands there; `asks` when each waits for a person.
  */
-export async function seatPlace(db: Database, run: SeatRunRow): Promise<{ state: SeatState; oneUser: boolean }> {
+export async function seatPlace(
+  db: Database,
+  run: SeatRunRow,
+): Promise<{ state: SeatState; oneUser: boolean; machine?: MachineRow; asks?: boolean }> {
   const owner = await runSeat({ db, ...run, runId: run.id });
   const place = await seatPlaceOf(db, run.orgId, owner);
   const machine = place.machineId ? await (await machines()).getMachine(db, run.orgId, place.machineId) : null;
@@ -553,10 +558,15 @@ export async function seatPlace(db: Database, run: SeatRunRow): Promise<{ state:
   const oneUser = oneUserComputer(machine);
   const keys = await grantedScopeKeys(db, run.orgId, run.agentId);
   const has = (scope: string) => keys.has(grantKey(null, scope));
-  const commands = has(SANDBOX_SCOPE) && (await (await sandbox()).getSandboxSettings(db, run.orgId)).enabled;
+  const settings = has(SANDBOX_SCOPE) ? await (await sandbox()).getSandboxSettings(db, run.orgId) : null;
+  const commands = settings?.enabled === true;
   if (!commands && !has(BROWSER_SCOPE) && !has(DESKTOP_SCOPE)) return { state: "none", oneUser };
-  if (place.own) return { state: "own", oneUser };
-  return { state: owner === SHARED_SEAT ? "shared" : "seat", oneUser };
+  return {
+    state: place.own ? "own" : owner === SHARED_SEAT ? "shared" : "seat",
+    oneUser,
+    ...(commands ? { machine } : {}),
+    asks: settings?.requireApproval === true,
+  };
 }
 
 /** `seatPlace`'s state alone. */

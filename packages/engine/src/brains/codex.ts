@@ -612,6 +612,7 @@ export class CodexBrain implements Brain {
     const opencodeMaxTools = isOpencode ? (this.deps.opencodeLimits?.maxToolCalls ?? opencodeEngineMaxToolCalls()) : 0;
     const request: BrainTurnRequest & { agent?: AgentScope } = {
       runId: turn.runId,
+      ...(turn.turnId ? { turnId: turn.turnId } : {}),
       kind: this.kind,
       session: { id: session.id, resume: session.resume },
       cwd: code?.cwd || session.cwd,

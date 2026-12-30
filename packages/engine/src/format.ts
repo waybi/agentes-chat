@@ -10,6 +10,10 @@ export { textOfBytes } from "@agenteschat/tokens/files";
  */
 export const cutText = (text: string, max: number) => text.slice(0, max).replace(/[\uD800-\uDBFF]$/, "");
 
+/** About how many Latin letters' room `text` takes: Chinese, Japanese and Korean letters take two. */
+export const widthOf = (text: string) =>
+  text.length + (text.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu)?.length ?? 0);
+
 /** `cutText` for an item in a prompt that opens whole by its id: the cut says how, never passing for the whole. */
 export const cutExpandable = (text: string, max: number) =>
   text.length > max ? `${cutText(text, max)}… [more with expand]` : text;
@@ -203,6 +207,10 @@ export function dropRestated(text: string): string {
 
 /** A person's first name, from their whole name. */
 export const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? "";
+
+const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+/** A text's graphemes: a cut never splits a letter from its accent, an emoji or a surrogate pair. */
+export const graphemes = (text: string): string[] => Array.from(GRAPHEMES.segment(text), (x) => x.segment);
 
 const WORDS = new Intl.Segmenter(undefined, { granularity: "word" });
 /** How many words `text` has, in any script: Chinese, Japanese or Thai, written without spaces, count theirs too. */

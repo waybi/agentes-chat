@@ -19,6 +19,16 @@ function fakeFetch(responses: Record<string, { status: number; body?: unknown }>
   return { fetch, calls };
 }
 
+test("the steps picked of a recap never reach the route that makes a task of every one", async () => {
+  // A server from before the choice: it has the POST alone, and reads no list on it.
+  const { fetch, calls } = fakeFetch({
+    "POST /api/app/organizations/o1/calls/c1/recap/tasks": { status: 200, body: {} },
+  });
+  const api = createHttpApi({ fetch });
+  await expect(api.calls.makeTasks("o1", "c1", [{ id: "s1" }])).rejects.toMatchObject({ status: 404 });
+  expect(calls.map(({ init }) => init.method)).toEqual(["PUT"]);
+});
+
 describe("requester", () => {
   test("GET has no body nor content-type; writes are JSON (CSRF rule)", async () => {
     const { fetch, calls } = fakeFetch({
