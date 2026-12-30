@@ -128,6 +128,22 @@ const TOPIC_LIST_EXPAND_BTN_CONTRACT: Record<string, string> = {
   "font-size": "var(--text-xs)",
 };
 
+const OWN_BUBBLE_LIGHT_TOKEN_CONTRACT: Record<string, string> = {
+  "--own-bubble": "#dfeeff",
+};
+
+const OWN_BUBBLE_DARK_TOKEN_CONTRACT: Record<string, string> = {
+  "--own-bubble": "#1c3554",
+};
+
+const OWN_BUBBLE_LIGHT_TEXT_CONTRACT: Record<string, string> = {
+  color: "#0b1f3a",
+};
+
+const OWN_BUBBLE_DARK_TEXT_CONTRACT: Record<string, string> = {
+  color: "#edf5ff",
+};
+
 describe("local UI customization guard (do not revert on upstream merge)", () => {
   test("styles.css loads local-overrides.css unlayered and after over-pages.css", async () => {
     const styles = await readRepoFile("apps/web/src/styles.css");
@@ -283,5 +299,24 @@ describe("local UI customization guard (do not revert on upstream merge)", () =>
 
     const expandBtnBlock = extractBlock(css, ".topic-workbench .thread-head__bar > .thread-head__topic-list-open");
     assertDeclarations(expandBtnBlock, TOPIC_LIST_EXPAND_BTN_CONTRACT, "topic detail expand list button");
+  });
+
+  test("local-overrides.css preserves Scheme A soft-blue user own message bubble", async () => {
+    const css = await readRepoFile("apps/web/src/local-overrides.css");
+
+    const lightToken = extractBlock(css, ':root,\n[data-theme="light"]');
+    assertDeclarations(lightToken, OWN_BUBBLE_LIGHT_TOKEN_CONTRACT, "own bubble light background token");
+
+    const darkToken = extractBlock(css, '[data-theme="dark"]');
+    assertDeclarations(darkToken, OWN_BUBBLE_DARK_TOKEN_CONTRACT, "own bubble dark background token");
+
+    const lightText = extractBlock(css, 'article[class*="--own"]:not([data-look="bubbles"]) [class*="__text"]');
+    assertDeclarations(lightText, OWN_BUBBLE_LIGHT_TEXT_CONTRACT, "own bubble light text color");
+
+    const darkText = extractBlock(
+      css,
+      '[data-theme="dark"] article[class*="--own"]:not([data-look="bubbles"]) [class*="__text"]',
+    );
+    assertDeclarations(darkText, OWN_BUBBLE_DARK_TEXT_CONTRACT, "own bubble dark text color");
   });
 });

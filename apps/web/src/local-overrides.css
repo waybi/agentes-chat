@@ -483,3 +483,38 @@
   color: var(--ink);
   box-shadow: var(--glass-float-shadow-hover);
 }
+
+/* ── User own message bubble (Scheme A): soft blue tint + crisp hairline border ── */
+:root,
+[data-theme="light"] {
+  --own-bubble: #dfeeff;
+}
+[data-theme="dark"] {
+  --own-bubble: #1c3554;
+}
+article[class*="--own"]:not([data-look="bubbles"]) [class*="__text"] {
+  color: #0b1f3a;
+}
+[data-theme="dark"] article[class*="--own"]:not([data-look="bubbles"]) [class*="__text"] {
+  color: #edf5ff;
+}
+article[class*="--own"]:not([data-look="bubbles"]):not([class*="--failed"]) [class*="__text"] {
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 122, 255, 0.24),
+    0 1px 2px rgba(0, 122, 255, 0.08);
+}
+[data-theme="dark"] article[class*="--own"]:not([data-look="bubbles"]):not([class*="--failed"]) [class*="__text"] {
+  box-shadow:
+    inset 0 0 0 1px rgba(59, 155, 255, 0.36),
+    0 1px 3px rgba(0, 0, 0, 0.28);
+}
+article[class*="--own"]:not([data-look="bubbles"]) [class*="__text"] code:not(pre code) {
+  background: rgba(0, 122, 255, 0.11);
+  color: #0a3566;
+  box-shadow: inset 0 0 0 1px rgba(0, 122, 255, 0.16);
+}
+[data-theme="dark"] article[class*="--own"]:not([data-look="bubbles"]) [class*="__text"] code:not(pre code) {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
