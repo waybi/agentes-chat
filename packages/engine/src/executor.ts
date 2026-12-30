@@ -658,7 +658,7 @@ import {
 } from "./tools/directory";
 import { type Approval, type InvokeResult, isSensitive, type ToolGateway } from "./tools/gateway";
 import { TurnLoopGuard } from "./tools/loop-guard";
-import { isOwnMail, toolKind, toolOnlyReads } from "./tools/run-policy";
+import { isOwnMail, toolOnlyReads } from "./tools/run-policy";
 import { grantedScopeKeys, grantKey } from "./tools/scopes";
 import type { ToolContext, ToolDefinition, ToolOutput, UnlistedWhy } from "./tools/types";
 import { closeDoneTurnThread, postHandOffResult } from "./turn-thread";
@@ -3345,7 +3345,7 @@ async function executeRunInner(
             // The message's words may not mention its file (it may have none), and the agent has to open it.
             ...(Array.isArray(trigger?.meta.artifacts) ? [toolGroupKey({ scope: "drive:read" })] : []),
           ];
-          const keep = [...message, ...kept.used, ...kept.listed, ...always];
+          const keep = [...message, ...always, ...kept.used, ...kept.listed];
           const choice = await chooseToolGroups(judge, {
             orgId: run.orgId,
             agentId: agent.id,
@@ -6911,6 +6911,21 @@ async function executeRunInner(
           )
         : null;
       const pause = held ? await postPauseCards(tx, held.run, held.requests, message) : null;
+      if (pause && t.pending) {
+        for (const c of t.pending.calls) {
+          if (!c.approvalId) continue;
+          const card = pause.approvalCards.find((x) => x.approvalId === c.approvalId);
+          if (!card) continue;
+          Object.assign(c, {
+            messageId: card.messageId,
+            channelId: card.channelId,
+            threadRootId: card.threadRootId,
+            title: card.title,
+            directLink: card.directLink,
+            messageLink: card.messageLink,
+          });
+        }
+      }
       const offers = message ? [] : await releaseOffers(tx, run.id, null, place);
       t.postedCount += (message ? 1 : 0) + (pause?.messages.length ?? 0);
       t.postedUpTo = t.messages.length;

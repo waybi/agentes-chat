@@ -699,7 +699,16 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
         opts.emit({ type: "session_fresh" });
       }
       const args = antigravityTurnArgs({
-        prompt: cursorPrompt(input.system, terminal || refusals ? (refusals ? REFUSED_COMMAND : (fresh ?? input.prompt)) : `${NO_TERMINAL}\n\n${fresh ?? input.prompt}`, !chat, platform),
+        prompt: cursorPrompt(
+          input.system,
+          terminal || refusals
+            ? refusals
+              ? REFUSED_COMMAND
+              : (fresh ?? input.prompt)
+            : `${NO_TERMINAL}\n\n${fresh ?? input.prompt}`,
+          !chat,
+          platform,
+        ),
         ...(chat ? { chat } : {}),
         ...(input.model ? { model: input.model } : {}),
         ...(effort ? { effort } : {}),

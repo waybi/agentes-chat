@@ -387,6 +387,16 @@ export function parsedMarkdown(source: string, breaks: boolean) {
   return blocks;
 }
 
+/** Obsidian / GitHub callout kinds, mapped to four semantic looks (preserving local danger red styling). */
+const calloutKind = (kind: string) =>
+  /^(danger|error|bug|failure|fail|missing|urgent|alert)$/.test(kind)
+    ? "danger"
+    : /^(warning|caution|attention|important|action)$/.test(kind)
+      ? "warning"
+      : /^(tip|hint|success|check|done|ok)$/.test(kind)
+        ? "tip"
+        : "note";
+
 export function Markdown({
   source,
   variant = "document",
@@ -573,7 +583,7 @@ export function Markdown({
             .join(message ? "\n" : " ")
             .trim();
           return (
-            <aside key={k} className="md__callout" data-kind={callout.look}>
+            <aside key={k} className="md__callout" data-kind={calloutKind(callout.kind)}>
               {callout.title ? <b className="md__callout-title">{inline(callout.title, `${k}t`)}</b> : null}
               {rest ? <span className="md__callout-body">{inline(rest, `${k}b`)}</span> : null}
             </aside>

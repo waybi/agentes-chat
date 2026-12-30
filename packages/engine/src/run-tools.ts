@@ -1714,6 +1714,21 @@ export async function postLateCards(
     const { run, status, requests, transcript } = held;
     // No turn left to write (no `callId`): what it offered goes above them now. Else it still waits for its words.
     const pause = await postPauseCards(tx, run, requests, callId ? undefined : null);
+    if (transcript.pending) {
+      for (const c of transcript.pending.calls) {
+        if (!c.approvalId) continue;
+        const card = pause.approvalCards.find((x) => x.approvalId === c.approvalId);
+        if (!card) continue;
+        Object.assign(c, {
+          messageId: card.messageId,
+          channelId: card.channelId,
+          threadRootId: card.threadRootId,
+          title: card.title,
+          directLink: card.directLink,
+          messageLink: card.messageLink,
+        });
+      }
+    }
     const postedCount = (transcript.postedCount ?? 0) + pause.messages.length;
     await tx
       .update(agentRuns)
@@ -1723,7 +1738,7 @@ export async function postLateCards(
   });
   if (!posted) return;
   await publishPauseCards(deps, posted.run, posted.pause);
-  await announcePause(deps, posted.run, posted.status);
+  await announcePause(deps, posted.run, posted.status, posted.pause.approvalCards);
 }
 
 /**

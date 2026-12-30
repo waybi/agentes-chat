@@ -70,9 +70,7 @@ beforeEach(() => {
 afterEach(async () => {
   for (const m of managers.splice(0)) await m.close();
   for (const name of Object.keys(process.env)) {
-    if (
-      /^(FAKE_OPENCODE_|OPENCODE_PERMISSION$|OPENCODE_MAX_|OPENCODE_SILENCE_MS$|ANTHROPIC_API_KEY$)/.test(name)
-    ) {
+    if (/^(FAKE_OPENCODE_|OPENCODE_PERMISSION$|OPENCODE_MAX_|OPENCODE_SILENCE_MS$|ANTHROPIC_API_KEY$)/.test(name)) {
       delete process.env[name];
     }
   }
@@ -456,9 +454,11 @@ test.skipIf(!posix)("the levels each model takes, read from OpenCode itself in o
   ]);
   const logged = logOf(process.env.FAKE_OPENCODE_LOG);
   expect(logged[0]).toMatchObject({ start: true, args: ["acp"], projectConfig: "1" });
-  expect(logged.filter((l) => l.method === "session/set_config_option" && l.params?.configId !== "mode").map((l) => l.params)).toEqual(
-    models.map((m) => ({ sessionId: expect.any(String), configId: "model", value: m.id })),
-  );
+  expect(
+    logged
+      .filter((l) => l.method === "session/set_config_option" && l.params?.configId !== "mode")
+      .map((l) => l.params),
+  ).toEqual(models.map((m) => ({ sessionId: expect.any(String), configId: "model", value: m.id })));
   // The same models and version aren't read again for a while (a look happens every ten minutes).
   const again = await opencodeModelEfforts(
     models,
