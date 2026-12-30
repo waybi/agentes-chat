@@ -439,12 +439,15 @@ import {
   ReminderVia,
   RoutineReport,
   RoutineVia,
+  EMPTY_STOPS,
   SpeedFallbackLine,
   SpilledLine,
   StopPill,
+  type StopsHere,
   StopsProvider,
   SurfaceViaMark,
   SystemLine,
+  sameStops,
   stopsOf,
   UnshownLine,
   useStopMovedOn,
@@ -2305,10 +2308,12 @@ function ChannelView({
       setFar(!farPinned.current && screenAboveEnd(below, el.clientHeight));
     });
   };
+  const scrollIdleTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useLayoutEffect(
     () => () => {
       cancelAnimationFrame(farFrame.current);
       farFrame.current = 0;
+      clearTimeout(scrollIdleTimer.current);
     },
     [],
   );
@@ -4269,6 +4274,7 @@ function ChannelView({
                           <section
                             ref={scroller}
                             className="channel__messages"
+                            data-fast-scroll=""
                             data-look={look.style}
                             data-faces={look.faces ? undefined : "false"}
                             data-wallpaper={wallpaper?.wallpaper.kind}
@@ -4306,6 +4312,12 @@ function ChannelView({
                             onPointerDown={(e) => (e.target === e.currentTarget ? markUpGesture() : markGesture())}
                             onKeyDown={(e) => (isScrollUpKey(e) ? markUpGesture() : markGesture())}
                             onScroll={(e) => {
+                              const scrollerEl = e.currentTarget;
+                              if (scrollerEl.dataset.scrolling === undefined) scrollerEl.dataset.scrolling = "";
+                              clearTimeout(scrollIdleTimer.current);
+                              scrollIdleTimer.current = setTimeout(() => {
+                                delete scrollerEl.dataset.scrolling;
+                              }, 120);
                               const previousTop = lastScrollTop.current;
                               lastScrollTop.current = e.currentTarget.scrollTop;
                               measureFar(e.currentTarget);
@@ -5139,7 +5151,13 @@ const Timeline = memo(function Timeline({
     [items],
   );
   const rowMessages = useMemo(() => items.flatMap((i) => (i.kind === "message" ? [i.message] : [])), [items]);
-  const reported = useMemo(() => workFailuresShown(rowMessages), [rowMessages]);
+  const reportedRef = useRef<Set<string>>(new Set());
+  const reported = useMemo(() => {
+    const next = workFailuresShown(rowMessages);
+    if (sameSet(reportedRef.current, next)) return reportedRef.current;
+    reportedRef.current = next;
+    return next;
+  }, [rowMessages]);
   // Commands allowed without a card, a minute apart: one line for the run of them.
   const autoApproved = useMemo(() => groupAutoApproved(rowMessages), [rowMessages]);
   // The milestones the code sessions opened from here told it (ADR 0215 §8, §11): each session's newest is its card,
@@ -5278,7 +5296,13 @@ const Timeline = memo(function Timeline({
     [shownMessages, myId],
   );
   // One stop, one pill: a stopped task's notice goes into its reply's pill while that reply (or its block) is here.
-  const stops = useMemo(() => stopsOf(shownMessages, slots), [shownMessages, slots]);
+  const stopsRef = useRef<StopsHere>(EMPTY_STOPS);
+  const stops = useMemo(() => {
+    const next = stopsOf(shownMessages, slots);
+    if (sameStops(stopsRef.current, next)) return stopsRef.current;
+    stopsRef.current = next;
+    return next;
+  }, [shownMessages, slots]);
   // Agents asking one another, row after row with an agent in common: one line ("Theo and Iris ⇄ Atlas"). A day
   // between them, or a row that draws, breaks the run; rows that draw nothing don't.
   const talks = useMemo(
@@ -5419,7 +5443,7 @@ const Timeline = memo(function Timeline({
           modelLabels={modelLabels}
           replyContext={item.context}
           answeredChoiceId={item.answeredChoiceId}
-          reportedFailures={m.author.type === "person" ? reported : undefined}
+          reportedFailures={m.author.type === "person" && reported.size > 0 ? reported : undefined}
           lastOfRun={Boolean(m.agentRunId && lastByRun.get(m.agentRunId) === item.key)}
           dmPersonId={dmPersonId}
           seen={m.id === seenId}

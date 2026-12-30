@@ -478,7 +478,26 @@ export interface StopsHere {
   movedOn: ReadonlySet<string>;
 }
 
-const StopsContext = createContext<StopsHere>({ notices: new Map(), replied: new Set(), movedOn: new Set() });
+export const EMPTY_STOPS: StopsHere = { notices: new Map(), replied: new Set(), movedOn: new Set() };
+
+export function sameStops(a: StopsHere, b: StopsHere): boolean {
+  if (a === b) return true;
+  if (
+    a.notices.size !== b.notices.size ||
+    a.replied.size !== b.replied.size ||
+    a.movedOn.size !== b.movedOn.size
+  )
+    return false;
+  for (const id of a.replied) if (!b.replied.has(id)) return false;
+  for (const id of a.movedOn) if (!b.movedOn.has(id)) return false;
+  for (const [id, v] of a.notices) {
+    const other = b.notices.get(id);
+    if (!other || other.at !== v.at || other.notice.runId !== v.notice.runId) return false;
+  }
+  return true;
+}
+
+const StopsContext = createContext<StopsHere>(EMPTY_STOPS);
 export const StopsProvider = StopsContext.Provider;
 
 /**
@@ -496,14 +515,16 @@ export function stopsOf(
     if (notice) notices.set(notice.runId, { notice, at: m.createdAt });
     else if (m.author.type === "agent" && m.agentRunId && m.meta?.canceled) replied.add(m.agentRunId);
   }
+  const movedOn = stopsMovedOn(
+    messages,
+    live.filter((r) => !r.provisional && !r.goneAt).map((r) => r.agentId),
+  );
+  if (notices.size === 0 && replied.size === 0 && movedOn.size === 0) return EMPTY_STOPS;
   return {
     notices,
     replied,
     // At work for real: not a guess at who will answer, nor a block that ended and waits for its message.
-    movedOn: stopsMovedOn(
-      messages,
-      live.filter((r) => !r.provisional && !r.goneAt).map((r) => r.agentId),
-    ),
+    movedOn,
   };
 }
 

@@ -144,6 +144,26 @@ const OWN_BUBBLE_DARK_TEXT_CONTRACT: Record<string, string> = {
   color: "#edf5ff",
 };
 
+const FAST_SCROLL_SCROLLER_CONTRACT: Record<string, string> = {
+  "-webkit-mask-image": "none",
+  "mask-image": "none",
+};
+
+const FAST_SCROLL_ROW_CONTRACT: Record<string, string> = {
+  "content-visibility": "visible",
+  "contain-intrinsic-size": "none",
+  contain: "layout style",
+};
+
+const FAST_SCROLL_ACTIVE_CONTRACT: Record<string, string> = {
+  "pointer-events": "none",
+};
+
+const FAST_SCROLL_HEADER_NO_BLUR_CONTRACT: Record<string, string> = {
+  "-webkit-backdrop-filter": "none",
+  "backdrop-filter": "none",
+};
+
 describe("local UI customization guard (do not revert on upstream merge)", () => {
   test("styles.css loads local-overrides.css unlayered and after over-pages.css", async () => {
     const styles = await readRepoFile("apps/web/src/styles.css");
@@ -320,16 +340,26 @@ describe("local UI customization guard (do not revert on upstream merge)", () =>
     assertDeclarations(darkText, OWN_BUBBLE_DARK_TEXT_CONTRACT, "own bubble dark text color");
   });
 
-  test("local-overrides.css disables content-visibility: auto on message rows to prevent scroll blank flash", async () => {
+  test("120Hz zero-jank conversation scroll pipeline keeps mask-free compositor, row containment, hover freeze, and zero header backdrop blur", async () => {
     const css = await readRepoFile("apps/web/src/local-overrides.css");
-    const msgBlock = extractBlock(css, ".channel__messages .ac-msg");
-    assertDeclarations(
-      msgBlock,
-      {
-        "content-visibility": "visible",
-        "contain-intrinsic-size": "none",
-      },
-      "message row content-visibility override",
+    const channelPage = await readRepoFile("apps/web/src/pages/ChannelPage.tsx");
+
+    expect(channelPage.includes('data-fast-scroll=""')).toBe(true);
+    expect(channelPage.includes("scrollerEl.dataset.scrolling")).toBe(true);
+
+    const scrollerBlock = extractBlock(css, "section[data-fast-scroll]");
+    assertDeclarations(scrollerBlock, FAST_SCROLL_SCROLLER_CONTRACT, "fast-scroll scroller mask removal");
+
+    const rowBlock = extractBlock(css, "section[data-fast-scroll] > article");
+    assertDeclarations(rowBlock, FAST_SCROLL_ROW_CONTRACT, "fast-scroll message row containment");
+
+    const activeBlock = extractBlock(css, "section[data-fast-scroll][data-scrolling] > *");
+    assertDeclarations(activeBlock, FAST_SCROLL_ACTIVE_CONTRACT, "fast-scroll active pointer-events freeze");
+
+    const headerBlurBlock = extractBlock(
+      css,
+      ".shell__main--chat .channel__header :is(.dm-who, .channel__head-text, .channel__views, .channel__acts > *),\n.thread-panel .thread-head__tools > *,\n.digest-pane :is(.digest-pane__title-group, .digest-pane__tools > *),\n.topic-workbench .thread-head__bar > .thread-head__topic-list-open",
     );
+    assertDeclarations(headerBlurBlock, FAST_SCROLL_HEADER_NO_BLUR_CONTRACT, "chat header floating blur removal");
   });
 });

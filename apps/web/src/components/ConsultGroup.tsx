@@ -93,6 +93,53 @@ export const useEarlierTalks = (workId: string | undefined) =>
 
 const RELOAD_ON = new Set(["agent.consulting", "agent.consulted", "agent.consultation"]);
 
+function sameReadonlySet<T>(a: ReadonlySet<T>, b: ReadonlySet<T>): boolean {
+  if (a === b) return true;
+  if (a.size !== b.size) return false;
+  for (const v of a) if (!b.has(v)) return false;
+  return true;
+}
+
+function sameReadonlyMap<K, V>(
+  a: ReadonlyMap<K, V>,
+  b: ReadonlyMap<K, V>,
+  eq: (x: V, y: V) => boolean = Object.is,
+): boolean {
+  if (a === b) return true;
+  if (a.size !== b.size) return false;
+  for (const [k, v] of a) {
+    if (!b.has(k) || !eq(v, b.get(k) as V)) return false;
+  }
+  return true;
+}
+
+function sameArray<T>(a: readonly T[], b: readonly T[], eq: (x: T, y: T) => boolean = Object.is): boolean {
+  return a === b || (a.length === b.length && a.every((v, i) => eq(v, b[i] as T)));
+}
+
+function sameConsultGroups(a: ConsultGroups, b: ConsultGroups): boolean {
+  if (a === b) return true;
+  return (
+    a.open === b.open &&
+    a.byRun === b.byRun &&
+    a.listed === b.listed &&
+    a.helping === b.helping &&
+    sameReadonlySet(a.live, b.live) &&
+    sameReadonlySet(a.nearEnd, b.nearEnd) &&
+    sameReadonlySet(a.elsewhere, b.elsewhere) &&
+    sameReadonlySet(a.relayed, b.relayed) &&
+    sameReadonlySet(a.wordless, b.wordless) &&
+    sameReadonlyMap(a.standIns, b.standIns) &&
+    sameReadonlyMap(a.folds, b.folds, (x, y) =>
+      x.fold === "hide" && y.fold === "hide"
+        ? true
+        : x.fold === "line" && y.fold === "line" && x.consultation === y.consultation,
+    ) &&
+    sameReadonlyMap(a.works, b.works, (x, y) => sameArray(x, y, (u, v) => u.id === v.id && u.state === v.state)) &&
+    sameReadonlyMap(a.earlier, b.earlier, (x, y) => sameArray(x, y))
+  );
+}
+
 /**
  * The conversation's questions to other agents, by the run that asked; reloaded when one changes, with its threads'
  * list, whose chips say how a hand-off's work stands. `rows`: the messages drawn here, in order; `active`: the runs at
@@ -123,28 +170,42 @@ export function useConsultGroups(
       ? active
       : EMPTY.live;
   }, [active, list.data, rows]);
+  // Memoize list-derived maps independently of `rows` so scrolling/loading older pages never rebuilds them.
+  const byRun = useMemo(() => (list.data?.length ? groupsByRun(list.data) : EMPTY.byRun), [list.data]);
+  const listed = useMemo(
+    () => (list.data?.length ? new Set(list.data.map((c) => c.id)) : EMPTY.listed),
+    [list.data],
+  );
   // Its own memo: opening a question doesn't hand every row a new map.
   const helping = useMemo(() => {
+    if (!list.data?.length) return EMPTY.helping;
     const out = new Map<string, RunConsultation>();
     // Latest first: a run answering two questions says the latest.
-    for (const c of list.data ?? []) if (c.consultedRunId && !out.has(c.consultedRunId)) out.set(c.consultedRunId, c);
+    for (const c of list.data) if (c.consultedRunId && !out.has(c.consultedRunId)) out.set(c.consultedRunId, c);
     return out;
   }, [list.data]);
+  const prevRef = useRef<ConsultGroups>(EMPTY);
   return useMemo(() => {
     const all = list.data ?? [];
     // A reply's `meta.consulted` row still shows pressed while its question is open beside the conversation.
-    if (all.length === 0 && !rows.some((r) => r.handedWorks?.length))
-      return open === null && live.size === 0 ? EMPTY : { ...EMPTY, live, open };
-    return {
-      byRun: groupsByRun(all),
-      listed: new Set(all.map((c) => c.id)),
-      nearEnd: new Set([...consultBlocksNearEnd(rows, all)].filter((runId) => !live.has(runId))),
-      live,
-      open,
-      helping,
-      ...placeConsults(rows, all, live),
-    };
-  }, [list.data, rows, live, open, helping]);
+    const next: ConsultGroups =
+      all.length === 0 && !rows.some((r) => r.handedWorks?.length)
+        ? open === null && live.size === 0
+          ? EMPTY
+          : { ...EMPTY, live, open }
+        : {
+            byRun,
+            listed,
+            nearEnd: new Set([...consultBlocksNearEnd(rows, all)].filter((runId) => !live.has(runId))),
+            live,
+            open,
+            helping,
+            ...placeConsults(rows, all, live),
+          };
+    if (sameConsultGroups(prevRef.current, next)) return prevRef.current;
+    prevRef.current = next;
+    return next;
+  }, [list.data, rows, live, open, helping, byRun, listed]);
 }
 
 /** A question's state in words, in the dialog and in place ("A Iris espera uma aprovação"). */

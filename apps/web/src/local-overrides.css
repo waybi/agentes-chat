@@ -519,8 +519,44 @@ article[class*="--own"]:not([data-look="bubbles"]) [class*="__text"] code:not(pr
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
 }
 
-/* ── Prevent blank-flash during fast scroll in Chromium (disable content-visibility: auto skipping) ── */
-.channel__messages .ac-msg {
+/* ── 120Hz zero-jank conversation scroll pipeline: GPU tiled compositing + zero backdrop blur + scroll hover freeze ── */
+section[data-fast-scroll] {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+section[data-fast-scroll] > article {
   content-visibility: visible;
   contain-intrinsic-size: none;
+  contain: layout style;
+}
+section[data-fast-scroll][data-scrolling] > * {
+  pointer-events: none;
+}
+.shell__main--chat .channel__header :is(.dm-who, .channel__head-text, .channel__views, .channel__acts > *),
+.thread-panel .thread-head__tools > *,
+.digest-pane :is(.digest-pane__title-group, .digest-pane__tools > *),
+.topic-workbench .thread-head__bar > .thread-head__topic-list-open {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root .shell__main--chat .channel__header :is(.dm-who, .channel__head-text, .channel__views),
+[data-theme="light"] .shell__main--chat .channel__header :is(.dm-who, .channel__head-text, .channel__views),
+:root .shell__main--chat .channel__header .channel__acts > :not(:hover, [aria-expanded="true"], [aria-pressed="true"]),
+[data-theme="light"]
+  .shell__main--chat
+  .channel__header
+  .channel__acts
+  > :not(:hover, [aria-expanded="true"], [aria-pressed="true"]),
+:root .thread-panel .thread-head__tools > :not(:hover, [aria-expanded="true"], [aria-pressed="true"]),
+[data-theme="light"] .thread-panel .thread-head__tools > :not(:hover, [aria-expanded="true"], [aria-pressed="true"]) {
+  background: #ffffff;
+}
+[data-theme="dark"] .shell__main--chat .channel__header :is(.dm-who, .channel__head-text, .channel__views),
+[data-theme="dark"]
+  .shell__main--chat
+  .channel__header
+  .channel__acts
+  > :not(:hover, [aria-expanded="true"], [aria-pressed="true"]),
+[data-theme="dark"] .thread-panel .thread-head__tools > :not(:hover, [aria-expanded="true"], [aria-pressed="true"]) {
+  background: var(--raised);
 }
