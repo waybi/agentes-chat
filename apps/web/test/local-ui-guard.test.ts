@@ -319,4 +319,17 @@ describe("local UI customization guard (do not revert on upstream merge)", () =>
     );
     assertDeclarations(darkText, OWN_BUBBLE_DARK_TEXT_CONTRACT, "own bubble dark text color");
   });
+
+  test("local-overrides.css disables content-visibility: auto on message rows to prevent scroll blank flash", async () => {
+    const css = await readRepoFile("apps/web/src/local-overrides.css");
+    const msgBlock = extractBlock(css, ".channel__messages .ac-msg");
+    assertDeclarations(
+      msgBlock,
+      {
+        "content-visibility": "visible",
+        "contain-intrinsic-size": "none",
+      },
+      "message row content-visibility override",
+    );
+  });
 });

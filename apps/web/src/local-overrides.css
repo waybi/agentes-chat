@@ -518,3 +518,9 @@ article[class*="--own"]:not([data-look="bubbles"]) [class*="__text"] code:not(pr
   color: #ffffff;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
 }
+
+/* ── Prevent blank-flash during fast scroll in Chromium (disable content-visibility: auto skipping) ── */
+.channel__messages .ac-msg {
+  content-visibility: visible;
+  contain-intrinsic-size: none;
+}

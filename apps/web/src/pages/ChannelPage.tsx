@@ -2101,9 +2101,12 @@ function ChannelView({
     if (!a.row.isConnected) return;
     const landed = topInList(el, a.row) - a.top;
     // At their height now, which this moves the list by: a long message is still whole.
-    for (let row = a.row.previousElementSibling; row instanceof HTMLElement; row = row.previousElementSibling) {
-      rowHeights.current.set(row, row.offsetHeight);
-      justLanded.current.add(row);
+    // Only non-scroll-anchoring browsers (WebKit) consume rowHeights/justLanded in ResizeObserver.
+    if (!anchorsScroll()) {
+      for (let row = a.row.previousElementSibling; row instanceof HTMLElement; row = row.previousElementSibling) {
+        rowHeights.current.set(row, row.offsetHeight);
+        justLanded.current.add(row);
+      }
     }
     listMover(el).by(landed);
   }, [older, drawAll, drawnTop]);
