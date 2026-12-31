@@ -30,6 +30,11 @@ A test earns its place by failing on a mistake a person would suffer from. Write
   "Map". Read them before changing the server, the engine or a package.
 - The short index: `docs/architecture/README.md` (the runtime shape, the two request paths, where to change what, the
   reading order). It points into the "Map" for detail.
+- Product/UI words to code domains: `docs/architecture/glossary.md`. Read it before searching when a request uses
+  product vocabulary instead of code names (e.g. "personal browser" = browser-extension pairing, "Habit" = routine
+  scripts, "Tasks" = issues); it also names the tempting wrong domains.
+- Changes that cross packages or apps: `docs/architecture/recipes/README.md`. Each recipe lists the likely starting
+  points, the paired seams that usually change together, and the verification commands.
 - Backend folders' own rules: `apps/server/AGENTS.md`, `packages/engine/AGENTS.md`, `packages/db/AGENTS.md`.
 - Architecture decisions: `docs/adr/`. A new decision, or a change to one, gets an ADR.
 - Every file is public: no internal planning ids or private docs (`bun run check:boundaries`), and no real people's
