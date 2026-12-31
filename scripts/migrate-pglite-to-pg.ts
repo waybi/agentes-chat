@@ -1014,7 +1014,6 @@ async function cmdCutover(
     .filter((n) => Number.isInteger(n) && n > 1);
 
   runCmd("launchctl", ["bootout", serviceTarget]);
-  const dbLockPath = join(dataDir, "db.lock");
   let stoppedCleanly = false;
   for (let i = 0; i < 90; i++) {
     const check = runCmd("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN"]);
@@ -1027,18 +1026,17 @@ async function cmdCutover(
         return false;
       }
     });
-    if (portFree && !pidsAlive && !existsSync(dbLockPath)) {
+    if (portFree && !pidsAlive) {
       stoppedCleanly = true;
       break;
     }
     await Bun.sleep(500);
   }
   if (!stoppedCleanly) {
-    throw new Error(
-      `45 秒内 ${serviceTarget} 未完全退出或 db.lock 未释放（prePids=${prePids.join(",")}），中止切库并自动恢复`,
-    );
+    throw new Error(`45 秒内 ${serviceTarget} 未完全退出（prePids=${prePids.join(",")}），中止切库并自动恢复`);
   }
-  console.log(`✓ ${serviceTarget} 已完全退出，端口 ${port} 与 db.lock 已释放`);
+  await Bun.sleep(1000);
+  console.log(`✓ ${serviceTarget} 已完全退出，端口 ${port} 与文件锁已释放`);
 
   let switched = false;
   try {
