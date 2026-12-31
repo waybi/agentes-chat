@@ -1008,13 +1008,37 @@ async function cmdCutover(
   chmodSync(backupPath, 0o600);
   console.log(`✓ 已备份原 PGlite plist -> ${backupPath}（源 PGlite 目录 ${pgliteDir} 保持原样不改动）`);
 
+  const prePids = runCmd("lsof", ["-t", "-nP", `-iTCP:${port}`, "-sTCP:LISTEN"])
+    .stdout.split(/\s+/)
+    .map((s) => Number.parseInt(s.trim(), 10))
+    .filter((n) => Number.isInteger(n) && n > 1);
+
   runCmd("launchctl", ["bootout", serviceTarget]);
-  for (let i = 0; i < 30; i++) {
+  const dbLockPath = join(dataDir, "db.lock");
+  let stoppedCleanly = false;
+  for (let i = 0; i < 90; i++) {
     const check = runCmd("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN"]);
-    if (check.code !== 0 || !check.stdout.trim()) break;
+    const portFree = check.code !== 0 || !check.stdout.trim();
+    const pidsAlive = prePids.some((pid) => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    });
+    if (portFree && !pidsAlive && !existsSync(dbLockPath)) {
+      stoppedCleanly = true;
+      break;
+    }
     await Bun.sleep(500);
   }
-  console.log(`✓ ${serviceTarget} 已停止，端口 ${port} 已释放`);
+  if (!stoppedCleanly) {
+    throw new Error(
+      `45 秒内 ${serviceTarget} 未完全退出或 db.lock 未释放（prePids=${prePids.join(",")}），中止切库并自动恢复`,
+    );
+  }
+  console.log(`✓ ${serviceTarget} 已完全退出，端口 ${port} 与 db.lock 已释放`);
 
   let switched = false;
   try {
