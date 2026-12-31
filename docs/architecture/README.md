@@ -142,6 +142,8 @@ bun run ci:local                 # most of CI, on this machine
 
 ## Where the detail is
 
+- `glossary.md`: product/UI words (English and pt-BR) mapped to the code domains they mean, and the tempting wrong ones.
+- `recipes/`: checklists for changes that cross packages or apps (starting points, paired seams, verification commands).
 - `multi-agent-collaboration.md`: how agents wake each other, ask, hand off, and stay bounded, with the sequence diagram
   (`multi-agent-sequence.svg`).
 - `CLAUDE.md` § "Map": the exhaustive file-level map, subsystem by subsystem.
