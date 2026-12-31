@@ -43,6 +43,15 @@ test("in the build the sidebar's unread count keeps its red, after the kit's neu
   const painted = (selector: string) =>
     rules(css).findLastIndex((r) => r.selectors.includes(selector) && r.declarations.some(([p]) => p === "background"));
   expect(painted(".sidebar__unread")).toBeGreaterThan(painted(".ac-count"));
+  // The local override layer is unlayered (it outranks the kit's neutral count whatever order the bundler emits the
+  // layer in) and writes the sidebar's red unread mark.
+  expect(
+    rules(css).some(
+      (r) =>
+        r.selectors.includes(".sidebar__unread") &&
+        r.declarations.some(([p, v]) => p === "background" && v === "var(--red)"),
+    ),
+  ).toBe(true);
 });
 
 test("a pressable button is never a pill: no app sheet rounds an .ac-btn fully, but a circle or one nested in a capsule", async () => {
@@ -64,6 +73,9 @@ test("a pressable button is never a pill: no app sheet rounds an .ac-btn fully, 
     ".thread-panel .thread-head__split-toggle.ac-btn",
     ".consult-pane__collapse.ac-btn.ac-btn--icon",
     ".consult-pane__close > .ac-btn.ac-btn--icon",
+    // Kit variants restored in the unlayered local-overrides.css: the round tool button and its glass tool group.
+    ".ac-btn--tool",
+    ".ac-toolgroup > .ac-btn.ac-btn--icon",
   ]);
   const pills: string[] = [];
   for (const file of new Glob("src/**/*.css").scanSync({ cwd: `${import.meta.dir}/..` })) {

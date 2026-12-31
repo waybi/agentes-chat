@@ -32,7 +32,7 @@ describe("agent dither", () => {
     expect(ditherUrl("sky", 10).startsWith("data:image/svg+xml,")).toBe(true);
   });
 
-  test("agents are drawn by the engine; people are not; the logo carries the dither", () => {
+  test("agents wear their monogram tile; people are not drawn by the engine; the logo carries the dither", () => {
     const before = liveAgentCount();
     const { container } = render(
       <>
@@ -43,9 +43,10 @@ describe("agent dither", () => {
       </>,
     );
     const [agent, person] = [...container.querySelectorAll<HTMLElement>(".ac-avatar")];
-    // Agents are drawn by the engine on a canvas, registered in the live loop; people are not.
-    expect(liveAgentCount()).toBe(before + 1);
-    expect(agent?.querySelector("canvas.ac-avatar__canvas")).not.toBeNull();
+    // Local design: agents are Swiss monogram tiles, not live canvas bodies; people are never drawn by the engine.
+    expect(liveAgentCount()).toBe(before);
+    expect(agent?.querySelector(".ac-avatar__monogram")).not.toBeNull();
+    expect(agent?.querySelector("canvas")).toBeNull();
     expect(person?.querySelector("canvas")).toBeNull();
     expect(container.querySelectorAll(".ac-logo__dither")).toHaveLength(2);
   });

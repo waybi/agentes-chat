@@ -11,6 +11,1198 @@
  * 3. Protected by `apps/web/test/local-ui-guard.test.ts` — DO NOT remove or revert these rules
  *    when merging upstream updates.
  */
+/* ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+ * LOCAL DESIGN RESTORATION (2026-12-31)
+ *
+ * The 2026-12-30 upstream merge (0f50739ff3, 253 commits) settled every CSS conflict in favour of upstream
+ * and deleted these local prototype-v2 rules while their markup and selectors stayed in use. They are restored
+ * here, in the unlayered layer that loads last, so:
+ *   1. upstream stylesheets stay untouched and future merges cannot delete them again;
+ *   2. every local design decision lives in this one layer (tokens → kit variants → page rules → overrides),
+ *      never half here and half in `@layer base`, so local and upstream rules cannot trample each other.
+ * The sections below are copied verbatim from `0f50739ff3^1` (the last local commit before the merge), in their
+ * original cascade order. Local overrides further down this file (Scheme D rail, blue channel tile, thread
+ * header glass, own bubble, fast-scroll pipeline) intentionally come after and win where they overlap.
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════════════════ */
+
+/* ── Local design tokens that exist only in the local prototype v2 ── */
+:root {
+  /* Prototype-v2 sizes, faces and focus rings (the restored colour palette sits in the own-bubble token block below). */
+  --radius-row: 8px;
+  --radius-composer: 16px;
+  --control-h-xs: 28px;
+  --control-r-xs: var(--radius-row);
+  --control-px-xs: var(--space-3);
+  --control-fs-xs: var(--text-sm);
+  --control-icon-xs: 16px;
+  /* Faces: the message face is 36; the sidebar list's face is 24 (`html .sidebar` below). */
+  --name-face: 36px;
+  --msg-head-text: calc(var(--msg-text) - 1px);
+  /* Keyboard focus: a 3px ring of the system accent at 55%, a pixel off the control (prototype v2). */
+  --focus-color: var(--accent);
+  --focus-ring: 0 0 0 1px var(--raised), 0 0 0 3px color-mix(in srgb, var(--accent) 55%, transparent);
+  --focus-ring-inset: inset 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+/* Whatever has no ring of its own takes the 3px prototype-v2 ring, never the 2px upstream one. */
+:where(html:not([data-pointer])) :where(:focus-visible) {
+  outline: 3px solid var(--focus-color);
+}
+
+/* ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+ * Kit / component visuals restored (components.css local blocks dropped by the merge)
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════════════════ */
+
+/* ── Inline code, day divider, message head, counter badge, switch ── */
+/*
+ * Text between backticks, wherever formatted words show (a message, a document, an agent's words on a card): mono a
+ * step under its words (the mono face runs wide), on the plate. Each line of one that wraps keeps its padding and
+ * corners.
+ */
+.ac-inlinecode {
+  font-family: var(--font-mono);
+  font-variant-ligatures: none;
+  font-size: 0.875em;
+  margin-inline: 0.14em;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: #f4f6fa;
+  color: #1e293b;
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.11);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+[data-theme="dark"] .ac-inlinecode {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.13);
+}
+/* Day divider. Never the scroll anchor: a list moves it to the top of its day when older messages of that day land
+   above it, and the person's place would move along with it. */
+.ac-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) var(--space-2);
+  color: var(--ink-muted);
+  overflow-anchor: none;
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+.ac-divider::before,
+.ac-divider::after {
+  content: "";
+  flex: 1;
+  height: 0.5px;
+  background: var(--line);
+}
+.ac-msg__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1);
+  font-size: var(--msg-head-text);
+  line-height: var(--msg-line-tight);
+}
+.ac-msg__author {
+  min-width: 0;
+  max-width: 100%;
+  font-weight: 600;
+}
+.ac-count {
+  /* A place that keeps its own count (a sidebar's red unread mark) sets `--count-h` and `--count-fs`. */
+  min-width: var(--count-h, 20px);
+  height: var(--count-h, 20px);
+  padding: 0 var(--space-1);
+  box-sizing: border-box;
+  border-radius: var(--radius-full);
+  background: var(--tray, var(--sunken));
+  color: var(--ink2);
+  font-size: var(--count-fs, var(--text-xs));
+}
+/* Switch (on/off): the Mac's own, 30 × 18: a quiet track when off, the system's green when on. */
+.ac-switch {
+  all: unset;
+  flex: none;
+  box-sizing: border-box;
+  width: 30px;
+  height: 18px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  position: relative;
+  cursor: pointer;
+}
+.ac-switch[data-state="checked"] {
+  background: var(--green);
+}
+html:not([data-pointer]) .ac-switch:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+html:not([data-pointer]) .ac-switch:not([data-state="checked"]):focus-visible {
+  box-shadow:
+    inset 0 0 0 1.5px var(--line-strong),
+    var(--focus-ring);
+}
+/* Unavailable: the same switch faded, on or off; on stays dark enough never to read as off. */
+.ac-switch:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.ac-switch:disabled[data-state="checked"] {
+  opacity: 0.7;
+}
+.ac-switch:not([data-state="checked"]) .ac-switch__thumb {
+  background: var(--line-strong);
+  transform: scale(0.75);
+}
+.ac-switch__thumb {
+  display: block;
+  width: 14px;
+  height: 14px;
+  margin: 2px;
+  border-radius: var(--radius-full);
+  background: var(--surface-raised);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: transform 120ms ease;
+}
+.ac-switch[data-state="checked"] .ac-switch__thumb {
+  transform: translateX(12px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ac-switch__thumb {
+    transition: none;
+  }
+}
+
+/* ── Chip tones & outline ── */
+/* The system's palette, for a state that is not an agent: a tint mixed into the ink, never words on white. */
+.ac-chip--accent {
+  --tone: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.ac-chip--purple {
+  --tone: var(--purple);
+  background: color-mix(in srgb, var(--purple) 16%, transparent);
+  color: color-mix(in srgb, var(--purple) 78%, var(--ink));
+}
+.ac-chip--orange {
+  --tone: var(--orange);
+  background: color-mix(in srgb, var(--orange) 18%, transparent);
+  color: color-mix(in srgb, var(--orange) 72%, var(--ink));
+}
+.ac-chip--green {
+  --tone: var(--green);
+  background: color-mix(in srgb, var(--green) 18%, transparent);
+  color: color-mix(in srgb, var(--green) 62%, var(--ink));
+}
+.ac-chip--quiet {
+  --tone: var(--ink);
+  background: var(--plate);
+  color: var(--faint);
+}
+/* Outlined (`outline`): the tone's line and words, no fill (an action offered beside a state). */
+.ac-chip--outline {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone, var(--ink)) 60%, transparent);
+  color: color-mix(in srgb, var(--tone, var(--ink)) 72%, var(--ink));
+}
+
+/* ── Row clamp & foot ── */
+/* `clamp`: the title and the meta stop after two lines, so a narrow list's rows keep one height. */
+.ac-row--clamp > .ac-row__text > .ac-row__title,
+.ac-row--clamp > .ac-row__text > .ac-row__meta {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+/* A third line of facts (a tag, counts, a time), in the meta's quiet type. */
+.ac-row__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin-top: var(--space-1);
+  font-size: var(--text-xs);
+  line-height: 16px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Details full-window variant ── */
+/* The whole window, under the app's bar: a page looked at on its own, no margin and no rounding. After `--fill`, which
+   is a smaller height. Phones' full-screen sheet below already says the same, and its slide stays theirs. */
+.ac-details--full {
+  left: 0;
+  top: var(--window-top);
+  transform: none;
+  width: 100%;
+  height: calc(100vh - var(--window-top));
+  /* biome-ignore lint/suspicious/noDuplicateProperties: dvh with a vh fallback for older browsers */
+  height: calc(100dvh - var(--window-top));
+  max-height: none;
+  border-radius: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* The whole window only fades: the centred entrance's translate would drag it half a window sideways first. */
+  .ac-details--full[data-state="open"] {
+    animation-name: ac-fade-in;
+  }
+  .ac-details--full[data-state="closed"] {
+    animation-name: ac-fade-out;
+  }
+}
+
+/* ── Tool buttons, glass buttons, tool group, xs buttons, xs segmented / glass segmented capsule ── */
+/* xs: a tool in a header's or a list's toolbar (28px). */
+.ac-btn--xs {
+  height: var(--control-h-xs);
+  padding: 0 var(--control-px-xs);
+  gap: var(--icon-gap-sm);
+  font-size: var(--control-fs-xs);
+  border-radius: var(--control-r-xs);
+}
+.ac-btn--xs .ac-icon {
+  width: var(--control-icon-xs);
+  height: var(--control-icon-xs);
+}
+.ac-btn--xs.ac-btn--icon {
+  width: var(--control-h-xs);
+}
+/*
+ * A tool (`tool`): the round glyph button of a toolbar, 28px, no plate until the pointer is on it; held on
+ * (`aria-pressed`) it takes the system's accent; pressed down, a step more ink. Alone or inside a capsule
+ * (`.ac-toolgroup`); never with words.
+ */
+.ac-btn--tool {
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
+}
+.ac-btn--tool:hover,
+.ac-btn--tool[aria-expanded="true"],
+.ac-btn--tool[data-state="open"] {
+  background: var(--plate);
+  color: var(--ink);
+  box-shadow: none;
+}
+.ac-btn--tool[aria-pressed="true"],
+.ac-btn--tool[aria-pressed="true"]:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: none;
+}
+.ac-btn--tool:active:not(:disabled) {
+  transform: none;
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+  color: var(--ink);
+}
+.ac-btn--tool:disabled {
+  background: transparent;
+}
+/*
+ * A glass button (`glass`): a quiet plate of glass with a card's hairline, words in the ink; hovered it turns solid.
+ * Off, it keeps its glass and fades its words (a "mark all read" with nothing to mark).
+ */
+.ac-btn--glass {
+  background: var(--glass-ctl);
+  color: var(--ink);
+  box-shadow: var(--e1);
+}
+.ac-btn--glass:hover {
+  background: var(--raised);
+  box-shadow: var(--e1);
+}
+.ac-btn--glass:disabled {
+  background: var(--glass-ctl);
+  box-shadow: var(--e1);
+  color: var(--faint);
+}
+.ac-toolgroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.ac-toolgroup > .ac-btn.ac-btn--icon {
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  border-radius: var(--radius-full);
+  background: var(--glass-float-bg, var(--glass-solid));
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: var(--glass-float-shadow);
+  color: var(--ink2);
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.12s ease;
+}
+.ac-toolgroup > .ac-btn.ac-btn--icon:hover,
+.ac-toolgroup > .ac-btn.ac-btn--icon[aria-expanded="true"],
+.ac-toolgroup > .ac-btn.ac-btn--icon[data-state="open"] {
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: var(--glass-float-shadow-hover);
+}
+.ac-toolgroup > .ac-btn.ac-btn--icon[aria-pressed="true"],
+.ac-toolgroup > .ac-btn.ac-btn--icon[aria-pressed="true"]:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: var(--glass-float-shadow);
+}
+.ac-toolgroup > .ac-btn.ac-btn--icon:active:not(:disabled) {
+  transform: scale(0.95);
+  background: color-mix(in srgb, var(--ink) 8%, var(--raised));
+  color: var(--ink);
+}
+/* xs: the compact switch of a header or a list's toolbar: 24px choices in a 32px track. */
+.ac-seg--xs {
+  --seg-h: var(--control-h-sm);
+  --seg-r: var(--control-r-sm);
+  --seg-in: var(--space-1);
+  --seg-plate-ring: 0 0 0 0.5px color-mix(in srgb, var(--ink) 12%, transparent);
+  gap: 0;
+}
+.ac-seg--xs .ac-seg__item {
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+.ac-seg--xs .ac-seg__item[data-on] {
+  font-weight: 500;
+}
+/* Liquid Glass segmented capsule (macOS/iOS 26 style): frosted translucent track + luminous floating pill */
+.ac-seg--glass {
+  --seg-h: var(--control-h-sm);
+  --seg-r: var(--radius-full);
+  --seg-in: 2.5px;
+  box-sizing: border-box;
+  height: var(--seg-h);
+  gap: 2px;
+  padding: var(--seg-in);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--glass-ctl) 74%, color-mix(in srgb, var(--ink) 5%, transparent));
+  -webkit-backdrop-filter: blur(20px) saturate(1.8);
+  backdrop-filter: blur(20px) saturate(1.8);
+  box-shadow:
+    0 0 0 0.5px rgba(15, 23, 42, 0.07),
+    inset 0 1px 1.5px rgba(15, 23, 42, 0.04),
+    0 2px 8px rgba(15, 23, 42, 0.05);
+}
+.ac-seg--glass .ac-seg__item {
+  height: calc(var(--seg-h) - 2 * var(--seg-in));
+  padding: 0 11px;
+  gap: 5px;
+  border-radius: var(--radius-full);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--muted);
+}
+.ac-seg--glass .ac-seg__item[data-on] {
+  color: var(--ink);
+  font-weight: 600;
+}
+.ac-seg--glass .ac-seg__item .ac-countchip {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--muted);
+}
+.ac-seg--glass .ac-seg__item[data-on] .ac-countchip {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink2);
+}
+.ac-seg--glass .ac-seg__pill {
+  border-radius: var(--radius-full);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.84) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    inset 0 -0.5px 0 rgba(15, 23, 42, 0.05),
+    0 0 0 0.5px rgba(15, 23, 42, 0.06),
+    0 2px 6px rgba(15, 23, 42, 0.09),
+    0 1px 2px rgba(15, 23, 42, 0.05);
+  transition:
+    transform 0.28s var(--spring),
+    width 0.28s var(--spring);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ac-seg--glass .ac-seg__pill {
+    transition: none;
+  }
+}
+[data-theme="dark"] .ac-seg--glass {
+  background: color-mix(in srgb, rgba(255, 255, 255, 0.07) 100%, var(--bg));
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.12),
+    inset 0 1px 2px rgba(0, 0, 0, 0.34);
+}
+[data-theme="dark"] .ac-seg--glass .ac-seg__pill {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.13) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 0 0 0.5px rgba(255, 255, 255, 0.14),
+    0 2px 8px rgba(0, 0, 0, 0.38);
+}
+
+/* ── GroupHeading center, xs SearchField, xs FilterToggle ── */
+/* Centered (`align="center"`): the words and their count in the middle of the row (a day group in a list). */
+.ac-grouphead--center {
+  justify-content: center;
+  gap: var(--space-1);
+}
+.ac-grouphead--center .ac-grouphead__title {
+  gap: var(--space-1);
+}
+.ac-grouphead--center .ac-grouphead__count {
+  color: inherit;
+  font-weight: inherit;
+}
+/* xs: the compact field of a list's toolbar (28px), a quiet plate with no line, the accent's ring on focus. */
+.ac-searchfield--xs {
+  --tool-h: var(--control-h-xs);
+  --tool-r: var(--control-r-xs);
+  background: var(--plate);
+  box-shadow: none;
+}
+.ac-searchfield--xs:hover {
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.ac-searchfield--xs:focus-within {
+  background: var(--raised);
+  box-shadow:
+    0 0 0 0.5px var(--line2),
+    0 0 0 3px var(--accent-soft);
+}
+.ac-searchfield--xs .ac-searchfield__icon {
+  left: var(--space-2);
+}
+.ac-searchfield--xs .ac-searchfield__input {
+  padding: 0 var(--space-6);
+  font-size: var(--text-sm);
+}
+/* xs: the compact toggle of a list's toolbar (24px, a pill), a quiet plate; pressed, the accent. */
+.ac-filtertoggle--xs {
+  --tool-h: 24px;
+  --tool-r: var(--radius-full);
+  padding: 0 var(--space-2);
+  background: var(--plate);
+  box-shadow: none;
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+.ac-filtertoggle--xs:hover {
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.ac-filtertoggle--xs[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: none;
+}
+
+/* ── Composer: the local prototype-v2 card — two rows (words across the top, 28px round tools below), accent send ── */
+.ac-composer {
+  --composer-btn: 28px;
+  --composer-icon: 16px;
+  --composer-row: var(--composer-btn);
+  --composer-r: var(--radius-composer);
+  --composer-file-r: calc(var(--composer-r) - var(--space-2));
+  --composer-file-icon-r: calc(var(--composer-file-r) - 6px);
+  --composer-words: calc(var(--space-2) + (var(--composer-btn) - var(--composer-icon)) / 2);
+  border-radius: var(--composer-r);
+  background: var(--raised);
+  box-shadow: var(--e1);
+}
+.ac-composer:focus-within {
+  box-shadow: var(--e1);
+}
+html:not([data-pointer]) :is([data-theme="dark"] .ac-composer):has(textarea:focus-visible) {
+  box-shadow: var(--focus-ring), var(--e1);
+}
+.ac-composer:is([data-disabled], :has(textarea:disabled)) {
+  background: var(--raised);
+  box-shadow: var(--e1);
+}
+.ac-composer__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+}
+.ac-composer__tools {
+  gap: 0;
+}
+.ac-composer__tools .ac-btn--ghost {
+  background: transparent;
+  color: var(--muted);
+}
+.ac-composer__tools .ac-btn--ghost:not([data-on]):is(:hover, [data-state="open"]) {
+  background: var(--plate);
+  color: var(--ink);
+}
+.ac-composer__text {
+  position: relative;
+  display: flex;
+  order: -1;
+  flex: 1 0 100%;
+  flex-direction: column;
+  min-width: 0;
+}
+.ac-composer__text ~ .ac-composer__tools {
+  margin-left: auto;
+}
+.ac-composer textarea {
+  flex: none;
+  min-width: 0;
+  max-height: 240px;
+  min-height: 22px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--msg-text);
+  line-height: var(--composer-line);
+}
+.ac-composer__send {
+  margin-left: auto;
+  flex: none;
+  height: var(--composer-row);
+  min-width: var(--composer-row);
+  padding: 0;
+  border-radius: 50%;
+  border: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font: inherit;
+  font-size: var(--control-fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+  background: transparent;
+  color: var(--accent);
+  box-shadow: none;
+  transition:
+    padding 0.25s var(--spring),
+    transform 0.18s var(--spring);
+}
+.ac-composer__send.ac-btn--icon {
+  width: var(--composer-row);
+}
+.ac-composer__send .ac-icon {
+  width: var(--composer-icon);
+  height: var(--composer-icon);
+}
+/* Nothing to send: the same arrow, quieter; never the generic disabled gray. */
+.ac-composer__send.ac-btn:disabled {
+  background: transparent;
+  color: var(--accent);
+  box-shadow: none;
+  opacity: 0.45;
+}
+.ac-composer__send.ac-btn:hover:not(:disabled) {
+  background: var(--plate);
+  box-shadow: none;
+}
+
+/* ── Sidebar chrome (org header, unread badge) ── */
+
+.sidebar__org-name {
+  font-weight: 600;
+  line-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-base);
+  letter-spacing: 0;
+}
+.sidebar__org-where {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+  font-size: var(--text-fine);
+  line-height: 16px;
+  color: var(--ink-muted);
+}
+.sidebar__unread {
+  /* The kit's counter badge at the sidebar's size (the red unread mark): 17px high, 10.5px figures. */
+  --count-h: 17px;
+  --count-fs: var(--text-2xs);
+  background: var(--red);
+  color: #fff;
+  font-weight: 700;
+  font-variant-numeric: normal;
+}
+.sidebar__unread--quiet {
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+  color: var(--ink);
+}
+/* Workspace header as a menu button; the account row stays at the bottom with the bell. The header's look on the menu
+   that opens over it (Menu `head`) is laid out by the same rules, so its mark and words lie on the header's own. */
+.sidebar__org-button,
+.workspace-menu__face {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-item);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* ── HTML artifact page zoom stage ── */
+/* A page looked at on its own: the stage under its note takes the dialog's height, and the zoom lays the page out in
+   the smaller box it is drawn in (as a browser's own zoom does), so its text stays crisp at every level. */
+.artifact-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.artifact-page__stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.artifact-page__frame {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(100% / var(--artifact-page-zoom, 1));
+  height: calc(100% / var(--artifact-page-zoom, 1));
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  transform: scale(var(--artifact-page-zoom, 1));
+  transform-origin: 0 0;
+}
+
+.artifact-zoom__level {
+  min-width: 52px;
+  justify-content: center;
+}
+
+/* ── Mermaid full-screen pan/zoom canvas & code viewer segments (clickable preview + hint) ── */
+/* A block drawn in place of its code (a ```mermaid diagram), centered: shrunk to fit its box but never below 60% of
+   its own size (`--w`), so its labels stay readable; a wider or taller one scrolls inside the card, as code does. */
+.code-card__preview {
+  appearance: none;
+  display: block;
+  width: 100%;
+  position: relative;
+  margin: 0;
+  padding: 2px 12px 14px;
+  overflow-x: auto;
+  max-height: 420px;
+}
+.code-card__preview--clickable {
+  cursor: zoom-in;
+}
+.code-card__preview-hint {
+  position: sticky;
+  right: 12px;
+  bottom: 8px;
+  float: right;
+  margin-top: -28px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 82%, transparent);
+  color: var(--raised);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  letter-spacing: 0.01em;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(2px);
+  transition:
+    opacity 0.16s ease,
+    transform 0.16s ease;
+}
+.code-card__preview--clickable:hover .code-card__preview-hint,
+.code-card__preview--clickable:focus-visible .code-card__preview-hint {
+  opacity: 1;
+  transform: translateY(0);
+}
+.code-viewer--diagram {
+  max-height: none;
+}
+.code-viewer .ac-dialog__head {
+  border-bottom: 1px solid var(--line);
+}
+.code-viewer__body.ac-dialog__body {
+  flex: 1 1 auto;
+  padding: 12px 0 var(--dialog-pad);
+}
+.code-viewer__body--canvas.ac-dialog__body {
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.code-viewer__seg {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding: 2px;
+  border: 0;
+  min-width: 0;
+  border-radius: 8px;
+  background: var(--surface-sunken);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.code-viewer__seg-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 22px;
+  padding: 0 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease;
+}
+.code-viewer__seg-btn.is-active {
+  background: var(--raised);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+.diagram-canvas {
+  position: relative;
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-height: 320px;
+  overflow: hidden;
+  background-color: var(--surface-sunken);
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--ink) 12%, transparent) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+.diagram-canvas__stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.diagram-canvas__stage--dragging {
+  cursor: grabbing;
+}
+.diagram-canvas__img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+  transform-origin: 0 0;
+  pointer-events: none;
+  user-select: none;
+  transition: opacity 0.12s ease;
+}
+.diagram-canvas__hint {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--raised) 92%, transparent);
+  backdrop-filter: blur(8px);
+  box-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.08),
+    inset 0 0 0 1px var(--line);
+  color: var(--ink-muted);
+  font-size: 11.5px;
+  line-height: 16px;
+  pointer-events: none;
+  user-select: none;
+}
+.diagram-canvas__controls {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--raised) 94%, transparent);
+  backdrop-filter: blur(8px);
+  box-shadow:
+    0 2px 10px rgba(0, 0, 0, 0.1),
+    inset 0 0 0 1px var(--line);
+  user-select: none;
+}
+.diagram-canvas__ctrl {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ink2);
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    background-color 0.12s ease,
+    color 0.12s ease;
+}
+.diagram-canvas__ctrl:hover {
+  background: var(--plate-soft);
+  color: var(--ink);
+}
+.diagram-canvas__ctrl--label {
+  font-size: 11.5px;
+  padding: 0 8px;
+}
+.diagram-canvas__ctrl.is-active {
+  background: color-mix(in srgb, var(--agent) 14%, transparent);
+  color: var(--agent);
+  font-weight: 600;
+}
+.diagram-canvas__pct {
+  min-width: 42px;
+  text-align: center;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  color: var(--ink2);
+}
+.diagram-canvas__sep {
+  width: 1px;
+  height: 14px;
+  margin: 0 2px;
+  background: var(--line);
+}
+@media (max-width: 640px) {
+  .diagram-canvas__hint {
+    display: none;
+  }
+}
+
+/* ── AI account sign-in: Pi provider picker ── */
+.agp-addacct__provider {
+  align-self: flex-start;
+  max-width: 100%;
+  margin: 4px 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
+
+/* ── Sidebar channels: soft-blue "#" tile, white raised card when active, no upstream unread edge pill ── */
+
+/* Channels: uniform soft-blue # tile, crisp dark ink when read, white raised card when active, bold + red count when unread, dimmed only when muted. */
+.sidebar__item[data-kind="channel"] {
+  position: relative;
+}
+.sidebar__item[data-kind="channel"] .sidebar__item-label {
+  color: var(--ink2);
+  font-weight: 450;
+}
+.sidebar__item[data-kind="channel"][data-unread="true"] .sidebar__item-label {
+  color: var(--ink);
+  font-weight: 650;
+}
+.sidebar__item[data-kind="channel"][data-status="active"],
+.sidebar__item[data-kind="channel"][data-status="active"]:hover {
+  background: var(--raised);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 1px 2px rgba(0, 0, 0, 0.04);
+}
+[data-theme="dark"] .sidebar__item[data-kind="channel"][data-status="active"],
+[data-theme="dark"] .sidebar__item[data-kind="channel"][data-status="active"]:hover {
+  box-shadow: 0 0 0 1px var(--line);
+}
+.sidebar__item[data-kind="channel"][data-status="active"] .sidebar__item-label {
+  color: var(--ink);
+  font-weight: 600;
+}
+.sidebar__item[data-kind="channel"][data-muted="true"]:not([data-status="active"]) {
+  opacity: 0.48;
+}
+
+/* The local design shows unread as the red count badge, never also as upstream's black edge pill. */
+.sidebar__item[data-kind="channel"][data-unread="true"]::before {
+  content: none;
+}
+
+/* ── Sidebar list density (prototype v2: 4px over/under an 18px line, 14px icons, 24px faces) ── */
+
+.sidebar:not([data-rail="true"]) :is(.sidebar__group, .sidebar__section-body) {
+  gap: 1px;
+}
+/* Rows: the prototype's own, 4px over and under an 18px line of 13px text; 14px muted icons 4 from the plate's
+   edges, faces 24 with 4 around them. */
+.sidebar:not([data-rail="true"]) .sidebar__item {
+  --item-r: var(--radius-row);
+  min-height: 0;
+  padding: var(--space-1) var(--space-2);
+  gap: var(--space-2);
+  font-size: var(--text-md);
+  line-height: 18px;
+}
+.sidebar:not([data-rail="true"]) .sidebar__item > .ac-icon {
+  width: 14px;
+  height: 14px;
+  margin: 0 var(--space-1);
+  color: var(--muted);
+}
+/*
+ * Faces in the full list: a message's size (`--name-face`), 8 from the plate's edges (48 rows). A name alone centres on
+ * its face; a name over a role is a face line: the name's capitals on the face's top (`.ac-captop`), the role under
+ * it, what ends the row on its middle.
+ */
+.sidebar:not([data-rail="true"]) .sidebar__item > .ac-avatar--sm {
+  width: var(--sidebar-agent-face);
+  height: var(--sidebar-agent-face);
+  font-size: var(--text-xs);
+}
+.sidebar:not([data-rail="true"]) .sidebar__item:has(> .ac-avatar) {
+  padding-block: var(--space-1);
+}
+
+/* A section's head has no plate: hovering it only brightens its name. */
+
+.sidebar__section-head {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  min-height: 0;
+  margin-bottom: 0;
+  padding: var(--space-1);
+}
+.sidebar__section-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--control-r-sm);
+  background: transparent;
+  color: var(--ink-muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sidebar__section-head .sidebar__label {
+  padding: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 18px;
+  letter-spacing: -0.005em;
+  text-transform: none;
+  color: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sidebar:not([data-rail="true"]) .sidebar__block + .sidebar__block {
+  margin-top: var(--space-3);
+}
+.sidebar__grip {
+  height: 26px;
+}
+.sidebar__block[data-section="tools"] > .sidebar__grip {
+  height: 26px;
+}
+
+/* The workspace's name opens its menu: no chevron beside it (the column took the room it had). */
+.sidebar[data-layout="column"] .sidebar__org-button > .ac-icon:last-child {
+  display: none;
+}
+
+.sidebar:not([data-rail="true"]) .sidebar__item.sidebar__item--lines {
+  align-items: flex-start;
+}
+/* Nothing said yet: the name alone, on the face's middle. */
+.sidebar:not([data-rail="true"])
+.sidebar__item.sidebar__item--lines:has(> .sidebar__lines > .sidebar__lines-top:last-child) {
+  align-items: center;
+}
+.sidebar__lines-top:last-child {
+  margin-block: 0;
+}
+.sidebar__lines {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+}
+.sidebar__lines-top,
+.sidebar__lines-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+/* The top line is the name's line height, so `.ac-captop` lifts it until the name's capitals meet the face's top. */
+.sidebar__lines-top {
+  line-height: 18px;
+}
+.sidebar__lines-top > .sidebar__item-label {
+  flex: 0 1 auto;
+  line-height: 18px;
+}
+.sidebar__time {
+  flex: none;
+  margin-left: auto;
+  padding-left: var(--space-1);
+  font-size: var(--text-xs);
+  line-height: 16px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+.sidebar__preview {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--text-fine);
+  line-height: 16px;
+  color: var(--muted);
+}
+.sidebar__lines-sub {
+  padding-right: calc(var(--acts-room, 32px) - 8px);
+}
+
+/* ── The workbench as prototype v2 draws it (flat panes, 64px rail, 48px icon-over-name tiles) ── */
+/* ── The workbench as prototype v2 draws it ────────────────────────────────────────────────────────────────────
+   The Mac's own language: flat panes (no floating sheet around the work), a 64px rail of 48px tiles with the name
+   under the icon, a 300px list of 13px rows on the sidebar's grey. The tokens (packages/ui/src/styles/tokens.css) and
+   the kit's components carry the rest; what follows is layout alone, on the spacing scale. */
+@media (min-width: 761px) {
+  .shell__work {
+    --sheet-top: 0px;
+    padding: 0;
+  }
+  .shell__pages,
+  [data-theme="light"] .shell__pages {
+    border-left: 1px solid var(--line);
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+/* The page's surface is the chat's own; a pane beside it takes the grey one for itself. */
+html .shell__main {
+  --bg: inherit;
+  --surface: inherit;
+  background: var(--bg);
+}
+/* The header: a crisp bottom hairline over the conversation's own surface. */
+html .channel__header {
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 0;
+  background: none;
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+@media (min-width: 761px) {
+  .shell__main--chat > .channel__header:not(.thread-head) {
+    min-height: var(--control-h-lg);
+  }
+}
+.channel__line {
+  column-gap: var(--space-2);
+}
+html .channel__messages {
+  padding: var(--space-1) 0 var(--space-3);
+}
+html .channel__composer {
+  padding: var(--space-2) var(--space-3) var(--space-3);
+}
+/* The list: 300 wide beside the 68px Scheme A tool column (68 + 300), rows on the light cloud grey, open row lifted in white in light mode. */
+html .sidebar {
+  --side-active: var(--side-chosen);
+  --sidebar-agent-face: var(--space-6);
+  --sidebar-agent-gap: var(--space-2);
+}
+:root:not([data-theme="dark"]) .sidebar:not([data-rail="true"]) .sidebar__item[data-status="active"],
+[data-theme="light"] .sidebar:not([data-rail="true"]) .sidebar__item[data-status="active"] {
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.06),
+    inset 0 0 0 1px var(--line);
+}
+.sidebar[data-rail="true"] {
+  --sidebar-agent-face: var(--sidebar-rail-face);
+}
+/* The person's own width (`--sidebar-w`, dragged by SidebarGrip) still wins; else 68 + 300. */
+@media (min-width: 1200px) {
+  .sidebar[data-layout="column"]:not([data-rail="true"]) {
+    flex-basis: var(--sidebar-w, 368px);
+    width: var(--sidebar-w, 368px);
+  }
+}
+html .sidebar__main {
+  gap: var(--space-2);
+  padding: var(--space-2);
+}
+.workspace-sky,
+.sidebar__horizon {
+  display: none;
+}
+html .sidebar__org {
+  min-height: 0;
+}
+html .sidebar__org-line {
+  font-size: var(--text-fine);
+}
+.sidebar:not([data-rail="true"]) .sidebar__scroll {
+  gap: var(--space-1);
+}
+.sidebar:not([data-rail="true"]) .sidebar__item.sidebar__item--lines {
+  height: auto;
+}
+html .sidebar__item-label {
+  font-weight: 500;
+}
+.sidebar__item[data-status="active"] .sidebar__item-label {
+  font-weight: 600;
+}
+.sidebar__lines-sub {
+  font-size: var(--text-fine);
+  line-height: 16px;
+}
 
 /* ── Circular anti-aliased presence badges (e571e2ac39) ── */
 .ac-presence {
@@ -171,30 +1363,287 @@
   user-select: none;
 }
 
-/* ── Minimalist left-rail tool icons (Scheme D) ── */
-.sidebar__tile .ac-icon {
-  stroke-width: 1.45;
+/* ── Left tool column redesign (Scheme A: modern icon + short Chinese label + soft-blue active pill) ── */
+:root {
+  --sidebar-tool-width: 68px;
+}
+
+.sidebar__col {
+  gap: 2px;
+  padding: 10px 6px 10px;
+  background: #f5f6f8;
+}
+
+[data-theme="dark"] .sidebar__col {
+  background: #14171d;
+}
+
+@media (min-width: 761px) {
+  html[data-desktop] .shell .sidebar[data-layout="column"] > .sidebar__col {
+    padding-top: 4px;
+  }
+}
+
+.sidebar__col > .sidebar__col-line {
+  width: 28px;
+  margin: 4px 0;
+}
+
+/* Scoped strictly to .sidebar__col so personal workspace .sidebar__voice-row tiles stay untouched */
+.sidebar__col .sidebar__tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 2px;
+  width: 56px;
+  height: 44px;
+  padding: 6px 2px 4px;
+  border-radius: 10px;
+  background: transparent;
+  color: #5b6472;
+  font-size: var(--text-2xs, 10.5px);
+  font-weight: 500;
+  line-height: 1.15;
+  --control-icon-md: 18px;
+  --tile-mark-x: calc(50% + 10px);
+  --tile-mark-y: 5.5px;
+  --drop-inset: 8px;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+[data-theme="dark"] .sidebar__col .sidebar__tile {
+  color: #94a3b8;
+}
+
+.sidebar__col .sidebar__tile > svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  stroke-width: 1.7;
   transition:
     stroke-width 0.14s ease,
     color 0.14s ease;
 }
-.sidebar__tile[data-status="active"] {
-  background: transparent;
-  color: var(--ink);
+
+.sidebar__col .sidebar__tile-label {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+  letter-spacing: 0.01em;
+  line-height: 1.15;
+}
+
+.sidebar__col .sidebar__tile:hover,
+.sidebar__col .sidebar__tile[data-state="open"] {
+  background: rgba(15, 23, 42, 0.055);
+  color: #111827;
+}
+
+[data-theme="dark"] .sidebar__col .sidebar__tile:hover,
+[data-theme="dark"] .sidebar__col .sidebar__tile[data-state="open"] {
+  background: rgba(255, 255, 255, 0.07);
+  color: #f8fafc;
+}
+
+.sidebar__col .sidebar__tile[data-status="active"] {
+  background: #e6f0ff;
+  color: #1d4ed8;
   font-weight: 600;
+  box-shadow: inset 0 0 0 1px rgba(29, 78, 216, 0.14);
 }
-.sidebar__tile[data-status="active"] .ac-icon {
-  stroke-width: 1.85;
+
+[data-theme="dark"] .sidebar__col .sidebar__tile[data-status="active"] {
+  background: rgba(59, 130, 246, 0.18);
+  color: #60a5fa;
+  box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.22);
 }
-.sidebar__tile[data-status="active"]::before {
-  content: "";
+
+.sidebar__col .sidebar__tile[data-status="active"] > svg {
+  stroke-width: 2;
+}
+
+.sidebar__col .sidebar__tile[data-status="active"]::before {
+  content: none;
+}
+
+/* Top Search chip: compact rounded card button */
+.sidebar__col > .sidebar__tile.sidebar__search-tile {
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  gap: 3px;
+  width: 52px;
+  height: 32px;
+  padding: 0 4px;
+  margin-bottom: 2px;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #4b5563;
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    inset 0 0 0 1px rgba(15, 23, 42, 0.09);
+}
+
+[data-theme="dark"] .sidebar__col > .sidebar__tile.sidebar__search-tile {
+  background: #1f2430;
+  color: #cbd5e1;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+.sidebar__col > .sidebar__tile.sidebar__search-tile > svg {
+  width: 14px;
+  height: 14px;
+}
+
+.sidebar__col > .sidebar__tile.sidebar__search-tile:hover {
+  background: #ffffff;
+  color: #111827;
+  box-shadow:
+    0 1px 3px rgba(15, 23, 42, 0.08),
+    inset 0 0 0 1px rgba(15, 23, 42, 0.16);
+}
+
+[data-theme="dark"] .sidebar__col > .sidebar__tile.sidebar__search-tile:hover {
+  background: #272d3c;
+  color: #f8fafc;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+
+/* Unread count & dot badges: keep exact 16px kit height so -8px offset centers on radial-gradient cutout with zero hover halo */
+.sidebar__col .sidebar__tile > .sidebar__tile-count {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  font-size: var(--text-2xs, 10px);
+  line-height: 1;
+  background: #dc2626;
+  color: #ffffff;
+  box-shadow: none;
+}
+
+.sidebar__col .sidebar__tile > .sidebar__tile-count--quiet {
+  background: #1f2937;
+  color: #ffffff;
+}
+
+[data-theme="dark"] .sidebar__col .sidebar__tile > .sidebar__tile-count--quiet {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+/* Bottom Agora live-status tile: 2-row rhythm with corner count pill & cutout mask only when count is present */
+.sidebar__col .sidebar__tile.sidebar__agora {
+  width: 56px;
+  height: 44px;
+  padding: 6px 2px 4px;
+  gap: 2px;
+}
+
+.sidebar__col .sidebar__tile.sidebar__agora:not(:has(> .agora-btn__count)) > .sidebar__tile-icon {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+.sidebar__col .sidebar__tile.sidebar__agora[data-mark="working"] {
+  background: rgba(16, 185, 129, 0.11);
+  color: #047857;
+}
+
+.sidebar__col .sidebar__tile.sidebar__agora[data-mark="working"]:is(:hover, [data-state="open"]) {
+  background: rgba(16, 185, 129, 0.19);
+  color: #065f46;
+  box-shadow: inset 0 0 0 1px rgba(4, 120, 87, 0.22);
+}
+
+[data-theme="dark"] .sidebar__col .sidebar__tile.sidebar__agora[data-mark="working"] {
+  background: rgba(16, 185, 129, 0.16);
+  color: #34d399;
+}
+
+[data-theme="dark"] .sidebar__col .sidebar__tile.sidebar__agora[data-mark="working"]:is(:hover, [data-state="open"]) {
+  background: rgba(16, 185, 129, 0.25);
+  color: #6ee7b7;
+  box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.28);
+}
+
+.sidebar__col .sidebar__tile.sidebar__agora[data-mark="you"] {
+  background: rgba(245, 158, 11, 0.13);
+  color: #b45309;
+}
+
+.sidebar__col .sidebar__tile.sidebar__agora[data-mark="you"]:is(:hover, [data-state="open"]) {
+  background: rgba(245, 158, 11, 0.22);
+  color: #92400e;
+  box-shadow: inset 0 0 0 1px rgba(180, 83, 9, 0.24);
+}
+
+[data-theme="dark"] .sidebar__col .sidebar__tile.sidebar__agora[data-mark="you"] {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fbbf24;
+}
+
+[data-theme="dark"] .sidebar__col .sidebar__tile.sidebar__agora[data-mark="you"]:is(:hover, [data-state="open"]) {
+  background: rgba(245, 158, 11, 0.27);
+  color: #fcd34d;
+  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.3);
+}
+
+.sidebar__col .sidebar__tile.sidebar__agora > .agora-btn__count {
   position: absolute;
-  left: -6px;
-  top: 8px;
-  bottom: 8px;
-  width: 2.5px;
-  border-radius: 2px;
-  background: var(--ink);
+  top: calc(var(--tile-mark-y) - 8px);
+  left: calc(var(--tile-mark-x) - 8px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--radius-full);
+  background: #047857;
+  color: #ffffff;
+  font-size: var(--text-2xs, 10px);
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: none;
+}
+
+.sidebar__col .sidebar__tile.sidebar__agora[data-mark="you"] > .agora-btn__count {
+  background: #b45309;
+  color: #ffffff;
+}
+
+/* Footer utility tiles (collapse, help, avatar) stay compact */
+.sidebar[data-layout="column"] .sidebar__col .sidebar__collapse,
+.sidebar[data-layout="column"] .sidebar__col .sidebar__tile.sidebar__help {
+  width: 44px;
+  height: 30px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 8px;
+}
+
+.sidebar[data-layout="column"] .sidebar__col .sidebar__tile.sidebar__help > svg,
+.sidebar[data-layout="column"] .sidebar__col .sidebar__collapse > svg {
+  width: 16px;
+  height: 16px;
+}
+
+.sidebar__col .sidebar__tile.sidebar__me-tile {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 10px;
 }
 
 /* ── Collapsed sidebar rail: 32×32 rounded blue channel tile with top-left "#" corner mark ── */
@@ -250,6 +1699,8 @@
   box-sizing: border-box;
   width: 20px;
   height: 20px;
+  /* Prototype v2 spacing: the tile sits where the list's 14px icons do, 4px inside the plate. */
+  margin: 0 var(--space-1);
   padding: 3px;
   border-radius: 6px;
   background: var(--accent-soft);
@@ -488,9 +1939,40 @@
 :root,
 [data-theme="light"] {
   --own-bubble: #dfeeff;
+  /* System accent and status palette (dropped from tokens.css by the 2026-12-30 merge). */
+  --accent: #007aff;
+  --accent-soft: rgba(0, 122, 255, 0.14);
+  --on-accent: #ffffff;
+  --green: #34c759;
+  --orange: #ff9500;
+  --red: #ff3b30;
+  --purple: #af52de;
+  /* Every sidebar row's open state is the white card again (channel rows, DMs and agents alike), as in prototype v2. */
+  --side-chosen: #ffffff;
+  --glass-ctl: rgba(255, 255, 255, 0.72);
+  --glass-float-bg: color-mix(in srgb, var(--raised) 86%, transparent);
+  --glass-float-shadow:
+    0 0 0 0.5px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 8px rgba(15, 23, 42, 0.06),
+    0 1px 2px rgba(15, 23, 42, 0.04);
+  --glass-float-shadow-hover:
+    0 0 0 0.5px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 3px 10px rgba(15, 23, 42, 0.08),
+    0 1px 2px rgba(15, 23, 42, 0.05);
 }
 [data-theme="dark"] {
   --own-bubble: #1c3554;
+  --accent: #3b9bff;
+  --accent-soft: rgba(10, 132, 255, 0.26);
+  --on-accent: #ffffff;
+  --green: #30d158;
+  --orange: #ff9f0a;
+  --red: #ff453a;
+  --purple: #bf5af2;
+  --glass-ctl: rgba(255, 255, 255, 0.13);
+  --glass-float-bg: color-mix(in srgb, var(--raised) 76%, transparent);
+  --glass-float-shadow:
+    0 0 0 0.5px rgba(255, 255, 255, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 8px rgba(0, 0, 0, 0.3);
+  --glass-float-shadow-hover:
+    0 0 0 0.5px rgba(255, 255, 255, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 3px 10px rgba(0, 0, 0, 0.38);
 }
 article[class*="--own"]:not([data-look="bubbles"]) [class*="__text"] {
   color: #0b1f3a;
@@ -579,76 +2061,16 @@ section[data-fast-scroll] > article:not([data-look="bubbles"]):has(.thread-line[
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-:root:root .shell__main--chat.shell__main--chat .channel__header :is(.dm-who, .channel__head-text, .channel__views),
-[data-theme="light"]
-  .shell__main--chat.shell__main--chat
-  .channel__header
-  :is(.dm-who, .channel__head-text, .channel__views),
-:root:root .shell__main--chat.shell__main--chat .channel__search .search-box__field:not(:hover),
-[data-theme="light"] .shell__main--chat.shell__main--chat .channel__search .search-box__field:not(:hover),
-:root:root
-  .shell__main--chat.shell__main--chat
-  .channel__header
-  .channel__acts
-  > :not(:hover, [aria-expanded="true"], [aria-pressed="true"]),
-[data-theme="light"]
-  .shell__main--chat.shell__main--chat
-  .channel__header
-  .channel__acts
-  > :not(:hover, [aria-expanded="true"], [aria-pressed="true"]),
-:root:root .thread-panel.thread-panel .thread-head__tools > :not(:hover, [aria-expanded="true"], [aria-pressed="true"]),
-[data-theme="light"]
-  .thread-panel.thread-panel
-  .thread-head__tools
-  > :not(:hover, [aria-expanded="true"], [aria-pressed="true"]),
-:root:root
-  .thread-panel.thread-panel
-  .thread-head__split-toggle:not(:hover, [aria-expanded="true"], [aria-pressed="true"]),
-[data-theme="light"]
-  .thread-panel.thread-panel
-  .thread-head__split-toggle:not(:hover, [aria-expanded="true"], [aria-pressed="true"]),
-:root:root
-  .topic-workbench.topic-workbench
-  .thread-head__tools
-  > :not(:hover, [aria-expanded="true"], [aria-pressed="true"]),
-[data-theme="light"]
-  .topic-workbench.topic-workbench
-  .thread-head__tools
-  > :not(:hover, [aria-expanded="true"], [aria-pressed="true"]),
-:root:root
-  .consult-pane.consult-pane
-  :is(.consult-pane__who, .consult-pane__collapse:not(:hover), .consult-pane__close > :not(:hover)),
-[data-theme="light"]
-  .consult-pane.consult-pane
-  :is(.consult-pane__who, .consult-pane__collapse:not(:hover), .consult-pane__close > :not(:hover)),
-:root:root .thread-row.thread-row .thread-row__actions,
-[data-theme="light"] .thread-row.thread-row .thread-row__actions {
-  background: #ffffff;
+
+/* ── Message rhythm & code font restores (chat-rhythm / chat-text-size) ── */
+.ac-msg .ac-msg__body > .ac-msg__head + :is(.ac-msg__text, .ac-msg__error-row, .rq-done, .rq-open),
+.ac-msg
+  .ac-msg__body
+  > .ac-msg__head
+  + .ac-tools--away:not([data-open])
+  + :is(.ac-msg__text, .ac-msg__error-row, .rq-done, .rq-open) {
+  margin-top: 0;
 }
-[data-theme="dark"]
-  .shell__main--chat.shell__main--chat
-  .channel__header
-  :is(.dm-who, .channel__head-text, .channel__views),
-[data-theme="dark"] .shell__main--chat.shell__main--chat .channel__search .search-box__field:not(:hover),
-[data-theme="dark"]
-  .shell__main--chat.shell__main--chat
-  .channel__header
-  .channel__acts
-  > :not(:hover, [aria-expanded="true"], [aria-pressed="true"]),
-[data-theme="dark"]
-  .thread-panel.thread-panel
-  .thread-head__tools
-  > :not(:hover, [aria-expanded="true"], [aria-pressed="true"]),
-[data-theme="dark"]
-  .thread-panel.thread-panel
-  .thread-head__split-toggle:not(:hover, [aria-expanded="true"], [aria-pressed="true"]),
-[data-theme="dark"]
-  .topic-workbench.topic-workbench
-  .thread-head__tools
-  > :not(:hover, [aria-expanded="true"], [aria-pressed="true"]),
-[data-theme="dark"]
-  .consult-pane.consult-pane
-  :is(.consult-pane__who, .consult-pane__collapse:not(:hover), .consult-pane__close > :not(:hover)),
-[data-theme="dark"] .thread-row.thread-row .thread-row__actions {
-  background: var(--raised);
+.code-card__code {
+  font-size: 12.5px;
 }

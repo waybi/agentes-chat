@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
@@ -381,6 +382,124 @@ describe("local UI customization guard (do not revert on upstream merge)", () =>
     assertDeclarations(darkText, OWN_BUBBLE_DARK_TEXT_CONTRACT, "own bubble dark text color");
   });
 
+  test("left tool column keeps Scheme A modern labeled tiles, soft-blue active pill, corner Agora badge, and personal-mode isolation", async () => {
+    const css = await readRepoFile("apps/web/src/local-overrides.css");
+    const sidebarTsx = await readRepoFile("apps/web/src/components/Sidebar.tsx");
+    const agoraTsx = await readRepoFile("apps/web/src/components/Agora.tsx");
+
+    // Every `.sidebar__tile` selector in local-overrides.css MUST be scoped under `.sidebar__col` (no personal-mode leakage).
+    const tileSelectorLines = css
+      .split("\n")
+      .filter(
+        (line) => line.includes(".sidebar__tile") && !line.trim().startsWith("/*") && !line.trim().startsWith("*"),
+      );
+    expect(tileSelectorLines.length).toBeGreaterThan(0);
+    for (const line of tileSelectorLines) {
+      expect(line.includes(".sidebar__col"), `unscoped .sidebar__tile selector: ${line}`).toBe(true);
+    }
+
+    expect(css.includes("--sidebar-tool-width: 68px;")).toBe(true);
+
+    const tileBlock = extractBlock(css, ".sidebar__col .sidebar__tile");
+    assertDeclarations(
+      tileBlock,
+      {
+        "flex-direction": "column",
+        width: "56px",
+        height: "44px",
+        "--tile-mark-x": "calc(50% + 10px)",
+        "--tile-mark-y": "5.5px",
+        "--drop-inset": "8px",
+      },
+      "Scheme A scoped tool tile geometry",
+    );
+
+    const activeLight = extractBlock(css, '.sidebar__col .sidebar__tile[data-status="active"]');
+    assertDeclarations(
+      activeLight,
+      {
+        background: "#e6f0ff",
+        color: "#1d4ed8",
+        "font-weight": "600",
+      },
+      "Scheme A active tile light soft-blue pill",
+    );
+
+    const activeDark = extractBlock(css, '[data-theme="dark"] .sidebar__col .sidebar__tile[data-status="active"]');
+    assertDeclarations(
+      activeDark,
+      {
+        background: "rgba(59, 130, 246, 0.18)",
+        color: "#60a5fa",
+      },
+      "Scheme A active tile dark soft-blue pill",
+    );
+
+    const countBadge = extractBlock(css, ".sidebar__col .sidebar__tile > .sidebar__tile-count");
+    assertDeclarations(
+      countBadge,
+      {
+        "min-width": "16px",
+        height: "16px",
+        "line-height": "1",
+        "box-shadow": "none",
+      },
+      "Scheme A 16px halo-free count badge aligned to radial cutout",
+    );
+
+    const agoraCount = extractBlock(css, ".sidebar__col .sidebar__tile.sidebar__agora > .agora-btn__count");
+    assertDeclarations(
+      agoraCount,
+      {
+        position: "absolute",
+        top: "calc(var(--tile-mark-y) - 8px)",
+        left: "calc(var(--tile-mark-x) - 8px)",
+        "min-width": "16px",
+        height: "16px",
+        background: "#047857",
+        "box-shadow": "none",
+      },
+      "Scheme A Agora AA-contrast corner count badge",
+    );
+
+    const agoraYouCount = extractBlock(
+      css,
+      '.sidebar__col .sidebar__tile.sidebar__agora[data-mark="you"] > .agora-btn__count',
+    );
+    assertDeclarations(agoraYouCount, { background: "#b45309", color: "#ffffff" }, "Scheme A Agora waiting AA badge");
+
+    // Desktop top spacing override keeps Search chip breathing below macOS titlebar.
+    expect(css.includes('html[data-desktop] .shell .sidebar[data-layout="column"] > .sidebar__col')).toBe(true);
+
+    // Chinese short labels cover every tool + fixed column item & preserve full-name tooltips on Home / AppStore / More.
+    for (const key of [
+      "search",
+      "home",
+      "approvals",
+      "threads",
+      "issues",
+      "wiki",
+      "drive",
+      "routines",
+      "calendar",
+      "team",
+      "skills",
+      "dashboards",
+      "taskManager",
+      "sourcing",
+      "code",
+      "appStore",
+      "more",
+    ]) {
+      expect(sidebarTsx.includes(`${key}: "`), `missing ZH_COLUMN_SHORT_LABELS entry for ${key}`).toBe(true);
+    }
+    expect(sidebarTsx.includes('title={t("shell.home")}')).toBe(true);
+    expect(sidebarTsx.includes('title={t("shell.appStore")}')).toBe(true);
+    expect(sidebarTsx.includes('title={t("shell.more")}')).toBe(true);
+    expect(agoraTsx.includes('className="sidebar__tile-icon"')).toBe(true);
+    expect(agoraTsx.includes('i18n.language.toLowerCase().startsWith("zh") ? "运行" : t("agora.label")')).toBe(true);
+  });
+
   test("120Hz zero-jank scroll pipeline cuts scroll-column style queries, removes blur/data-scrolling, and keeps Cmd+F-safe culling", async () => {
     const css = await readRepoFile("apps/web/src/local-overrides.css");
     const channelPage = await readRepoFile("apps/web/src/pages/ChannelPage.tsx");
@@ -461,5 +580,151 @@ describe("local UI customization guard (do not revert on upstream merge)", () =>
     expect(codeBlockTsx.includes("splitFirstLines(")).toBe(true);
     expect(agentAvatarTsx.includes('state={working ? "thinking" : (state ?? "idle")}')).toBe(true);
     expect(mainTsx.includes("saveAfterMs: 60_000, maxChats: 8")).toBe(true);
+  });
+
+  test("every var(--x) without a fallback in app/kit CSS resolves (dangling local tokens were the merge bug)", () => {
+    const walk = (dir: string, ext: string): string[] => {
+      const out: string[] = [];
+      for (const entry of readdirSync(resolve(REPO_ROOT, dir), { withFileTypes: true })) {
+        const rel = `${dir}/${entry.name}`;
+        if (rel.includes("src-tauri/native/web")) continue;
+        if (entry.isDirectory()) out.push(...walk(rel, ext));
+        else if (entry.name.endsWith(ext)) out.push(rel);
+      }
+      return out;
+    };
+    const stripComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
+    // Each surface is checked against the variables its own stylesheets define (plus any TS/TSX sets inline), so a
+    // desktop-only token cannot hide a dangling web variable. Upstream's pre-existing dead file (`background-work.css`
+    // is imported by nothing) defines nothing for the live UI.
+    const deadFiles = new Set(["apps/web/src/components/background-work.css"]);
+    const sharedCss = walk("packages/ui/src", ".css");
+    const webCss = [...walk("apps/web/src", ".css"), ...sharedCss];
+    const desktopCss = [...walk("apps/desktop/src", ".css"), ...sharedCss, ...webCss];
+    // Web sheets may not lean on a desktop-only token; the desktop shell may (it embeds the web app and kit).
+    const groups = [
+      { check: webCss, defineFrom: webCss },
+      { check: [...walk("apps/desktop/src", ".css"), ...sharedCss], defineFrom: desktopCss },
+    ];
+    const sheetsByPath = new Map(
+      [...new Set([...webCss, ...desktopCss])].map(
+        (path) => [path, readFileSync(resolve(REPO_ROOT, path), "utf8")] as const,
+      ),
+    );
+    // Variables a TS/TSX file sets inline (style objects, setProperty); Radix sets its own --radix-*.
+    const inlineDefined = new Set<string>();
+    for (const path of [
+      ...walk("apps/web/src", ".ts"),
+      ...walk("apps/web/src", ".tsx"),
+      ...walk("packages/ui/src", ".ts"),
+      ...walk("packages/ui/src", ".tsx"),
+      ...walk("apps/desktop/src", ".ts"),
+      ...walk("apps/desktop/src", ".tsx"),
+    ]) {
+      const code = readFileSync(resolve(REPO_ROOT, path), "utf8");
+      for (const m of code.matchAll(/["'](--[A-Za-z0-9_-]+)["']/g)) inlineDefined.add(m[1] ?? "");
+    }
+    // Upstream's pre-existing dead rules: `.cal-chip*` is no longer rendered by WeekView, `background-work.css`
+    // is imported by nothing. Neither is part of the live UI.
+    const dead: Record<string, string[]> = {
+      "--cols": ["apps/web/src/pages/calendar.css"],
+      "--col": ["apps/web/src/pages/calendar.css"],
+      "--cal-light": ["apps/web/src/pages/calendar.css"],
+      "--msg-ask-w": ["apps/web/src/components/background-work.css"],
+      "--msg-ask-bubble-w": ["apps/web/src/components/background-work.css"],
+    };
+    const dangling: string[] = [];
+    for (const { check, defineFrom } of groups) {
+      const defined = new Set<string>(inlineDefined);
+      for (const path of defineFrom) {
+        if (deadFiles.has(path)) continue;
+        const css = stripComments(sheetsByPath.get(path) ?? "");
+        for (const m of css.matchAll(/(--[A-Za-z0-9_-]+)\s*:/g)) defined.add(m[1] ?? "");
+      }
+      for (const path of check) {
+        const text = stripComments(sheetsByPath.get(path) ?? "");
+        for (const m of text.matchAll(/var\(\s*(--[A-Za-z0-9_-]+)\s*\)/g)) {
+          const name = m[1] ?? "";
+          if (defined.has(name) || name.startsWith("--radix-") || name.startsWith("--col-")) continue;
+          if (dead[name]?.includes(path)) continue;
+          dangling.push(`${path}: ${name}`);
+        }
+      }
+    }
+    expect([...new Set(dangling)]).toEqual([]);
+  });
+
+  test("local-overrides.css restores the merge-dropped tokens, kit variants, canvas stage and sidebar styles", async () => {
+    const css = await readRepoFile("apps/web/src/local-overrides.css");
+    for (const token of [
+      "--accent: #007aff;",
+      "--accent-soft: rgba(0, 122, 255, 0.14);",
+      "--glass-ctl:",
+      "--glass-float-bg:",
+      "--glass-float-shadow:",
+      "--glass-float-shadow-hover:",
+      "--radius-row: 8px;",
+      "--radius-composer: 16px;",
+      "--control-h-xs: 28px;",
+      "--name-face: 36px;",
+      "--msg-head-text: calc(var(--msg-text) - 1px);",
+    ]) {
+      expect(css, `missing local token ${token}`).toContain(token);
+    }
+    for (const selector of [
+      ".ac-btn--tool",
+      '.ac-btn--tool[aria-pressed="true"]',
+      ".ac-btn--glass",
+      ".ac-toolgroup > .ac-btn.ac-btn--icon",
+      ".ac-btn--xs",
+      ".ac-btn--xs.ac-btn--icon",
+      ".ac-seg--xs",
+      ".ac-seg--glass",
+      ".ac-searchfield--xs",
+      ".ac-filtertoggle--xs",
+      ".ac-chip--accent",
+      ".ac-chip--purple",
+      ".ac-chip--orange",
+      ".ac-chip--green",
+      ".ac-chip--quiet",
+      ".ac-chip--outline",
+      ".ac-grouphead--center",
+      ".ac-row--clamp > .ac-row__text > .ac-row__title",
+      ".ac-row__foot",
+      ".ac-details--full",
+      ".ac-composer",
+      ".ac-composer__send",
+      ".ac-composer__text",
+      ".diagram-canvas",
+      ".diagram-canvas__stage",
+      ".diagram-canvas__img",
+      ".diagram-canvas__controls",
+      ".code-viewer--diagram",
+      ".code-viewer__body--canvas.ac-dialog__body",
+      ".code-viewer__seg",
+      ".code-card__preview--clickable",
+      ".code-card__preview-hint",
+      ".artifact-page__frame",
+      ".artifact-zoom__level",
+      ".sidebar__tile-label",
+      ".agp-addacct__provider",
+    ]) {
+      expect(css.includes(selector), `missing restored rule ${selector}`).toBe(true);
+    }
+    assertDeclarations(extractBlock(css, ".diagram-canvas__stage"), { "touch-action": "none" }, "diagram drag stage");
+    assertDeclarations(extractBlock(css, ".diagram-canvas__img"), { "transform-origin": "0 0" }, "diagram pan image");
+    assertDeclarations(
+      extractBlock(css, ".artifact-page__frame"),
+      { "transform-origin": "0 0" },
+      "html page zoom frame",
+    );
+    expect(extractBlock(css, ".ac-btn--tool"), "tool button keeps its round transparent base").toContain(
+      "border-radius: var(--radius-full)",
+    );
+    expect(css, "own bubble tokens remain in the single local light/dark token blocks").toContain(
+      "--own-bubble: #dfeeff;",
+    );
+    const sourcing = await readRepoFile("apps/web/src/pages/sourcing/sourcing.css");
+    expect(sourcing.includes("var(--border)")).toBe(false);
   });
 });

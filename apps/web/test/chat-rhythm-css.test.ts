@@ -208,7 +208,7 @@ const px = (value: string | undefined): number => {
 test("a failed reply's reason sits under the name like the text it stands for, its buttons hung on its first line", () => {
   // Under the name: the 2px a message's text gets, never the gap between parts plus a push to centre the buttons. On
   // the text's own size and reading line, so its words stand where the text's would at every text size and look.
-  const reason = ".ac-msg__error-row > .ac-msg__error";
+  const reason = ".ac-msg__error-row > .ac-msg__error-line > .ac-msg__error";
   expect(px(last(reason, "margin"))).toBe(0);
   expect(last(reason, "font-size")).toBe("var(--msg-text)");
   expect(last(reason, "line-height")).toBe("var(--msg-line)");
@@ -225,12 +225,11 @@ test("a failed reply's reason sits under the name like the text it stands for, i
   expect(small + 2 * hung).toBe(line);
   expect(hung + small / 2).toBe(line / 2);
   expect(at(touch, ".ac-msg__error-row > .ac-btn--icon")).toBeUndefined();
-  // Its fix (a key, a model) on a line of its own under the reason: beside it, a long reason went a word per line.
-  const fix = ".ac-msg__error-row > .ac-btn:not(.ac-btn--icon)";
-  const bare = (value: string | undefined) => value?.replace(/\s/g, "");
-  // In the reason's column only: spanning the ×'s too, its width went to that column and squeezed the reason.
-  expect(bare(last(fix, "grid-area"))).toBe("2/1");
-  expect(bare(last(".ac-msg__error-row", "grid-template-columns"))).toBe("minmax(0,max-content)max-content");
+  // Its fix (a key, a model) stands in the reason's own line as an action link, past the alert icon and its gap.
+  // The minifier folds the calc: the alert icon's 16px plus its 6px gap.
+  expect(last(".ac-msg__error-line.ac-actline > :not(:first-child)", "margin-inline-start")).toBe("22px");
+  const link = last(".ac-msg__error-line > .ac-link--action", "font-size");
+  expect(link).toBe("var(--msg-text)");
 });
 
 test("in Compacta a pill's time stays one line in the clock's column, however long", () => {

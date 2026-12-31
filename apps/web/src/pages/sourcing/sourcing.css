@@ -80,7 +80,7 @@
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   border-radius: 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   background: var(--raised);
   box-shadow:
     0 1px 2px rgba(15, 23, 42, 0.03),
@@ -97,7 +97,7 @@
   margin: 0;
   padding: 15px 18px 14px;
   border: 0;
-  border-right: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+  border-right: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
   background: transparent;
   text-align: left;
   cursor: pointer;
@@ -176,7 +176,7 @@ html:not([data-pointer]) .sourcing-kpi-cell:focus-visible {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .sourcing-kpi-cell {
-    border-bottom: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+    border-bottom: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
   }
   .sourcing-kpi-cell:nth-child(2n) {
     border-right: 0;
@@ -203,7 +203,7 @@ html:not([data-pointer]) .sourcing-kpi-cell:focus-visible {
   min-width: 0;
   padding: 3px;
   border-radius: 10px;
-  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
   background: var(--sunken);
 }
 
@@ -255,7 +255,7 @@ html:not([data-pointer]) .sourcing-kpi-cell:focus-visible {
 /* ── Main Table Surface ────────────────────────────────────────────────── */
 .sourcing-surface {
   border-radius: 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   background: var(--raised);
   box-shadow:
     0 1px 2px rgba(15, 23, 42, 0.03),
@@ -283,7 +283,7 @@ html:not([data-pointer]) .sourcing-kpi-cell:focus-visible {
 
 .sourcing-table thead th {
   padding: 10px 14px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--line);
   background: color-mix(in srgb, var(--sunken) 65%, var(--raised));
   color: var(--muted);
   font-size: 11.5px;
@@ -299,7 +299,7 @@ html:not([data-pointer]) .sourcing-kpi-cell:focus-visible {
 
 .sourcing-table tbody td {
   padding: 12px 14px;
-  border-bottom: 1px solid color-mix(in srgb, var(--border) 62%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 62%, transparent);
   vertical-align: middle;
 }
 
@@ -355,7 +355,7 @@ html:not([data-pointer]) .sourcing-kpi-cell:focus-visible {
   width: 15px;
   height: 15px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--border) 90%, transparent);
+  background: color-mix(in srgb, var(--line) 90%, transparent);
   color: var(--ink2);
   font-size: 10px;
   font-weight: 700;
@@ -411,7 +411,7 @@ html:not([data-pointer]) .sourcing-kpi-cell:focus-visible {
   width: 48px;
   height: 48px;
   border-radius: 10px;
-  border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
+  border: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
   background: var(--sunken);
   object-fit: cover;
 }
@@ -578,7 +578,7 @@ html:not([data-pointer]) .sourcing-kpi-cell:focus-visible {
   width: 48px;
   height: 4px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--border) 85%, transparent);
+  background: color-mix(in srgb, var(--line) 85%, transparent);
   overflow: hidden;
 }
 
@@ -662,7 +662,7 @@ html:not([data-pointer]) .sourcing-kpi-cell:focus-visible {
   gap: 6px;
   padding: 4px 10px;
   border-radius: 999px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   background: var(--raised);
   color: var(--ink2);
   font: inherit;
@@ -677,7 +677,7 @@ html:not([data-pointer]) .sourcing-kpi-cell:focus-visible {
 }
 
 .sourcing-tier-pill:hover {
-  border-color: color-mix(in srgb, var(--ink) 26%, var(--border));
+  border-color: color-mix(in srgb, var(--ink) 26%, var(--line));
   background: var(--sunken);
 }
 
@@ -709,7 +709,7 @@ html:not([data-pointer]) .sourcing-kpi-cell:focus-visible {
   width: 148px;
   padding: 4px;
   border-radius: 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   background: var(--raised);
   box-shadow:
     0 12px 30px rgba(15, 23, 42, 0.14),
@@ -772,7 +772,7 @@ html:not([data-pointer]) .sourcing-kpi-cell:focus-visible {
 
 .sourcing-row:hover .sourcing-detail-btn,
 .sourcing-detail-btn:hover {
-  border-color: var(--border);
+  border-color: var(--line);
   background: var(--raised);
   color: var(--ink);
 }
@@ -789,7 +789,7 @@ html:not([data-pointer]) .sourcing-kpi-cell:focus-visible {
 
 .sourcing-table-footer {
   padding: 10px 14px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--line);
   background: color-mix(in srgb, var(--sunken) 45%, var(--raised));
 }
 
@@ -906,7 +906,7 @@ html:not([data-pointer]) .sourcing-kpi-cell:focus-visible {
   flex-direction: column;
   gap: 12px;
   padding: 16px 20px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--line);
   background: var(--raised);
 }
 
@@ -952,7 +952,7 @@ html:not([data-pointer]) .sourcing-kpi-cell:focus-visible {
 .sourcing-sku-copy {
   margin: 0;
   padding: 2px 7px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--sunken);
   color: var(--ink2);
@@ -1003,7 +1003,7 @@ html:not([data-pointer]) .sourcing-kpi-cell:focus-visible {
   gap: 10px;
   padding: 14px 16px;
   border-radius: 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   background: var(--raised);
 }
 
@@ -1033,7 +1033,7 @@ html:not([data-pointer]) .sourcing-kpi-cell:focus-visible {
   flex-direction: column;
   gap: 8px;
   padding-top: 6px;
-  border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--line) 65%, transparent);
 }
 
 /* ── Profit Sandbox Card + Stacked Cost-Breakdown Bar ──────────────────── */
@@ -1043,7 +1043,7 @@ html:not([data-pointer]) .sourcing-kpi-cell:focus-visible {
   gap: 12px;
   padding: 16px;
   border-radius: 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   background: var(--raised);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
 }
@@ -1247,13 +1247,13 @@ html:not([data-pointer]) .sourcing-kpi-cell:focus-visible {
   gap: 12px;
   padding: 12px 14px;
   border-radius: 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   background: var(--raised);
   transition: border-color 110ms ease;
 }
 
 .sourcing-sup-card:hover {
-  border-color: color-mix(in srgb, var(--ink) 20%, var(--border));
+  border-color: color-mix(in srgb, var(--ink) 20%, var(--line));
 }
 
 .sourcing-sup-card__main {
@@ -1496,7 +1496,7 @@ html:not([data-pointer]) .sourcing-kpi-cell:focus-visible {
   aspect-ratio: 1 / 1;
   overflow: hidden;
   border-radius: 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   background: var(--sunken);
 }
 
@@ -1575,7 +1575,7 @@ html:not([data-pointer]) .sourcing-kpi-cell:focus-visible {
 
 .sourcing-supplier {
   border-radius: 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   background: var(--raised);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.02);
 }
@@ -1712,7 +1712,7 @@ html:not([data-pointer]) .sourcing-kpi-cell:focus-visible {
   gap: var(--space-3);
   padding: 10px 14px;
   border-radius: 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   background: var(--raised);
 }
 
@@ -1745,7 +1745,7 @@ html:not([data-pointer]) .sourcing-kpi-cell:focus-visible {
   gap: var(--space-2);
   padding: 10px 14px;
   border-radius: 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   background: var(--raised);
   color: var(--ink2);
   font-size: 12px;

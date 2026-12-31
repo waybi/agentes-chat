@@ -239,7 +239,10 @@ describe("the composer's +", () => {
 });
 
 describe("the composer's shape", () => {
-  const css = () => Bun.file(new URL("../src/styles/components.css", import.meta.url).pathname).text();
+  // The web app restores its local composer (two rows, 28px circles) in the unlayered local-overrides layer.
+  const css = async () =>
+    (await Bun.file(new URL("../src/styles/components.css", import.meta.url).pathname).text()) +
+    (await Bun.file(new URL("../../../apps/web/src/local-overrides.css", import.meta.url).pathname).text());
   /** The body of the last rule whose selector is exactly `selector` (the kit's own, after the bundle's base). */
   const rule = (sheet: string, selector: string) => {
     const at = sheet.lastIndexOf(`\n${selector} {`);

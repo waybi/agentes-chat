@@ -242,6 +242,33 @@ export const unshownRow = () => <UnshownRow />;
  * On the icon rail every channel would be the same "#": its initials instead ("eng-backend" → "Eb",
  * "general" → "Ge"), so the rail still reads which is which.
  */
+const ZH_COLUMN_SHORT_LABELS: Record<string, string> = {
+  search: "搜索",
+  home: "首页",
+  approvals: "审批",
+  threads: "话题",
+  issues: "任务",
+  wiki: "Wiki",
+  drive: "云盘",
+  routines: "例行",
+  calendar: "日历",
+  team: "团队",
+  skills: "技能",
+  dashboards: "仪表盘",
+  taskManager: "进度",
+  sourcing: "选品",
+  code: "代码",
+  appStore: "应用",
+  more: "更多",
+};
+
+function columnTileLabel(language: string, key: string, fallback: string): string {
+  if (language.toLowerCase().startsWith("zh")) {
+    return ZH_COLUMN_SHORT_LABELS[key] ?? fallback;
+  }
+  return fallback;
+}
+
 export function channelInitials(name: string) {
   const words = name
     .split(/[-_.\s]+/)
@@ -435,6 +462,9 @@ export const Sidebar = memo(function Sidebar() {
         data-mark={mark?.kind}
       >
         <Icon name={SIDEBAR_TOOLS[id].icon} className="sidebar__tile-icon" />
+        <span className="sidebar__tile-label" aria-hidden="true">
+          {columnTileLabel(i18n.language, id, name)}
+        </span>
         {mark &&
           (mark.kind === "dot" ? (
             <span className="sidebar__tile-dot" aria-hidden="true" />
@@ -1176,17 +1206,29 @@ export const Sidebar = memo(function Sidebar() {
           >
             <button
               type="button"
-              className="sidebar__tile"
+              className="sidebar__tile sidebar__search-tile"
               aria-label={t("palette.jump")}
               aria-keyshortcuts="Control+K Meta+K"
               title={`${t("palette.jump")} (${modKey()} K)`}
               onClick={openPalette}
             >
               <Icon name="search" />
+              <span className="sidebar__tile-label" aria-hidden="true">
+                {columnTileLabel(i18n.language, "search", t("palette.jump"))}
+              </span>
             </button>
             <hr className="sidebar__col-line" />
-            <Link to="/org/$orgId/home" params={{ orgId }} className="sidebar__tile" aria-label={t("shell.home")}>
+            <Link
+              to="/org/$orgId/home"
+              params={{ orgId }}
+              className="sidebar__tile"
+              aria-label={t("shell.home")}
+              title={t("shell.home")}
+            >
               <Icon name="home" />
+              <span className="sidebar__tile-label" aria-hidden="true">
+                {columnTileLabel(i18n.language, "home", t("shell.home"))}
+              </span>
             </Link>
             <ToolList items={listed} row={toolTile} />
             <AppStoreTile />
@@ -1228,10 +1270,13 @@ function AppStoreRow() {
  * tools in sight, where no choice of tools moves it; its name in the tip, as every tile's.
  */
 function AppStoreTile() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   return (
-    <AppStoreLink className="sidebar__tile sidebar__store" aria-label={t("shell.appStore")}>
+    <AppStoreLink className="sidebar__tile sidebar__store" aria-label={t("shell.appStore")} title={t("shell.appStore")}>
       <Icon name="apps" />
+      <span className="sidebar__tile-label" aria-hidden="true">
+        {columnTileLabel(i18n.language, "appStore", t("shell.appStore"))}
+      </span>
     </AppStoreLink>
   );
 }
@@ -2025,7 +2070,7 @@ function MoreTools({
   /** A tile of a team's tool column (ADR 0260). */
   tile?: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -2040,8 +2085,17 @@ function MoreTools({
         className="sidebar__more-menu"
         trigger={
           tile ? (
-            <button ref={trigger} type="button" className="sidebar__tile sidebar__more" aria-label={t("shell.more")}>
+            <button
+              ref={trigger}
+              type="button"
+              className="sidebar__tile sidebar__more"
+              aria-label={t("shell.more")}
+              title={t("shell.more")}
+            >
               <Icon name="more" />
+              <span className="sidebar__tile-label" aria-hidden="true">
+                {columnTileLabel(i18n.language, "more", t("shell.more"))}
+              </span>
             </button>
           ) : (
             <button ref={trigger} type="button" className="sidebar__item sidebar__more">

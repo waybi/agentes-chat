@@ -144,14 +144,14 @@ export function AgoraButton({
               title={named || tip}
             >
               {/* Keyed by the count: a new count draws the line once (agora.css). */}
-              <Icon key={glyph.working} name="activity" />
+              <Icon key={glyph.working} name="activity" className="sidebar__tile-icon" />
               {glyph.working > 0 && (
                 <span className="agora-btn__count" aria-hidden="true">
                   {glyph.working > 99 ? "99+" : glyph.working}
                 </span>
               )}
               <span className="sidebar__tile-label" aria-hidden="true">
-                {t("agora.label")}
+                {i18n.language.toLowerCase().startsWith("zh") ? "运行" : t("agora.label")}
               </span>
             </button>
           ) : (

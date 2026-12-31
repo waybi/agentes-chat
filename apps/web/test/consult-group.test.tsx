@@ -173,7 +173,13 @@ const asked = () =>
 const row = () => document.querySelector(".talk-line") as HTMLElement | null;
 const rowButton = () => row()?.querySelector("button") as HTMLElement;
 const typingBar = () => document.querySelector(".ac-typing") as HTMLElement;
-const bar = () => typingBar().querySelector(".ac-typing__text")?.textContent ?? "";
+/** Text without the inline agent faces: their monogram letter is decoration, the name beside it is the words. */
+const plain = (el: Element | null | undefined) => {
+  const copy = el?.cloneNode(true) as Element | undefined;
+  for (const face of copy?.querySelectorAll(".ac-avatar") ?? []) face.remove();
+  return copy?.textContent ?? "";
+};
+const bar = () => plain(typingBar().querySelector(".ac-typing__text"));
 const push = (socket: { push: (f: unknown) => void }, event: Record<string, unknown>) =>
   act(async () =>
     socket.push({ type: "event", channelId: ENG_ID, event: { channelId: ENG_ID, threadId: null, ...event } }),
@@ -268,13 +274,13 @@ describe("the talk line before the reply that asked (ConsultPairRow)", () => {
     await act(async () => fireEvent.click(lines[0]?.querySelector("button") as HTMLElement));
     await settle(3);
     // It opens on the newest, named as one exchange is, with each exchange one tap away.
-    expect(panel()?.querySelector(".consult-title")?.textContent).toBe("AdaAtlas");
+    expect(plain(panel()?.querySelector(".consult-title"))).toBe("AdaAtlas");
     expect(panel()?.textContent).toContain("E o câmbio?");
     expect(panel()?.textContent).not.toContain("Subiu 6 pb.");
     // The header says where, never a count or a time.
     expect(meta()).not.toContain("mensage");
     const choices = within(panel() as HTMLElement).getAllByRole("radio");
-    expect(choices.map((c) => c.textContent)).toEqual([
+    expect(choices.map((c) => plain(c))).toEqual([
       `Pergunta ${clockAt("pt-BR", q1.createdAt)}respondeu`,
       `Pergunta ${clockAt("pt-BR", q2.createdAt)}trabalhando`,
     ]);
@@ -315,7 +321,7 @@ describe("the talk line before the reply that asked (ConsultPairRow)", () => {
     await act(async () => fireEvent.click(lines[0]?.querySelector(".talk-line__open") as HTMLElement));
     await settle(3);
     const choices = within(panel() as HTMLElement).getAllByRole("radio");
-    expect(choices.map((c) => c.textContent)).toEqual([
+    expect(choices.map((c) => plain(c))).toEqual([
       `Pergunta ${clockAt("pt-BR", q1.createdAt)}respondeu`,
       `Tarefa ${clockAt("pt-BR", q2.createdAt)}trabalhando`,
     ]);
@@ -400,9 +406,9 @@ describe("the talk line before the reply that asked (ConsultPairRow)", () => {
     await settle(3);
     const side = panel() as HTMLElement;
     // The dialog names the asker and the agents asked, and both agents are in it.
-    expect(side.querySelector(".consult-title")?.textContent).toBe("AdaAtlas e mais 1");
+    expect(plain(side.querySelector(".consult-title"))).toBe("AdaAtlas e mais 1");
     const choices = within(side).getAllByRole("radio");
-    expect(choices.map((c) => c.textContent)).toEqual(["Atlasrespondeu", "Iristrabalhando"]);
+    expect(choices.map((c) => plain(c))).toEqual(["Atlasrespondeu", "Iristrabalhando"]);
     // It opens on the one still out, as the row's click says.
     expect(choices[1]?.getAttribute("aria-checked")).toBe("true");
     expect(panelLabel()).toBe("Conversa entre Ada e Iris");
@@ -458,8 +464,8 @@ describe("the talk line before the reply that asked (ConsultPairRow)", () => {
     await settle(3);
     const side = panel() as HTMLElement;
     // The request is the first message: no line over the conversation says it again.
-    expect(side.textContent).not.toContain("fez um pedido");
-    expect(side.textContent).toContain("O Atlas passou uma parte adiante e espera o retorno");
+    expect(plain(side)).not.toContain("fez um pedido");
+    expect(plain(side)).toContain("O Atlas passou uma parte adiante e espera o retorno");
   });
 
   test("some never answered: '1 de 2 responderam' in red", async () => {
@@ -524,9 +530,9 @@ describe("the talk line before the reply that asked (ConsultPairRow)", () => {
     await act(async () => fireEvent.click(rowButton()));
     await settle(3);
     const side = panel() as HTMLElement;
-    expect(side.textContent).toContain("O Atlas terminou sem responder");
-    expect(side.textContent).not.toContain("não conseguiu terminar");
-    expect(side.textContent).not.toContain("recebeu");
+    expect(plain(side)).toContain("O Atlas terminou sem responder");
+    expect(plain(side)).not.toContain("não conseguiu terminar");
+    expect(plain(side)).not.toContain("recebeu");
   });
 
   test("an answer kept with the agents: no word on the row, and the dialog says it came", async () => {
@@ -677,7 +683,7 @@ describe("the talk line before the reply that asked (ConsultPairRow)", () => {
     const card = screen()
       .getAllByRole("article")
       .find((a) => a.textContent?.includes("fonte paga")) as HTMLElement;
-    expect(card.textContent).toContain("a pedido da Ada");
+    expect(plain(card)).toContain("a pedido da Ada");
     await act(async () => fireEvent.click(within(card).getByRole("button", { name: "Ver conversa" })));
     await settle(3);
     expect(panelLabel()).toBe("Conversa entre Ada e Atlas");
@@ -707,8 +713,8 @@ describe("the talk line before the reply that asked (ConsultPairRow)", () => {
     });
     await open(state, channelId === ENG_ID ? undefined : `dm/agent/${ADA_ID}`);
     const row = document.querySelector('[data-message-id="msg-atlas-file"]') as HTMLElement;
-    expect(row.textContent).toContain("a pedido da Ada");
-    expect(row.textContent?.includes("a curva está no arquivo")).toBe(words);
+    expect(plain(row)).toContain("a pedido da Ada");
+    expect(plain(row).includes("a curva está no arquivo")).toBe(words);
   });
 
   test("the consulted agent's words passed on by the agent that asked: no quote, the talk line before the reply opens them", async () => {

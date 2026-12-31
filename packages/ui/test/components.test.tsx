@@ -685,7 +685,9 @@ describe("Message", () => {
     expect(gutter?.getAttribute("aria-hidden")).toBe("true");
     expect(gutter?.textContent).toBe("");
     // CSS: top-aligned row, and the avatar column and the gutter have the same fixed width.
-    const css = await Bun.file(new URL("../src/styles/components.css", import.meta.url).pathname).text();
+    const css =
+      (await Bun.file(new URL("../src/styles/components.css", import.meta.url).pathname).text()) +
+      (await Bun.file(new URL("../../../apps/web/src/local-overrides.css", import.meta.url).pathname).text());
     const rule = (selector: string) => css.split(`${selector} {`)[1]?.split("}")[0] ?? "";
     expect(rule(".ac-msg")).toContain("align-items: flex-start");
     // One face size beside a name, in a message as in the sidebar's rows and a MediaRow: `--name-face`, 36.

@@ -198,6 +198,8 @@ export function saidIn(el: Element | null | undefined) {
 /** A talk line's words ("Ada ⇄ Atlas"), its arrows icon read as "⇄". */
 export function talkWords(line: Element | null | undefined) {
   const text = line?.querySelector(".ac-eventpill__text")?.cloneNode(true) as HTMLElement | undefined;
+  // Inline agent faces before a name (upstream #4055) carry the monogram letter in text; the spoken words are the names.
+  for (const face of text?.querySelectorAll(".ac-avatar") ?? []) face.remove();
   for (const arrows of text?.querySelectorAll(".talk-line__arrows") ?? []) arrows.replaceWith(" ⇄ ");
   return text?.textContent;
 }

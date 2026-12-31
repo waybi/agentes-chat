@@ -20,7 +20,7 @@
   cursor: pointer;
 }
 .who-sees__person:hover {
-  background: var(--hover);
+  background: var(--plate-soft);
 }
 .who-sees__name {
   min-width: 0;

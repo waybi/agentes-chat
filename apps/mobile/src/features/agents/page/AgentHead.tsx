@@ -1,8 +1,7 @@
 import { type Agent, useAgentDetail } from "@agenteschat/client";
 import { canTalk, planKeepsOut, writesDm } from "@agenteschat/client/lib/audience";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
-import { isOutOfOffice } from "@agenteschat/client/lib/presence";
-import { memo, type ReactNode, useEffect, useRef, useState } from "react";
+import { memo, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, {
@@ -12,11 +11,10 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
+import { AgentMonogram } from "@/agent/AgentMonogram";
 import { hydrateSavedChat } from "@/lib/snapshot";
 import {
-  AgentAvatar,
   type AgentLookInput,
-  type AgentMode,
   type ArtPlace,
   Button,
   haptics,
@@ -44,12 +42,11 @@ import { WRITE_KINDS, type WriteKind } from "../../new/write";
 import { AgentFace } from "../../shared/Face";
 import { useColors, useOrgId } from "../../shared/hooks";
 import { agentLook } from "../../shared/logic";
-import { useWorkingNow } from "../../shared/queries";
 import { FEET, useStands } from "../../shared/SkyPage";
-import { useAgentPresence, useAgentProfileStatus } from "../../status/hooks";
+import { useAgentProfileStatus } from "../../status/hooks";
 import { useAgentRights } from "../rights";
 import { useAgentDm, useCallAgent } from "../useCallAgent";
-import { type AgentDoor, BODY, bodyBox, bodyMode, doorsOf, ROOM, ROOM_TOP, SHRINKS, SMILES, STARTLED } from "./head";
+import { type AgentDoor, BODY, bodyBox, doorsOf, ROOM, ROOM_TOP, SHRINKS } from "./head";
 
 /** Its name, from the team or, for one no longer on it, from its page's own read. */
 export function useAgentName(id: string): string {
@@ -66,8 +63,6 @@ export function useAgentName(id: string): string {
 export const AgentHead = memo(function AgentHead({
   id,
   at,
-  arrived,
-  trying,
   onWrite,
 }: {
   id: string;
@@ -83,8 +78,6 @@ export const AgentHead = memo(function AgentHead({
   const { agent, org, facts, rightHand } = useAgentRights(id);
   const detail = useAgentDetail(useOrgId(), id);
   const name = useAgentName(id);
-  const busy = useWorkingNow().some((w) => w.agentId === id);
-  const out = isOutOfOffice(useAgentPresence(id)?.status?.status);
   const said = useAgentProfileStatus(id, name)?.line;
   const doors = doorsOf(org, agent, useCallsAvailable());
   const role = (agent?.role || detail.data?.role || "").trim();
@@ -96,13 +89,7 @@ export const AgentHead = memo(function AgentHead({
   return (
     <View style={styles.head}>
       <View style={styles.room}>
-        <Standing
-          look={agentLook(agent)}
-          mode={bodyMode({ trying, busy, out })}
-          said={said}
-          at={at}
-          arrived={arrived}
-        />
+        <Standing name={name} look={agentLook(agent)} said={said} at={at} />
       </View>
       <View style={styles.words}>
         <Text variant="display2" accessibilityRole="header" style={styles.center}>
@@ -138,69 +125,42 @@ export const AgentHeadSmall = memo(function AgentHeadSmall({ id }: { id: string 
 });
 
 /**
- * The agent on its feet, smiling once as the page opens unless it is at work or away. It answers a touch: startled, a
- * small hop, then a smile. A screen reader hears how it is, with why.
+ * The agent on its feet: its Swiss monogram tile, as in every list row (not the pixel canvas body). It answers a touch
+ * with a small hop. A screen reader hears how it is, with why.
  */
 function Standing({
+  name,
   look,
-  mode,
   said,
   at,
-  arrived,
 }: {
+  name: string;
   look: AgentLookInput;
-  mode: AgentMode;
   said: string | undefined;
   at: ArtPlace;
-  arrived: boolean;
 }) {
   const { motion: m, reducedMotion } = useTheme();
-  const hello = useHello(arrived);
-  const [mood, setMood] = useState<"surprised" | "happy" | null>(null);
   const hop = useSharedValue(1);
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const forget = () => {
-    for (const timer of timers.current) clearTimeout(timer);
-  };
-  // biome-ignore lint/correctness/useExhaustiveDependencies: it reads what is under way as the page goes
-  useEffect(() => forget, []);
   const stands = useStands(at, SHRINKS);
   const hops = useAnimatedStyle(() => ({ transform: [{ scale: hop.get() }] }));
   const touch = () => {
     haptics.light();
-    forget();
-    setMood("surprised");
     if (!reducedMotion)
       hop.set(withSequence(withTiming(0.9, { duration: m.fast, easing: m.easeOut }), withSpring(1, m.bounce)));
-    timers.current = [setTimeout(() => setMood("happy"), STARTLED), setTimeout(() => setMood(null), STARTLED + SMILES)];
   };
-  const expression = mood ?? (hello && mode === "idle" ? "happy" : undefined);
   return (
     <Animated.View style={[FEET, stands]} {...(said ? { accessible: true, accessibilityLabel: said } : {})}>
       <Pressable accessible={false} onPress={touch}>
         <Animated.View style={[FEET, hops]}>
-          <AgentAvatar
-            agent={look}
+          <AgentMonogram
+            name={name}
+            color={look.color}
             size={bodyBox(BODY, Boolean(look.accessory && look.accessory !== "none"))}
-            mode={mode}
-            framed={false}
-            {...(expression ? { expression } : {})}
           />
         </Animated.View>
       </Pressable>
     </Animated.View>
   );
-}
-
-/** True until a moment after the page has come in: the face's hello, a rare and small one. */
-function useHello(arrived: boolean) {
-  const [on, setOn] = useState(true);
-  useEffect(() => {
-    if (!arrived) return;
-    const off = setTimeout(() => setOn(false), SMILES);
-    return () => clearTimeout(off);
-  }, [arrived]);
-  return on;
 }
 
 const DOORS = {
