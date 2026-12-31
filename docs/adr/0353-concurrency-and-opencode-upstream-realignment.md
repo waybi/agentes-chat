@@ -24,10 +24,11 @@ found four mismatches between the running defaults and the way people and agents
    mirrored them with its own tool-call counter (`observeBridgeToolCalls`), a wall-clock watchdog and `maxTurnMs` /
    `background` request fields. Long but legitimate OpenCode turns were being cut off, and the extra fields diverged from
    upstream behavior.
-3. **Background concurrency in `works.ts` / `schema.ts`** (3 concurrent / 10 per agent) was reviewed and judged already
+3. **Background concurrency in `works.ts` / `schema.ts`** (3 per agent / 10 org-wide) was reviewed and judged already
    right; it stays as it is.
-4. **The 4310 server's database pool** was under-provisioned for the new concurrency; its plist was tuned separately in
-   operations to 48/12/64 with `DATABASE_POOL_MAX=16` (>= 12) while keeping the 1.5 GB memory floor, same-thread
+4. **The 4310 server's outbox job pool** (`OUTBOX_MAX_IN_FLIGHT=20`, `OUTBOX_QUICK_SLOTS=5`, `OUTBOX_MAX_IN_FLIGHT_CEILING=32`)
+   was under-provisioned for the new concurrency; its plist was tuned separately in operations to 48/12/64 with
+   `DATABASE_POOL_MAX=16`, which already satisfies `>= 12 (48/4)`, while keeping the 1.5 GB memory floor, same-thread
    serialization and the runner plist unchanged.
 
 ## Decision
@@ -60,10 +61,10 @@ found four mismatches between the running defaults and the way people and agents
    - `packages/engine/src/executor.ts` keeps `turn_timeout` and `turn_silence` in `limitStopped` (Antigravity still uses
      them) and drops only `opencode_run_limit`.
 
-3. **Background concurrency 3/10 stays untouched.** `packages/engine/src/works.ts` and `packages/engine/src/schema.ts`
+3. **Background concurrency 3/10 stays untouched.** `packages/engine/src/works.ts` and `packages/config/src/schema.ts`
    are not modified by this decision.
 
-4. **4310 server pool tuning is an operational setting, not a code change.**
+4. **4310 server outbox job pool tuning (48/12/64) is an operational setting, not a code change.**
    - The 4310 plist is tuned to 48/12/64 with `DATABASE_POOL_MAX=16` (>= 12), without lowering the 1.5 GB memory floor,
      without changing same-thread serialization and without touching the runner plist.
    - The legacy runner plist entry `OPENCODE_MAX_TURN_MS=0` remains until Waybi rebuilds and restarts after merging
