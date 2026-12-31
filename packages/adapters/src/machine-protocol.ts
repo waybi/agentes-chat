@@ -3565,6 +3565,11 @@ export interface BrainTurnRequest {
   /** What this turn says (the new user message). */
   prompt: string;
   /**
+   * A short title for the conversation in the CLI's own app, when the engine knows one (Doubao: the task's issue title
+   * at dispatch). No protocol step: an older runner ignores it.
+   */
+  title?: string;
+  /**
    * `FRESH_PROMPT_PROTOCOL`, with `session.resume`: the turn as a new session reads it (the conversation so far, then
    * the trigger), for a runner that has no session to resume after all (`freshPromptOf`).
    */

@@ -905,6 +905,8 @@ export interface Transcript {
   thinksWith?: string;
   /** The trigger's message: the model brain reads the per-turn notes after it (`turnNotes`, token-trim B8). */
   notesAt?: number;
+  /** The task's title when the run works on an issue, for CLIs that name their conversation. */
+  title?: string;
   /** Hash of what its computer session's system prompt depends on (`RunContext.sessionPrompt`, granted scopes). */
   promptKey?: string;
   /** Hash of only the hard (session-invalidating) prompt parts (`hardPromptKeyOf(promptParts)`). */
@@ -4355,6 +4357,7 @@ async function executeRunInner(
       system: stableFirst(system),
       messages: context.messages,
       notesAt: context.messages.length - 1,
+      ...(context.title ? { title: context.title } : {}),
       ...(ctx.loadedGroups ? { toolGroups: [...ctx.loadedGroups] } : {}),
       ...(tools.some((t) => t.name === PASS_TOOL) ? { passListed: true } : {}),
       sessionParts: sessionPartsKey(system),
@@ -8276,6 +8279,7 @@ async function executeRunInner(
             personWaiting,
             inCall,
             reattach: taking,
+            ...(transcript.title ? { title: transcript.title } : {}),
             // Synced during the typing hold for this very turn; where it starts is picked again from its words now
             // (what came in meanwhile may name another repository).
             ...(earlyCode?.plan === turnPlan && computerTurns === 0
@@ -10637,6 +10641,7 @@ function brainTurnOf(
     inCall?: boolean;
     unattended?: boolean;
     reattach?: boolean;
+    title?: string;
   } = {},
 ): ComputerTurn {
   const model = plan.kind === "model" ? agent.model : plan.model;
@@ -10738,6 +10743,7 @@ function brainTurnOf(
     ...(options.personId ? { personId: options.personId } : {}),
     ...(options.personWaiting ? { personWaiting: true } : {}),
     ...(options.inCall ? { inCall: true } : {}),
+    ...(options.title ? { title: options.title } : {}),
     ...(plan.kind !== "model" && t.scriptAsked ? { scriptAnswer: true as const } : {}),
   };
 }

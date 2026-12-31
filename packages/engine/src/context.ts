@@ -1115,6 +1115,8 @@ export interface RunContext {
   };
   /** The issue this run works on: its thread is this agent's work on it, or its trigger starts that work. */
   issueId: string | null;
+  /** The task's current title, when this run works on an issue: a title for CLIs that name their conversation. */
+  title?: string;
   /**
    * What a computer brain's system prompt holds that only a setting changes (the org's context, the agent's
    * name, role and instructions, the team's roster and its skills): a session started with other text isn't
@@ -2110,11 +2112,27 @@ export async function buildRunContext(
   const taskHere = root ? taskConversationOf(root.meta) : null;
   const workIssueId = issueWork && issueWork.agentId === agent.id ? issueWork.issueId : null;
   const taskAsked = taskHere ? await assignedTo(db, run.orgId, taskHere.issueId, agent.id) : false;
+  const issueId =
+    workIssueId ??
+    (taskAsked && taskHere ? taskHere.issueId : null) ??
+    (typeof trigger.meta?.issueId === "string" ? trigger.meta.issueId : null);
   const issueBrief = workIssueId
     ? await issueWorkBrief(db, run.orgId, workIssueId, { inConversation: false, personal }).catch(() => null)
     : taskHere
       ? await issueWorkBrief(db, run.orgId, taskHere.issueId, { asked: taskAsked, personal }).catch(() => null)
       : null;
+  const issueTitle = issueId
+    ? (
+        await db
+          .select({ title: schema.issues.title })
+          .from(schema.issues)
+          .where(and(eq(schema.issues.orgId, run.orgId), eq(schema.issues.id, issueId)))
+          .catch(() => [])
+      )[0]?.title?.trim() ||
+      issueWork?.title?.trim() ||
+      taskHere?.title?.trim() ||
+      undefined
+    : undefined;
   // A live file's conversation (ADR 0199): the file in focus, read from the artifact now.
   const fileBrief =
     root && channel.kind === "file"
@@ -2667,10 +2685,8 @@ export async function buildRunContext(
       keptFrom,
       ...(routine?.givenOutside ? { givenOutside: true } : {}),
     },
-    issueId:
-      workIssueId ??
-      (taskAsked && taskHere ? taskHere.issueId : null) ??
-      (typeof trigger.meta?.issueId === "string" ? trigger.meta.issueId : null),
+    issueId,
+    ...(issueTitle ? { title: issueTitle } : {}),
     sessionPrompt: [
       // The rules, the organization's context and the agent's block (name, role, instructions), as the session's system
       // text holds them: a line "# This conversation" carries isn't one (`changedForSession` brings it).

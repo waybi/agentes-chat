@@ -13,6 +13,7 @@ import {
   addRunStep,
   agentAiState,
   answerChoices,
+  askAgentToImplement,
   type Brain,
   type BrainEvent,
   type BrainTurn,
@@ -29,6 +30,7 @@ import {
   createAgent,
   createApiKeyConnection,
   createConnectorToolSource,
+  createIssue,
   createJobHandlers,
   createMissionHooks,
   decideApproval,
@@ -159,6 +161,28 @@ test("a computer brain's model: the mission's, else the agent's only for the sam
   expect(brainModelFor("claude_code", { brain: "codex", brainModel: "gpt-6.1-codex" })).toBe("sonnet");
   expect(brainModelFor("claude_code", { brain: "claude_code", brainModel: null }, { model: "haiku" })).toBe("haiku");
   expect(brainModelFor("model", agent)).toBeUndefined();
+});
+
+test("a task run hands the issue title to the computer brain at dispatch", async () => {
+  f = await setup({ issueTools: true });
+  await computerAgent(f);
+  await grantScopes(f.db, f.org.id, f.agent.id, [
+    { connectionId: null, scope: "issues:read" },
+    { connectionId: null, scope: "issues:write" },
+  ]);
+  const { brain, seen } = scriptedComputerBrain(() => [{ type: "done", text: "Feito." }]);
+  const handlers = createJobHandlers({
+    ...f.jobDeps,
+    brains: { claude_code: () => brain },
+    machines: { status: async (id) => statusOf(id) },
+  });
+  const issue = await createIssue({ db: f.db, pubsub: f.pubsub }, { type: "person", userId: f.owner.id }, f.org.id, {
+    title: "Login quebra no Safari",
+  });
+  await askAgentToImplement({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, issue.id, f.agent.id);
+  await drainOutbox(f.db, handlers);
+  expect(seen.length).toBe(1);
+  expect(seen[0]?.title).toBe("Login quebra no Safari");
 });
 
 test("a computer-brain turn ends after the tools it ran through the bridge (never sent again); plan usage at no cost", async () => {

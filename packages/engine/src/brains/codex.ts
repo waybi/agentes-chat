@@ -580,6 +580,7 @@ export class CodexBrain implements Brain {
       session: { id: session.id, resume: session.resume },
       cwd: code?.cwd || session.cwd,
       ...(turn.model ? { model: turn.model } : {}),
+      ...(this.kind === "doubao" && turn.title ? { title: turn.title } : {}),
       ...(split ? fittingArgument(system, prompts) : { system, ...prompts }),
       mcp: { ...mcp, tools: toolNames.join(" ") },
       ...(agent ? { agent } : {}),

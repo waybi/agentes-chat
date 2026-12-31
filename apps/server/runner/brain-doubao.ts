@@ -18,6 +18,7 @@ import {
 } from "./brain-codex";
 import { type AcpMcpServer, opencodeBridge, opencodePrompt } from "./brain-opencode";
 import { ConsoleDecoder } from "./console-text";
+import { doubaoConversationTitle, findDoubaoConversationId, renameDoubaoConversation } from "./doubao-title";
 import { RunnerError } from "./errors";
 import { killTree } from "./exec";
 import { cliSpawn, doubaoBinary } from "./executors";
@@ -74,6 +75,8 @@ export interface DoubaoBrainTurnRequest {
   model?: string;
   system: string;
   prompt: string;
+  /** The task's title, to name a new Doubao app conversation at dispatch. */
+  title?: string;
   /** `FRESH_PROMPT_PROTOCOL`: the turn as a new session reads it (`freshPromptOf`). */
   promptFresh?: string;
   mcp?: { token: string; url?: string; tools?: string };
@@ -353,6 +356,8 @@ export interface DoubaoTurnInput {
   effort?: BrainEffort;
   system?: string;
   prompt: string;
+  /** The task's title, to name a new Doubao app conversation at dispatch. */
+  title?: string;
   /** The whole conversation (`freshPromptOf`): what a new session reads instead of `prompt`, when resume was asked. */
   promptFresh?: string;
   mcp?: { token: string; url?: string };
@@ -379,6 +384,46 @@ export interface DoubaoTurnOptions {
   silenceMs?: number;
   exitGraceMs?: number;
   now?: () => number;
+  /** Tests: resolve a new ACP session's app conversation id and rename it, instead of reading Doubao's local storage. */
+  conversationIdFor?: (sessionId: string) => Promise<string | null> | string | null;
+  renameConversation?: (conversationId: string, title: string) => Promise<unknown> | unknown;
+  titleWaitMs?: number;
+  titlePollMs?: number;
+}
+
+/** Names a newly created Doubao app conversation as soon as the CLI creates its cloud id for this ACP session. */
+function renameDoubaoWhenReady(
+  sessionId: string,
+  title: string,
+  opts: {
+    conversationIdFor: (sessionId: string) => Promise<string | null> | string | null;
+    renameConversation: (conversationId: string, title: string) => Promise<unknown> | unknown;
+    waitMs: number;
+    pollMs: number;
+    stop: { stopped: boolean };
+  },
+): Promise<void> {
+  const deadline = Date.now() + opts.waitMs;
+  return (async () => {
+    while (!opts.stop.stopped && Date.now() <= deadline) {
+      let conversationId: string | null = null;
+      try {
+        conversationId = await opts.conversationIdFor(sessionId);
+      } catch {
+        conversationId = null;
+      }
+      if (opts.stop.stopped) return;
+      if (conversationId) {
+        try {
+          await opts.renameConversation(conversationId, title);
+        } catch {
+          // A title is cosmetic: never fail or delay the task for it.
+        }
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, opts.pollMs));
+    }
+  })().catch(() => undefined);
 }
 
 /** `p`, or a rejection after `ms` (the timer cleared either way). */
@@ -449,6 +494,8 @@ export async function runDoubaoTurn(input: DoubaoTurnInput, opts: DoubaoTurnOpti
     );
   }
 
+  let titleTask: Promise<void> | undefined;
+  const titleStop = { stopped: false };
   let stderr = "";
   const stderrText = new ConsoleDecoder();
   child.stderr?.on("data", (c: Buffer) => {
@@ -656,6 +703,24 @@ export async function runDoubaoTurn(input: DoubaoTurnInput, opts: DoubaoTurnOpti
     }
 
     if (stopped()) return;
+    if (fresh && input.title && s.sessionId) {
+      const title = doubaoConversationTitle(input.title);
+      if (title) {
+        const sessionId = s.sessionId;
+        const conversationIdFor =
+          opts.conversationIdFor ?? ((id: string) => findDoubaoConversationId(id, { env: base, platform }));
+        const renameConversation =
+          opts.renameConversation ??
+          ((id: string, name: string) => renameDoubaoConversation(id, name, { bin: opts.bin, env: base, platform }));
+        titleTask = renameDoubaoWhenReady(sessionId, title, {
+          conversationIdFor,
+          renameConversation,
+          waitMs: opts.titleWaitMs ?? 30_000,
+          pollMs: opts.titlePollMs ?? 150,
+          stop: titleStop,
+        });
+      }
+    }
     if (fresh && input.promptFresh) emit({ type: "session_fresh" });
     const turnText = opencodePrompt(
       input.system ?? "",
@@ -714,6 +779,10 @@ export async function runDoubaoTurn(input: DoubaoTurnInput, opts: DoubaoTurnOpti
     }))
       emit(event);
   } finally {
+    if (titleTask) {
+      await Promise.race([titleTask, new Promise<void>((resolve) => setTimeout(resolve, 500))]);
+      titleStop.stopped = true;
+    }
     clearInterval(silence);
     clearTimeout(s.killTimer);
     opts.signal.removeEventListener("abort", onAbort);
@@ -788,6 +857,7 @@ export async function handleDoubaoBrainTurn(
       ...(req.effort ? { effort: req.effort } : {}),
       system: typeof req.system === "string" ? req.system : "",
       prompt: typeof req.prompt === "string" ? req.prompt : "",
+      ...(typeof req.title === "string" && req.title.trim() ? { title: req.title } : {}),
       promptFresh: freshPromptOf(req),
       ...(ctx.spoken || !req.mcp?.token
         ? {}

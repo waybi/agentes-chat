@@ -6,6 +6,7 @@ import {
   DOUBAO_CHAT_NOTE,
   DOUBAO_SPOKEN_NOTE,
   type DoubaoTurnInput,
+  type DoubaoTurnOptions,
   DoubaoTurnReader,
   doubaoChatBreach,
   doubaoChatsFile,
@@ -18,6 +19,7 @@ import {
   isOurDoubaoTool,
   runDoubaoTurn,
 } from "../../runner/brain-doubao";
+import { doubaoConversationIdFromStorage, doubaoConversationTitle } from "../../runner/doubao-title";
 import { CODEX_MCP_SERVER } from "../../runner/mcp";
 import { removeDirs, tempDir } from "./helpers";
 
@@ -246,6 +248,30 @@ test("a chat turn's reader: a local tool is a breach, our Agentes MCP tool is no
   expect(reader.running.size).toBe(0);
 });
 
+test("a Doubao conversation title is one trimmed line of at most 20 characters", () => {
+  expect(doubaoConversationTitle("  任务 #853\n\t详情页  提速  ")).toBe("任务 #853 详情页 提速");
+  expect(doubaoConversationTitle("一二三四五六七八九十一二三四五六七八九十超出")).toBe(
+    "一二三四五六七八九十一二三四五六七八九十",
+  );
+  expect(doubaoConversationTitle(" \n\t ")).toBe("");
+});
+
+test("the app conversation id is read from Doubao CLI's local login storage", () => {
+  const uuid = "050c31dd-b0a1-481c-8d36-aaf2ca2e4ecc";
+  const id = "38463098949230338";
+  const mapped = JSON.stringify({
+    version: 1,
+    values: { [`acp:conversation:${id}`]: JSON.stringify(uuid) },
+  });
+  expect(doubaoConversationIdFromStorage(mapped, uuid)).toBe(id);
+  expect(doubaoConversationIdFromStorage(mapped, "other-session")).toBeNull();
+  const recorded = JSON.stringify({
+    version: 1,
+    values: { [`acp:session:${uuid}`]: JSON.stringify(JSON.stringify({ id: uuid, conversationId: id })) },
+  });
+  expect(doubaoConversationIdFromStorage(recorded, uuid)).toBe(id);
+});
+
 // ── A turn, through the fake ACP CLI ───────────────────────────────────────────
 
 function turnSetup() {
@@ -257,7 +283,10 @@ function turnSetup() {
   mkdirSync(ws, { recursive: true });
   mkdirSync(runnerHome, { recursive: true });
   const sessions = new CodexThreads(doubaoChatsFile(runnerHome));
-  const run = async (input: Partial<DoubaoTurnInput> & { prompt: string }) => {
+  const run = async (
+    input: Partial<DoubaoTurnInput> & { prompt: string },
+    options: Partial<DoubaoTurnOptions> = {},
+  ) => {
     const out: CodexBrainEvent[] = [];
     await runDoubaoTurn(
       {
@@ -274,6 +303,7 @@ function turnSetup() {
         signal: new AbortController().signal,
         bin,
         runnerHome,
+        ...options,
       },
     );
     return out;
@@ -328,6 +358,28 @@ test.skipIf(!posix)(
       .filter((e) => e.method === "session/prompt")
       .map((e) => (e.params?.prompt as { text?: string }[] | undefined)?.[0]?.text);
     expect(prompts).toEqual(["You are Doubao.\n\nhello", "again"]);
+  },
+  20_000,
+);
+
+test.skipIf(!posix)(
+  "a new Doubao session names its app conversation at dispatch, and a resumed turn leaves the name alone",
+  async () => {
+    const t = turnSetup();
+    const renamed: Array<{ id: string; title: string }> = [];
+    const options = {
+      conversationIdFor: () => "38463098949230338",
+      renameConversation: (id: string, title: string) => {
+        renamed.push({ id, title });
+      },
+      titleWaitMs: 1000,
+      titlePollMs: 10,
+    };
+    const title = "【详情页 10×+ 提速】完整任务标题超长截断测试";
+    await t.run({ prompt: "hello", title }, options);
+    expect(renamed).toEqual([{ id: "38463098949230338", title: doubaoConversationTitle(title) }]);
+    await t.run({ prompt: "again", title: "不应覆盖旧标题" }, options);
+    expect(renamed).toHaveLength(1);
   },
   20_000,
 );

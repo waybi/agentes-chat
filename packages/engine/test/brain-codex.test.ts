@@ -5,6 +5,7 @@ import {
   CODEX_WINDOWS_PROTOCOL,
   CONTEXT_LIMIT_PROTOCOL,
   createMemoryPubSub,
+  DOUBAO_PROTOCOL,
   FRESH_PROMPT_PROTOCOL,
   GROK_WINDOWS_PROTOCOL,
   HELD_TURN_PROTOCOL,
@@ -18,6 +19,7 @@ import {
   type BrainTurnRequest,
   CodexBrain,
   type ComputerBrainLink,
+  DoubaoBrain,
   GrokBrain,
   hubBrainLink,
   listedCodexEffort,
@@ -240,6 +242,37 @@ test("a first turn sends the context and the conversation; events pass through; 
   expect(l.sent[0]?.prompt).toBe(
     "The conversation so far:\n\nUser: hi\n\nYou: hello\n\nNow answer this:\n\nrun the tests",
   );
+});
+
+test("a Doubao turn sends the task title for the app conversation; other CLIs don't get it", async () => {
+  const base = link({ events: [{ type: "done", text: "ok" }] });
+  const l: ComputerBrainLink & { sent: BrainTurnRequest[] } = {
+    ...base,
+    async status() {
+      return {
+        online: true,
+        execAllowed: true,
+        protocol: DOUBAO_PROTOCOL,
+        executors: { doubao: { version: "doubao 2.41.1" } },
+      };
+    },
+  };
+  await collect(
+    new DoubaoBrain({ link: l, mcp: async () => ({ token: "tok" }) }).run(
+      turn({ title: "Login quebra no Safari" }),
+      io(),
+    ),
+  );
+  expect(l.sent[0]).toMatchObject({ kind: "doubao", title: "Login quebra no Safari" });
+
+  const codex = link({ events: [{ type: "done", text: "ok" }] });
+  await collect(
+    new CodexBrain({ link: codex, mcp: async () => ({ token: "tok" }) }).run(
+      turn({ title: "Login quebra no Safari" }),
+      io(),
+    ),
+  );
+  expect(codex.sent[0]?.title).toBeUndefined();
 });
 
 test("an answer posted on its own is never the turn's text again, even when the runner ends without a done", async () => {

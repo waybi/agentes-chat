@@ -227,6 +227,8 @@ export interface BrainTurn {
   speed?: BrainSpeed;
   /** Computer brains: the agent's context limit in tokens (`agents.context_tokens`); absent: the model's window. */
   contextTokens?: number;
+  /** A short conversation title the CLI's own app can show, when this run works on a task (the issue title). */
+  title?: string;
   /** Computer brains: a person waits on this turn (the line's first rank); the runner holds a slot for one. */
   personWaiting?: boolean;
   /** Computer brains: work asked for in a live call the agent is in; its computer puts it first while the turn runs. */
