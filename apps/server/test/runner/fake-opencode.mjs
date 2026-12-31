@@ -10,7 +10,7 @@
 // our bridge and the answer, with tokens. "LIMIT": a provider's limit; "BADKEY": a refused key; "SILENT": no answer at
 // all; "SLEEP": a tool that runs until `session/cancel`; "OWNTOOL": a tool of its own that waits to be stopped; "ASK":
 // a permission request (2.x then ends the turn, 1.x goes on); "STEER": a tool running until `_session/steering` (2.x)
-// then a new step; "HOLD": no answer until the file $FAKE_OPENCODE_GO is there; "ENV": the shell printing $OPENCODE_API_KEY; "WORDS": no tool; "SLOW": no more than its first words. Once its input closes it exits, "LINGER" a moment
+// then a new step; "HOLD": no answer until the file $FAKE_OPENCODE_GO is there; "ENV": the shell printing $OPENCODE_API_KEY; "WORDS": no tool; "SLOW": no more than its first words; "MANY_STEPS" / "MANY_TOOLS" / "HUGE_USAGE": turns beyond the withdrawn #673 ceilings that finish normally. Once its input closes it exits, "LINGER" a moment
 // later (logged), "STUCK" never by itself, nor on SIGTERM. $FAKE_OPENCODE_STRICT: it refuses OpenCode 2's settings, as
 // 1.18.15 and older do. $FAKE_OPENCODE_NO_AGENT: it has no agent of the config's. $FAKE_OPENCODE_READY_AT: it answers `initialize` once that file is there.
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -162,43 +162,25 @@ async function prompt(id, params) {
       : fail(-32000, "Authentication required");
   }
   if (said.includes("SILENT")) return;
-  if (said.includes("RUNAWAY_TOKENS")) {
-    let isCancelled = false;
-    cancelled.then(() => {
-      isCancelled = true;
-    });
+  if (said.includes("MANY_STEPS")) {
+    for (let i = 1; i <= 85; i++) {
+      update(sid, {
+        sessionUpdate: "agent_message_chunk",
+        messageId: `msg_many_${i}`,
+        content: { type: "text", text: `Step ${i}. ` },
+      });
+    }
     update(sid, {
       sessionUpdate: "agent_message_chunk",
-      messageId: "msg_t1",
-      content: { type: "text", text: "Step 1" },
+      messageId: "msg_many_final",
+      content: { type: "text", text: "Done." },
     });
-    update(sid, { sessionUpdate: "usage_update", used: 30_000_000, size: 100_000_000 });
-    update(sid, { sessionUpdate: "tool_call", toolCallId: "call_t1", ...own, kind: "execute", status: "pending" });
-    update(sid, {
-      sessionUpdate: "tool_call_update",
-      toolCallId: "call_t1",
-      status: "completed",
-      content: text("ok"),
-    });
-    update(sid, {
-      sessionUpdate: "agent_message_chunk",
-      messageId: "msg_t2",
-      content: { type: "text", text: "Step 2" },
-    });
-    update(sid, { sessionUpdate: "usage_update", used: 25_000_000, size: 100_000_000 });
-    if (!isCancelled) await cancelled;
-    return done("cancelled", { inputTokens: 1_000_000, cachedReadTokens: 54_000_000, outputTokens: 500 });
+    return done("end_turn", { inputTokens: 4000, outputTokens: 100 });
   }
-  if (said.includes("RUNAWAY_TOOLS")) {
-    let isCancelled = false;
-    cancelled.then(() => {
-      isCancelled = true;
-    });
-    for (let i = 1; i <= 10 && !isCancelled; i++) {
-      const callId = `call_loop_${i}`;
+  if (said.includes("MANY_TOOLS")) {
+    for (let i = 1; i <= 125; i++) {
+      const callId = `call_many_${i}`;
       update(sid, { sessionUpdate: "tool_call", toolCallId: callId, ...own, kind: "execute", status: "pending" });
-      await new Promise((r) => setTimeout(r, 15));
-      if (isCancelled) break;
       update(sid, {
         sessionUpdate: "tool_call_update",
         toolCallId: callId,
@@ -206,24 +188,38 @@ async function prompt(id, params) {
         content: text(`step ${i}`),
       });
     }
-    if (!isCancelled) await cancelled;
-    return done("cancelled", { inputTokens: 5000, outputTokens: 100 });
-  }
-  if (said.includes("RUNAWAY_STEPS")) {
-    let isCancelled = false;
-    cancelled.then(() => {
-      isCancelled = true;
+    update(sid, {
+      sessionUpdate: "agent_message_chunk",
+      messageId: "msg_many_tools",
+      content: { type: "text", text: "Done." },
     });
-    for (let i = 1; i <= 10 && !isCancelled; i++) {
-      update(sid, {
-        sessionUpdate: "agent_message_chunk",
-        messageId: `msg_step_${i}`,
-        content: { type: "text", text: `Step ${i}. ` },
-      });
-      await new Promise((r) => setTimeout(r, 15));
-    }
-    if (!isCancelled) await cancelled;
-    return done("cancelled", { inputTokens: 4000, outputTokens: 100 });
+    return done("end_turn", { inputTokens: 5000, outputTokens: 100 });
+  }
+  if (said.includes("HUGE_USAGE")) {
+    update(sid, {
+      sessionUpdate: "agent_message_chunk",
+      messageId: "msg_t1",
+      content: { type: "text", text: "Step 1" },
+    });
+    update(sid, { sessionUpdate: "usage_update", used: 30_000_000, size: 100_000_000 });
+    update(sid, {
+      sessionUpdate: "agent_message_chunk",
+      messageId: "msg_t2",
+      content: { type: "text", text: "Step 2" },
+    });
+    update(sid, { sessionUpdate: "usage_update", used: 25_000_000, size: 100_000_000 });
+    update(sid, {
+      sessionUpdate: "agent_message_chunk",
+      messageId: "msg_t3",
+      content: { type: "text", text: "Step 3" },
+    });
+    update(sid, { sessionUpdate: "usage_update", used: 60_000_000, size: 100_000_000 });
+    update(sid, {
+      sessionUpdate: "agent_message_chunk",
+      messageId: "msg_t4",
+      content: { type: "text", text: "Done." },
+    });
+    return done("end_turn", { inputTokens: 1_000_000, cachedReadTokens: 54_000_000, outputTokens: 500 });
   }
   if (said.includes("SLEEP") || said.includes("OWNTOOL")) {
     update(sid, { sessionUpdate: "tool_call", toolCallId: "call_s", ...own, kind: "execute", status: "pending" });

@@ -107,70 +107,12 @@ const KILL_WAIT_MS = 2000;
 /** How long each step of starting (initialize, the session, the model) may take. */
 const SETUP_TIMEOUT_MS = 120_000;
 /** A turn that hears nothing from OpenCode 1.x this long, with no tool running, stops as a limit (see the header). */
-export const OPENCODE_SILENCE_MS = 6 * 60_000;
+export const OPENCODE_SILENCE_MS = 5 * 60_000;
 /**
  * The same for OpenCode 2.x, past its own wait for a provider that streams nothing (its default chunk timeout is 15
  * minutes) and a retry after it: then the turn stops as a failure, never as a limit.
  */
 export const OPENCODE2_SILENCE_MS = 20 * 60_000;
-/** Wall-clock ceiling for an interactive OpenCode turn (`OPENCODE_MAX_TURN_MS`, 20 minutes by default; `0` disables). */
-export const DEFAULT_OPENCODE_MAX_TURN_MS = 20 * 60_000;
-/** Wall-clock ceiling for a background OpenCode turn (`OPENCODE_MAX_TURN_MS`, 30 minutes by default; `0` disables). */
-export const DEFAULT_OPENCODE_BACKGROUND_MAX_TURN_MS = 30 * 60_000;
-/** Estimated cumulative raw input ceiling for one OpenCode turn (`OPENCODE_MAX_RAW_INPUT_TOKENS`, 50M by default; `0` disables). */
-export const DEFAULT_OPENCODE_MAX_RAW_INPUT_TOKENS = 50_000_000;
-/** Model-step ceiling for one OpenCode turn (`OPENCODE_MAX_STEPS`, 80 by default; `0` disables). */
-export const DEFAULT_OPENCODE_MAX_STEPS = 80;
-/** Tool-call ceiling for one OpenCode turn (`OPENCODE_MAX_TOOL_CALLS`, 120 by default; `0` disables). */
-export const DEFAULT_OPENCODE_MAX_TOOL_CALLS = 120;
-
-/** Parses a non-negative integer limit/timeout env var (`0` disables; invalid or unset falls back). */
-function parseLimitInt(raw: string | undefined, fallback: number): number {
-  const trimmed = raw?.trim();
-  if (!trimmed) return fallback;
-  if (trimmed === "0") return 0;
-  const parsed = Number.parseInt(trimmed, 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
-}
-
-/** Effective silence timeout for OpenCode (`OPENCODE_SILENCE_MS` env overrides; `0` disables). */
-export function opencodeSilenceMs(opencode2: boolean, env: NodeJS.ProcessEnv = process.env): number {
-  return parseLimitInt(env.OPENCODE_SILENCE_MS, opencode2 ? OPENCODE2_SILENCE_MS : OPENCODE_SILENCE_MS);
-}
-
-/** Effective wall-clock turn timeout for OpenCode (`OPENCODE_MAX_TURN_MS` env overrides; `0` disables). */
-export function opencodeMaxTurnMs(background = false, env: NodeJS.ProcessEnv = process.env): number {
-  const fallback = background ? DEFAULT_OPENCODE_BACKGROUND_MAX_TURN_MS : DEFAULT_OPENCODE_MAX_TURN_MS;
-  return parseLimitInt(env.OPENCODE_MAX_TURN_MS, fallback);
-}
-
-/** Effective cumulative raw input ceiling for one OpenCode turn (`OPENCODE_MAX_RAW_INPUT_TOKENS`; `0` disables). */
-export function opencodeMaxRawInputTokens(env: NodeJS.ProcessEnv = process.env): number {
-  return parseLimitInt(env.OPENCODE_MAX_RAW_INPUT_TOKENS, DEFAULT_OPENCODE_MAX_RAW_INPUT_TOKENS);
-}
-
-/** Effective model-step ceiling for one OpenCode turn (`OPENCODE_MAX_STEPS`; `0` disables). */
-export function opencodeMaxSteps(env: NodeJS.ProcessEnv = process.env): number {
-  return parseLimitInt(env.OPENCODE_MAX_STEPS, DEFAULT_OPENCODE_MAX_STEPS);
-}
-
-/** Effective tool-call ceiling for one OpenCode turn (`OPENCODE_MAX_TOOL_CALLS`; `0` disables). */
-export function opencodeMaxToolCalls(env: NodeJS.ProcessEnv = process.env): number {
-  return parseLimitInt(env.OPENCODE_MAX_TOOL_CALLS, DEFAULT_OPENCODE_MAX_TOOL_CALLS);
-}
-
-export interface OpencodeRunLimits {
-  maxRawInputTokens: number;
-  maxSteps: number;
-  maxToolCalls: number;
-}
-
-export interface OpencodeLimitBreach {
-  kind: "raw_input" | "steps" | "tool_calls";
-  used: number;
-  limit: number;
-  message: string;
-}
 
 /** `brain.turn` with `kind: "opencode"`. */
 export interface OpencodeBrainTurnRequest {
@@ -192,10 +134,6 @@ export interface OpencodeBrainTurnRequest {
   account?: string;
   permissions?: { mode?: "plan" | "work" | "chat" };
   keepAlive?: boolean;
-  /** Whether this turn runs as a background task (uses the 30-minute wall-clock ceiling by default). */
-  background?: boolean;
-  /** Optional explicit wall-clock ceiling in ms (`0` disables). */
-  maxTurnMs?: number;
   /** No account on a computer nobody connected: OpenCode's own free tier and nothing else (ADR 0132). */
   freeTier?: boolean;
 }
@@ -480,60 +418,25 @@ export class OpencodeTurnReader {
   readonly running = new Set<string>();
   /** Model steps begun so far: output after a tool ended, or in another message (live steering reads it). */
   steps = 0;
-  /** Distinct tool calls initiated in this turn (both OpenCode's own tools and MCP bridge tools). */
-  toolCalls = 0;
   /** A tool of OpenCode's own in a `chat` turn: why the turn stops. */
   breach?: string;
-  /** First single-run guardrail exceeded (estimated raw input, model steps, or tool calls): why the turn stops. */
-  limitBreach?: OpencodeLimitBreach;
   /** Latest context window occupancy reported by ACP `usage_update` (`used`), when available. */
   lastContext = 0;
-  /** Cumulative estimated raw input tokens across model steps, derived from per-step peak ACP `usage_update.used`. */
-  estimatedRawInputTokens = 0;
   private readonly tools = new Map<string, { name: string; input: unknown }>();
-  private readonly seenToolCalls = new Set<string>();
   private lastMessage?: string;
   private boundary = false;
   private afterTool = false;
-  private lastUsageStep = -1;
-  private currentStepUsage = 0;
-  private readonly maxRawInputTokens: number;
-  private readonly maxSteps: number;
-  private readonly maxToolCalls: number;
 
-  constructor(
-    private readonly opts: {
-      chat?: boolean;
-      bridge?: boolean;
-      redact?: (text: string) => string;
-      limits?: Partial<OpencodeRunLimits>;
-    } = {},
-  ) {
-    this.maxRawInputTokens = Math.max(0, opts.limits?.maxRawInputTokens ?? 0);
-    this.maxSteps = Math.max(0, opts.limits?.maxSteps ?? 0);
-    this.maxToolCalls = Math.max(0, opts.limits?.maxToolCalls ?? 0);
-  }
+  constructor(private readonly opts: { chat?: boolean; bridge?: boolean; redact?: (text: string) => string } = {}) {}
 
   private clean(text: string) {
     return this.opts.redact ? this.opts.redact(text) : text;
-  }
-
-  private noteLimitBreach(breach: OpencodeLimitBreach) {
-    if (!this.limitBreach) this.limitBreach = breach;
   }
 
   private step(messageId?: string) {
     if (this.boundary || (messageId && this.lastMessage && messageId !== this.lastMessage)) {
       this.steps++;
       this.boundary = false;
-      if (this.maxSteps > 0 && this.steps >= this.maxSteps) {
-        this.noteLimitBreach({
-          kind: "steps",
-          used: this.steps + 1,
-          limit: this.maxSteps,
-          message: `OpenCode turn exceeded the single-run step limit (${this.steps + 1} > ${this.maxSteps})`,
-        });
-      }
     }
     if (messageId) this.lastMessage = messageId;
   }
@@ -544,7 +447,6 @@ export class OpencodeTurnReader {
       case "agent_message_chunk": {
         const content = isRecord(update.content) ? update.content : {};
         this.step(str(update.messageId) || undefined);
-        if (this.limitBreach) return [];
         if (content.type !== "text") return [];
         const said = this.clean(str(content.text));
         if (!said) return [];
@@ -562,18 +464,6 @@ export class OpencodeTurnReader {
         const id = str(update.toolCallId);
         if (!id) return [];
         this.step();
-        if (!this.seenToolCalls.has(id)) {
-          this.seenToolCalls.add(id);
-          this.toolCalls++;
-          if (this.maxToolCalls > 0 && this.toolCalls > this.maxToolCalls) {
-            this.noteLimitBreach({
-              kind: "tool_calls",
-              used: this.toolCalls,
-              limit: this.maxToolCalls,
-              message: `OpenCode turn exceeded the single-run tool call limit (${this.toolCalls} > ${this.maxToolCalls})`,
-            });
-          }
-        }
         // OpenCode 2 names the tool (`name`); 1.x only in its first title (later ones describe the call).
         const name = (str(update.name) || str(update.title) || "tool").slice(0, 128);
         this.tools.set(id, { name, input: update.rawInput ?? {} });
@@ -612,25 +502,7 @@ export class OpencodeTurnReader {
       }
       case "usage_update": {
         const used = num(update.used);
-        if (used > 0) {
-          this.lastContext = used;
-          if (this.steps !== this.lastUsageStep) {
-            this.lastUsageStep = this.steps;
-            this.currentStepUsage = used;
-            this.estimatedRawInputTokens += used;
-          } else if (used > this.currentStepUsage) {
-            this.estimatedRawInputTokens += used - this.currentStepUsage;
-            this.currentStepUsage = used;
-          }
-          if (this.maxRawInputTokens > 0 && this.estimatedRawInputTokens >= this.maxRawInputTokens) {
-            this.noteLimitBreach({
-              kind: "raw_input",
-              used: this.estimatedRawInputTokens,
-              limit: this.maxRawInputTokens,
-              message: `OpenCode turn exceeded the single-run estimated raw input limit (${this.estimatedRawInputTokens} >= ${this.maxRawInputTokens})`,
-            });
-          }
-        }
+        if (used > 0) this.lastContext = used;
         return [];
       }
       default:
@@ -708,10 +580,6 @@ export interface OpencodeTurnInput {
   spoken?: SpokenAnswer;
   /** The turn's agent (for `brain.steer`). */
   agentId?: string;
-  /** Whether this turn runs as a background task (uses the 30-minute wall-clock ceiling by default). */
-  background?: boolean;
-  /** Optional explicit wall-clock ceiling in ms (`0` disables). */
-  maxTurnMs?: number;
 }
 
 export interface OpencodeTurnOptions {
@@ -723,15 +591,11 @@ export interface OpencodeTurnOptions {
   runnerHome: string;
   env?: Record<string, string>;
   redact?: (text: string) => string;
-  /** Tests: the executable, how it starts, the system, the silence/wall-clock/run limits, and the exit grace. */
+  /** Tests: the executable, how it starts, the system, the silence limit, and the exit grace. */
   bin?: string;
   spawn?: Spawn;
   platform?: NodeJS.Platform;
   silenceMs?: number;
-  maxTurnMs?: number;
-  maxRawInputTokens?: number;
-  maxSteps?: number;
-  maxToolCalls?: number;
   exitGraceMs?: number;
   /** The second start of a turn whose OpenCode refused OpenCode 2's settings (`REFUSED_KEYS`). */
   v1Keys?: boolean;
@@ -892,25 +756,18 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
   child.stderr?.on("data", (c: Buffer) => {
     stderr = (stderr + stderrText.write(c)).slice(-2000);
   });
-  const runLimits: OpencodeRunLimits = {
-    maxRawInputTokens: opts.maxRawInputTokens ?? opencodeMaxRawInputTokens(inherited),
-    maxSteps: opts.maxSteps ?? opencodeMaxSteps(inherited),
-    maxToolCalls: opts.maxToolCalls ?? opencodeMaxToolCalls(inherited),
-  };
   const reader = new OpencodeTurnReader({
     ...(input.chat ? { chat: true } : {}),
     bridge: !input.spoken,
     ...(redact ? { redact } : {}),
-    limits: runLimits,
   });
   const sessionKey = opencodeSessionKey(input.sessionId, input.account?.id, input.cwd);
   /** What the turn's callbacks change as it goes. */
-  const startedAt = Date.now();
   const s = {
     sessionId: null as string | null,
     admitted: false,
     refusedAsk: null as string | null,
-    stopping: null as "canceled" | "silence" | "timeout" | "breach" | "run_limit" | null,
+    stopping: null as "canceled" | "silence" | "breach" | null,
     killTimer: undefined as ReturnType<typeof setTimeout> | undefined,
     /** OpenCode 2.x (its `initialize` says so): its silence is no limit (see the header). */
     opencode2: false,
@@ -953,12 +810,11 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
     {
       onNotification(method, params) {
         if (method !== "session/update" || !isRecord(params) || params.sessionId !== s.sessionId) return;
-        // A `chat` turn that met a tool of OpenCode's own or a turn halted by single-run limits says nothing more.
-        if (s.stopping === "breach" || s.stopping === "run_limit") return;
+        // A `chat` turn that met a tool of OpenCode's own says nothing more: what that tool did goes nowhere.
+        if (s.stopping === "breach") return;
         admit();
         const events = reader.update(params.update);
         if (reader.breach) return stop("breach");
-        if (reader.limitBreach) return stop("run_limit");
         for (const event of events) emit(event);
         readSteered(false);
       },
@@ -993,7 +849,7 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
   });
 
   /** Asks OpenCode to stop the turn, then kills it if it doesn't. */
-  function stop(why: "canceled" | "silence" | "timeout" | "breach" | "run_limit") {
+  function stop(why: "canceled" | "silence" | "breach") {
     if (s.stopping) return;
     s.stopping = why;
     if (s.sessionId) conn.notify("session/cancel", { sessionId: s.sessionId });
@@ -1006,51 +862,20 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
   const onAbort = () => stop("canceled");
   if (opts.signal.aborted) onAbort();
   else opts.signal.addEventListener("abort", onAbort, { once: true });
-  const silenceFor = (opencode2: boolean) => opts.silenceMs ?? opencodeSilenceMs(opencode2, inherited);
+  const silenceFor = (opencode2: boolean) => opts.silenceMs ?? (opencode2 ? OPENCODE2_SILENCE_MS : OPENCODE_SILENCE_MS);
   let silenceMs = silenceFor(false);
-  const silence =
-    silenceMs > 0
-      ? setInterval(
-          () => {
-            if (silenceMs > 0 && s.sessionId && reader.running.size === 0 && Date.now() - conn.lastHeard > silenceMs) {
-              stop("silence");
-            }
-          },
-          Math.min(15_000, Math.max(50, silenceMs / 4)),
-        )
-      : undefined;
-  const maxTurnMs = opts.maxTurnMs ?? input.maxTurnMs ?? opencodeMaxTurnMs(input.background === true, inherited);
-  const maxTurnTimer = maxTurnMs > 0 ? setTimeout(() => stop("timeout"), maxTurnMs) : undefined;
+  const silence = setInterval(
+    () => {
+      if (s.sessionId && reader.running.size === 0 && Date.now() - conn.lastHeard > silenceMs) stop("silence");
+    },
+    Math.min(15_000, Math.max(50, silenceMs / 4)),
+  );
   const setup = <T>(p: Promise<T>) => within(p, SETUP_TIMEOUT_MS, "OpenCode took too long to start");
   /** A turn we stopped ends with why (true), whatever OpenCode answered meanwhile. */
   const stopped = () => {
     if (s.stopping === "canceled") fail("canceled", "The turn was canceled.");
     else if (s.stopping === "breach") {
       fail("tools_not_locked", reader.breach ?? "OpenCode called a tool of its own, so the turn stopped.");
-    } else if (s.stopping === "run_limit") {
-      const elapsedSec = Math.max(0, Math.round((Date.now() - startedAt) / 1000));
-      const stats = `estRawInput=${reader.estimatedRawInputTokens}, steps=${reader.steps + 1}, toolCalls=${reader.toolCalls}, elapsed=${elapsedSec}s`;
-      emit({
-        type: "error",
-        code: "opencode_run_limit",
-        message: reader.limitBreach
-          ? `${reader.limitBreach.message} (${stats}), so the turn stopped.`
-          : `OpenCode turn exceeded its single-run limit (${stats}), so the turn stopped.`,
-        retryable: false,
-        ...(reader.worked || reader.streamed || reader.toolCalls > 0 ? { worked: true } : {}),
-      });
-    } else if (s.stopping === "timeout") {
-      const elapsedMs = Math.max(maxTurnMs, Date.now() - startedAt);
-      const span =
-        maxTurnMs >= 60_000 ? `${Math.round(maxTurnMs / 60_000)} minutes` : `${Math.round(maxTurnMs / 1000)} seconds`;
-      emit({ type: "stalled", phase: "model", silentMs: elapsedMs, resumed: false });
-      emit({
-        type: "error",
-        code: "turn_timeout",
-        message: `OpenCode turn exceeded the wall-clock limit of ${span}, so the turn stopped.`,
-        retryable: false,
-        ...(reader.worked || reader.streamed ? { worked: true } : {}),
-      });
     } else if (s.stopping === "silence") {
       const span =
         silenceMs >= 60_000 ? `${Math.round(silenceMs / 60_000)} minutes` : `${Math.round(silenceMs / 1000)} seconds`;
@@ -1269,8 +1094,7 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
   } finally {
     underWay.delete(me);
     liveTurns.delete(input.runId);
-    if (silence) clearInterval(silence);
-    if (maxTurnTimer) clearTimeout(maxTurnTimer);
+    clearInterval(silence);
     clearTimeout(s.killTimer);
     opts.signal.removeEventListener("abort", onAbort);
     conn.close();
@@ -1382,10 +1206,6 @@ export async function handleOpencodeBrainTurn(
       ...(chat ? { chat } : {}),
       ...(ctx.spoken ? { spoken: ctx.spoken } : {}),
       agentId: String(req.agent.id),
-      background: req.background ?? req.keepAlive === false,
-      ...(typeof req.maxTurnMs === "number" && Number.isFinite(req.maxTurnMs) && req.maxTurnMs >= 0
-        ? { maxTurnMs: req.maxTurnMs }
-        : {}),
     },
     {
       sessions,

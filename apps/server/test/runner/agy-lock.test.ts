@@ -246,15 +246,33 @@ describe("agy cross-process file lock", () => {
 });
 
 describe("agy per-account cross-process slot pool", () => {
-  test("parses ANTIGRAVITY_RUNNER_SLOTS (default 2, min 1) and ANTIGRAVITY_SLOT_WAIT_MS (default 500)", () => {
-    expect(antigravityRunnerSlots({})).toBe(2);
+  test("parses ANTIGRAVITY_RUNNER_SLOTS (default 6, min 1) and ANTIGRAVITY_SLOT_WAIT_MS (default 500)", () => {
+    expect(antigravityRunnerSlots({})).toBe(6);
     expect(antigravityRunnerSlots({ ANTIGRAVITY_RUNNER_SLOTS: "4" })).toBe(4);
     expect(antigravityRunnerSlots({ ANTIGRAVITY_RUNNER_SLOTS: "0" })).toBe(1);
     expect(antigravityRunnerSlots({ ANTIGRAVITY_RUNNER_SLOTS: "-3" })).toBe(1);
-    expect(antigravityRunnerSlots({ ANTIGRAVITY_RUNNER_SLOTS: "abc" })).toBe(2);
+    expect(antigravityRunnerSlots({ ANTIGRAVITY_RUNNER_SLOTS: "abc" })).toBe(6);
     expect(antigravitySlotWaitMs({})).toBe(500);
     expect(antigravitySlotWaitMs({ ANTIGRAVITY_SLOT_WAIT_MS: "0" })).toBe(0);
     expect(antigravitySlotWaitMs({ ANTIGRAVITY_SLOT_WAIT_MS: "250" })).toBe(250);
+  });
+
+  test("default (omitted slots) allows 6 concurrent slots and returns null for the 7th", async () => {
+    const root = tempDir("agy-slots-default-");
+    dirs.push(root);
+    const slotsDir = agySlotsDir(root);
+
+    const held = [];
+    for (let i = 0; i < 6; i++) {
+      const lease = await acquireAgySlot(slotsDir, { waitMs: 50, retryMs: 10, env: {}, runId: `r${i}` });
+      expect(lease?.slot).toBe(i);
+      held.push(lease);
+    }
+    const seventh = await acquireAgySlot(slotsDir, { waitMs: 40, retryMs: 10, env: {}, runId: "r6" });
+    expect(seventh).toBeNull();
+
+    for (const lease of held) lease?.release();
+    for (let i = 0; i < 6; i++) expect(existsSync(path.join(slotsDir, `slot-${i}`))).toBe(false);
   });
 
   test("enforces slot cap, returns null when full, frees slot on release, and reclaims zombie slots", async () => {

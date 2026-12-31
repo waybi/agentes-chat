@@ -577,7 +577,7 @@ export interface AntigravityTurnOptions {
   spawn?: Spawn;
   platform?: NodeJS.Platform;
   now?: () => number;
-  /** Per-account runner concurrency slots override (`ANTIGRAVITY_RUNNER_SLOTS`, default 2). */
+  /** Per-account runner concurrency slots override (`ANTIGRAVITY_RUNNER_SLOTS`, default 6). */
   slots?: number;
   /** Max time to wait for a free per-account runner slot before emitting `busy` (ms, default 500). */
   slotWaitMs?: number;
@@ -601,7 +601,7 @@ export interface AntigravityTurnOptions {
 export async function runAntigravityTurn(input: AntigravityTurnInput, opts: AntigravityTurnOptions): Promise<void> {
   const fail = (code: string, message: string, retryable?: boolean) =>
     opts.emit({ type: "error", code, message, ...(retryable ? { retryable } : {}) });
-  // Cross-process per-account slot pool (`ANTIGRAVITY_RUNNER_SLOTS`, default 2): refuse with `busy` so the engine
+  // Cross-process per-account slot pool (`ANTIGRAVITY_RUNNER_SLOTS`, default 6): refuse with `busy` so the engine
   // parks and retries in its queue rather than overwhelming a single Google account across processes.
   let slotLease: Awaited<ReturnType<typeof acquireAgySlot>>;
   try {

@@ -79,9 +79,10 @@ const kicks = async () =>
     .map((j) => (j.payload as { runId: string }).runId);
 
 describe("antigravity sign-in slots, human VIP fast lane, and 30min anti-starvation", () => {
-  test("signInSlotOf supports antigravity accounts with default cap 2, env override, and isolated keys", () => {
+  test("signInSlotOf supports antigravity accounts with default cap 6, env override, and isolated keys", () => {
     const account = { id: ACCOUNT, label: "Gemini Pro", status: "active" as const };
-    // Even when Claude cap is 0, antigravity defaults to DEFAULT_ANTIGRAVITY_SIGN_IN_CAP (2).
+    expect(DEFAULT_ANTIGRAVITY_SIGN_IN_CAP).toBe(6);
+    // Even when Claude cap is 0, antigravity defaults to DEFAULT_ANTIGRAVITY_SIGN_IN_CAP (6).
     expect(signInSlotOf({ kind: "antigravity" }, 0)).toEqual({
       key: "antigravity:own",
       cap: DEFAULT_ANTIGRAVITY_SIGN_IN_CAP,
@@ -150,6 +151,25 @@ describe("antigravity sign-in slots, human VIP fast lane, and 30min anti-starvat
     const slot3 = { key: AGY_KEY, cap: 3 };
     expect((await roomGate(f.db, newcomer(), machineId, { rank: 1, since: Date.now() }, slot3))?.cause).toBe("sign_in");
     expect(await roomGate(f.db, newcomer(), machineId, { rank: 0, since: Date.now() }, slot3)).toBeNull();
+  });
+
+  test("cap=6 admits 5 non-VIP runs, blocks the 6th non-VIP with sign_in, admits a rank-0 human into slot 6, and blocks the 7th VIP", async () => {
+    f = await setup();
+    const machineId = await computer();
+    const slot6 = { key: AGY_KEY, cap: 6 };
+
+    for (let i = 0; i < 5; i++) await working(machineId, AGY_KEY);
+
+    // 6th non-VIP (rank 1 or rank 2) is blocked at cap - 1 = 5, keeping one slot for a person.
+    expect((await roomGate(f.db, newcomer(), machineId, { rank: 1, since: Date.now() }, slot6))?.cause).toBe("sign_in");
+    expect((await roomGate(f.db, newcomer(), machineId, { rank: 2, since: Date.now() }, slot6))?.cause).toBe("sign_in");
+
+    // A rank-0 human enters the reserved 6th slot.
+    const vipRun = await insertRun({ heartbeatAt: new Date() });
+    expect(await roomGate(f.db, vipRun, machineId, { rank: 0, since: Date.now() }, slot6)).toBeNull();
+
+    // Now all 6 slots are held: even another rank-0 human is blocked at cap = 6.
+    expect((await roomGate(f.db, newcomer(), machineId, { rank: 0, since: Date.now() }, slot6))?.cause).toBe("sign_in");
   });
 
   test("when cap === 1, preserves strict rank 0 > rank 1 > rank 2 ordering", async () => {
