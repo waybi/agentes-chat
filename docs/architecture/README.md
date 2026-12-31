@@ -11,7 +11,7 @@ serves the HTTP API, the WebSocket, the in-process workers and the built web app
 service (ADR 0005): no Redis, no queue broker, no separate worker service. Jobs are rows in a Postgres outbox.
 
 Agents think through a **brain**: either a model loop inside the engine, or a coding CLI (Claude Code, Codex, Cursor,
-OpenCode, Grok, Antigravity, Devin, Pi) running on a connected computer. Every brain sees the same tools, context,
+OpenCode, Grok, Antigravity, Devin, Pi, Doubao) running on a connected computer. Every brain sees the same tools, context,
 approvals and accounting, because those live in the engine, not in the brain.
 
 Around that process:
@@ -155,3 +155,4 @@ bun run ci:local                 # most of CI, on this machine
 - `pglite-to-pg-migration-and-work-settlement.md`: PGlite → PostgreSQL JSON/JSONB cast rules and double-encoding
   verification (`scripts/migrate-pglite-to-pg.ts`), and `agent_works` plan settlement guards and failure logging
   (`packages/engine/src/works.ts`, `packages/engine/src/executor.ts`).
+- `docs/adr/0352-doubao-acp-mcp-bridge-and-concurrency.md`: Doubao CLI ACP v1 native MCP tool bridge, `workerTools` parity, and removal of the runner-wide `serialDoubaoTurn` concurrency queue.
