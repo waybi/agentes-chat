@@ -1,6 +1,5 @@
 import { Button } from "@agenteschat/ui";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
-import { SplitPanelIcon } from "@/components/split-pane-dock";
 
 export const TOPIC_LIST_HIDDEN_STORAGE_KEY = "agentes.topicListHidden";
 
@@ -101,6 +100,29 @@ export function useLocalTopicListToggleContext(): LocalTopicListToggleState | nu
   return useContext(TopicListToggleContext);
 }
 
+/** Panel-left collapse/expand icon (Plan A): rounded frame + left sidebar divider + directional chevron. */
+export function TopicListToggleIcon({ action, size = 16 }: { action: "collapse" | "expand"; size?: number }) {
+  return (
+    <svg
+      className="ac-icon"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      style={{ flex: "none" }}
+    >
+      <rect x="3" y="4" width="18" height="16" rx="3" />
+      <line x1="9" y1="4" x2="9" y2="20" />
+      <path d={action === "collapse" ? "M15.5 9.5L13 12l2.5 2.5" : "M13.5 9.5L16 12l-2.5 2.5"} />
+    </svg>
+  );
+}
+
 /** Collapse button shown in `TopicWorkbench` list header when a topic is open beside it. */
 export function LocalTopicListCollapseButton({ toggle }: { toggle: LocalTopicListToggleState }) {
   if (!toggle.canHide || toggle.hidden) return null;
@@ -115,7 +137,7 @@ export function LocalTopicListCollapseButton({ toggle }: { toggle: LocalTopicLis
       title={label}
       onClick={() => toggle.setHidden(true)}
     >
-      <SplitPanelIcon side="left" size={14} />
+      <TopicListToggleIcon action="collapse" size={16} />
     </Button>
   );
 }
@@ -134,7 +156,7 @@ export function LocalTopicListExpandButton() {
       title={label}
       onClick={() => ctx.setHidden(false)}
     >
-      <SplitPanelIcon side="left" size={14} />
+      <TopicListToggleIcon action="expand" size={16} />
       <span>展开话题列表</span>
     </Button>
   );

@@ -239,31 +239,29 @@ describe("the composer's +", () => {
 });
 
 describe("the composer's shape", () => {
-  // The web app restores its local composer (two rows, 28px circles) in the unlayered local-overrides layer.
+  // Upstream's native 36px one-row capsule composer in components.css stays untouched by local-overrides.css.
   const css = async () =>
     (await Bun.file(new URL("../src/styles/components.css", import.meta.url).pathname).text()) +
     (await Bun.file(new URL("../../../apps/web/src/local-overrides.css", import.meta.url).pathname).text());
-  /** The body of the last rule whose selector is exactly `selector` (the kit's own, after the bundle's base). */
+  /** The body of the last rule whose selector is exactly `selector` (after local-overrides.css). */
   const rule = (sheet: string, selector: string) => {
     const at = sheet.lastIndexOf(`\n${selector} {`);
     return at < 0 ? "" : sheet.slice(at, sheet.indexOf("}", at));
   };
 
-  test("round buttons of 28 in a card: the words on the first row, the tools at its two ends", async () => {
+  test("upstream native 36px capsule: one row by default, soft circular tools, wrapping to two rows only on [data-wide]", async () => {
     const sheet = await css();
     const card = rule(sheet, ".ac-composer");
-    expect(card).toContain("--composer-btn: 28px");
-    expect(card).toContain("--composer-icon: 16px");
-    expect(card).toContain("--composer-r: var(--radius-composer)");
+    expect(card).toContain("--composer-btn: 36px");
+    expect(card).toContain("--composer-icon: 18px");
+    expect(card).toContain("--composer-r: calc(var(--composer-btn) / 2 + var(--space-2))");
     expect(card).toContain("border-radius: var(--composer-r)");
     expect(rule(sheet, ".ac-composer__tools .ac-btn--icon:not(.ac-composer__send)")).toContain("border-radius: 50%");
     expect(rule(sheet, ".ac-composer__send")).toContain("border-radius: 50%");
-    // Nothing to send: the same arrow, quieter; never the old see-through square.
-    expect(rule(sheet, ".ac-composer__send.ac-btn:disabled")).toContain("background: transparent");
-    expect(rule(sheet, ".ac-composer__send.ac-btn:disabled")).toContain("opacity: 0.45");
-    // Two rows: the words across the card's whole width, the tools a band of their own under them.
-    expect(rule(sheet, ".ac-composer__text")).toContain("order: -1");
-    expect(rule(sheet, ".ac-composer__text")).toContain("flex: 1 0 100%");
-    expect(rule(sheet, ".ac-composer__text ~ .ac-composer__tools")).toContain("margin-left: auto");
+    expect(rule(sheet, ".ac-composer__send.ac-btn:disabled")).toContain("background: var(--composer-rest)");
+    expect(rule(sheet, ".ac-composer__text")).toContain("flex: 1;");
+    expect(rule(sheet, ".ac-composer__text")).not.toContain("order: -1");
+    expect(rule(sheet, ".ac-composer[data-wide] .ac-composer__text")).toContain("order: -1");
+    expect(rule(sheet, ".ac-composer[data-wide] .ac-composer__text")).toContain("flex: 1 0 100%");
   });
 });

@@ -29,7 +29,6 @@
 :root {
   /* Prototype-v2 sizes, faces and focus rings (the restored colour palette sits in the own-bubble token block below). */
   --radius-row: 8px;
-  --radius-composer: 16px;
   --control-h-xs: 28px;
   --control-r-xs: var(--radius-row);
   --control-px-xs: var(--space-3);
@@ -177,28 +176,38 @@ html:not([data-pointer]) .ac-switch:not([data-state="checked"]):focus-visible {
 /* The system's palette, for a state that is not an agent: a tint mixed into the ink, never words on white. */
 .ac-chip--accent {
   --tone: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent);
+  --chip-bg: var(--accent-soft);
+  --chip-fg: var(--accent);
+  background: var(--chip-bg);
+  color: var(--chip-fg);
 }
 .ac-chip--purple {
   --tone: var(--purple);
-  background: color-mix(in srgb, var(--purple) 16%, transparent);
-  color: color-mix(in srgb, var(--purple) 78%, var(--ink));
+  --chip-bg: color-mix(in srgb, var(--purple) 16%, transparent);
+  --chip-fg: color-mix(in srgb, var(--purple) 78%, var(--ink));
+  background: var(--chip-bg);
+  color: var(--chip-fg);
 }
 .ac-chip--orange {
   --tone: var(--orange);
-  background: color-mix(in srgb, var(--orange) 18%, transparent);
-  color: color-mix(in srgb, var(--orange) 72%, var(--ink));
+  --chip-bg: color-mix(in srgb, var(--orange) 18%, transparent);
+  --chip-fg: color-mix(in srgb, var(--orange) 72%, var(--ink));
+  background: var(--chip-bg);
+  color: var(--chip-fg);
 }
 .ac-chip--green {
   --tone: var(--green);
-  background: color-mix(in srgb, var(--green) 18%, transparent);
-  color: color-mix(in srgb, var(--green) 62%, var(--ink));
+  --chip-bg: color-mix(in srgb, var(--green) 18%, transparent);
+  --chip-fg: color-mix(in srgb, var(--green) 62%, var(--ink));
+  background: var(--chip-bg);
+  color: var(--chip-fg);
 }
 .ac-chip--quiet {
   --tone: var(--ink);
-  background: var(--plate);
-  color: var(--faint);
+  --chip-bg: var(--plate);
+  --chip-fg: var(--faint);
+  background: var(--chip-bg);
+  color: var(--chip-fg);
 }
 /* Outlined (`outline`): the tone's line and words, no fill (an action offered beside a state). */
 .ac-chip--outline {
@@ -268,6 +277,7 @@ html:not([data-pointer]) .ac-switch:not([data-state="checked"]):focus-visible {
 }
 .ac-btn--xs.ac-btn--icon {
   width: var(--control-h-xs);
+  padding: 0;
 }
 /*
  * A tool (`tool`): the round glyph button of a toolbar, 28px, no plate until the pointer is on it; held on
@@ -308,15 +318,15 @@ html:not([data-pointer]) .ac-switch:not([data-state="checked"]):focus-visible {
 .ac-btn--glass {
   background: var(--glass-ctl);
   color: var(--ink);
-  box-shadow: var(--e1);
+  box-shadow: var(--glass-float-shadow);
 }
 .ac-btn--glass:hover {
   background: var(--raised);
-  box-shadow: var(--e1);
+  box-shadow: var(--glass-float-shadow-hover);
 }
 .ac-btn--glass:disabled {
-  background: var(--glass-ctl);
-  box-shadow: var(--e1);
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--line);
   color: var(--faint);
 }
 .ac-toolgroup {
@@ -368,6 +378,8 @@ html:not([data-pointer]) .ac-switch:not([data-state="checked"]):focus-visible {
   --seg-in: var(--space-1);
   --seg-plate-ring: 0 0 0 0.5px color-mix(in srgb, var(--ink) 12%, transparent);
   gap: 0;
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .ac-seg--xs .ac-seg__item {
   gap: var(--space-1);
@@ -378,7 +390,7 @@ html:not([data-pointer]) .ac-switch:not([data-state="checked"]):focus-visible {
 .ac-seg--xs .ac-seg__item[data-on] {
   font-weight: 500;
 }
-/* Liquid Glass segmented capsule (macOS/iOS 26 style): frosted translucent track + luminous floating pill */
+/* Segmented capsule on white conversation header: recessed track + crisp white active pill */
 .ac-seg--glass {
   --seg-h: var(--control-h-sm);
   --seg-r: var(--radius-full);
@@ -388,13 +400,10 @@ html:not([data-pointer]) .ac-switch:not([data-state="checked"]):focus-visible {
   gap: 2px;
   padding: var(--seg-in);
   border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--glass-ctl) 74%, color-mix(in srgb, var(--ink) 5%, transparent));
+  background: var(--sunken);
   -webkit-backdrop-filter: blur(20px) saturate(1.8);
   backdrop-filter: blur(20px) saturate(1.8);
-  box-shadow:
-    0 0 0 0.5px rgba(15, 23, 42, 0.07),
-    inset 0 1px 1.5px rgba(15, 23, 42, 0.04),
-    0 2px 8px rgba(15, 23, 42, 0.05);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .ac-seg--glass .ac-seg__item {
   height: calc(var(--seg-h) - 2 * var(--seg-in));
@@ -419,13 +428,10 @@ html:not([data-pointer]) .ac-switch:not([data-state="checked"]):focus-visible {
 }
 .ac-seg--glass .ac-seg__pill {
   border-radius: var(--radius-full);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.84) 100%);
+  background: var(--raised);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.98),
-    inset 0 -0.5px 0 rgba(15, 23, 42, 0.05),
-    0 0 0 0.5px rgba(15, 23, 42, 0.06),
-    0 2px 6px rgba(15, 23, 42, 0.09),
-    0 1px 2px rgba(15, 23, 42, 0.05);
+    0 1px 2px rgba(15, 23, 42, 0.08),
+    0 0 0 1px rgba(15, 23, 42, 0.06);
   transition:
     transform 0.28s var(--spring),
     width 0.28s var(--spring);
@@ -436,17 +442,14 @@ html:not([data-pointer]) .ac-switch:not([data-state="checked"]):focus-visible {
   }
 }
 [data-theme="dark"] .ac-seg--glass {
-  background: color-mix(in srgb, rgba(255, 255, 255, 0.07) 100%, var(--bg));
-  box-shadow:
-    inset 0 0 0 0.5px rgba(255, 255, 255, 0.12),
-    inset 0 1px 2px rgba(0, 0, 0, 0.34);
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
 }
 [data-theme="dark"] .ac-seg--glass .ac-seg__pill {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.13) 100%);
+  background: rgba(255, 255, 255, 0.16);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    0 0 0 0.5px rgba(255, 255, 255, 0.14),
-    0 2px 8px rgba(0, 0, 0, 0.38);
+    0 1px 3px rgba(0, 0, 0, 0.32),
+    0 0 0 1px rgba(255, 255, 255, 0.12);
 }
 
 /* ── GroupHeading center, xs SearchField, xs FilterToggle ── */
@@ -462,20 +465,20 @@ html:not([data-pointer]) .ac-switch:not([data-state="checked"]):focus-visible {
   color: inherit;
   font-weight: inherit;
 }
-/* xs: the compact field of a list's toolbar (28px), a quiet plate with no line, the accent's ring on focus. */
+/* xs: the compact field of a list's toolbar (28px), crisp hairline on white pane, accent ring on focus. */
 .ac-searchfield--xs {
   --tool-h: var(--control-h-xs);
   --tool-r: var(--control-r-xs);
-  background: var(--plate);
-  box-shadow: none;
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .ac-searchfield--xs:hover {
-  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  background: var(--plate);
 }
 .ac-searchfield--xs:focus-within {
   background: var(--raised);
   box-shadow:
-    0 0 0 0.5px var(--line2),
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 46%, transparent),
     0 0 0 3px var(--accent-soft);
 }
 .ac-searchfield--xs .ac-searchfield__icon {
@@ -485,131 +488,23 @@ html:not([data-pointer]) .ac-switch:not([data-state="checked"]):focus-visible {
   padding: 0 var(--space-6);
   font-size: var(--text-sm);
 }
-/* xs: the compact toggle of a list's toolbar (24px, a pill), a quiet plate; pressed, the accent. */
+/* xs: the compact toggle of a list's toolbar (24px, a pill), crisp bordered plate; pressed, the accent. */
 .ac-filtertoggle--xs {
   --tool-h: 24px;
   --tool-r: var(--radius-full);
   padding: 0 var(--space-2);
-  background: var(--plate);
-  box-shadow: none;
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line2);
+  color: var(--ink2);
   font-size: var(--text-xs);
   font-weight: 400;
 }
 .ac-filtertoggle--xs:hover {
-  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  background: var(--sunken);
 }
 .ac-filtertoggle--xs[aria-pressed="true"] {
   background: var(--accent);
   color: var(--on-accent);
-  box-shadow: none;
-}
-
-/* ── Composer: the local prototype-v2 card — two rows (words across the top, 28px round tools below), accent send ── */
-.ac-composer {
-  --composer-btn: 28px;
-  --composer-icon: 16px;
-  --composer-row: var(--composer-btn);
-  --composer-r: var(--radius-composer);
-  --composer-file-r: calc(var(--composer-r) - var(--space-2));
-  --composer-file-icon-r: calc(var(--composer-file-r) - 6px);
-  --composer-words: calc(var(--space-2) + (var(--composer-btn) - var(--composer-icon)) / 2);
-  border-radius: var(--composer-r);
-  background: var(--raised);
-  box-shadow: var(--e1);
-}
-.ac-composer:focus-within {
-  box-shadow: var(--e1);
-}
-html:not([data-pointer]) :is([data-theme="dark"] .ac-composer):has(textarea:focus-visible) {
-  box-shadow: var(--focus-ring), var(--e1);
-}
-.ac-composer:is([data-disabled], :has(textarea:disabled)) {
-  background: var(--raised);
-  box-shadow: var(--e1);
-}
-.ac-composer__row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  row-gap: var(--space-1);
-  padding: var(--space-2) var(--space-3);
-}
-.ac-composer__tools {
-  gap: 0;
-}
-.ac-composer__tools .ac-btn--ghost {
-  background: transparent;
-  color: var(--muted);
-}
-.ac-composer__tools .ac-btn--ghost:not([data-on]):is(:hover, [data-state="open"]) {
-  background: var(--plate);
-  color: var(--ink);
-}
-.ac-composer__text {
-  position: relative;
-  display: flex;
-  order: -1;
-  flex: 1 0 100%;
-  flex-direction: column;
-  min-width: 0;
-}
-.ac-composer__text ~ .ac-composer__tools {
-  margin-left: auto;
-}
-.ac-composer textarea {
-  flex: none;
-  min-width: 0;
-  max-height: 240px;
-  min-height: 22px;
-  padding: 0;
-  border: 0;
-  outline: none;
-  resize: none;
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  font-size: var(--msg-text);
-  line-height: var(--composer-line);
-}
-.ac-composer__send {
-  margin-left: auto;
-  flex: none;
-  height: var(--composer-row);
-  min-width: var(--composer-row);
-  padding: 0;
-  border-radius: 50%;
-  border: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  font: inherit;
-  font-size: var(--control-fs-sm);
-  font-weight: 600;
-  cursor: pointer;
-  background: transparent;
-  color: var(--accent);
-  box-shadow: none;
-  transition:
-    padding 0.25s var(--spring),
-    transform 0.18s var(--spring);
-}
-.ac-composer__send.ac-btn--icon {
-  width: var(--composer-row);
-}
-.ac-composer__send .ac-icon {
-  width: var(--composer-icon);
-  height: var(--composer-icon);
-}
-/* Nothing to send: the same arrow, quieter; never the generic disabled gray. */
-.ac-composer__send.ac-btn:disabled {
-  background: transparent;
-  color: var(--accent);
-  box-shadow: none;
-  opacity: 0.45;
-}
-.ac-composer__send.ac-btn:hover:not(:disabled) {
-  background: var(--plate);
   box-shadow: none;
 }
 
@@ -1947,16 +1842,19 @@ html .sidebar__item-label {
   --orange: #ff9500;
   --red: #ff3b30;
   --purple: #af52de;
-  /* Every sidebar row's open state is the white card again (channel rows, DMs and agents alike), as in prototype v2. */
-  --side-chosen: #ffffff;
-  --glass-ctl: rgba(255, 255, 255, 0.72);
-  --glass-float-bg: color-mix(in srgb, var(--raised) 86%, transparent);
-  --glass-float-shadow:
-    0 0 0 0.5px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 8px rgba(15, 23, 42, 0.06),
-    0 1px 2px rgba(15, 23, 42, 0.04);
-  --glass-float-shadow-hover:
-    0 0 0 0.5px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 3px 10px rgba(15, 23, 42, 0.08),
-    0 1px 2px rgba(15, 23, 42, 0.05);
+  /* White architectural 3-zone surfaces & crisp bordered header controls (Code-Mode aligned). */
+  --side: #ffffff;
+  --side-hover: #f4f6fa;
+  --side-chosen: #eff4fb;
+  --workbench-rail-bg: #f5f6f8;
+  --workbench-well: #f8f9fb;
+  --topic-hover-bg: #f8fafc;
+  --topic-open-bg: #f0f6ff;
+  --topic-open-ring: rgba(0, 102, 220, 0.2);
+  --glass-ctl: #ffffff;
+  --glass-float-bg: #ffffff;
+  --glass-float-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.1), 0 1px 2px rgba(15, 23, 42, 0.03);
+  --glass-float-shadow-hover: inset 0 0 0 1px rgba(15, 23, 42, 0.16), 0 1px 3px rgba(15, 23, 42, 0.05);
 }
 [data-theme="dark"] {
   --own-bubble: #1c3554;
@@ -1967,12 +1865,18 @@ html .sidebar__item-label {
   --orange: #ff9f0a;
   --red: #ff453a;
   --purple: #bf5af2;
-  --glass-ctl: rgba(255, 255, 255, 0.13);
-  --glass-float-bg: color-mix(in srgb, var(--raised) 76%, transparent);
-  --glass-float-shadow:
-    0 0 0 0.5px rgba(255, 255, 255, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 8px rgba(0, 0, 0, 0.3);
-  --glass-float-shadow-hover:
-    0 0 0 0.5px rgba(255, 255, 255, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 3px 10px rgba(0, 0, 0, 0.38);
+  --side: var(--pane);
+  --side-hover: color-mix(in srgb, var(--ink) 5.5%, var(--pane));
+  --side-chosen: color-mix(in srgb, var(--accent) 14%, var(--pane));
+  --workbench-rail-bg: #14171d;
+  --workbench-well: var(--bg);
+  --topic-hover-bg: color-mix(in srgb, var(--ink) 5%, var(--pane));
+  --topic-open-bg: color-mix(in srgb, var(--accent) 15%, var(--pane));
+  --topic-open-ring: color-mix(in srgb, var(--accent) 32%, transparent);
+  --glass-ctl: rgba(255, 255, 255, 0.06);
+  --glass-float-bg: rgba(255, 255, 255, 0.06);
+  --glass-float-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 1px 2px rgba(0, 0, 0, 0.26);
+  --glass-float-shadow-hover: inset 0 0 0 1px rgba(255, 255, 255, 0.18), 0 2px 4px rgba(0, 0, 0, 0.34);
 }
 article[class*="--own"]:not([data-look="bubbles"]) [class*="__text"] {
   color: #0b1f3a;
@@ -2073,4 +1977,365 @@ section[data-fast-scroll] > article:not([data-look="bubbles"]):has(.thread-line[
 }
 .code-card__code {
   font-size: 12.5px;
+}
+
+/* ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+ * HOMEPAGE 3-ZONE WHITE ARCHITECTURAL WORKBENCH (2026-12-31)
+ *
+ * Aligns the homepage (Left Sidebar, Top Header & Middle Topic List, Right Main Content) with Code Mode's
+ * high-contrast, crisp white structural hierarchy (while keeping `.ac-composer` on upstream's native `@agenteschat/ui` style):
+ *   1. Zone 1 (Left Sidebar): pure-white `#ffffff` list pane separated from the subtle `#f5f6f8` 68px outer icon rail
+ *      by a crisp 1px hairline, level 52px top org header bar, chapter dividers, and soft cool-blue active row pill.
+ *   2. Zone 2 (Top Conversation Bar & Middle Topic List): solid pure-white `#ffffff` top bar & topic list column with
+ *      1px structural hairlines, bordered clean controls, and a soft cool-blue active topic card (`#f0f6ff` + left
+ *      accent bar) that keeps dark crisp typography and true semantic status chips instead of full-bleed `#007aff`.
+ *   3. Zone 3 (Right Main Content & Side Column): solid pure-white detail/split headers over a high-key porcelain
+ *      reading well (`#f8f9fb`), pure-white elevated turn cards, and upstream's untouched native `.ac-composer` capsule.
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════════════════ */
+
+/* ── Zone 1: Pure-white Left Sidebar, 52px aligned org bar & soft-blue active row ── */
+/* `:root:root` adds +(0,2,0) specificity so entry-bundle rules deterministically beat lazy route chunks (`ChannelPage-*.css`). */
+:root:root .sidebar,
+:root:root .sidebar__main {
+  background: var(--pane);
+}
+:root:root .sidebar:not([data-layout="column"])[data-rail="true"] {
+  background: var(--workbench-rail-bg);
+}
+:root:root .shell .sidebar[data-layout="column"]:not([data-rail="true"]) > .sidebar__col {
+  border-right: 1px solid var(--line);
+}
+@media (min-width: 761px) {
+  :root:root .shell .sidebar[data-layout="column"]:not([data-rail="true"]) > .sidebar__main {
+    padding: 0 var(--space-2) var(--space-2);
+  }
+  :root:root .sidebar[data-layout="column"]:not([data-rail="true"]) .sidebar__top {
+    min-height: calc(var(--control-h-lg) + var(--space-1));
+    margin-inline: calc(-1 * var(--space-2));
+    padding: var(--space-1) var(--space-3);
+    justify-content: center;
+    background: var(--pane);
+    box-shadow: inset 0 -1px 0 var(--line);
+  }
+  :root:root .shell .sidebar:not([data-layout="column"]):not([data-rail="true"]) {
+    padding: 0 var(--space-3) var(--space-3);
+  }
+  :root:root .sidebar:not([data-layout="column"]):not([data-rail="true"]) > .sidebar__top {
+    min-height: calc(var(--control-h-lg) + var(--space-1));
+    margin-inline: calc(-1 * var(--space-3));
+    padding: var(--space-1) var(--space-3);
+    justify-content: center;
+    background: var(--pane);
+    box-shadow: inset 0 -1px 0 var(--line);
+  }
+}
+:root:root .sidebar:not([data-rail="true"]) .sidebar__org-button:hover {
+  background: var(--side-hover);
+}
+:root:root .sidebar:not([data-rail="true"]) .sidebar__block + .sidebar__block {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--line) 65%, transparent);
+}
+:root:root .sidebar:not([data-rail="true"]) .sidebar__section-toggle {
+  color: var(--faint);
+}
+:root:root .sidebar:not([data-rail="true"]) .sidebar__section-toggle:hover {
+  color: var(--ink);
+}
+:root:root .sidebar:not([data-rail="true"]) .sidebar__item:hover {
+  background: var(--side-hover);
+}
+:root:root
+  .sidebar:not([data-rail="true"])
+  :is(.sidebar__item[data-status="active"], .sidebar__item[data-kind="channel"][data-status="active"]),
+:root:root
+  .sidebar:not([data-rail="true"])
+  :is(.sidebar__item[data-status="active"], .sidebar__item[data-kind="channel"][data-status="active"]):hover {
+  --presence-ring: var(--side-chosen);
+  background: var(--side-chosen);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+:root:root[data-theme="dark"]
+  .sidebar:not([data-rail="true"])
+  :is(.sidebar__item[data-status="active"], .sidebar__item[data-kind="channel"][data-status="active"]),
+:root:root[data-theme="dark"]
+  .sidebar:not([data-rail="true"])
+  :is(.sidebar__item[data-status="active"], .sidebar__item[data-kind="channel"][data-status="active"]):hover {
+  --presence-ring: var(--side-chosen);
+  background: var(--side-chosen);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+/* ── Zone 2A: Solid Pure-White Top Conversation Header (both Topics & Messages views) ── */
+:root:root .shell__main--chat > .channel__header:not(.thread-head),
+:root:root
+  .shell__main--chat:has(> .channel__body > .channel__col:not([data-offscreen]))
+  > .channel__header:not(.thread-head) {
+  background: var(--pane);
+  box-shadow: inset 0 -1px 0 var(--line);
+  pointer-events: auto;
+}
+@media (min-width: 761px) {
+  :root:root .shell__main--chat > .channel__header:not(.thread-head),
+  :root:root
+    .shell__main--chat:has(> .channel__body > .channel__col:not([data-offscreen]))
+    > .channel__header:not(.thread-head) {
+    min-height: calc(var(--control-h-lg) + var(--space-1));
+  }
+  :root:root .shell__work > .shell__pages > .members-side,
+  :root:root .shell__work > .shell__pages[data-side-column] > .members-side.members-side {
+    --bg: var(--pane);
+    --surface: var(--pane);
+    background: var(--pane);
+    border-left: 1px solid var(--line);
+    box-shadow: none;
+  }
+  :root:root .side-col__head.channel__header,
+  :root:root .shell__work > .shell__pages > .members-side > .side-col__head.channel__header {
+    min-height: var(--side-head-h, calc(var(--control-h-lg) + var(--space-1)));
+  }
+}
+:root:root .channel__line:has(> .channel__views) > :is(.dm-who, .channel__head-text),
+:root:root .digest-pane__title-group,
+:root:root .consult-pane__who {
+  padding: 0 var(--space-2) 0 var(--space-1);
+  border-radius: var(--radius-row);
+  background: transparent;
+  box-shadow: none;
+}
+:root:root .channel__line:has(> .channel__views) > .channel__head-text:hover,
+:root:root .channel__line:has(> .channel__views) > .channel__head-text:has(.channel__name-menu[aria-expanded="true"]) {
+  background: var(--plate-soft);
+}
+
+/* ── Zone 2B: Pure-White Middle Topic List & High-Contrast Soft-Blue Selected Topic Card ── */
+:root:root .topic-workbench > .topic-workbench__list {
+  background: var(--pane);
+}
+:root:root .topic-workbench .topic-workbench__head {
+  min-height: var(--control-h-lg);
+  padding: var(--space-2) var(--space-3) var(--space-1);
+}
+:root:root .topic-workbench .topic-workbench__tools {
+  padding: var(--space-1) var(--space-3) var(--space-3);
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+:root:root .topic-workbench .topic-workbench__rows {
+  padding: var(--space-2) var(--space-2) var(--space-3);
+  gap: var(--space-1);
+}
+:root:root .topic-workbench .topic-workbench__day {
+  margin: var(--space-2) var(--space-2) var(--space-1);
+  padding: var(--space-1) var(--space-1) 0;
+  border-bottom: 0;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--faint);
+}
+:root:root .topic-workbench .topic-stale-tray {
+  margin: var(--space-1) 0;
+}
+:root:root .topic-workbench .topic-stale-tray__rows {
+  padding: var(--space-1);
+}
+:root:root .topic-workbench .topic-workbench__foot {
+  border-top: 0;
+  background: var(--pane);
+  box-shadow: inset 0 1px 0 var(--line);
+}
+:root:root .topic-workbench .topic-row {
+  position: relative;
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-item);
+}
+:root:root .topic-workbench .topic-row:not(.is-open):hover {
+  background: var(--topic-hover-bg);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+:root:root .topic-workbench .topic-row:not(.is-open) .topic-row__dot[data-on] {
+  box-shadow: 0 0 0 2px var(--pane);
+}
+
+/* Open/selected topic row: crisp soft cool-blue card + 3px left accent bar + readable dark ink & semantic chips */
+:root:root .topic-workbench .topic-row.is-open,
+:root:root .topic-workbench .topic-row.is-open:hover {
+  background: var(--topic-open-bg);
+  color: var(--ink);
+  box-shadow:
+    inset 0 0 0 1px var(--topic-open-ring),
+    0 1px 2px rgba(15, 23, 42, 0.03);
+}
+:root:root .topic-workbench .topic-row.is-open::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
+  pointer-events: none;
+}
+:root:root .topic-workbench .topic-row.is-open .topic-row__name,
+:root:root .topic-workbench .topic-row.is-open .topic-row__prev b {
+  color: var(--ink);
+}
+:root:root .topic-workbench .topic-row.is-open .topic-row__prev {
+  color: var(--ink2);
+}
+:root:root .topic-workbench .topic-row.is-open .topic-row__time,
+:root:root .topic-workbench .topic-row.is-open .topic-row__meta {
+  color: var(--muted);
+}
+:root:root .topic-workbench .topic-row.is-open .topic-row__dot[data-on] {
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--topic-open-bg);
+}
+:root:root .topic-workbench .topic-row.is-open .topic-lead {
+  background: var(--plate);
+  color: var(--muted);
+}
+:root:root .topic-workbench .topic-row.is-open .topic-lead--go {
+  background: #dcfce7;
+  color: #15803d;
+}
+:root:root .topic-workbench .topic-row.is-open .topic-lead--work {
+  background: #e0e7ff;
+  color: #4338ca;
+}
+:root:root .topic-workbench .topic-row.is-open .topic-lead--you {
+  background: #ffe4e6;
+  color: #be123c;
+}
+:root:root .topic-workbench .topic-row.is-open .topic-lead--wait {
+  background: #ffedd5;
+  color: #c2410c;
+}
+:root:root .topic-workbench .topic-row.is-open .topic-lead--resolve {
+  background: #fef3c7;
+  color: #b45309;
+}
+:root:root .topic-workbench .topic-row.is-open .topic-lead--mission {
+  background: #ede9fe;
+  color: #6d28d9;
+}
+:root:root .topic-workbench .topic-row.is-open .topic-lead--stale {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--faint);
+}
+:root:root .topic-workbench .topic-row.is-open .topic-lead--done {
+  background: #e2e8f0;
+  color: #475569;
+}
+:root:root[data-theme="dark"] .topic-workbench .topic-row.is-open .topic-lead--go {
+  background: rgba(48, 209, 88, 0.18);
+  color: #4ae06e;
+}
+:root:root[data-theme="dark"] .topic-workbench .topic-row.is-open .topic-lead--work {
+  background: rgba(94, 92, 230, 0.24);
+  color: #a5b4fc;
+}
+:root:root[data-theme="dark"] .topic-workbench .topic-row.is-open .topic-lead--you {
+  background: rgba(255, 69, 58, 0.22);
+  color: #ff6961;
+}
+:root:root[data-theme="dark"] .topic-workbench .topic-row.is-open .topic-lead--wait,
+:root:root[data-theme="dark"] .topic-workbench .topic-row.is-open .topic-lead--resolve {
+  background: rgba(255, 159, 10, 0.2);
+  color: #ffb340;
+}
+:root:root[data-theme="dark"] .topic-workbench .topic-row.is-open .topic-lead--mission {
+  background: rgba(191, 90, 242, 0.22);
+  color: #d99ff8;
+}
+:root:root[data-theme="dark"] .topic-workbench .topic-row.is-open .topic-lead--stale {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--faint);
+}
+:root:root[data-theme="dark"] .topic-workbench .topic-row.is-open .topic-lead--done {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--muted);
+}
+:root:root .topic-workbench .topic-row.is-open .topic-chip {
+  background: var(--chip-bg, var(--plate));
+  box-shadow: none;
+  color: var(--chip-fg, var(--muted));
+}
+:root:root .topic-workbench .topic-row.is-open .topic-chip.topic-chip--resolve {
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--orange) 55%, transparent);
+  color: color-mix(in srgb, var(--orange) 76%, var(--ink));
+}
+:root:root[data-theme="dark"] .topic-workbench .topic-row.is-open .topic-chip.topic-chip--resolve {
+  background: rgba(255, 255, 255, 0.05);
+}
+:root:root .topic-workbench .topic-row.is-open .topic-chip__x {
+  background: var(--plate);
+  color: var(--ink2);
+}
+:root:root .topic-workbench .topic-row.is-open .topic-chip__x:hover {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+:root:root .topic-workbench .topic-row.is-open .sidebar__unread {
+  background: var(--red);
+  color: var(--on-accent);
+}
+:root:root .topic-workbench .topic-row.is-open .topic-row__prog-track {
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+}
+:root:root .topic-workbench .topic-row.is-open .topic-row__prog-fill {
+  background: var(--accent);
+}
+
+/* ── Zone 3: Pure-White Detail Headers, Porcelain Reading Well (`--workbench-well`) & Crisp Turn Cards ── */
+:root:root .topic-workbench .channel__header.thread-head--rows,
+:root:root .thread-panel .thread-head--panel,
+:root:root .thread-panel.thread-panel--split .thread-head--panel,
+:root:root .side-col__head.channel__header,
+:root:root .digest-pane__head,
+:root:root .consult-pane__head {
+  background: var(--pane);
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+:root:root .side-sec__head {
+  background: var(--pane);
+}
+:root:root .topic-workbench .channel__header.thread-head--rows {
+  padding-inline: var(--space-4);
+}
+:root:root .consult-pane__head {
+  pointer-events: auto;
+}
+
+:root:root .shell__main--chat:has(> .channel__body > .channel__col),
+:root:root .digest-pane,
+:root:root .thread-panel.thread-panel--split {
+  --chat-canvas: var(--workbench-well);
+  background: var(--chat-canvas);
+}
+:root:root .topic-workbench > .topic-workbench__detail,
+:root:root :is(.channel__col, .topic-workbench__detail, .thread-panel) .channel__messages:not([data-wallpaper]),
+:root:root :is(.channel__col, .topic-workbench__detail, .thread-panel) .channel__composer {
+  background: var(--workbench-well);
+}
+
+:root:root
+  :is(.channel__col, .topic-workbench__detail, .thread-panel)
+  .channel__messages:not([data-look="bubbles"]):not([data-look="compact"])
+  > article:not([class*="--own"]) {
+  background: var(--raised);
+  box-shadow:
+    0 1px 3px rgba(15, 23, 42, 0.04),
+    0 1px 2px rgba(15, 23, 42, 0.02),
+    inset 0 0 0 1px rgba(15, 23, 42, 0.085);
+}
+:root:root[data-theme="dark"]
+  :is(.channel__col, .topic-workbench__detail, .thread-panel)
+  .channel__messages:not([data-look="bubbles"]):not([data-look="compact"])
+  > article:not([class*="--own"]) {
+  background: var(--raised);
+  box-shadow: var(--e1);
 }

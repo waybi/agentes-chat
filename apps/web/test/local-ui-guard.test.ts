@@ -331,8 +331,18 @@ describe("local UI customization guard (do not revert on upstream merge)", () =>
 
     expect(toggleTsx.includes("agentes.topicListHidden")).toBe(true);
     expect(toggleTsx.includes("isTopicListToggleShortcut")).toBe(true);
+    expect(toggleTsx.includes("TopicListToggleIcon")).toBe(true);
+    expect(toggleTsx.includes("M15.5 9.5L13 12l2.5 2.5")).toBe(true);
+    expect(toggleTsx.includes("M13.5 9.5L16 12l-2.5 2.5")).toBe(true);
     expect(toggleTsx.includes("展开话题列表")).toBe(true);
     expect(toggleTsx.includes("隐藏话题列表")).toBe(true);
+
+    const xsIconBtnBlock = extractBlock(css, ".ac-btn--xs.ac-btn--icon");
+    assertDeclarations(
+      xsIconBtnBlock,
+      { width: "var(--control-h-xs)", padding: "0" },
+      "xs iconOnly button zero horizontal padding (prevents 4px SVG squish)",
+    );
 
     const hiddenBlock = extractBlock(css, '.topic-workbench[data-local-list-hidden="true"] .topic-workbench__list');
     assertDeclarations(hiddenBlock, TOPIC_LIST_HIDDEN_CONTRACT, "topic workbench hidden list");
@@ -664,7 +674,6 @@ describe("local UI customization guard (do not revert on upstream merge)", () =>
       "--glass-float-shadow:",
       "--glass-float-shadow-hover:",
       "--radius-row: 8px;",
-      "--radius-composer: 16px;",
       "--control-h-xs: 28px;",
       "--name-face: 36px;",
       "--msg-head-text: calc(var(--msg-text) - 1px);",
@@ -692,9 +701,6 @@ describe("local UI customization guard (do not revert on upstream merge)", () =>
       ".ac-row--clamp > .ac-row__text > .ac-row__title",
       ".ac-row__foot",
       ".ac-details--full",
-      ".ac-composer",
-      ".ac-composer__send",
-      ".ac-composer__text",
       ".diagram-canvas",
       ".diagram-canvas__stage",
       ".diagram-canvas__img",
@@ -726,5 +732,149 @@ describe("local UI customization guard (do not revert on upstream merge)", () =>
     );
     const sourcing = await readRepoFile("apps/web/src/pages/sourcing/sourcing.css");
     expect(sourcing.includes("var(--border)")).toBe(false);
+  });
+
+  test("homepage 3-zone white architectural workbench outranks lazy-route CSS, preserves white panes/soft-blue rows/porcelain canvas, and keeps upstream native .ac-composer untouched", async () => {
+    const css = await readRepoFile("apps/web/src/local-overrides.css");
+
+    const lightTokens = extractBlock(css, ':root,\n[data-theme="light"]');
+    assertDeclarations(
+      lightTokens,
+      {
+        "--side": "#ffffff",
+        "--side-hover": "#f4f6fa",
+        "--side-chosen": "#eff4fb",
+        "--workbench-well": "#f8f9fb",
+        "--topic-open-bg": "#f0f6ff",
+        "--glass-float-bg": "#ffffff",
+      },
+      "Zone 1-3 light theme architectural surface tokens",
+    );
+
+    const darkTokens = extractBlock(css, '[data-theme="dark"]');
+    assertDeclarations(
+      darkTokens,
+      {
+        "--side": "var(--pane)",
+        "--workbench-well": "var(--bg)",
+      },
+      "Zone 1-3 dark theme architectural surface tokens",
+    );
+
+    const sidebarPane = extractBlock(css, ":root:root .sidebar,\n:root:root .sidebar__main");
+    assertDeclarations(sidebarPane, { background: "var(--pane)" }, "Zone 1 pure-white sidebar pane");
+
+    const colDivider = extractBlock(
+      css,
+      ':root:root .shell .sidebar[data-layout="column"]:not([data-rail="true"]) > .sidebar__col',
+    );
+    assertDeclarations(
+      colDivider,
+      { "border-right": "1px solid var(--line)" },
+      "Zone 1 outer icon rail vertical divider",
+    );
+
+    const topHeader = extractBlock(
+      css,
+      ":root:root .shell__main--chat > .channel__header:not(.thread-head),\n:root:root\n  .shell__main--chat:has(> .channel__body > .channel__col:not([data-offscreen]))\n  > .channel__header:not(.thread-head)",
+    );
+    assertDeclarations(
+      topHeader,
+      {
+        background: "var(--pane)",
+        "box-shadow": "inset 0 -1px 0 var(--line)",
+      },
+      "Zone 2A solid pure-white conversation header across Topics and Messages views",
+    );
+
+    const topicList = extractBlock(css, ":root:root .topic-workbench > .topic-workbench__list");
+    assertDeclarations(topicList, { background: "var(--pane)" }, "Zone 2B pure-white topic list column");
+
+    const openTopicRow = extractBlock(
+      css,
+      ":root:root .topic-workbench .topic-row.is-open,\n:root:root .topic-workbench .topic-row.is-open:hover",
+    );
+    assertDeclarations(
+      openTopicRow,
+      {
+        background: "var(--topic-open-bg)",
+        color: "var(--ink)",
+      },
+      "Zone 2B soft cool-blue selected topic row outranking lazy ChannelPage-*.css",
+    );
+
+    const openTopicBar = extractBlock(css, ":root:root .topic-workbench .topic-row.is-open::before");
+    assertDeclarations(
+      openTopicBar,
+      {
+        width: "3px",
+        background: "var(--accent)",
+      },
+      "Zone 2B selected topic left accent bar",
+    );
+
+    const detailHeaders = extractBlock(
+      css,
+      ":root:root .topic-workbench .channel__header.thread-head--rows,\n:root:root .thread-panel .thread-head--panel,\n:root:root .thread-panel.thread-panel--split .thread-head--panel,\n:root:root .side-col__head.channel__header,\n:root:root .digest-pane__head,\n:root:root .consult-pane__head",
+    );
+    assertDeclarations(
+      detailHeaders,
+      {
+        background: "var(--pane)",
+        "box-shadow": "inset 0 -1px 0 var(--line)",
+      },
+      "Zone 3 solid pure-white detail, side-column and split headers",
+    );
+
+    const membersSide = extractBlock(
+      css,
+      ":root:root .shell__work > .shell__pages > .members-side,\n  :root:root .shell__work > .shell__pages[data-side-column] > .members-side.members-side",
+    );
+    assertDeclarations(
+      membersSide,
+      {
+        background: "var(--pane)",
+        "border-left": "1px solid var(--line)",
+        "box-shadow": "none",
+      },
+      "Zone 3 pure-white right details column outranking over-pages.css (0,7,0)",
+    );
+
+    const readingCanvas = extractBlock(
+      css,
+      ":root:root .shell__main--chat:has(> .channel__body > .channel__col),\n:root:root .digest-pane,\n:root:root .thread-panel.thread-panel--split",
+    );
+    assertDeclarations(
+      readingCanvas,
+      {
+        "--chat-canvas": "var(--workbench-well)",
+        background: "var(--chat-canvas)",
+      },
+      "Zone 3 high-key porcelain reading canvas",
+    );
+
+    // Message composer (.ac-composer / .ac-composer__*) must strictly use upstream's native @agenteschat/ui capsule
+    // styles from packages/ui/src/styles/components.css with zero local overrides in local-overrides.css.
+    const uncommentedCss = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(uncommentedCss.includes(".ac-composer")).toBe(false);
+    expect(uncommentedCss.includes("--composer-shadow:")).toBe(false);
+    expect(uncommentedCss.includes("--radius-composer")).toBe(false);
+
+    // Every style selector in the HOMEPAGE 3-ZONE section must carry `:root:root` so entry-bundle CSS beats lazy route chunks.
+    const workbenchSection = css
+      .slice(css.indexOf("HOMEPAGE 3-ZONE WHITE ARCHITECTURAL WORKBENCH"))
+      .replace(/^[\s\S]*?\*\//, "")
+      .replace(/\/\*[\s\S]*?\*\//g, "");
+    const ruleHeaders = [...workbenchSection.matchAll(/([^{};]+)\{/g)]
+      .map((m) => (m[1] ?? "").trim())
+      .filter((h) => !h.startsWith("@"));
+    expect(ruleHeaders.length).toBeGreaterThan(20);
+    for (const header of ruleHeaders) {
+      for (const sel of header.split(/,(?![^()]*\))/)) {
+        expect(sel.trim().startsWith(":root:root"), `missing :root:root lazy-chunk specificity guard on: ${sel}`).toBe(
+          true,
+        );
+      }
+    }
   });
 });

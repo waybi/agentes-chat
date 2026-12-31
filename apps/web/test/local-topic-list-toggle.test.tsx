@@ -111,13 +111,23 @@ describe("local-topic-list-toggle (Scheme A + Cmd+/)", () => {
     expect(root?.getAttribute("data-list")).toBe("shown");
     expect(screen.queryByRole("button", { name: "展开话题列表 (⌘/)" })).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "隐藏话题列表 (⌘/)" }));
+    const collapseBtn = screen.getByRole("button", { name: "隐藏话题列表 (⌘/)" });
+    const collapseSvg = collapseBtn.querySelector("svg.ac-icon");
+    expect(collapseSvg).not.toBeNull();
+    expect(collapseSvg?.querySelector("path")?.getAttribute("d")).toBe("M15.5 9.5L13 12l2.5 2.5");
+
+    fireEvent.click(collapseBtn);
     expect(root?.getAttribute("data-list")).toBe("hidden");
     expect(root?.getAttribute("data-local-list-hidden")).toBe("true");
     expect(window.localStorage.getItem(TOPIC_LIST_HIDDEN_STORAGE_KEY)).toBe("1");
     expect(screen.queryByRole("button", { name: "隐藏话题列表 (⌘/)" })).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "展开话题列表 (⌘/)" }));
+    const expandBtn = screen.getByRole("button", { name: "展开话题列表 (⌘/)" });
+    const expandSvg = expandBtn.querySelector("svg.ac-icon");
+    expect(expandSvg).not.toBeNull();
+    expect(expandSvg?.querySelector("path")?.getAttribute("d")).toBe("M13.5 9.5L16 12l-2.5 2.5");
+
+    fireEvent.click(expandBtn);
     expect(root?.getAttribute("data-list")).toBe("shown");
     expect(root?.getAttribute("data-local-list-hidden")).toBeNull();
     expect(window.localStorage.getItem(TOPIC_LIST_HIDDEN_STORAGE_KEY)).toBeNull();
