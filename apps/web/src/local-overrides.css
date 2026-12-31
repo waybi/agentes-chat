@@ -1311,6 +1311,12 @@ html .sidebar__item-label {
     box-shadow 0.15s ease;
 }
 
+/* 更多（More）弹出层里的工具只在当前激活时留在侧栏：本文件的 .sidebar__col .sidebar__tile 是 unlayered 规则，
+   会盖掉 layout.css（base 层）里的隐藏规则，所以这里用更高特异性补回隐藏。 */
+.sidebar__col .sidebar__more-active > :not([data-status="active"]) {
+  display: none;
+}
+
 [data-theme="dark"] .sidebar__col .sidebar__tile {
   color: #94a3b8;
 }

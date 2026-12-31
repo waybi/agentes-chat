@@ -424,6 +424,13 @@ describe("local UI customization guard (do not revert on upstream merge)", () =>
       "Scheme A scoped tool tile geometry",
     );
 
+    const moreInactive = extractBlock(css, '.sidebar__col .sidebar__more-active > :not([data-status="active"])');
+    assertDeclarations(
+      moreInactive,
+      { display: "none" },
+      "tools kept in More stay hidden in the tool column until active",
+    );
+
     const activeLight = extractBlock(css, '.sidebar__col .sidebar__tile[data-status="active"]');
     assertDeclarations(
       activeLight,
