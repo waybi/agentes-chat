@@ -67,8 +67,10 @@ const RAIL_CHANNEL_ACTIVE_CONTRACT: Record<string, string> = {
 };
 
 const EXPANDED_CHANNEL_ICON_CONTRACT: Record<string, string> = {
-  width: "20px",
-  height: "20px",
+  width: "22px",
+  height: "22px",
+  margin: "0",
+  "border-radius": "7px",
   background: "var(--accent-soft)",
   color: "var(--accent)",
 };
@@ -239,7 +241,212 @@ describe("local UI customization guard (do not revert on upstream merge)", () =>
     assertDeclarations(railActive, RAIL_CHANNEL_ACTIVE_CONTRACT, "collapsed rail active channel tile");
 
     const expandedIcon = extractBlock(css, '.sidebar .sidebar__item[data-kind="channel"] > .sidebar__channel-icon');
-    assertDeclarations(expandedIcon, EXPANDED_CHANNEL_ICON_CONTRACT, "expanded sidebar channel icon");
+    assertDeclarations(expandedIcon, EXPANDED_CHANNEL_ICON_CONTRACT, "expanded sidebar 22x22 channel icon");
+
+    // Spacious left sidebar list rhythm (34px faces in detailed expanded mode, 12px icon-text gap, 35px single/channel rows, compact & rail isolation, 16px AA red face count badge)
+    const sidebarTokens = extractBlock(css, 'html .sidebar:not([data-rail="true"]):not([data-list="compact"])');
+    assertDeclarations(
+      sidebarTokens,
+      {
+        "--sidebar-agent-face": "34px",
+        "--sidebar-agent-gap": "var(--space-3)",
+        "--sidebar-face-py": "calc(var(--space-2) - var(--space-1) * 0.125)",
+        "--sb-person-fs": "var(--text-sm)",
+        "--sb-avatar-r": "9.5px",
+        "--sb-aura-r": "12px",
+        "--sb-mono-1": "calc(var(--text-lg) + 1px)",
+        "--sb-mono-2": "calc(var(--text-xs) + 1px)",
+      },
+      "spacious sidebar 34px agent/person face, 12px gap, 9.5px radius, 12px aura & 16px/12px monogram tokens scoped to detailed expanded mode",
+    );
+
+    const railTokens = extractBlock(css, '.sidebar[data-rail="true"]');
+    assertDeclarations(
+      railTokens,
+      { "--sidebar-agent-face": "var(--sidebar-rail-face)" },
+      "collapsed rail keeps 28px rail face token",
+    );
+    expect(railTokens.includes("--sb-avatar-r")).toBe(false);
+    expect(railTokens.includes("--sb-aura-r")).toBe(false);
+    expect(railTokens.includes("--sb-mono-1")).toBe(false);
+
+    // Collapsed rail & outside-sidebar fallback guarantees (7px avatar radius, 9.5px aura radius, 14px/11px monograms, no unlayered rail leakage)
+    assertDeclarations(
+      extractBlock(css, ".ac-avatar--sm.ac-avatar--agent,\n.ac-avatar--sm.ac-avatar--framed.ac-avatar--agent"),
+      { "border-radius": "var(--sb-avatar-r, 7px)" },
+      "sm agent avatar 7px fallback outside detailed expanded sidebar",
+    );
+    assertDeclarations(
+      extractBlock(css, ".ac-avatar--sm > .ac-aura"),
+      { "border-radius": "var(--sb-aura-r, 9.5px)" },
+      "sm aura 9.5px fallback outside detailed expanded sidebar",
+    );
+    assertDeclarations(
+      extractBlock(css, ".ac-avatar--sm .ac-avatar__monogram"),
+      { "font-size": "var(--sb-mono-1, 14px)" },
+      "sm 1-char monogram 14px fallback",
+    );
+    assertDeclarations(
+      extractBlock(css, '.ac-avatar--sm .ac-avatar__monogram[data-len="2"]'),
+      { "font-size": "var(--sb-mono-2, 11px)" },
+      "sm 2-char monogram 11px fallback",
+    );
+    assertDeclarations(
+      extractBlock(css, 'html .sidebar:not([data-rail="true"]) .sidebar__main'),
+      { padding: "calc(var(--space-2) + var(--space-1) * 0.5)" },
+      "sidebar__main 10px padding scoped away from collapsed rail",
+    );
+
+    const compactTokens = extractBlock(css, '.sidebar[data-list="compact"]:not([data-rail="true"])');
+    assertDeclarations(
+      compactTokens,
+      {
+        "--sidebar-agent-face": "var(--space-6)",
+        "--sidebar-agent-gap": "var(--space-2)",
+        "--sidebar-face-py": "var(--space-1)",
+        "--sb-person-fs": "var(--text-xs)",
+      },
+      "compact mode keeps 24px face, 8px gap and 4px vertical padding",
+    );
+
+    const compactRow = extractBlock(css, '.sidebar[data-list="compact"]:not([data-rail="true"]) .sidebar__item');
+    assertDeclarations(
+      compactRow,
+      {
+        "--item-r": "var(--radius-row)",
+        "min-height": "var(--space-8)",
+        "padding-block": "var(--space-1)",
+        gap: "var(--space-2)",
+      },
+      "compact mode keeps 32px row height and 8px non-face row gap",
+    );
+
+    const interRowGap = extractBlock(
+      css,
+      '.sidebar:not([data-rail="true"])\n:is(.sidebar__group:not(.sidebar__section), .sidebar__section-body, .sidebar__agents-plain)',
+    );
+    assertDeclarations(
+      interRowGap,
+      { gap: "calc(var(--space-1) * 0.75)" },
+      "3px inter-row gap scoped to row list bodies without inflating section-head margin",
+    );
+
+    const sidebarRow = extractBlock(css, '.sidebar:not([data-rail="true"]) .sidebar__item');
+    assertDeclarations(
+      sidebarRow,
+      {
+        "--item-r": "10px",
+        "min-height": "35px",
+        padding: "calc(var(--space-1) * 1.5) calc(var(--space-2) + var(--space-1) * 0.5)",
+        gap: "calc(var(--space-3) - var(--space-1) * 0.25)",
+        "line-height": "20px",
+      },
+      "spacious sidebar 35px row height & 11px icon-text gap",
+    );
+
+    const actsRoom = extractBlock(
+      css,
+      '.sidebar:not([data-rail="true"])\n  .sidebar__row[data-acts]:is(:hover, :focus-within, :has([data-state="open"]), :has(> [data-status="active"]))\n  > .sidebar__item:not(.sidebar__item--line, .sidebar__item--lines)',
+    );
+    assertDeclarations(
+      actsRoom,
+      { "padding-right": "var(--acts-room, var(--space-8))" },
+      "channel hover/active action buttons room without shifting agent/person lines",
+    );
+
+    const singleIcon = extractBlock(css, '.sidebar:not([data-rail="true"]) .sidebar__item > .ac-icon');
+    assertDeclarations(
+      singleIcon,
+      {
+        width: "17px",
+        height: "17px",
+        margin: "0 0 0 calc(var(--space-1) * 0.625)",
+      },
+      "single-line 17x17 icon centered on 22px # axis with zero right margin (exact 11px visual gap)",
+    );
+
+    const directAvatar = extractBlock(css, '.sidebar:not([data-rail="true"]) .sidebar__item > .ac-avatar--sm');
+    assertDeclarations(
+      directAvatar,
+      {
+        width: "var(--sidebar-agent-face)",
+        height: "var(--sidebar-agent-face)",
+        "border-radius": "var(--sb-avatar-r, 7px)",
+        "font-size": "var(--sb-person-fs, var(--text-xs))",
+      },
+      "all direct expanded sidebar avatars (agent and non-agent human) share 34px size and 9.5px radius",
+    );
+
+    const faceRows = extractBlock(
+      css,
+      '.sidebar:not([data-rail="true"])\n  :is(\n    .sidebar__item:has(> .ac-avatar),\n    .sidebar__item.sidebar__item--lines,\n    .sidebar__item.sidebar__new-agent,\n    .sidebar__item.sidebar__group-row\n  )',
+    );
+    assertDeclarations(
+      faceRows,
+      {
+        gap: "var(--sidebar-agent-gap)",
+        "padding-block": "var(--sidebar-face-py, calc(var(--space-2) - var(--space-1) * 0.125))",
+      },
+      "agent, detailed, new-agent and personal group rows share 12px gap and 7.5px vertical padding",
+    );
+
+    assertDeclarations(
+      extractBlock(css, '.sidebar:not([data-rail="true"]) .sidebar__new-agent-face'),
+      { "border-radius": "var(--sb-avatar-r, 7px)" },
+      "new-agent/invite plus tile matches 9.5px detailed / 7px compact radius",
+    );
+
+    assertDeclarations(
+      extractBlock(css, ':root:root .sidebar:not([data-rail="true"]) :is(.group-face__picture, .group-face--empty)'),
+      { "border-radius": "var(--sb-avatar-r, 7px)" },
+      "personal group conversation face outranks lazy group-conversation.css with 9.5px detailed / 7px compact radius",
+    );
+
+    assertDeclarations(
+      extractBlock(css, '.sidebar:not([data-rail="true"]) .sidebar__section-head'),
+      { display: "flex", "margin-bottom": "var(--space-1)" },
+      "section header 4px bottom margin scoped away from collapsed rail",
+    );
+
+    assertDeclarations(
+      extractBlock(css, ':root:root .sidebar:not([data-rail="true"]) .sidebar__block + .sidebar__block'),
+      {
+        "margin-top": "calc(var(--space-2) + var(--space-1) * 0.5)",
+        "padding-top": "calc(var(--space-2) + var(--space-1) * 0.5)",
+      },
+      "10px + 10px section divider spacing",
+    );
+
+    assertDeclarations(
+      extractBlock(css, '.sidebar:not([data-rail="true"]) .sidebar__lines'),
+      { display: "flex", gap: "calc(var(--space-1) * 0.625)" },
+      "2.5px title-to-preview vertical gap scoped away from collapsed rail",
+    );
+    assertDeclarations(extractBlock(css, ".sidebar__lines-top"), { "line-height": "19px" }, "19px title line-height");
+    assertDeclarations(
+      extractBlock(css, ".sidebar__preview"),
+      { "font-size": "var(--text-xs)", "line-height": "17px" },
+      "17px preview subtitle line-height",
+    );
+
+    const faceCount = extractBlock(css, ".sidebar__face-count");
+    assertDeclarations(
+      faceCount,
+      {
+        "--count-h": "16px",
+        background: "#dc2626",
+        color: "#ffffff",
+      },
+      "sidebar 16px AA-contrast red corner face count badge",
+    );
+    const expandedFaceCount = extractBlock(css, '.sidebar:not([data-rail="true"]) .sidebar__face-count');
+    assertDeclarations(
+      expandedFaceCount,
+      {
+        "box-shadow": "0 0 0 2px var(--presence-ring, var(--pane))",
+      },
+      "expanded sidebar face count 2px cutout ring",
+    );
   });
 
   test("local-overrides.css preserves centered scroll-to-latest button", async () => {

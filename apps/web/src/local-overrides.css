@@ -537,6 +537,18 @@ html:not([data-pointer]) .ac-switch:not([data-state="checked"]):focus-visible {
   font-weight: 700;
   font-variant-numeric: normal;
 }
+.sidebar__face-count {
+  --count-h: 16px;
+  --count-fs: var(--text-2xs);
+  padding: 0 var(--space-1);
+  background: #dc2626;
+  color: #ffffff;
+  font-weight: 700;
+  font-variant-numeric: normal;
+}
+.sidebar:not([data-rail="true"]) .sidebar__face-count {
+  box-shadow: 0 0 0 2px var(--presence-ring, var(--pane));
+}
 .sidebar__unread--quiet {
   background: color-mix(in srgb, var(--ink) 14%, transparent);
   color: var(--ink);
@@ -857,50 +869,60 @@ html:not([data-pointer]) .ac-switch:not([data-state="checked"]):focus-visible {
   content: none;
 }
 
-/* ── Sidebar list density (prototype v2: 4px over/under an 18px line, 14px icons, 24px faces) ── */
+/* ── Sidebar list spacious rhythm (34px agent faces, 12px icon-text gap, 35px channel rows, 3px row gap) ── */
 
-.sidebar:not([data-rail="true"]) :is(.sidebar__group, .sidebar__section-body) {
-  gap: 1px;
+.sidebar:not([data-rail="true"])
+:is(.sidebar__group:not(.sidebar__section), .sidebar__section-body, .sidebar__agents-plain) {
+  gap: calc(var(--space-1) * 0.75);
 }
-/* Rows: the prototype's own, 4px over and under an 18px line of 13px text; 14px muted icons 4 from the plate's
-   edges, faces 24 with 4 around them. */
 .sidebar:not([data-rail="true"]) .sidebar__item {
-  --item-r: var(--radius-row);
-  min-height: 0;
-  padding: var(--space-1) var(--space-2);
-  gap: var(--space-2);
+  --item-r: 10px;
+  min-height: 35px;
+  padding: calc(var(--space-1) * 1.5) calc(var(--space-2) + var(--space-1) * 0.5);
+  gap: calc(var(--space-3) - var(--space-1) * 0.25);
   font-size: var(--text-md);
-  line-height: 18px;
+  line-height: 20px;
+}
+.sidebar:not([data-rail="true"])
+  .sidebar__row[data-acts]:is(:hover, :focus-within, :has([data-state="open"]), :has(> [data-status="active"]))
+  > .sidebar__item:not(.sidebar__item--line, .sidebar__item--lines) {
+  padding-right: var(--acts-room, var(--space-8));
 }
 .sidebar:not([data-rail="true"]) .sidebar__item > .ac-icon {
-  width: 14px;
-  height: 14px;
-  margin: 0 var(--space-1);
+  width: 17px;
+  height: 17px;
+  margin: 0 0 0 calc(var(--space-1) * 0.625);
   color: var(--muted);
 }
-/*
- * Faces in the full list: a message's size (`--name-face`), 8 from the plate's edges (48 rows). A name alone centres on
- * its face; a name over a role is a face line: the name's capitals on the face's top (`.ac-captop`), the role under
- * it, what ends the row on its middle.
- */
 .sidebar:not([data-rail="true"]) .sidebar__item > .ac-avatar--sm {
   width: var(--sidebar-agent-face);
   height: var(--sidebar-agent-face);
-  font-size: var(--text-xs);
+  border-radius: var(--sb-avatar-r, 7px);
+  font-size: var(--sb-person-fs, var(--text-xs));
 }
-.sidebar:not([data-rail="true"]) .sidebar__item:has(> .ac-avatar) {
-  padding-block: var(--space-1);
+.sidebar:not([data-rail="true"])
+  :is(
+    .sidebar__item:has(> .ac-avatar),
+    .sidebar__item.sidebar__item--lines,
+    .sidebar__item.sidebar__new-agent,
+    .sidebar__item.sidebar__group-row
+  ) {
+  gap: var(--sidebar-agent-gap);
+  padding-block: var(--sidebar-face-py, calc(var(--space-2) - var(--space-1) * 0.125));
+}
+.sidebar:not([data-rail="true"]) .sidebar__new-agent-face {
+  border-radius: var(--sb-avatar-r, 7px);
 }
 
-/* A section's head has no plate: hovering it only brightens its name. */
+/* Section headers: subtle breathing room above the first row */
 
-.sidebar__section-head {
+.sidebar:not([data-rail="true"]) .sidebar__section-head {
   display: flex;
   align-items: center;
   gap: 0;
   min-height: 0;
-  margin-bottom: 0;
-  padding: var(--space-1);
+  margin-bottom: var(--space-1);
+  padding: calc(var(--space-1) * 0.5);
 }
 .sidebar__section-toggle {
   flex: 1;
@@ -956,34 +978,33 @@ html:not([data-pointer]) .ac-switch:not([data-state="checked"]):focus-visible {
 .sidebar__lines-top:last-child {
   margin-block: 0;
 }
-.sidebar__lines {
+.sidebar:not([data-rail="true"]) .sidebar__lines {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 0;
+  gap: calc(var(--space-1) * 0.625);
   min-width: 0;
 }
-.sidebar__lines-top,
-.sidebar__lines-sub {
+.sidebar:not([data-rail="true"]) :is(.sidebar__lines-top, .sidebar__lines-sub) {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: calc(var(--space-1) * 1.5);
   min-width: 0;
 }
-/* The top line is the name's line height, so `.ac-captop` lifts it until the name's capitals meet the face's top. */
+/* The top line is the name's line height, so `.ac-captop` lifts it until the name's capitals meet the 34px face's top. */
 .sidebar__lines-top {
-  line-height: 18px;
+  line-height: 19px;
 }
 .sidebar__lines-top > .sidebar__item-label {
   flex: 0 1 auto;
-  line-height: 18px;
+  line-height: 19px;
 }
 .sidebar__time {
   flex: none;
   margin-left: auto;
   padding-left: var(--space-1);
   font-size: var(--text-xs);
-  line-height: 16px;
+  line-height: 17px;
   color: var(--faint);
   font-variant-numeric: tabular-nums;
 }
@@ -993,8 +1014,8 @@ html:not([data-pointer]) .ac-switch:not([data-state="checked"]):focus-visible {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: var(--text-fine);
-  line-height: 16px;
+  font-size: var(--text-xs);
+  line-height: 17px;
   color: var(--muted);
 }
 .sidebar__lines-sub {
@@ -1049,8 +1070,28 @@ html .channel__composer {
 /* The list: 300 wide beside the 68px Scheme A tool column (68 + 300), rows on the light cloud grey, open row lifted in white in light mode. */
 html .sidebar {
   --side-active: var(--side-chosen);
+}
+html .sidebar:not([data-rail="true"]):not([data-list="compact"]) {
+  --sidebar-agent-face: 34px;
+  --sidebar-agent-gap: var(--space-3);
+  --sidebar-face-py: calc(var(--space-2) - var(--space-1) * 0.125);
+  --sb-person-fs: var(--text-sm);
+  --sb-avatar-r: 9.5px;
+  --sb-aura-r: 12px;
+  --sb-mono-1: calc(var(--text-lg) + 1px);
+  --sb-mono-2: calc(var(--text-xs) + 1px);
+}
+.sidebar[data-list="compact"]:not([data-rail="true"]) {
   --sidebar-agent-face: var(--space-6);
   --sidebar-agent-gap: var(--space-2);
+  --sidebar-face-py: var(--space-1);
+  --sb-person-fs: var(--text-xs);
+}
+.sidebar[data-list="compact"]:not([data-rail="true"]) .sidebar__item {
+  --item-r: var(--radius-row);
+  min-height: var(--space-8);
+  padding-block: var(--space-1);
+  gap: var(--space-2);
 }
 :root:not([data-theme="dark"]) .sidebar:not([data-rail="true"]) .sidebar__item[data-status="active"],
 [data-theme="light"] .sidebar:not([data-rail="true"]) .sidebar__item[data-status="active"] {
@@ -1068,9 +1109,9 @@ html .sidebar {
     width: var(--sidebar-w, 368px);
   }
 }
-html .sidebar__main {
+html .sidebar:not([data-rail="true"]) .sidebar__main {
   gap: var(--space-2);
-  padding: var(--space-2);
+  padding: calc(var(--space-2) + var(--space-1) * 0.5);
 }
 .workspace-sky,
 .sidebar__horizon {
@@ -1095,8 +1136,8 @@ html .sidebar__item-label {
   font-weight: 600;
 }
 .sidebar__lines-sub {
-  font-size: var(--text-fine);
-  line-height: 16px;
+  font-size: var(--text-xs);
+  line-height: 17px;
 }
 
 /* ── Circular anti-aliased presence badges (e571e2ac39) ── */
@@ -1144,7 +1185,7 @@ html .sidebar__item-label {
 }
 .ac-avatar--sm.ac-avatar--agent,
 .ac-avatar--sm.ac-avatar--framed.ac-avatar--agent {
-  border-radius: 7px;
+  border-radius: var(--sb-avatar-r, 7px);
 }
 .ac-avatar--xs.ac-avatar--agent,
 .ac-avatar--xs.ac-avatar--framed.ac-avatar--agent {
@@ -1180,10 +1221,10 @@ html .sidebar__item-label {
   letter-spacing: -0.04em;
 }
 .ac-avatar--sm .ac-avatar__monogram {
-  font-size: 14px;
+  font-size: var(--sb-mono-1, 14px);
 }
 .ac-avatar--sm .ac-avatar__monogram[data-len="2"] {
-  font-size: 11px;
+  font-size: var(--sb-mono-2, 11px);
 }
 .ac-avatar--xs .ac-avatar__monogram {
   font-size: 11.5px;
@@ -1232,7 +1273,7 @@ html .sidebar__item-label {
 .ac-avatar--sm > .ac-aura {
   --aura-width: 1.5px;
   --aura-gap: 1px;
-  border-radius: 9.5px;
+  border-radius: var(--sb-aura-r, 9.5px);
 }
 .ac-avatar--lg > .ac-aura {
   --aura-width: 2.5px;
@@ -1595,15 +1636,14 @@ html .sidebar__item-label {
   color: rgba(255, 255, 255, 0.58);
 }
 
-/* ── Expanded sidebar: keep soft-blue "#" tile consistent with collapsed rail ── */
+/* ── Expanded sidebar: 22×22 soft-blue "#" tile aligned with spacious 35px channel rows ── */
 .sidebar .sidebar__item[data-kind="channel"] > .sidebar__channel-icon {
   box-sizing: border-box;
-  width: 20px;
-  height: 20px;
-  /* Prototype v2 spacing: the tile sits where the list's 14px icons do, 4px inside the plate. */
-  margin: 0 var(--space-1);
-  padding: 3px;
-  border-radius: 6px;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  padding: 3.5px;
+  border-radius: 7px;
   background: var(--accent-soft);
   color: var(--accent);
   opacity: 1;
@@ -2013,11 +2053,11 @@ section[data-fast-scroll] > article:not([data-look="bubbles"]):has(.thread-line[
 }
 @media (min-width: 761px) {
   :root:root .shell .sidebar[data-layout="column"]:not([data-rail="true"]) > .sidebar__main {
-    padding: 0 var(--space-2) var(--space-2);
+    padding: 0 calc(var(--space-2) + var(--space-1) * 0.5) var(--space-3);
   }
   :root:root .sidebar[data-layout="column"]:not([data-rail="true"]) .sidebar__top {
     min-height: calc(var(--control-h-lg) + var(--space-1));
-    margin-inline: calc(-1 * var(--space-2));
+    margin-inline: calc(-1 * (var(--space-2) + var(--space-1) * 0.5));
     padding: var(--space-1) var(--space-3);
     justify-content: center;
     background: var(--pane);
@@ -2039,8 +2079,8 @@ section[data-fast-scroll] > article:not([data-look="bubbles"]):has(.thread-line[
   background: var(--side-hover);
 }
 :root:root .sidebar:not([data-rail="true"]) .sidebar__block + .sidebar__block {
-  margin-top: var(--space-2);
-  padding-top: var(--space-2);
+  margin-top: calc(var(--space-2) + var(--space-1) * 0.5);
+  padding-top: calc(var(--space-2) + var(--space-1) * 0.5);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--line) 65%, transparent);
 }
 :root:root .sidebar:not([data-rail="true"]) .sidebar__section-toggle {
@@ -2048,6 +2088,9 @@ section[data-fast-scroll] > article:not([data-look="bubbles"]):has(.thread-line[
 }
 :root:root .sidebar:not([data-rail="true"]) .sidebar__section-toggle:hover {
   color: var(--ink);
+}
+:root:root .sidebar:not([data-rail="true"]) :is(.group-face__picture, .group-face--empty) {
+  border-radius: var(--sb-avatar-r, 7px);
 }
 :root:root .sidebar:not([data-rail="true"]) .sidebar__item:hover {
   background: var(--side-hover);
