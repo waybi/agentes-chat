@@ -9752,23 +9752,26 @@ article.ac-msg[data-look="bubbles"]:has(> .ac-msg__body > :is(.ac-msgcard, .ac-e
  */
 @supports (anchor-name: --a) and (not (hanging-punctuation: first)) {
   @media not ((hover: none) or (pointer: coarse)) {
-    .ac-msg[data-look="bubbles"]:not(.ac-msg--own) > .ac-msg__body > .ac-msg__text {
-      anchor-name: --msg-words;
-    }
-    .ac-msg[data-look="bubbles"]:not(.ac-msg--own):has(> .ac-msg__body > .ac-msg__text)
-      > .ac-msg__body
-      > .ac-msg__actions {
-      position-anchor: --msg-words;
-      top: calc(anchor(top) + var(--space-2) + var(--msg-line) / 2 - var(--cap-mid));
-      left: calc(anchor(right) + var(--space-1));
-      right: auto;
-      margin-bottom: calc(-1 * (var(--bar-btn) + 2 * var(--bar-pad)));
-      position-try-fallbacks: --msg-bar-row-end;
-    }
-    .ac-msg[data-look="bubbles"]:not(.ac-msg--own):has(> .ac-msg__body > .ac-msg__text > .ac-msg__bubble-check)
-      > .ac-msg__body
-      > .ac-msg__actions {
-      left: calc(anchor(right) + var(--space-3));
+    .ac-msg[data-look="bubbles"]:not(.ac-msg--own):is(
+        :hover,
+        :where(html:not([data-pointer])) :focus-within,
+        :has(.ac-msg__actions[data-open="true"], [aria-expanded="true"])
+      )
+      > .ac-msg__body {
+      > .ac-msg__text {
+        anchor-name: --msg-words;
+      }
+      > .ac-msg__text ~ .ac-msg__actions {
+        position-anchor: --msg-words;
+        top: calc(anchor(top) + var(--space-2) + var(--msg-line) / 2 - var(--cap-mid));
+        left: calc(anchor(right) + var(--space-1));
+        right: auto;
+        margin-bottom: calc(-1 * (var(--bar-btn) + 2 * var(--bar-pad)));
+        position-try-fallbacks: --msg-bar-row-end;
+      }
+      > .ac-msg__text:has(> .ac-msg__bubble-check) ~ .ac-msg__actions {
+        left: calc(anchor(right) + var(--space-3));
+      }
     }
   }
 }

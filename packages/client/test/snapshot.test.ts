@@ -1148,3 +1148,52 @@ test("a kept tab never takes the place of what the server answered meanwhile, no
   expect(qc.getQueryState(keys.approvals("o1"))?.isInvalidated).toBe(false);
   expect(qc.getQueryState(keys.notificationList("o1", "all"))?.isInvalidated).toBe(true);
 });
+
+test("skips re-cutting approvals when neither approvals nor referencing chat messages changed, then updates once named", async () => {
+  const { kept, store } = phoneStorage();
+  const qc = withTabs();
+  let detailsReads = 0;
+  const bigPending: Record<string, unknown> = {
+    id: "req-big-pending",
+    status: "pending",
+    channelId: "c9",
+    messageId: "m-other",
+  };
+  const namedDecided = { id: "req-named", status: "approved", channelId: "c9", messageId: "m-named" };
+  qc.setQueryData(keys.approvals("o1"), [bigPending, namedDecided]);
+  const stored = qc.getQueryData<Record<string, unknown>[]>(keys.approvals("o1"));
+  if (stored?.[0]) {
+    Object.defineProperty(stored[0], "details", {
+      enumerable: true,
+      get() {
+        detailsReads += 1;
+        return "x".repeat(20_000);
+      },
+    });
+  }
+  qc.setQueryData(keys.messages("o1", "c1"), [msg("m1", { channelId: "c1" })]);
+  expect(detailsReads).toBe(0);
+
+  const snap = createSnapshot(qc, store, { maxChats: 8 });
+  await snap.flush();
+  const readsAfterFirst = detailsReads;
+  expect(readsAfterFirst).toBeGreaterThan(0);
+  expect(kept.get("tab o1/inbox") ?? "").not.toContain("req-named");
+
+  // Unrelated shell update must NOT re-scan approvals via cutOf/isShort when approvals and chat messages are unchanged.
+  qc.setQueryData(keys.channels("o1"), [{ id: "c1" }, { id: "c2" }]);
+  await snap.flush();
+  expect(detailsReads).toBe(readsAfterFirst);
+
+  // Once a kept chat message references req-named, showsVersion increments and the next flush includes it.
+  const digest = {
+    actionCard: { kind: "approvals", forUserId: "u1", params: { approvalIds: ["req-named"], why: "" } },
+  };
+  qc.setQueryData(keys.messages("o1", "c1"), [
+    msg("m1", { channelId: "c1" }),
+    msg("m2", { channelId: "c1", meta: digest }),
+  ]);
+  await snap.flush();
+  expect(detailsReads).toBeGreaterThan(readsAfterFirst);
+  expect(kept.get("tab o1/inbox") ?? "").toContain("req-named");
+});

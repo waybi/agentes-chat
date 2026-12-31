@@ -129,23 +129,21 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
   const controls = useThreadControls();
   const toast = useToast();
   const pageRef = useRef<HTMLDivElement>(null);
+  const groupsRef = useRef<HTMLDivElement>(null);
   const resolvePageScroller = useCallback((el: HTMLElement) => {
     const shell = el.closest<HTMLElement>(".shell__main");
     if (shell) return shell;
     const area = workArea();
     return area instanceof HTMLElement ? area : null;
   }, []);
-  useFastScroll(pageRef, { subtree: true, enabled: !missions }, resolvePageScroller);
+  useFastScroll(groupsRef, { subtree: true, enabled: !missions && threads.length > 0 }, resolvePageScroller);
   const openIdRef = useRef(openId);
   openIdRef.current = openId;
   const setOpenIdRef = useRef(setOpenId);
   setOpenIdRef.current = setOpenId;
   const requestRef = useRef(controls.request);
   requestRef.current = controls.request;
-  const handleOpenThread = useCallback(
-    (id: string) => setOpenIdRef.current(openIdRef.current === id ? null : id),
-    [],
-  );
+  const handleOpenThread = useCallback((id: string) => setOpenIdRef.current(openIdRef.current === id ? null : id), []);
   const handleGoThread = useCallback(
     (threadId: string) => void navigate({ to: "/org/$orgId/threads/$threadId", params: { orgId: org.id, threadId } }),
     [navigate, org.id],
@@ -407,7 +405,7 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
               <ThreadsEmpty tab={tab} filtered={filtered} onClear={clearFilters} onAll={() => setTab("all")} />
             )}
             {threads.length > 0 && (
-              <div className="ac-groups threads-groups" data-selecting={picked.size > 0 || undefined}>
+              <div ref={groupsRef} className="ac-groups threads-groups" data-selecting={picked.size > 0 || undefined}>
                 {groupedActive.map((group) => {
                   const shut = collapsed.has(group.key);
                   const label = group.dm ? t("threads.dms") : `#${group.name}`;

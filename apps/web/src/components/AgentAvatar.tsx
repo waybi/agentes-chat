@@ -80,7 +80,7 @@ export function AgentWho({
         size="xs"
         name={name}
         appearance={appearance}
-        state={working ? "thinking" : state}
+        state={working ? "thinking" : (state ?? "idle")}
         framed={working || undefined}
       />
       <b>{name}</b>

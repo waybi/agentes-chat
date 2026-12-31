@@ -481,7 +481,11 @@ export function createSnapshot(qc: QueryClient, storage: SnapshotStorage, option
    * queries that changed since (a query's state is a new object at every change), the rest is the text it had. The
    * requests' text also changes with the conversations kept (`cut`: which of them it holds).
    */
-  let written = new Map<string, { state: unknown; cut: string; json: string }>();
+  let written = new Map<string, { state: unknown; cut: string; showsVersion: number; json: string }>();
+  let showsVersion = 0;
+  let lastShowsInputs: { chats: string[]; msgStates: unknown[]; unopenedCount: number; takenCount: number } | null =
+    null;
+  let cachedShows: Shows = () => false;
   /** Restored with their own ages (`revalidate: "stale"`) and not fetched since: what `revalidateRestored` reads. */
   let restored = new Set<string>();
   /** Put here from storage, with no answer from the server since (`isSaved`). */
@@ -520,17 +524,34 @@ export function createSnapshot(qc: QueryClient, storage: SnapshotStorage, option
    * Dehydrate once per save. Each dehydrate walks the entire query cache, even with a filter. A card
    * shared by two chats is encoded only once, but a change to it must still mark both chats dirty.
    */
-  const serializeQueries = (groups: Query[][], shows: Shows = () => false) => {
+  const serializeQueries = (groups: Query[][], shows: Shows = () => false, currentShowsVersion = 0) => {
     const nextWritten: typeof written = new Map();
-    const changed = new Map<string, { state: unknown; cut: string }>();
+    const changed = new Map<string, { state: unknown; cut: string; showsVersion: number }>();
     const cutOf = (q: Query) =>
-      isRequests(q.queryKey) ? keptRequests(q, q.state.data as Approval[], shows).map((a) => a.id) : [];
+      keptRequests(q, q.state.data as Approval[], shows)
+        .map((a) => a.id)
+        .join(" ");
     for (const queries of groups) {
       for (const q of queries) {
+        if (nextWritten.has(q.queryHash) || changed.has(q.queryHash)) continue;
         const last = written.get(q.queryHash);
-        const cut = cutOf(q).join(" ");
-        if (last && last.state === q.state && last.cut === cut) nextWritten.set(q.queryHash, last);
-        else changed.set(q.queryHash, { state: q.state, cut });
+        if (!isRequests(q.queryKey)) {
+          if (last && last.state === q.state) nextWritten.set(q.queryHash, last);
+          else changed.set(q.queryHash, { state: q.state, cut: "", showsVersion: currentShowsVersion });
+          continue;
+        }
+        // Only evaluate `cutOf` (which scans approvals via `isShort`) when either this query's state or the
+        // referencing chat-message set actually changed since the last write.
+        if (last && last.state === q.state && last.showsVersion === currentShowsVersion) {
+          nextWritten.set(q.queryHash, last);
+          continue;
+        }
+        const cut = cutOf(q);
+        if (last && last.state === q.state && last.cut === cut) {
+          nextWritten.set(q.queryHash, { ...last, showsVersion: currentShowsVersion });
+        } else {
+          changed.set(q.queryHash, { state: q.state, cut, showsVersion: currentShowsVersion });
+        }
       }
     }
     if (changed.size > 0) {
@@ -601,18 +622,42 @@ export function createSnapshot(qc: QueryClient, storage: SnapshotStorage, option
     const tabs = tabStore ? tabsIn(loaded) : new Map<string, [Query, ...Query[]]>();
     // A chat on the device that wasn't opened since the launch keeps every request asked there, and those kept before
     // whatever chat they were asked in: which of them its messages show or name isn't known here.
-    const unopened = new Set(keptChats.filter((c) => !byChat.has(c)));
-    const said = new Set<string>();
-    const named = new Set(unopened.size > 0 ? takenRequests : []);
-    for (const q of [...byChat.values()].flat())
-      if (chatPart(q.queryKey)?.part === "messages")
+    const unopenedList = keptChats.filter((c) => !byChat.has(c));
+    const msgQueries: Query[] = [];
+    for (const group of byChat.values()) {
+      for (const q of group) {
+        if (chatPart(q.queryKey)?.part === "messages") msgQueries.push(q);
+      }
+    }
+    const msgStates = msgQueries.map((q) => q.state);
+    const takenCount = unopenedList.length > 0 ? takenRequests.size : 0;
+    const showsSame =
+      lastShowsInputs !== null &&
+      lastShowsInputs.unopenedCount === unopenedList.length &&
+      lastShowsInputs.takenCount === takenCount &&
+      lastShowsInputs.chats.length === keptChats.length &&
+      lastShowsInputs.msgStates.length === msgStates.length &&
+      lastShowsInputs.chats.every((c, i) => c === keptChats[i]) &&
+      lastShowsInputs.msgStates.every((s, i) => s === msgStates[i]);
+    if (!showsSame) {
+      const unopened = new Set(unopenedList);
+      const said = new Set<string>();
+      const named = new Set(unopened.size > 0 ? takenRequests : []);
+      for (const q of msgQueries) {
         for (const m of trimMessages(q.state.data as Message[])) {
           said.add(m.id);
           for (const id of requestsNamed(m)) named.add(id);
         }
+      }
+      cachedShows = (orgId, a) =>
+        named.has(a.id) || said.has(a.messageId ?? "") || unopened.has(`${orgId}/${a.channelId}`);
+      lastShowsInputs = { chats: keptChats, msgStates, unopenedCount: unopenedList.length, takenCount };
+      showsVersion += 1;
+    }
     const { parts, dirty: changed } = serializeQueries(
       [shellQueries, ...byChat.values(), ...tabs.values()],
-      (orgId, a) => named.has(a.id) || said.has(a.messageId ?? "") || unopened.has(`${orgId}/${a.channelId}`),
+      cachedShows,
+      showsVersion,
     );
     const at = wipes;
     const writes: Promise<void>[] = [];
@@ -691,6 +736,8 @@ export function createSnapshot(qc: QueryClient, storage: SnapshotStorage, option
     owner = null;
     wipes += 1;
     written = new Map();
+    lastShowsInputs = null;
+    showsVersion += 1;
     writtenPages = new Map();
     writtenShellKey = "";
     restored = new Set();

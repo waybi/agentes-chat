@@ -162,11 +162,11 @@ const FAST_SCROLL_SCROLLER_CONTRACT: Record<string, string> = {
 const FAST_SCROLL_ROW_CONTRACT: Record<string, string> = {
   "content-visibility": "visible",
   "contain-intrinsic-size": "none",
-  contain: "layout style",
+  contain: "style",
 };
 
 const FAST_SCROLL_FAR_CONTRACT: Record<string, string> = {
-  "content-visibility": "hidden",
+  "content-visibility": "auto",
 };
 
 const FAST_SCROLL_OFFSCREEN_COL_CONTRACT: Record<string, string> = {
@@ -174,8 +174,8 @@ const FAST_SCROLL_OFFSCREEN_COL_CONTRACT: Record<string, string> = {
   contain: "strict",
 };
 
-const FAST_SCROLL_ACTIVE_CONTRACT: Record<string, string> = {
-  "pointer-events": "none",
+const SCROLL_COLUMN_CONTAINER_CUT_CONTRACT: Record<string, string> = {
+  "container-name": "none",
 };
 
 const FAST_SCROLL_HEADER_NO_BLUR_CONTRACT: Record<string, string> = {
@@ -381,15 +381,49 @@ describe("local UI customization guard (do not revert on upstream merge)", () =>
     assertDeclarations(darkText, OWN_BUBBLE_DARK_TEXT_CONTRACT, "own bubble dark text color");
   });
 
-  test("120Hz zero-jank scroll pipeline covers chat, TopicWorkbench, ThreadsPage, ±3200px paint culling, and offscreen col freeze", async () => {
+  test("120Hz zero-jank scroll pipeline cuts scroll-column style queries, removes blur/data-scrolling, and keeps Cmd+F-safe culling", async () => {
     const css = await readRepoFile("apps/web/src/local-overrides.css");
     const channelPage = await readRepoFile("apps/web/src/pages/ChannelPage.tsx");
     const workbenchTsx = await readRepoFile("apps/web/src/components/threads/TopicWorkbench.tsx");
     const threadsPageTsx = await readRepoFile("apps/web/src/pages/ThreadsPage.tsx");
+    const fastScrollTs = await readRepoFile("apps/web/src/hooks/useFastScroll.ts");
+    const codeBlockTsx = await readRepoFile("apps/web/src/components/CodeBlock.tsx");
+    const agentAvatarTsx = await readRepoFile("apps/web/src/components/AgentAvatar.tsx");
+    const mainTsx = await readRepoFile("apps/web/src/main.tsx");
 
     expect(channelPage.includes("useFastScroll(")).toBe(true);
     expect(workbenchTsx.includes("useFastScroll(")).toBe(true);
-    expect(threadsPageTsx.includes("useFastScroll(")).toBe(true);
+    expect(threadsPageTsx.includes("useFastScroll(groupsRef,")).toBe(true);
+    expect(threadsPageTsx.includes("useFastScroll(pageRef,")).toBe(false);
+
+    // No data-scrolling pointer-events freeze (avoids 150ms post-scroll click lag & hover churn).
+    expect(css.includes("[data-fast-scroll][data-scrolling]")).toBe(false);
+    expect(fastScrollTs.includes("data-scrolling")).toBe(false);
+    expect(fastScrollTs.includes("dataset.scrolling")).toBe(false);
+
+    // Cut Blink @container scroll-column full-subtree restyle across all 12 scroll containers.
+    const containerCutMatch = css.match(/:root:root\s+:is\([\s\S]*?\.onb\s*\)\s*\{([^}]*)\}/);
+    assertDeclarations(
+      containerCutMatch?.[1] ?? "",
+      SCROLL_COLUMN_CONTAINER_CUT_CONTRACT,
+      "12 scroll containers container-name: none override",
+    );
+    for (const cls of [
+      ".sidebar__scroll",
+      ".shell__main:not(.shell__main--chat)",
+      ".channel__messages",
+      ".shell__main .page-split > *",
+      ".issues-col > .issues-col__cards",
+      ".side-col__scroll",
+      ".thread-panel__page",
+      ".wiki-nav",
+      ".wiki__center",
+      ".cal-list",
+      ".cal-week__scroll",
+      ".onb",
+    ]) {
+      expect(containerCutMatch?.[0].includes(cls), `missing scroll container ${cls}`).toBe(true);
+    }
 
     const scrollerBlock = extractBlock(css, "[data-fast-scroll]");
     assertDeclarations(scrollerBlock, FAST_SCROLL_SCROLLER_CONTRACT, "fast-scroll scroller mask removal");
@@ -398,21 +432,34 @@ describe("local UI customization guard (do not revert on upstream merge)", () =>
       css,
       "section[data-fast-scroll] > article:not([data-cv-far]),\n.topic-workbench__rows article:not([data-cv-far]),\n.threads-groups article:not([data-cv-far])",
     );
-    assertDeclarations(rowBlock, FAST_SCROLL_ROW_CONTRACT, "fast-scroll row containment");
+    assertDeclarations(rowBlock, FAST_SCROLL_ROW_CONTRACT, "fast-scroll row containment (safe style-only)");
 
     const farBlock = extractBlock(css, "[data-fast-scroll] [data-cv-far]");
-    assertDeclarations(farBlock, FAST_SCROLL_FAR_CONTRACT, "fast-scroll far-offscreen paint culling");
+    assertDeclarations(farBlock, FAST_SCROLL_FAR_CONTRACT, "fast-scroll far-offscreen Cmd+F-safe auto culling");
 
     const offscreenColBlock = extractBlock(css, ".channel__col[data-offscreen]");
     assertDeclarations(offscreenColBlock, FAST_SCROLL_OFFSCREEN_COL_CONTRACT, "hidden main conversation freeze");
 
-    const activeBlock = extractBlock(css, "[data-fast-scroll][data-scrolling] > *");
-    assertDeclarations(activeBlock, FAST_SCROLL_ACTIVE_CONTRACT, "fast-scroll active pointer-events freeze");
-
-    const headerBlurBlock = extractBlock(
-      css,
-      ".shell__main--chat .channel__header :is(.dm-who, .channel__head-text, .channel__views, .channel__acts > *),\n.thread-panel .thread-head__tools > *,\n.topic-workbench .thread-head__tools > *,\n.digest-pane :is(.digest-pane__title-group, .digest-pane__tools > *),\n.topic-workbench .thread-head__bar > .thread-head__topic-list-open",
+    // High-specificity backdrop-filter: none covers channel header, search, thread tools, split toggle, workbench, digest, consult, thread-row actions.
+    const blurMatch = css.match(
+      /:root:root\s+\.shell__main--chat\.shell__main--chat\s+\.channel__header[\s\S]*?\.thread-row__actions\s*\{([^}]*)\}/,
     );
-    assertDeclarations(headerBlurBlock, FAST_SCROLL_HEADER_NO_BLUR_CONTRACT, "chat header floating blur removal");
+    assertDeclarations(blurMatch?.[1] ?? "", FAST_SCROLL_HEADER_NO_BLUR_CONTRACT, "floating blur removal");
+    for (const part of [
+      ".channel__search .search-box__field",
+      ".thread-head__split-toggle",
+      ".consult-pane__who",
+      ".consult-pane__collapse",
+      ".consult-pane__close > *",
+      ".thread-row__actions",
+    ]) {
+      expect(blurMatch?.[0].includes(part), `missing backdrop-filter override for ${part}`).toBe(true);
+    }
+
+    // CodeBlock defers full highlighting without onWheel misfire; AgentWho defaults idle; Web snapshot tuned to 60s / 8 chats.
+    expect(codeBlockTsx.includes("onWheel={")).toBe(false);
+    expect(codeBlockTsx.includes("splitFirstLines(")).toBe(true);
+    expect(agentAvatarTsx.includes('state={working ? "thinking" : (state ?? "idle")}')).toBe(true);
+    expect(mainTsx.includes("saveAfterMs: 60_000, maxChats: 8")).toBe(true);
   });
 });

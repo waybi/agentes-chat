@@ -190,9 +190,9 @@ void queryClient.prefetchQuery({ ...instanceQuery(api), queryFn: () => earlyInst
 if (earlyMe) void queryClient.prefetchQuery({ ...meQuery(api), queryFn: () => earlyMe });
 
 // The last lists and chats saved on this device show at once; everything revalidates as usual.
-// Tier-2 per-chat snapshots (backed by Rust RAM+disk in the desktop app, IndexedDB in browsers) keep up to 40
-// conversations ready for sub-millisecond synchronous hydration on switch.
-const snapshot = createSnapshot(queryClient, snapshotStore, { saveAfterMs: 15_000, maxChats: 40 });
+// Tier-2 per-chat snapshots (backed by Rust RAM+disk in the desktop app, IndexedDB in browsers) keep up to 8
+// conversations ready while bounding JS heap and periodic serialization cost (pagehide/visibilitychange still flush).
+const snapshot = createSnapshot(queryClient, snapshotStore, { saveAfterMs: 60_000, maxChats: 8 });
 registerChatHydrator((orgId, channelId) => snapshot.hydrateChat(orgId, channelId));
 snapshot.start();
 // Another of the browser's accounts took this tab (ADR 0183), by the workspace menu or by the address the desktop app

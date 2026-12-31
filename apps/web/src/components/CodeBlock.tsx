@@ -309,6 +309,22 @@ function DiagramCanvas({ src, alt, naturalWidthHint }: { src: string; alt: strin
  */
 const INLINE_HIGHLIGHT_LINES = 80;
 
+function splitFirstLines(text: string, maxLines: number): { head: string; tail: string; truncated: boolean } {
+  let count = 0;
+  let pos = -1;
+  while (count < maxLines) {
+    const next = text.indexOf("\n", pos + 1);
+    if (next === -1) return { head: text, tail: "", truncated: false };
+    pos = next;
+    count++;
+  }
+  return {
+    head: text.slice(0, pos),
+    tail: text.slice(pos + 1),
+    truncated: true,
+  };
+}
+
 export const CodeBlock = memo(function CodeBlock({
   lang,
   text,
@@ -336,28 +352,26 @@ export const CodeBlock = memo(function CodeBlock({
   const [raw, setRaw] = useState(false);
   const pretty = formatted !== null && !raw;
   const shown = pretty ? formatted : text;
-  const lines = useMemo(() => highlightedCode(shown, lang), [shown, lang]);
   const [fullInline, setFullInline] = useState(false);
-  const capInline = compact && !fullInline && lines.length > INLINE_HIGHLIGHT_LINES;
-  const inlineHead = useMemo(
-    () => (capInline ? lines.slice(0, INLINE_HIGHLIGHT_LINES) : lines),
-    [capInline, lines],
+  const [open, setOpen] = useState(false);
+  const inlineSplit = useMemo(
+    () => (compact && !fullInline ? splitFirstLines(shown, INLINE_HIGHLIGHT_LINES) : null),
+    [compact, fullInline, shown],
   );
-  const inlineTail = useMemo(
-    () =>
-      capInline
-        ? `\n${lines
-            .slice(INLINE_HIGHLIGHT_LINES)
-            .map((line) => line.map((tok) => tok.text).join(""))
-            .join("\n")}`
-        : "",
-    [capInline, lines],
+  const capInline = Boolean(inlineSplit?.truncated);
+  const inlineHead = useMemo(
+    () => highlightedCode(capInline && inlineSplit ? inlineSplit.head : shown, lang),
+    [capInline, inlineSplit, shown, lang],
+  );
+  const inlineTail = capInline && inlineSplit ? `\n${inlineSplit.tail}` : "";
+  const dialogLines = useMemo(
+    () => (open ? (capInline ? highlightedCode(shown, lang) : inlineHead) : []),
+    [open, capInline, shown, lang, inlineHead],
   );
   const revealFullInline = () => {
     if (capInline) startTransition(() => setFullInline(true));
   };
   const label = codeLabel(lang) || t("common.code");
-  const [open, setOpen] = useState(false);
   // A phone shows a long line whole: the sheet is too narrow to scroll one sideways and read it.
   const [wrap, setWrap] = useState(() => matchesNow(PHONE_QUERY));
   const [code, setCode] = useState(false);
@@ -422,7 +436,6 @@ export const CodeBlock = memo(function CodeBlock({
           className="code-card__code"
           data-wrap={pretty || undefined}
           onScroll={capInline ? revealFullInline : undefined}
-          onWheel={capInline ? revealFullInline : undefined}
           onPointerDown={capInline ? revealFullInline : undefined}
         >
           <code>
@@ -475,7 +488,9 @@ export const CodeBlock = memo(function CodeBlock({
             </>
           }
         >
-          <DialogBody className={cx("code-viewer__body", Boolean(drawing && previewSrc) && "code-viewer__body--canvas")}>
+          <DialogBody
+            className={cx("code-viewer__body", Boolean(drawing && previewSrc) && "code-viewer__body--canvas")}
+          >
             {drawing ? (
               previewSrc ? (
                 <DiagramCanvas src={previewSrc} alt={previewAlt ?? label} naturalWidthHint={previewWidth} />
@@ -485,7 +500,7 @@ export const CodeBlock = memo(function CodeBlock({
             ) : (
               <pre className="code-viewer__code" data-wrap={wrap}>
                 <code>
-                  <CodeLines lines={lines} numbered />
+                  <CodeLines lines={dialogLines} numbered />
                 </code>
               </pre>
             )}

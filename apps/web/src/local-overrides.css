@@ -519,7 +519,26 @@ article[class*="--own"]:not([data-look="bubbles"]) [class*="__text"] code:not(pr
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
 }
 
-/* ── 120Hz zero-jank scroll pipeline: GPU tiled compositing + ±3200px exact-height paint window + zero blur ── */
+/* ── Cut Blink @container scroll-column full-subtree restyle while keeping --scroll-thumb repaint ── */
+:root:root
+:is(
+  .sidebar__scroll,
+  .shell__main:not(.shell__main--chat),
+  .channel__messages,
+  .shell__main .page-split > *,
+  .issues-col > .issues-col__cards,
+  .side-col__scroll,
+  .thread-panel__page,
+  .wiki-nav,
+  .wiki__center,
+  .cal-list,
+  .cal-week__scroll,
+  .onb
+) {
+  container-name: none;
+}
+
+/* ── 120Hz zero-jank scroll pipeline: ±3200px Cmd+F-safe paint window + zero floating blur ── */
 [data-fast-scroll] {
   -webkit-mask-image: none;
   mask-image: none;
@@ -529,13 +548,10 @@ section[data-fast-scroll] > article:not([data-cv-far]),
 .threads-groups article:not([data-cv-far]) {
   content-visibility: visible;
   contain-intrinsic-size: none;
-  contain: layout style;
+  contain: style;
 }
 [data-fast-scroll] [data-cv-far] {
-  content-visibility: hidden;
-}
-[data-fast-scroll][data-scrolling] > * {
-  pointer-events: none;
+  content-visibility: auto;
 }
 /* Freeze hidden main conversation Layout/Paint/Raster completely while viewing TopicWorkbench */
 .channel__col[data-offscreen] {
@@ -547,38 +563,92 @@ section[data-fast-scroll] > article:not([data-look="bubbles"]):has(.thread-line[
   box-shadow: none;
   background: var(--plate-soft);
 }
-.shell__main--chat .channel__header :is(.dm-who, .channel__head-text, .channel__views, .channel__acts > *),
-.thread-panel .thread-head__tools > *,
-.topic-workbench .thread-head__tools > *,
-.digest-pane :is(.digest-pane__title-group, .digest-pane__tools > *),
-.topic-workbench .thread-head__bar > .thread-head__topic-list-open {
+/* Specificity >= (0,5,0) without .ac-* kit selectors so unlayered/chunk-ordered page sheets never win back blur */
+:root:root
+  .shell__main--chat.shell__main--chat
+  .channel__header
+  :is(.dm-who, .channel__head-text, .channel__views, .channel__acts > *),
+:root:root .shell__main--chat.shell__main--chat .channel__search .search-box__field,
+:root:root .thread-panel.thread-panel .thread-head__tools > *,
+:root:root .thread-panel.thread-panel .thread-head__split-toggle,
+:root:root .topic-workbench.topic-workbench .thread-head__tools > *,
+:root:root .topic-workbench.topic-workbench .thread-head__bar > .thread-head__topic-list-open,
+:root:root .digest-pane.digest-pane :is(.digest-pane__title-group, .digest-pane__tools > *),
+:root:root .consult-pane.consult-pane :is(.consult-pane__who, .consult-pane__collapse, .consult-pane__close > *),
+:root:root .thread-row.thread-row .thread-row__actions {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-:root .shell__main--chat .channel__header :is(.dm-who, .channel__head-text, .channel__views),
-[data-theme="light"] .shell__main--chat .channel__header :is(.dm-who, .channel__head-text, .channel__views),
-:root .shell__main--chat .channel__header .channel__acts > :not(:hover, [aria-expanded="true"], [aria-pressed="true"]),
+:root:root .shell__main--chat.shell__main--chat .channel__header :is(.dm-who, .channel__head-text, .channel__views),
 [data-theme="light"]
-  .shell__main--chat
+  .shell__main--chat.shell__main--chat
+  .channel__header
+  :is(.dm-who, .channel__head-text, .channel__views),
+:root:root .shell__main--chat.shell__main--chat .channel__search .search-box__field:not(:hover),
+[data-theme="light"] .shell__main--chat.shell__main--chat .channel__search .search-box__field:not(:hover),
+:root:root
+  .shell__main--chat.shell__main--chat
   .channel__header
   .channel__acts
   > :not(:hover, [aria-expanded="true"], [aria-pressed="true"]),
-:root .thread-panel .thread-head__tools > :not(:hover, [aria-expanded="true"], [aria-pressed="true"]),
-[data-theme="light"] .thread-panel .thread-head__tools > :not(:hover, [aria-expanded="true"], [aria-pressed="true"]),
-:root .topic-workbench .thread-head__tools > :not(:hover, [aria-expanded="true"], [aria-pressed="true"]),
 [data-theme="light"]
-  .topic-workbench
+  .shell__main--chat.shell__main--chat
+  .channel__header
+  .channel__acts
+  > :not(:hover, [aria-expanded="true"], [aria-pressed="true"]),
+:root:root .thread-panel.thread-panel .thread-head__tools > :not(:hover, [aria-expanded="true"], [aria-pressed="true"]),
+[data-theme="light"]
+  .thread-panel.thread-panel
   .thread-head__tools
-  > :not(:hover, [aria-expanded="true"], [aria-pressed="true"]) {
+  > :not(:hover, [aria-expanded="true"], [aria-pressed="true"]),
+:root:root
+  .thread-panel.thread-panel
+  .thread-head__split-toggle:not(:hover, [aria-expanded="true"], [aria-pressed="true"]),
+[data-theme="light"]
+  .thread-panel.thread-panel
+  .thread-head__split-toggle:not(:hover, [aria-expanded="true"], [aria-pressed="true"]),
+:root:root
+  .topic-workbench.topic-workbench
+  .thread-head__tools
+  > :not(:hover, [aria-expanded="true"], [aria-pressed="true"]),
+[data-theme="light"]
+  .topic-workbench.topic-workbench
+  .thread-head__tools
+  > :not(:hover, [aria-expanded="true"], [aria-pressed="true"]),
+:root:root
+  .consult-pane.consult-pane
+  :is(.consult-pane__who, .consult-pane__collapse:not(:hover), .consult-pane__close > :not(:hover)),
+[data-theme="light"]
+  .consult-pane.consult-pane
+  :is(.consult-pane__who, .consult-pane__collapse:not(:hover), .consult-pane__close > :not(:hover)),
+:root:root .thread-row.thread-row .thread-row__actions,
+[data-theme="light"] .thread-row.thread-row .thread-row__actions {
   background: #ffffff;
 }
-[data-theme="dark"] .shell__main--chat .channel__header :is(.dm-who, .channel__head-text, .channel__views),
 [data-theme="dark"]
-  .shell__main--chat
+  .shell__main--chat.shell__main--chat
+  .channel__header
+  :is(.dm-who, .channel__head-text, .channel__views),
+[data-theme="dark"] .shell__main--chat.shell__main--chat .channel__search .search-box__field:not(:hover),
+[data-theme="dark"]
+  .shell__main--chat.shell__main--chat
   .channel__header
   .channel__acts
   > :not(:hover, [aria-expanded="true"], [aria-pressed="true"]),
-[data-theme="dark"] .thread-panel .thread-head__tools > :not(:hover, [aria-expanded="true"], [aria-pressed="true"]),
-[data-theme="dark"] .topic-workbench .thread-head__tools > :not(:hover, [aria-expanded="true"], [aria-pressed="true"]) {
+[data-theme="dark"]
+  .thread-panel.thread-panel
+  .thread-head__tools
+  > :not(:hover, [aria-expanded="true"], [aria-pressed="true"]),
+[data-theme="dark"]
+  .thread-panel.thread-panel
+  .thread-head__split-toggle:not(:hover, [aria-expanded="true"], [aria-pressed="true"]),
+[data-theme="dark"]
+  .topic-workbench.topic-workbench
+  .thread-head__tools
+  > :not(:hover, [aria-expanded="true"], [aria-pressed="true"]),
+[data-theme="dark"]
+  .consult-pane.consult-pane
+  :is(.consult-pane__who, .consult-pane__collapse:not(:hover), .consult-pane__close > :not(:hover)),
+[data-theme="dark"] .thread-row.thread-row .thread-row__actions {
   background: var(--raised);
 }
