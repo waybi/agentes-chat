@@ -92,7 +92,7 @@ export function roomVipStarvationMs(env: NodeJS.ProcessEnv = process.env): numbe
 }
 
 /** Default per-account concurrency cap for Antigravity sign-in slots when `ANTIGRAVITY_SIGN_IN_CAP` is unset. */
-export const DEFAULT_ANTIGRAVITY_SIGN_IN_CAP = 2;
+export const DEFAULT_ANTIGRAVITY_SIGN_IN_CAP = 6;
 
 /** Resolves the per-account concurrency cap for Antigravity sign-in slots. */
 export function antigravitySignInCap(cap: number, env: NodeJS.ProcessEnv = process.env): number {

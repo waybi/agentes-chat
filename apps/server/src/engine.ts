@@ -1067,13 +1067,12 @@ export function buildEngine(o: EngineOptions) {
         prepare: prepareCode,
       }),
     // ADR 0132: OpenCode's CLI, one process per turn like Cursor's.
-    opencode: (_agent, run, setup) =>
+    opencode: (_agent, _run, setup) =>
       new OpencodeBrain({
         link: brainLink,
         mcp: async () => ({ token: setup.mcpToken() }),
         agent: agentScope,
         permissions: turnPermissions,
-        keepAlive: !run.background,
         prepare: prepareCode,
       }),
     // ADR 0142: Grok Build, one process per turn like Cursor's.

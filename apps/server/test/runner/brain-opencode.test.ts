@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -11,31 +11,22 @@ import { AcpError } from "../../runner/acp";
 import { type CodexBrainEvent, CodexThreads } from "../../runner/brain-codex";
 import {
   acpProblem,
-  DEFAULT_OPENCODE_BACKGROUND_MAX_TURN_MS,
-  DEFAULT_OPENCODE_MAX_RAW_INPUT_TOKENS,
-  DEFAULT_OPENCODE_MAX_STEPS,
-  DEFAULT_OPENCODE_MAX_TOOL_CALLS,
-  DEFAULT_OPENCODE_MAX_TURN_MS,
   githubConfigDir,
   OPENCODE_AGENT,
   OPENCODE_CHAT_PERMISSION,
   OPENCODE_MCP_SERVER,
   OPENCODE_NAME_MAX,
   OPENCODE_SILENCE_MS,
+  OPENCODE2_SILENCE_MS,
   OpencodeTurnReader,
   opencodeBridge,
   opencodeConfig,
   opencodeConfigDir,
-  opencodeMaxRawInputTokens,
-  opencodeMaxSteps,
-  opencodeMaxToolCalls,
-  opencodeMaxTurnMs,
   opencodePermissions,
   opencodeProblem,
   opencodePrompt,
   opencodeSessionKey,
   opencodeSessionsFile,
-  opencodeSilenceMs,
   opencodeTurnEnv,
   runOpencodeTurn,
 } from "../../runner/brain-opencode";
@@ -56,21 +47,10 @@ const dirs: string[] = [];
 const managers: AccountManager[] = [];
 const realHome = process.env.HOME;
 const realDataHome = process.env.XDG_DATA_HOME;
-beforeEach(() => {
-  for (const name of [
-    "OPENCODE_MAX_TURN_MS",
-    "OPENCODE_MAX_RAW_INPUT_TOKENS",
-    "OPENCODE_MAX_STEPS",
-    "OPENCODE_MAX_TOOL_CALLS",
-    "OPENCODE_SILENCE_MS",
-  ]) {
-    delete process.env[name];
-  }
-});
 afterEach(async () => {
   for (const m of managers.splice(0)) await m.close();
   for (const name of Object.keys(process.env)) {
-    if (/^(FAKE_OPENCODE_|OPENCODE_PERMISSION$|OPENCODE_MAX_|OPENCODE_SILENCE_MS$|ANTHROPIC_API_KEY$)/.test(name)) {
+    if (/^(FAKE_OPENCODE_|OPENCODE_PERMISSION$|ANTHROPIC_API_KEY$)/.test(name)) {
       delete process.env[name];
     }
   }
@@ -1263,203 +1243,51 @@ test.skipIf(!posix)(
   20_000,
 );
 
-test("timeout and single-run guardrail defaults and env overrides (#673)", () => {
-  expect(OPENCODE_SILENCE_MS).toBe(6 * 60_000);
-  expect(DEFAULT_OPENCODE_MAX_TURN_MS).toBe(20 * 60_000);
-  expect(DEFAULT_OPENCODE_BACKGROUND_MAX_TURN_MS).toBe(30 * 60_000);
-  expect(DEFAULT_OPENCODE_MAX_RAW_INPUT_TOKENS).toBe(50_000_000);
-  expect(DEFAULT_OPENCODE_MAX_STEPS).toBe(80);
-  expect(DEFAULT_OPENCODE_MAX_TOOL_CALLS).toBe(120);
-
-  expect(opencodeMaxTurnMs(false, {})).toBe(20 * 60_000);
-  expect(opencodeMaxTurnMs(true, {})).toBe(30 * 60_000);
-  expect(opencodeMaxTurnMs(false, { OPENCODE_MAX_TURN_MS: "0" })).toBe(0);
-  expect(opencodeMaxTurnMs(true, { OPENCODE_MAX_TURN_MS: "0" })).toBe(0);
-  expect(opencodeMaxTurnMs(false, { OPENCODE_MAX_TURN_MS: "45000" })).toBe(45_000);
-  expect(opencodeMaxTurnMs(false, { OPENCODE_MAX_TURN_MS: "nope" })).toBe(20 * 60_000);
-
-  expect(opencodeMaxRawInputTokens({})).toBe(50_000_000);
-  expect(opencodeMaxRawInputTokens({ OPENCODE_MAX_RAW_INPUT_TOKENS: "0" })).toBe(0);
-  expect(opencodeMaxRawInputTokens({ OPENCODE_MAX_RAW_INPUT_TOKENS: "123456" })).toBe(123_456);
-  expect(opencodeMaxRawInputTokens({ OPENCODE_MAX_RAW_INPUT_TOKENS: "-5" })).toBe(50_000_000);
-
-  expect(opencodeMaxSteps({})).toBe(80);
-  expect(opencodeMaxSteps({ OPENCODE_MAX_STEPS: "0" })).toBe(0);
-  expect(opencodeMaxSteps({ OPENCODE_MAX_STEPS: "25" })).toBe(25);
-  expect(opencodeMaxSteps({ OPENCODE_MAX_STEPS: "bad" })).toBe(80);
-
-  expect(opencodeMaxToolCalls({})).toBe(120);
-  expect(opencodeMaxToolCalls({ OPENCODE_MAX_TOOL_CALLS: "0" })).toBe(0);
-  expect(opencodeMaxToolCalls({ OPENCODE_MAX_TOOL_CALLS: "40" })).toBe(40);
-  expect(opencodeMaxToolCalls({ OPENCODE_MAX_TOOL_CALLS: "bad" })).toBe(120);
-
-  expect(opencodeSilenceMs(false, {})).toBe(6 * 60_000);
-  expect(opencodeSilenceMs(true, {})).toBe(20 * 60_000);
-  expect(opencodeSilenceMs(false, { OPENCODE_SILENCE_MS: "0" })).toBe(0);
-  expect(opencodeSilenceMs(true, { OPENCODE_SILENCE_MS: "120000" })).toBe(120_000);
-});
-
-test("OpencodeTurnReader tracks estimated raw input across steps (deduping intra-step peaks), steps, and own+bridge tool calls", () => {
-  const tokenReader = new OpencodeTurnReader({ limits: { maxRawInputTokens: 50_000 } });
-  tokenReader.update(chunk("s1", "m1"));
-  tokenReader.update({ sessionUpdate: "usage_update", used: 20_000 });
-  // Second update in the same step replaces peak rather than double-counting.
-  tokenReader.update({ sessionUpdate: "usage_update", used: 25_000 });
-  expect(tokenReader.estimatedRawInputTokens).toBe(25_000);
-  expect(tokenReader.limitBreach).toBeUndefined();
-  // New step adds its own context occupancy on top.
-  tokenReader.update(chunk("s2", "m2"));
-  tokenReader.update({ sessionUpdate: "usage_update", used: 30_000 });
-  expect(tokenReader.estimatedRawInputTokens).toBe(55_000);
-  expect(tokenReader.limitBreach).toMatchObject({ kind: "raw_input", used: 55_000, limit: 50_000 });
-
-  const toolReader = new OpencodeTurnReader({ limits: { maxToolCalls: 2 } });
-  toolReader.update({ sessionUpdate: "tool_call", toolCallId: "t1", name: "shell", status: "pending" });
-  // Duplicate toolCallId is not double-counted.
-  toolReader.update({ sessionUpdate: "tool_call", toolCallId: "t1", name: "shell", status: "pending" });
-  // MCP bridge tools count toward the single-run tool ceiling too.
-  toolReader.update({ sessionUpdate: "tool_call", toolCallId: "t2", name: `${BRIDGE}post`, status: "pending" });
-  expect(toolReader.toolCalls).toBe(2);
-  expect(toolReader.limitBreach).toBeUndefined();
-  toolReader.update({ sessionUpdate: "tool_call", toolCallId: "t3", name: "read", status: "pending" });
-  expect(toolReader.toolCalls).toBe(3);
-  expect(toolReader.limitBreach).toMatchObject({ kind: "tool_calls", used: 3, limit: 2 });
-
-  const stepReader = new OpencodeTurnReader({ limits: { maxSteps: 2 } });
-  stepReader.update(chunk("a", "m1"));
-  stepReader.update(chunk("b", "m2"));
-  expect(stepReader.steps).toBe(1);
-  expect(stepReader.limitBreach).toBeUndefined();
-  expect(stepReader.update(chunk("c", "m3"))).toEqual([]);
-  expect(stepReader.limitBreach).toMatchObject({ kind: "steps", used: 3, limit: 2 });
+test("OpenCode silence defaults: OPENCODE_SILENCE_MS (5m) and OPENCODE2_SILENCE_MS (20m)", () => {
+  expect(OPENCODE_SILENCE_MS).toBe(5 * 60_000);
+  expect(OPENCODE2_SILENCE_MS).toBe(20 * 60_000);
 });
 
 test.skipIf(!posix)(
-  "single-run guardrails cancel runaway OpenCode turns on estimated raw input, tool calls, and steps (#673)",
+  "OpenCode turns past the withdrawn #673 ceilings (85 steps, 125 tool calls, 60M usage_update) finish normally (#825)",
   async () => {
-    const root = tempDir("brain-opencode-limits-");
+    const root = tempDir("brain-opencode-no-limits-");
     dirs.push(root);
     const { home, ws } = turnContext(root);
-    const log = path.join(root, "opencode.log");
-    process.env.FAKE_OPENCODE_LOG = log;
-    const baseInput = {
-      sessionId: SESSION,
-      cwd: ws,
-      system: "",
-      mcp: { token: "t" },
-      agentId: AGENT.id,
-    };
-
-    // 1. Cumulative estimated raw input exceeds 50M -> session/cancel + opencode_run_limit (and final usage kept).
-    const tokenEvents: CodexBrainEvent[] = [];
-    await runOpencodeTurn(
-      { ...baseInput, runId: run(1), prompt: "RUNAWAY_TOKENS" },
-      {
-        sessions: new CodexThreads(path.join(root, "s1.json")),
-        emit: (e) => tokenEvents.push(e),
-        signal: new AbortController().signal,
-        runnerHome: home,
-        spawn: fakeSpawn,
-        maxRawInputTokens: 50_000_000,
-      },
-    );
-    expect(methods(log)).toContain("session/cancel");
-    expect(tokenEvents.find((e) => e.type === "usage")).toMatchObject({ input: 55_000_000, cacheRead: 54_000_000 });
-    expect(tokenEvents.at(-1)).toMatchObject({
-      type: "error",
-      code: "opencode_run_limit",
-      retryable: false,
-      worked: true,
-      message: expect.stringContaining("estRawInput=55000000"),
-    });
-
-    // 2. Single-run tool-call cap stops runaway tool loops immediately.
-    const toolEvents: CodexBrainEvent[] = [];
-    await runOpencodeTurn(
-      { ...baseInput, runId: run(2), prompt: "RUNAWAY_TOOLS" },
-      {
-        sessions: new CodexThreads(path.join(root, "s2.json")),
-        emit: (e) => toolEvents.push(e),
-        signal: new AbortController().signal,
-        runnerHome: home,
-        spawn: fakeSpawn,
-        maxToolCalls: 3,
-      },
-    );
-    expect(toolEvents.at(-1)).toMatchObject({
-      type: "error",
-      code: "opencode_run_limit",
-      retryable: false,
-      worked: true,
-      message: expect.stringContaining("tool call limit (4 > 3)"),
-    });
-
-    // 3. Single-run model-step cap stops runaway multi-step loops.
-    const stepEvents: CodexBrainEvent[] = [];
-    await runOpencodeTurn(
-      { ...baseInput, runId: run(3), prompt: "RUNAWAY_STEPS" },
-      {
-        sessions: new CodexThreads(path.join(root, "s3.json")),
-        emit: (e) => stepEvents.push(e),
-        signal: new AbortController().signal,
-        runnerHome: home,
-        spawn: fakeSpawn,
-        maxSteps: 3,
-      },
-    );
-    expect(stepEvents.at(-1)).toMatchObject({
-      type: "error",
-      code: "opencode_run_limit",
-      retryable: false,
-      worked: true,
-      message: expect.stringContaining("step limit (4 > 3)"),
-    });
-  },
-  20_000,
-);
-
-test.skipIf(!posix)(
-  "wall-clock timeout (OPENCODE_MAX_TURN_MS) cancels long turns with turn_timeout, and OPENCODE_MAX_TURN_MS=0 disables it",
-  async () => {
-    const root = tempDir("brain-opencode-timeout-");
-    dirs.push(root);
-    const { home, ws } = turnContext(root);
-    const log = path.join(root, "opencode.log");
-    process.env.FAKE_OPENCODE_LOG = log;
-    const events: CodexBrainEvent[] = [];
-    const input = {
-      runId: RUN,
-      sessionId: SESSION,
-      cwd: ws,
-      system: "",
-      prompt: "SLEEP",
-      mcp: { token: "t" },
-      agentId: AGENT.id,
-    };
-    const opts = {
-      sessions: new CodexThreads(path.join(root, "sessions.json")),
-      emit: (e: CodexBrainEvent) => events.push(e),
-      signal: new AbortController().signal,
-      runnerHome: home,
-      spawn: fakeSpawn,
-    };
-
-    // Short wall-clock limit stops a turn even while a tool is running (silence watchdog wouldn't fire).
-    await runOpencodeTurn(input, { ...opts, maxTurnMs: 250 });
-    expect(methods(log)).toContain("session/cancel");
-    expect(events.some((e) => e.type === "stalled" && e.phase === "model" && e.resumed === false)).toBe(true);
-    expect(events.at(-1)).toMatchObject({
-      type: "error",
-      code: "turn_timeout",
-      retryable: false,
-    });
-
-    // OPENCODE_MAX_TURN_MS=0 disables wall-clock timeout so a normal turn completes.
-    events.length = 0;
-    process.env.OPENCODE_MAX_TURN_MS = "0";
-    await runOpencodeTurn({ ...input, runId: run(2), prompt: "hi" }, opts);
-    expect(events.at(-1)).toMatchObject({ type: "done", text: "All good." });
-    expect(events.find((e) => e.type === "usage")).toMatchObject({ lastContext: 1040 });
+    const modes = ["MANY_STEPS", "MANY_TOOLS", "HUGE_USAGE"] as const;
+    for (const [i, mode] of modes.entries()) {
+      const log = path.join(root, `opencode-${mode}.log`);
+      process.env.FAKE_OPENCODE_LOG = log;
+      const events: CodexBrainEvent[] = [];
+      await runOpencodeTurn(
+        {
+          runId: run(i + 1),
+          sessionId: SESSION,
+          cwd: ws,
+          system: "",
+          prompt: mode,
+          mcp: { token: "t" },
+          agentId: AGENT.id,
+        },
+        {
+          sessions: new CodexThreads(path.join(root, `sessions-${mode}.json`)),
+          emit: (e) => events.push(e),
+          signal: new AbortController().signal,
+          runnerHome: home,
+          spawn: fakeSpawn,
+        },
+      );
+      expect(methods(log)).not.toContain("session/cancel");
+      expect(events.some((e) => e.type === "error")).toBe(false);
+      expect(events.at(-1)).toMatchObject({ type: "done", text: expect.stringMatching(/Done\.$/) });
+      if (mode === "HUGE_USAGE") {
+        expect(events.find((e) => e.type === "usage")).toMatchObject({
+          input: 55_000_000,
+          cacheRead: 54_000_000,
+          lastContext: 60_000_000,
+        });
+      }
+    }
   },
   20_000,
 );

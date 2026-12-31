@@ -1049,37 +1049,6 @@ function codeOf(content: string, data?: Record<string, unknown>) {
  * are the mission's own). `read`: see `locate`. `live`: its input as the model writes it, `call.input` being what
  * there is of it.
  */
-const bridgeToolObservers = new Map<string, Set<(call: { id: string; name: string }) => void>>();
-
-/**
- * Observes MCP bridge tool calls invoked for `runId` (used by `OpencodeBrain` as a live defense-in-depth tool counter
- * alongside OpenCode's own `tool_call` stream). Returns an unsubscribe callback.
- */
-export function observeBridgeToolCalls(
-  runId: string,
-  listener: (call: { id: string; name: string }) => void,
-): () => void {
-  let set = bridgeToolObservers.get(runId);
-  if (!set) {
-    set = new Set();
-    bridgeToolObservers.set(runId, set);
-  }
-  set.add(listener);
-  return () => {
-    const current = bridgeToolObservers.get(runId);
-    if (!current) return;
-    current.delete(listener);
-    if (current.size === 0) bridgeToolObservers.delete(runId);
-  };
-}
-
-/** Fires registered in-process observers when an MCP bridge tool is invoked for a run. */
-export function notifyBridgeToolCall(runId: string, call: { id: string; name: string }) {
-  const listeners = bridgeToolObservers.get(runId);
-  if (!listeners) return;
-  for (const listener of listeners) listener(call);
-}
-
 export async function invokeToolForRun(
   deps: RunToolsDeps,
   id: BridgeIdentity,
@@ -1087,7 +1056,6 @@ export async function invokeToolForRun(
   read?: RunRow,
   live?: LiveInput,
 ): Promise<BridgeCallResult> {
-  if (id.runId) notifyBridgeToolCall(id.runId, { id: call.id, name: call.name });
   const tools = deps.tools;
   if (!tools) return { result: { content: "No tools are available in this run.", isError: true }, code: "tool.none" };
   if (id.agentTools && TASK_HIDDEN_TOOLS.has(call.name)) {

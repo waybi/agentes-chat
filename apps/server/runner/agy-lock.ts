@@ -14,7 +14,7 @@ const UNWRITTEN_META_GRACE_MS = 2_000;
 const RECLAIM_GUARD_STALE_MS = 5_000;
 
 /** Default per-account concurrent `agy` CLI slots on one runner (`ANTIGRAVITY_RUNNER_SLOTS`). */
-export const DEFAULT_ANTIGRAVITY_RUNNER_SLOTS = 2;
+export const DEFAULT_ANTIGRAVITY_RUNNER_SLOTS = 6;
 /** Default short wait window (ms) when all runner slots for an account are busy (`ANTIGRAVITY_SLOT_WAIT_MS`). */
 export const DEFAULT_ANTIGRAVITY_SLOT_WAIT_MS = 500;
 /** Safety upper bound (2 hours) for a live-PID slot lock before stale reclamation (`ANTIGRAVITY_SLOT_STALE_MS`). */
@@ -359,7 +359,7 @@ function parseEnvInt(raw: string | undefined, fallback: number, min: number): nu
   return Number.isFinite(n) ? Math.max(min, n) : fallback;
 }
 
-/** Configured per-account `agy` CLI runner slots (`ANTIGRAVITY_RUNNER_SLOTS`, default `2`, minimum `1`). */
+/** Configured per-account `agy` CLI runner slots (`ANTIGRAVITY_RUNNER_SLOTS`, default `6`, minimum `1`). */
 export function antigravityRunnerSlots(env: NodeJS.ProcessEnv = process.env): number {
   return parseEnvInt(env.ANTIGRAVITY_RUNNER_SLOTS, DEFAULT_ANTIGRAVITY_RUNNER_SLOTS, 1);
 }
@@ -375,7 +375,7 @@ export function antigravitySlotStaleMs(env: NodeJS.ProcessEnv = process.env): nu
 }
 
 export interface AgySlotOptions {
-  /** Number of concurrent slots (`slot-0`..`slot-(N-1)`). Default from `ANTIGRAVITY_RUNNER_SLOTS` (`2`, min `1`). */
+  /** Number of concurrent slots (`slot-0`..`slot-(N-1)`). Default from `ANTIGRAVITY_RUNNER_SLOTS` (`6`, min `1`). */
   slots?: number;
   /** Maximum time to wait for a free slot before returning `null` (ms). Default `ANTIGRAVITY_SLOT_WAIT_MS` (`500`). */
   waitMs?: number;
