@@ -156,3 +156,4 @@ bun run ci:local                 # most of CI, on this machine
   verification (`scripts/migrate-pglite-to-pg.ts`), and `agent_works` plan settlement guards and failure logging
   (`packages/engine/src/works.ts`, `packages/engine/src/executor.ts`).
 - `docs/adr/0352-doubao-acp-mcp-bridge-and-concurrency.md`: Doubao CLI ACP v1 native MCP tool bridge, `workerTools` parity, and removal of the runner-wide `serialDoubaoTurn` concurrency queue.
+- `docs/adr/0353-concurrency-and-opencode-upstream-realignment.md`: Antigravity 6-slot defaults (engine sign-in cap and runner slot pool) with the human VIP reservation, OpenCode runner/engine revert of #673 single-run limits to upstream (ADR 0345 effort and `OPENCODE2_SILENCE_MS` kept), unchanged background 3/10 concurrency (`works.ts`/`schema.ts`), and operational 4310 pool tuning.
