@@ -2288,8 +2288,7 @@ export async function buildRunContext(
   // Worker mode reads an agents' DM with the minimal dispatch prompt: short rules, a one-line org, identity and
   // instructions, and the answer back. Widgets and the right hand keep their own prompts.
   const worker = agentsDm && agent.contextMode === "worker" && !isWidgetRun && !isRightHand(agent);
-  // The Doubao brain on the runner never wires our MCP server (`brain-doubao.ts`), so it has no Agentes tools to call.
-  const workerTools = worker && options.toolsAvailable === true && agent.brain !== "doubao";
+  const workerTools = worker && options.toolsAvailable === true;
   const visibleHistory = otherThreadMessages.size ? history.filter((m) => !otherThreadMessages.has(m.id)) : history;
   const previous = visibleHistory[visibleHistory.findIndex((m) => m.id === trigger.id) - 1];
   const lastTalk =

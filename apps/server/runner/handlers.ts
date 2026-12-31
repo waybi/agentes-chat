@@ -2030,8 +2030,10 @@ async function doCodexTurn(
         {
           folder,
           exec: toolOn(ctx, "doubao"),
+          ...(kept ? { spoken, sessions: kept } : {}),
           runnerHome: codex.runnerHome,
           ...(ctx.secretsDir && !chat ? { secretsDir: ctx.secretsDir } : {}),
+          ...(codex.mcp ? { mcp: codex.mcp } : {}),
           ...(codex.spawn ? { spawn: codex.spawn } : {}),
           ...(ctx.grants && !chat ? { grants: ctx.grants } : {}),
         },

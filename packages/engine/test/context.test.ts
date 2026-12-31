@@ -1205,10 +1205,10 @@ test("worker mode in an agents' DM is minimal for a MCP-less brain and keeps its
   const doubao = { ...worker, brain: "doubao" as const };
   // A person behind the run (steered in): personNotes' language line is kept in worker mode.
   const steeredRun = { ...run, transcript: { steeredBy: f.owner.id } };
-  const ctx = await buildRunContext(f.db, steeredRun, doubao, workerOptions);
+  const ctx = await buildRunContext(f.db, steeredRun, doubao, { ...workerOptions, toolsAvailable: false });
   expect(ctx.worker).toBe(true);
   const rules = ctx.system.find((b) => b.promptSlot === "rules")?.text ?? "";
-  // No usable Agentes tools (doubao): the concise rules only, within the documented range.
+  // Without Agentes tools (toolsAvailable: false): the concise rules only, within the documented range.
   expect(rules.length).toBeGreaterThanOrEqual(700);
   expect(rules.length).toBeLessThanOrEqual(1_300);
   expect(ctx.sessionPrompt.slice(0, 3).join("\n\n").length).toBeGreaterThanOrEqual(700);
@@ -1281,13 +1281,22 @@ test("worker mode in an agents' DM is minimal for a MCP-less brain and keeps its
   // Stable against the optional helpers worker mode drops: same slots, same session prompt.
   const lean = await buildRunContext(f.db, steeredRun, doubao, {
     maxMessages: 30,
-    toolsAvailable: true,
+    toolsAvailable: false,
     askUser: true,
     react: true,
   });
   expect(lean.worker).toBe(true);
   expect(lean.sessionPrompt).toEqual(ctx.sessionPrompt);
   expect(lean.system.find((b) => b.promptSlot === "rules")?.text).toBe(rules);
+
+  // Doubao has our MCP bridge now: with tools available it gets the full worker tool rules.
+  const bridged = await buildRunContext(f.db, steeredRun, doubao, workerOptions);
+  const bridgedRules = bridged.system.find((b) => b.promptSlot === "rules")?.text ?? "";
+  expect(bridgedRules.length).toBeGreaterThanOrEqual(2_500);
+  expect(bridgedRules).toContain(approvalsLine(worker.approvalsLevel, false));
+  expect(bridgedRules).toContain("`ask_user`");
+  expect(bridgedRules).toContain(LIVE_FILES_AGENT_DM_LINE);
+  expect(bridgedRules).toContain(AGENTS_DM_REACT_LINE);
 });
 
 test("worker mode with real tools keeps the safety line, approvals (including never), live files and react", async () => {

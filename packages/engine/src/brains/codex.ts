@@ -929,9 +929,10 @@ export class PiBrain extends CodexBrain {
 }
 
 /**
- * The Doubao brain (protocol 114): the Doubao CLI (`doubao -C <cwd> -p - --output-format stream-json`) on the
- * agent's computer with the computer user's own Doubao sign-in, through the same `brain.turn` as Codex
- * (`kind: "doubao"`, `brain-doubao.ts` on the runner). A person's messages wait for the turn's end.
+ * The Doubao brain (protocol 114, ADR 0352): the Doubao CLI (`doubao --acp`) on the agent's computer with the
+ * computer user's own Doubao sign-in, through the same `brain.turn` as Codex (`kind: "doubao"`, `brain-doubao.ts`
+ * on the runner). Each turn drives an ACP v1 session with our stdio MCP bridge attached (`mcp --run <runId>`), and
+ * turns of different agents or sessions run concurrently in parallel. A person's messages wait for the turn's end.
  */
 export class DoubaoBrain extends CodexBrain {
   constructor(deps: CodexBrainDeps) {
