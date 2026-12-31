@@ -2323,11 +2323,27 @@ async function executeRunInner(
       const workDeps = { db, pubsub: deps.pubsub };
       if (status === "waiting_approval" || status === "waiting_input") {
         await saveActiveMs().catch(() => {});
-        await pauseWorkTimer(workDeps, run).catch(() => {});
+        await pauseWorkTimer(workDeps, run).catch((err) => {
+          console.warn("[executor] pauseWorkTimer failed (non-fatal)", {
+            runId: run.id,
+            workId: run.workId,
+            orgId: run.orgId,
+            status,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        });
       } else {
         const [ended] = await db.select().from(agentRuns).where(eq(agentRuns.id, run.id));
         if (ended)
-          await endWork({ ...workDeps, stoppedWhileRunning: status === "canceled" }, ended, status).catch(() => {});
+          await endWork({ ...workDeps, stoppedWhileRunning: status === "canceled" }, ended, status).catch((err) => {
+            console.warn("[executor] endWork failed (non-fatal)", {
+              runId: run.id,
+              workId: run.workId,
+              orgId: run.orgId,
+              status,
+              error: err instanceof Error ? err.message : String(err),
+            });
+          });
       }
     }
     // Its line ends with the run (checked on read); the apps refresh now (ADR 0084 §11).

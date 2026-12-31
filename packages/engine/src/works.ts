@@ -286,15 +286,19 @@ export function cleanPlan(input: unknown): WorkPlanItem[] | null {
  * reported no plan after it) is open again. Steps it marked done stay done; nothing is marked done on its behalf.
  */
 export function settledPlan(plan: WorkPlanItem[]): WorkPlanItem[] {
+  if (!Array.isArray(plan)) return [];
   return plan.some((p) => p.state === "doing")
     ? plan.map((p) => (p.state === "doing" ? { ...p, state: "todo" as const } : p))
     : plan;
 }
 
 /** `settledPlan` in SQL, for the update that ends a work: the same steps, in order, none left `doing`. */
-const settledPlanSql = sql<WorkPlanItem[]>`coalesce((select jsonb_agg(case when step->>'state' = 'doing'
-  then jsonb_set(step, '{state}', '"todo"') else step end order by at)
-  from jsonb_array_elements(${agentWorks.plan}) with ordinality as steps(step, at)), '[]'::jsonb)`;
+const settledPlanSql = sql<WorkPlanItem[]>`case
+  when jsonb_typeof(${agentWorks.plan}) = 'array' then coalesce((select jsonb_agg(case when step->>'state' = 'doing'
+    then jsonb_set(step, '{state}', '"todo"') else step end order by at)
+    from jsonb_array_elements(${agentWorks.plan}) with ordinality as steps(step, at)), '[]'::jsonb)
+  else '[]'::jsonb
+end`;
 
 /** What the apps draw for a work: its line under the anchor, its card's block and the agent's status. */
 export interface WorkView {
@@ -2007,13 +2011,25 @@ export async function reconcileWorks(deps: { db: Database; pubsub?: PubSub }): P
       }
       const status = run.status === "done" ? "done" : run.status === "canceled" ? "canceled" : "failed";
       if (await endWork(deps, run, status)) closed++;
-    } catch {}
+    } catch (err) {
+      console.warn("[works] reconcileWorks: failed to close work", {
+        workId: w.id,
+        orgId: w.orgId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
   }
   for (const orgId of orgs) {
     try {
       const released = await deps.db.transaction((tx) => releaseQueuedWorks(tx, orgId));
       for (const id of released) await announceWork(deps.pubsub, deps.db, orgId, id);
-    } catch {}
+    } catch (err) {
+      console.warn("[works] reconcileWorks: failed to release queued works", {
+        workId: null,
+        orgId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
   }
   return closed;
 }

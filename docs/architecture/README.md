@@ -152,3 +152,6 @@ bun run ci:local                 # most of CI, on this machine
 - `apps/server/AGENTS.md`, `packages/engine/AGENTS.md`, `packages/db/AGENTS.md`: the three backend folders that had no
   local guide.
 - `docs/design/`: the design system and its parts.
+- `pglite-to-pg-migration-and-work-settlement.md`: PGlite → PostgreSQL JSON/JSONB cast rules and double-encoding
+  verification (`scripts/migrate-pglite-to-pg.ts`), and `agent_works` plan settlement guards and failure logging
+  (`packages/engine/src/works.ts`, `packages/engine/src/executor.ts`).

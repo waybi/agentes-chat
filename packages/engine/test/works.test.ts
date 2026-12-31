@@ -1,6 +1,6 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { channelTopic, orgTopic } from "@agenteschat/adapters";
-import { and, eq, schema, sql, tracingLogger } from "@agenteschat/db";
+import { and, eq, rowsOf, schema, sql, tracingLogger } from "@agenteschat/db";
 import { type ModelRequest, systemText } from "@agenteschat/providers";
 import type { PGlite } from "@electric-sql/pglite";
 import {
@@ -1825,6 +1825,86 @@ test("a work whose run is gone closes with no plan step in progress", async () =
   const [row] = (await works()).filter((w) => w.id === work.id);
   expect(row?.status).toBe("failed");
   expect(row?.plan.map((p) => p.state)).toEqual(["todo", "todo"]);
+});
+
+test("endWork closes a work whose stored plan is non-array JSONB (double-encoded string scalar or object) with plan = []", async () => {
+  f = await setup();
+  const { settledPlan } = await import("../src/works");
+  expect(settledPlan(null as unknown as Parameters<typeof settledPlan>[0])).toEqual([]);
+  expect(settledPlan('{"broken":true}' as unknown as Parameters<typeof settledPlan>[0])).toEqual([]);
+
+  // Read jsonb_typeof in SQL because the driver/ORM JSON.parses jsonb string scalars on the way back to JS.
+  const planJsonbTypeOf = async (workId: string) =>
+    rowsOf<{ t: string | null }>(
+      await f.db.execute(sql`select jsonb_typeof(plan) as t from ${schema.agentWorks} where id = ${workId}::uuid`),
+    )[0]?.t;
+
+  const nonArrayPlans: Array<[string, string]> = [
+    ['"[{"id":"s1","text":"x","state":"doing"}]"', "string"],
+    [JSON.stringify({ broken: true }), "object"],
+  ];
+  for (const [innerOrLiteral, expectedType] of nonArrayPlans) {
+    const planJsonText = expectedType === "string" ? JSON.stringify(innerOrLiteral) : innerOrLiteral;
+    const run = await working("@dev roda a migração");
+    const { work } = await moved(run);
+    await f.db.execute(
+      sql`update ${schema.agentWorks} set plan = ${planJsonText}::text::jsonb where id = ${work.id}::uuid`,
+    );
+    expect(await planJsonbTypeOf(work.id)).toBe(expectedType);
+
+    await endWork(deps(), await finishRun(run.id), "done");
+
+    const [row] = (await works()).filter((w) => w.id === work.id);
+    expect(row?.status).toBe("done");
+    expect(row?.finishedAt).not.toBeNull();
+    expect(await planJsonbTypeOf(work.id)).toBe("array");
+    expect(row?.plan).toEqual([]);
+    expect((await workView(f.db, f.org.id, work.id))?.plan).toEqual([]);
+  }
+});
+
+test("reconcileWorks closes orphan works with non-array string-scalar plans (terminal run left open and deleted run)", async () => {
+  f = await setup();
+  const nonArrayPlanText = JSON.stringify(JSON.stringify([{ id: "s1", text: "x", state: "doing" }]));
+  const planJsonbTypeOf = async (workId: string) =>
+    rowsOf<{ t: string | null }>(
+      await f.db.execute(sql`select jsonb_typeof(plan) as t from ${schema.agentWorks} where id = ${workId}::uuid`),
+    )[0]?.t;
+
+  // Path 1: the run reached a terminal status but the work was never closed.
+  const terminalRun = await working("@dev roda a migração terminal");
+  const { work: terminalWork } = await moved(terminalRun, { title: "Terminal orphan" });
+  await finishRun(terminalRun.id, { status: "failed", error: "provider_timeout" });
+  await f.db.execute(
+    sql`update ${schema.agentWorks} set plan = ${nonArrayPlanText}::text::jsonb where id = ${terminalWork.id}::uuid`,
+  );
+
+  // Path 2: the run row is gone, leaving an orphan work.
+  const deletedRun = await working("@dev roda a migração removida");
+  const { work: deletedRunWork } = await moved(deletedRun, { title: "Deleted run orphan" });
+  await f.db.execute(
+    sql`update ${schema.agentWorks} set plan = ${nonArrayPlanText}::text::jsonb where id = ${deletedRunWork.id}::uuid`,
+  );
+  await f.db.delete(schema.agentRuns).where(eq(schema.agentRuns.id, deletedRun.id));
+
+  expect(await planJsonbTypeOf(terminalWork.id)).toBe("string");
+  expect(await planJsonbTypeOf(deletedRunWork.id)).toBe("string");
+
+  const closed = await reconcileWorks(deps());
+  expect(closed).toBeGreaterThanOrEqual(1);
+
+  const all = await works();
+  const rowA = all.find((w) => w.id === terminalWork.id);
+  expect(rowA?.status).toBe("failed");
+  expect(rowA?.finishedAt).not.toBeNull();
+  expect(await planJsonbTypeOf(terminalWork.id)).toBe("array");
+  expect(rowA?.plan).toEqual([]);
+
+  const rowB = all.find((w) => w.id === deletedRunWork.id);
+  expect(rowB?.status).toBe("failed");
+  expect(rowB?.finishedAt).not.toBeNull();
+  expect(await planJsonbTypeOf(deletedRunWork.id)).toBe("array");
+  expect(rowB?.plan).toEqual([]);
 });
 
 test("fallbackThreadTitleFromAsk masks credentials, strips markdown/urls, and preserves emoji surrogate pairs", async () => {

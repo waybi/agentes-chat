@@ -313,6 +313,14 @@ export function resolveTidBlockStride(heapBytes: number, tableBytes: number): nu
   return Math.max(4, Math.min(64, Math.floor(TOAST_CHUNK_DISK_BUDGET / bytesPerBlock)));
 }
 
+/**
+ * Whether a PostgreSQL `format_type` string denotes a `json`/`jsonb` scalar or their array types
+ * (`json`, `jsonb`, `json[]`, `jsonb[]`).
+ */
+export function isJsonPgType(pgType: string): boolean {
+  return /^jsonb?(?:\[\])?$/i.test(pgType.trim());
+}
+
 /** Builds a parameterized multi-row INSERT with explicit PostgreSQL type casts per column. */
 export function buildBatchInsertSql(
   schema: string,
@@ -325,10 +333,74 @@ export function buildBatchInsertSql(
   const tuples: string[] = [];
   for (let r = 0; r < rowCount; r++) {
     const base = r * colCount;
-    const placeholders = columns.map((c, idx) => `$${base + idx + 1}::${c.pgType}`).join(", ");
+    const placeholders = columns
+      .map((c, idx) => {
+        const pos = `$${base + idx + 1}`;
+        // Bind JSON/JSONB text output as `text` (OID 25) so postgres.js does not JSON.stringify an
+        // already-serialized string; PostgreSQL then parses `text -> json(b)` natively exactly once.
+        return isJsonPgType(c.pgType) ? `${pos}::text::${c.pgType}` : `${pos}::${c.pgType}`;
+      })
+      .join(", ");
     tuples.push(`(${placeholders})`);
   }
   return `INSERT INTO ${quoteIdent(schema)}.${quoteIdent(table)} (${colList}) VALUES ${tuples.join(", ")}`;
+}
+
+export type JsonbCheckRow = Record<string, unknown>;
+export type JsonbCheckQueryFn = (sqlText: string) => Promise<readonly JsonbCheckRow[]>;
+
+export interface VerifyJsonbNotDoubleEncodedDeps {
+  queryTarget: JsonbCheckQueryFn;
+  querySource: JsonbCheckQueryFn;
+}
+
+export interface JsonbDoubleEncodingIssue {
+  table: string;
+  column: string;
+  sourceSuspect: number;
+  targetSuspect: number;
+}
+
+/**
+ * Post-migration guard against double-encoded JSON/JSONB scalars (a JSON string scalar whose content is itself
+ * serialized JSON starting with `{` or `[`).
+ * - Probes the target with `LIMIT 1` first; clean columns never trigger a source-database count scan.
+ * - Only on a target hit counts matching rows on target and source. Legitimate `{...}` / `[...]` string scalars
+ *   that already existed in the source produce zero false positives; only `targetSuspect > sourceSuspect` fails.
+ */
+export async function verifyJsonbNotDoubleEncoded(
+  deps: VerifyJsonbNotDoubleEncodedDeps,
+  sourceTables: readonly TableSpec[],
+): Promise<void> {
+  const issues: JsonbDoubleEncodingIssue[] = [];
+  for (const t of sourceTables) {
+    const fullTable = `${quoteIdent(t.schema)}.${quoteIdent(t.name)}`;
+    for (const c of t.columns) {
+      const pgType = c.pgType.trim().toLowerCase();
+      if (pgType !== "jsonb" && pgType !== "json") continue;
+      const typeOfFn = pgType === "jsonb" ? "jsonb_typeof" : "json_typeof";
+      const col = quoteIdent(c.name);
+      const cond = `${typeOfFn}(${col}) = 'string' AND left(btrim(${col} #>> '{}'), 1) IN ('{', '[')`;
+
+      const probe = await deps.queryTarget(`SELECT 1 FROM ${fullTable} WHERE ${cond} LIMIT 1`);
+      if (probe.length === 0) continue;
+
+      const targetRows = await deps.queryTarget(`SELECT count(*)::bigint AS cnt FROM ${fullTable} WHERE ${cond}`);
+      const sourceRows = await deps.querySource(`SELECT count(*)::bigint AS cnt FROM ${fullTable} WHERE ${cond}`);
+      const targetSuspect = Number(targetRows[0]?.cnt ?? 0);
+      const sourceSuspect = Number(sourceRows[0]?.cnt ?? 0);
+      if (targetSuspect > sourceSuspect) {
+        issues.push({ table: t.name, column: c.name, sourceSuspect, targetSuspect });
+      }
+    }
+  }
+
+  if (issues.length > 0) {
+    const details = issues
+      .map((i) => `${i.table}.${i.column} (sourceSuspect=${i.sourceSuspect}, targetSuspect=${i.targetSuspect})`)
+      .join("; ");
+    throw new Error(`校验失败: JSON/JSONB 列疑似迁移双重编码（targetSuspect > sourceSuspect）: ${details}`);
+  }
 }
 
 async function inspectPostgres(adminUrl: string) {
@@ -804,6 +876,15 @@ async function runStreamingMigration(
       if (tsvCheck && Number(tsvCheck.total) > 0 && Number(tsvCheck.non_null_tsv) === 0) {
         throw new Error("校验失败: search_documents.tsv generated 存储列未自动生成！");
       }
+
+      console.log("→ 校验 JSON/JSONB 列无迁移引入的双重编码...");
+      await verifyJsonbNotDoubleEncoded(
+        {
+          queryTarget: async (sqlText) => (await sql.unsafe(sqlText)) as unknown as Array<Record<string, unknown>>,
+          querySource: async (sqlText) => (await pg.query(sqlText)).rows as Array<Record<string, unknown>>,
+        },
+        sourceTables,
+      );
 
       sampleMemory();
       return {
