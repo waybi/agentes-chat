@@ -128,11 +128,14 @@ const TOPIC_LIST_EXPAND_BTN_CONTRACT: Record<string, string> = {
   "font-size": "var(--text-xs)",
 };
 
-const WORKBENCH_WORKING_TAIL_ALIGN_CONTRACT: Record<string, string> = {
-  "box-sizing": "border-box",
-  width: "100%",
-  "max-width": "900px",
-  "margin-inline": "auto",
+const WORKBENCH_SPLIT_BOUNDS_CONTRACT: Record<string, string> = {
+  "min-width": "min(420px, calc(100% - 280px))",
+  "max-width": "min(78%, calc(100% - 280px))",
+};
+
+const WORKBENCH_SPLIT_RAIL_BOUNDS_CONTRACT: Record<string, string> = {
+  "min-width": "min(420px, calc(100% - 322px))",
+  "max-width": "min(78%, calc(100% - 322px))",
 };
 
 const OWN_BUBBLE_LIGHT_TOKEN_CONTRACT: Record<string, string> = {
@@ -336,14 +339,26 @@ describe("local UI customization guard (do not revert on upstream merge)", () =>
     const expandBtnBlock = extractBlock(css, ".topic-workbench .thread-head__bar > .thread-head__topic-list-open");
     assertDeclarations(expandBtnBlock, TOPIC_LIST_EXPAND_BTN_CONTRACT, "topic detail expand list button");
 
-    const workingTailBlock = extractBlock(
-      css,
-      ".thread-panel.thread-panel--workbench\n  .channel__messages\n  > :is(.working-tail, .channel__notice, .channel__unread, .task-lines)",
+    const overPagesCss = await readRepoFile("apps/web/src/over-pages.css");
+    expect(overPagesCss.includes(".thread-panel.thread-panel--workbench .channel__messages > article")).toBe(false);
+    expect(overPagesCss.includes(".thread-panel.thread-panel--workbench .channel__composer > *")).toBe(false);
+    expect(css.includes(".thread-panel.thread-panel--workbench .channel__composer > *")).toBe(false);
+
+    const workbenchSplitBlock = extractBlock(overPagesCss, ".thread-panel.thread-panel--split.thread-panel--workbench");
+    assertDeclarations(
+      workbenchSplitBlock,
+      WORKBENCH_SPLIT_BOUNDS_CONTRACT,
+      "global threads workbench overflow-safe split bounds",
+    );
+
+    const workbenchRailBlock = extractBlock(
+      overPagesCss,
+      '.shell__pages:has(> .split-rail:not(.split-rail--main))\n  > .thread-panel.thread-panel--split.thread-panel--workbench:not([data-main-collapsed="true"]):not(.split-rail):not(\n    [data-collapsed="true"]\n  )',
     );
     assertDeclarations(
-      workingTailBlock,
-      WORKBENCH_WORKING_TAIL_ALIGN_CONTRACT,
-      "topic workbench working-tail alignment",
+      workbenchRailBlock,
+      WORKBENCH_SPLIT_RAIL_BOUNDS_CONTRACT,
+      "global threads workbench split bounds with sibling collapsed rail (excluding self)",
     );
   });
 

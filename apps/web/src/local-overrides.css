@@ -484,16 +484,6 @@
   box-shadow: var(--glass-float-shadow-hover);
 }
 
-/* ── TopicWorkbench detail pane: align .working-tail & non-article rows with 900px centered cards/composer ── */
-.thread-panel.thread-panel--workbench
-  .channel__messages
-  > :is(.working-tail, .channel__notice, .channel__unread, .task-lines) {
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 900px;
-  margin-inline: auto;
-}
-
 /* ── User own message bubble (Scheme A): soft blue tint + crisp hairline border ── */
 :root,
 [data-theme="light"] {

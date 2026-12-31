@@ -1122,8 +1122,15 @@ html:not([data-pointer]) .wiki-link:focus-visible {
 }
 .thread-panel.thread-panel--split.thread-panel--workbench {
   flex-basis: var(--thread-pane-w, 68%);
-  min-width: 420px;
-  max-width: 78%;
+  min-width: min(420px, calc(100% - 280px));
+  max-width: min(78%, calc(100% - 280px));
+}
+.shell__pages:has(> .split-rail:not(.split-rail--main))
+  > .thread-panel.thread-panel--split.thread-panel--workbench:not([data-main-collapsed="true"]):not(.split-rail):not(
+    [data-collapsed="true"]
+  ) {
+  min-width: min(420px, calc(100% - 322px));
+  max-width: min(78%, calc(100% - 322px));
 }
 /* Collapse the left messages column into its 42px rail so docked split pane(s) span the remaining width */
 .shell__pages:has(> .thread-panel--split[data-main-collapsed="true"]) > .shell__main {
@@ -1145,15 +1152,15 @@ html:not([data-pointer]) .wiki-link:focus-visible {
 .shell__pages:has(
   > .thread-panel--split:not([data-collapsed="true"]) ~ .thread-panel--split:not([data-collapsed="true"])
 ) > .shell__main {
-  flex: 0.85 1 260px;
-  min-width: 260px;
+  flex: 0.85 1 0;
+  min-width: min(260px, 32%);
 }
 .shell__pages:has(
     > .thread-panel--split:not([data-collapsed="true"]) ~ .thread-panel--split:not([data-collapsed="true"])
   )
   > .thread-panel.thread-panel--split:not([data-collapsed="true"]) {
   flex: 1 1 0;
-  min-width: 300px;
+  min-width: min(300px, 34%);
   max-width: none;
 }
 /* 42px vertical collapsed rail for any collapsible column (main channel/DM, thread, or consultation) */
@@ -1297,11 +1304,6 @@ html:not([data-pointer]) .wiki-link:focus-visible {
 }
 [data-theme="dark"] .split-rail:hover {
   background: color-mix(in srgb, var(--surface) 96%, var(--ink) 4%);
-}
-.thread-panel.thread-panel--workbench .channel__messages > article,
-.thread-panel.thread-panel--workbench .channel__composer > * {
-  max-width: 900px;
-  margin-inline: auto;
 }
 [data-theme="dark"] .digest-pane,
 [data-theme="dark"] .thread-panel.thread-panel--split {
