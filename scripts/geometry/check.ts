@@ -512,11 +512,12 @@ export const SELF_TESTED = [
   "tilerow",
   "callstill",
   "scrollthumb",
+  "workfit",
 ];
 
 /** Rules about a desktop layout only (panes beside the conversation, a toolbar's one row): a phone has none. `contrast` is
  * read once, there. */
-export const DESKTOP_ONLY = ["floating", "toolorder", "ghostedge", "headmeet", "contrast"];
+export const DESKTOP_ONLY = ["floating", "toolorder", "ghostedge", "headmeet", "workfit", "contrast"];
 /**
  * Rules about a phone's layout only (a lone main button as wide as its card, a notice's action under its words, details
  * over the whole screen): a desktop keeps its own width, puts the action beside one line of words and docks the details.

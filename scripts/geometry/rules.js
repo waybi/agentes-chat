@@ -2340,6 +2340,82 @@
       }
     },
     /**
+     * From a tablet's width up, the work's page fills its work area on a square edge with no outer ring of its own:
+     * no sheet margin on the sidebar's paper, no card radius and no hairline shadow around the box. What floats over
+     * the page keeps its own room (`floating` checks that). A flat strip above the page (an outage or standing banner)
+     * sets where the page starts; on its right the page may only make room for a live file's docked conversation
+     * (`.lf-talk`), and only when that column fills the whole room flush, edge to edge.
+     */
+    workfit(out) {
+      if (innerWidth < 761) return;
+      for (const pages of document.querySelectorAll(".shell__work > .shell__pages")) {
+        if (!seen(pages)) continue;
+        const work = pages.parentElement;
+        if (!work || !seen(work)) continue;
+        const a = pages.getBoundingClientRect();
+        const b = work.getBoundingClientRect();
+        const s = style(work);
+        const prev = [...work.children]
+          .filter((c) => c !== pages && seen(c) && !["absolute", "fixed"].includes(style(c).position))
+          .at(-1);
+        const prevBottom = prev ? prev.getBoundingClientRect().bottom + parseFloat(style(prev).marginBottom) : 0;
+        const box = {
+          top: prev ? prevBottom : b.top + parseFloat(s.borderTopWidth),
+          bottom: b.bottom - parseFloat(s.borderBottomWidth),
+          left: b.left + parseFloat(s.borderLeftWidth),
+          right: b.right - parseFloat(s.borderRightWidth),
+        };
+        const gaps = {
+          Top: a.top - box.top,
+          Bottom: box.bottom - a.bottom,
+          Left: a.left - box.left,
+          Right: box.right - a.right,
+        };
+        for (const [side, px] of Object.entries(gaps)) {
+          if (Math.abs(px) <= 0.5) continue;
+          const talk =
+            side === "Right" ? [...work.children].find((c) => c.classList?.contains("lf-talk") && seen(c)) : null;
+          if (talk) {
+            const t = talk.getBoundingClientRect();
+            if (
+              Math.abs(t.left - a.right) <= 0.5 &&
+              Math.abs(box.right - t.right) <= 0.5 &&
+              t.top <= a.top + 0.5 &&
+              Math.abs(box.bottom - t.bottom) <= 0.5
+            )
+              continue;
+          }
+          out.push({ rule: "workfit", node: pages, el: sig(pages), box: sig(work), side, px: +px.toFixed(1) });
+        }
+        const ps = style(pages);
+        const radius = Math.max(
+          parseFloat(ps.borderTopLeftRadius),
+          parseFloat(ps.borderTopRightRadius),
+          parseFloat(ps.borderBottomRightRadius),
+          parseFloat(ps.borderBottomLeftRadius),
+        );
+        if (radius > 0.5)
+          out.push({
+            rule: "workfit",
+            node: pages,
+            el: sig(pages),
+            box: sig(work),
+            side: "Corner",
+            px: +radius.toFixed(1),
+          });
+        const reach = Math.max(...Object.values(ringReach(ps)));
+        if (reach > 0.5)
+          out.push({
+            rule: "workfit",
+            node: pages,
+            el: sig(pages),
+            box: sig(work),
+            side: "Ring",
+            px: +reach.toFixed(1),
+          });
+      }
+    },
+    /**
      * A list's heading (a GroupHeading, or one line of words right above a list or a card of rows) starts on the list's
      * outer edge within 0.5px (the card's, or its rows' plates'), and ends 8 above it within 1. Right under a page's
      * toolbar or head, it starts 16 under it. A card's own title over the rows inside it is the card's.
