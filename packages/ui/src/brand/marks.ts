@@ -341,6 +341,7 @@ const ALIASES: Record<string, MarkId> = {
   claude_code: "claude",
   codex: "openai",
   antigravity: "gemini",
+  gemini_app: "gemini",
   moonshot: "kimi",
   zen: "opencode",
   enterprise: "gemini",
