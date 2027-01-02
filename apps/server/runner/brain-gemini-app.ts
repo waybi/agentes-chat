@@ -500,7 +500,9 @@ export async function runGeminiAppTurn(input: GeminiAppTurnInput, opts: GeminiAp
     pointerWritten = true;
 
     // ── Preflight ──────────────────────────────────────────────────────────────
-    const pre = await call(["check", "--json", "--connector", GEMINI_APP_CONNECTOR_NAME], 10_000);
+    const tokenFile = geminiAppBridgeTokenFile(opts.runnerHome);
+    const checkArgs = ["check", "--json", "--connector", GEMINI_APP_CONNECTOR_NAME, "--token-file", tokenFile];
+    const pre = await call(checkArgs, 10_000);
     if (opts.signal.aborted) {
       fail("canceled", "The turn was canceled.");
       return;
