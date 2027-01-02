@@ -372,3 +372,22 @@ Quality commands: `bun run typecheck`, `bun run lint`, `bun run check:boundaries
   conversation round trip (minutes); kept only as the Phase 0 fallback (file queue), not the design.
 - **Per-agent Gemini accounts / rotation.** No workbench account kind; Google forbids Gemini account rotation on
   consumer plans (ADR 0143 consequences).
+
+## Addendum (2027-01-02): implementation landed
+
+Built in this repository: protocol 131 (`GEMINI_APP_PROTOCOL`, brain kind, executor info, tool switch, error parsing),
+`apps/server/runner/brain-gemini-app.ts` (preflight, lock and pointer, submit/followup, heartbeat, result tailing,
+cancel, conversation recovery, quota mapping), `apps/server/runner/gemini-app-bridge.ts` (the loopback three-tool MCP
+bridge with the `agentes-runner mcp --run` child and async jobs), engine selection and availability (`gemini_app` on
+macOS, no account, `not_for_chat` in chat mode), the executor probe, the web row under the Gemini plan group, i18n in
+all locales, and tests (`apps/server/test/runner/brain-gemini-app.test.ts`,
+`apps/server/test/runner/gemini-app-bridge.test.ts`, `packages/engine/test/brain-gemini-app.test.ts`).
+
+Built in the local geminidock companion (a separate repository): `check --json` (app version, sign-in, Accessibility,
+connected folders, idle slots, connector and token state), `setup-connector` (idempotent merge of the `agenteschat`
+connector into `~/.gemini/config/mcp_config.json`, backup, 0600, app restart), `--mention` plumbing for worker runs
+and dispatch/continue-conv (typed `@agenteschat` + suggestion selection + clipboard prompt paste), and `limit-check`
+(window text probe for the usage-limit notice).
+
+The real-Mac end-to-end gate of §11 (a live task-mode turn calling the bridge tools and an approval round trip)
+remains the smoke check on the owner's Mac; all unit and integration tests are green.
