@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { GEMINI_APP_PROTOCOL } from "@agenteschat/adapters";
+import { GEMINI_APP_PROTOCOL, MACHINE_PROTOCOL_VERSION } from "@agenteschat/adapters";
 import { brainOptions, defaultBrainModel, isBrainKind } from "../src/brain-settings";
 import { type BrainTurnRequest, type ComputerBrainLink, GeminiAppBrain } from "../src/brains/codex";
 import { computerBrainUnavailable } from "../src/brains/select";
@@ -105,6 +105,10 @@ test("Gemini App never serves as the team's right hand (chat mode) and refuses f
   const events = await collect(brain(l, { mode: "chat" }).run(turn(), io()));
   expect(events[0]).toMatchObject({ type: "error", code: "gemini_app_mode_unsupported", retryable: false });
   expect(l.sent).toHaveLength(0);
+});
+
+test("the runner protocol carries the Gemini App brain (131)", () => {
+  expect(MACHINE_PROTOCOL_VERSION).toBeGreaterThanOrEqual(GEMINI_APP_PROTOCOL);
 });
 
 test("brainRunsOn: the Gemini App brain is macOS only", () => {
