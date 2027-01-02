@@ -16,7 +16,10 @@ import path from "node:path";
 
 const argv = process.argv.slice(2);
 if (process.env.FAKE_GEMINIDOCK_LOG) {
-  appendFileSync(process.env.FAKE_GEMINIDOCK_LOG, `${JSON.stringify({ argv, t: Date.now() })}\n`);
+  appendFileSync(
+    process.env.FAKE_GEMINIDOCK_LOG,
+    `${JSON.stringify({ argv, t: Date.now(), env: { allowFolderMenu: process.env.GEMINI_APP_RUN_ALLOW_FOLDER_MENU === "1" } })}\n`,
+  );
 }
 const say = (value, code = 0) => {
   process.stdout.write(JSON.stringify(value));

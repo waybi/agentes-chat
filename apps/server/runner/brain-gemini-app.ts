@@ -188,7 +188,7 @@ interface DockResult {
 function runGeminiDock(
   bin: string,
   args: string[],
-  opts: { cwd?: string; timeoutMs: number; signal?: AbortSignal },
+  opts: { cwd?: string; timeoutMs: number; signal?: AbortSignal; env?: Record<string, string> },
 ): Promise<DockResult> {
   return new Promise((resolve) => {
     let stdout = "";
@@ -220,7 +220,7 @@ function runGeminiDock(
     try {
       child = spawn(bin, args, {
         ...(opts.cwd ? { cwd: opts.cwd } : {}),
-        env: process.env,
+        env: opts.env ? { ...process.env, ...opts.env } : process.env,
         stdio: ["ignore", "pipe", "pipe"],
         windowsHide: true,
       });
@@ -415,8 +415,11 @@ export interface GeminiAppTurnOptions {
   heartbeatMs?: number;
   queueWaitMs?: number;
   maxTurnMs?: number;
-  /** Tests: replace the driver command entirely (args, timeout). */
-  dock?: (args: string[], opts: { timeoutMs: number; signal?: AbortSignal }) => Promise<DockResult>;
+  /** Tests: replace the driver command entirely (args, timeout, env). */
+  dock?: (
+    args: string[],
+    opts: { timeoutMs: number; signal?: AbortSignal; env?: Record<string, string> },
+  ) => Promise<DockResult>;
   sessions?: GeminiAppSessions;
   /** Tests: skip starting the local tool bridge (a real listener is not needed for a driver-only test). */
   bridge?: boolean;
@@ -434,7 +437,8 @@ export async function runGeminiAppTurn(input: GeminiAppTurnInput, opts: GeminiAp
     opts.dock ??
     ((args: string[], o: { timeoutMs: number; signal?: AbortSignal }) =>
       runGeminiDock(bin, args, { ...o, cwd: undefined }));
-  const call = (args: string[], timeoutMs: number) => dock(args, { timeoutMs, signal: opts.signal });
+  const call = (args: string[], timeoutMs: number, env?: Record<string, string>) =>
+    dock(args, { timeoutMs, signal: opts.signal, ...(env ? { env } : {}) });
 
   // One turn per Mac: a cross-process slot (reused from the Antigravity lock: FIFO, stale reclaim, abort).
   let lease: Awaited<ReturnType<typeof acquireAgySlot>>;
@@ -620,7 +624,7 @@ export async function runGeminiAppTurn(input: GeminiAppTurnInput, opts: GeminiAp
 
     // ── Brief ─────────────────────────────────────────────────────────────────
     const mapped = sessions.get(input.sessionId);
-    const canFollow = Boolean(mapped && mapped.cwd === input.cwd && mapped.workerId);
+    const canFollow = Boolean(mapped && mapped.cwd === input.cwd && mapped.workerId && mapped.convId);
     const briefsDir = geminiAppBriefsDir(opts.runnerHome);
     mkdirSync(briefsDir, { recursive: true, mode: 0o700 });
     const writeBrief = (fresh: boolean): string => {
@@ -649,6 +653,11 @@ export async function runGeminiAppTurn(input: GeminiAppTurnInput, opts: GeminiAp
       [k: string]: unknown;
     }
     let lastSubmitError = "";
+    // One key per request: the same run id is retried as a new turn (after a server backoff), and a lost
+    // conversation falls back to a fresh submit; either would collide on the driver's idempotency table with the
+    // previous attempt's key and be refused as "a different request".
+    const submitNonce = `${clock().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    let submitSeq = 0;
     const submit = async (fresh: boolean): Promise<SubmittedRun | null> => {
       const brief = writeBrief(fresh);
       const common = [
@@ -665,14 +674,16 @@ export async function runGeminiAppTurn(input: GeminiAppTurnInput, opts: GeminiAp
         "--mention",
         GEMINI_APP_CONNECTOR_NAME,
         "--idempotency-key",
-        `gemini-app-${input.runId}`,
+        `gemini-app-${input.runId}-${submitNonce}-${++submitSeq}${fresh ? "f" : "r"}`,
         "--json",
       ];
       const args =
         !fresh && mapped?.workerId
           ? ["worker", "followup", "--worker-id", mapped.workerId, ...common]
           : ["worker", "submit", ...common];
-      const result = await call(args, 20_000);
+      // When the pool's hot slot can't be reached (right after the app restarts for a new connector), the driver's
+      // own fallback opens a new conversation through the folder menu (`--allow-folder-menu` via the child's env).
+      const result = await call(args, 20_000, { GEMINI_APP_RUN_ALLOW_FOLDER_MENU: "1" });
       const answer = parseDockJson(result.stdout);
       const run = answer?.run as SubmittedRun | undefined;
       if (answer?.ok === false || !run?.run_id) {
@@ -713,13 +724,17 @@ export async function runGeminiAppTurn(input: GeminiAppTurnInput, opts: GeminiAp
       return;
     }
     runId = run.run_id;
-    sessions.set(input.sessionId, {
-      workerId: run.worker_id,
-      convId: run.conv_id ?? mapped?.convId ?? "",
-      cwd: input.cwd,
-      lastRunId: runId,
-      updatedAt: new Date(clock()).toISOString(),
-    });
+    // A run whose dispatch failed never reached a conversation: don't remember it as one to follow up.
+    const convId = run.conv_id ?? mapped?.convId ?? "";
+    if (convId) {
+      sessions.set(input.sessionId, {
+        workerId: run.worker_id,
+        convId,
+        cwd: input.cwd,
+        lastRunId: runId,
+        updatedAt: new Date(clock()).toISOString(),
+      });
+    }
 
     const doneToken = typeof run.done_token === "string" ? run.done_token : "";
     let resultPath = typeof run.result_path === "string" ? run.result_path : "";

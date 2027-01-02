@@ -59,6 +59,7 @@ function fakeDock(root: string) {
 interface Logged {
   argv: string[];
   t: number;
+  env?: { allowFolderMenu?: boolean };
 }
 const callsOf = (file: string): Logged[] =>
   existsSync(file)
@@ -197,7 +198,9 @@ test("a turn: submit with mention and refusal settings, stream the result, finis
   expect(submit?.argv).toContain("--mention");
   expect(submit?.argv[submit.argv.indexOf("--mention") + 1]).toBe("agenteschat");
   expect(submit?.argv[submit.argv.indexOf("--auto-approve") + 1]).toBe("strict");
-  expect(submit?.argv[submit.argv.indexOf("--idempotency-key") + 1]).toBe(`gemini-app-${RUN}`);
+  const key = submit?.argv[submit.argv.indexOf("--idempotency-key") + 1];
+  expect(key?.startsWith(`gemini-app-${RUN}-`)).toBe(true);
+  expect(submit?.env?.allowFolderMenu).toBe(true);
   expect(calls.some((c) => c.argv[0] === "worker" && c.argv[1] === "status")).toBe(true);
   const saved = sessions.get(SESSION);
   expect(saved).toMatchObject({ cwd, workerId: expect.any(String) });
@@ -295,6 +298,12 @@ test("a lost conversation starts fresh once with session_fresh and the context",
   const calls = callsOf(log);
   expect(calls.some((c) => c.argv[1] === "followup")).toBe(true);
   expect(calls.some((c) => c.argv[1] === "submit")).toBe(true);
+  // The two requests of one turn never share an idempotency key (the driver refuses a reused key).
+  const keys = calls
+    .filter((c) => c.argv[1] === "followup" || c.argv[1] === "submit")
+    .map((c) => c.argv[c.argv.indexOf("--idempotency-key") + 1]);
+  expect(keys.length).toBe(2);
+  expect(new Set(keys).size).toBe(2);
   // The fresh brief carries the system context.
   const submit = calls.find((c) => c.argv[1] === "submit");
   const briefPath = submit?.argv[submit.argv.indexOf("--brief") + 1] ?? "";
