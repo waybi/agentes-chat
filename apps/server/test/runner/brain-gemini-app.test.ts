@@ -30,6 +30,7 @@ const ENV_KEYS = [
   "FAKE_GEMINIDOCK_FREE",
   "FAKE_GEMINIDOCK_CONNECTOR_FROM",
   "FAKE_GEMINIDOCK_FAIL_FOLLOWUP",
+  "FAKE_GEMINIDOCK_LIMIT_TEXT",
 ] as const;
 
 afterEach(() => {
@@ -327,6 +328,17 @@ test("timed_out maps to gemini_app_timeout; empty result to gemini_app_empty_res
     retryable: true,
     cause: "empty_answer",
   });
+});
+
+test("a failed turn whose window shows a usage-limit notice becomes plan_limit", async () => {
+  process.env.FAKE_GEMINIDOCK_LIMIT_TEXT = "You've reached your limit. It resets in 2 hours.";
+  try {
+    const { events } = await run({ mode: "fail" });
+    expect(events.some((e) => e.type === "limit")).toBe(true);
+    expect(last(events)).toMatchObject({ type: "error", code: "plan_limit", cause: "quota", retryable: true });
+  } finally {
+    delete process.env.FAKE_GEMINIDOCK_LIMIT_TEXT;
+  }
 });
 
 test("needs_attention maps to gemini_app_blocked; a plain failure to gemini_app_failed", async () => {

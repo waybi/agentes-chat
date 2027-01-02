@@ -831,21 +831,22 @@ export async function runGeminiAppTurn(input: GeminiAppTurnInput, opts: GeminiAp
       return;
     }
 
-    if (status === "timed_out") {
-      fail(
-        "gemini_app_timeout",
-        errText ||
-          `The Gemini App turn reached its ${Math.round(maxTurnMs / 60_000)} minute time limit and was stopped.`,
-        true,
-      );
-      return;
-    }
     if (status === "cancelled") {
       fail("canceled", "The turn was canceled.");
       return;
     }
-    if (terminal.error_code === "plan_limit" || LIMIT_TEXT.test(errText)) {
-      const message = String(terminal.error ?? errText ?? "Gemini App reached its usage limit.");
+    // A failed or timed-out turn may be the app showing its usage-limit notice: ask the driver what the window says.
+    let quotaText = "";
+    if (status === "failed" || status === "timed_out") {
+      const probe = await call(["limit-check", "--json"], 8_000);
+      const answer = parseDockJson(probe.stdout);
+      if (answer?.limit === true)
+        quotaText = String(answer.text ?? "")
+          .slice(0, 500)
+          .trim();
+    }
+    if (terminal.error_code === "plan_limit" || LIMIT_TEXT.test(errText) || quotaText) {
+      const message = quotaText || String(terminal.error ?? errText ?? "Gemini App reached its usage limit.");
       const resetsAt = resetFromWords(message, clock());
       // A quota refusal sticks to the Gemini conversation: the next turn opens a fresh one.
       sessions.delete(input.sessionId);
@@ -858,6 +859,15 @@ export async function runGeminiAppTurn(input: GeminiAppTurnInput, opts: GeminiAp
         cause: "quota",
         ...(firstEventMs !== undefined || lastSize > 0 ? { worked: true } : {}),
       });
+      return;
+    }
+    if (status === "timed_out") {
+      fail(
+        "gemini_app_timeout",
+        errText ||
+          `The Gemini App turn reached its ${Math.round(maxTurnMs / 60_000)} minute time limit and was stopped.`,
+        true,
+      );
       return;
     }
     if (terminal.error_code === "needs_attention" || /confirmation card|awaiting_approval|需要确认/i.test(errText)) {

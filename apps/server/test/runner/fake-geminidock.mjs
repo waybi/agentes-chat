@@ -73,6 +73,11 @@ if (cmd === "setup-connector") {
   say({ ok: true, connector: "ready" });
 }
 
+if (cmd === "limit-check") {
+  const text = process.env.FAKE_GEMINIDOCK_LIMIT_TEXT || "";
+  say({ ok: true, limit: Boolean(text), text });
+}
+
 if (cmd === "worker") {
   ensureState();
   const action = argv[1];
