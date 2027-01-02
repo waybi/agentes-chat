@@ -69,6 +69,7 @@ export const MACHINE_TOOLS = [
   "devin",
   "pi",
   "doubao",
+  "gemini_app",
   "commands",
   "browser",
   "desktop",

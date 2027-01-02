@@ -24,7 +24,8 @@ export function engineOfBrain(brain: BrainKind | string | null | undefined): Eng
         brain === "antigravity" ||
         brain === "devin" ||
         brain === "pi" ||
-        brain === "doubao"
+        brain === "doubao" ||
+        brain === "gemini_app"
       ? "codex"
       : "agent";
 }
@@ -153,6 +154,6 @@ export function brainLine(
     text,
     short: model && model !== text ? model : null,
     kind: engineOfBrain(brain.kind),
-    mark: brain.provider ?? brain.kind,
+    mark: brain.provider ?? (brain.kind === "gemini_app" ? "gemini" : brain.kind),
   };
 }

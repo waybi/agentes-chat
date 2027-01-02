@@ -162,6 +162,20 @@ export interface MachineExecutors {
    * `doubao auth status --verify` passed (the computer user's own sign-in, own:doubao).
    */
   doubao?: { version: string; loggedIn?: boolean; models?: { id: string; label?: string; efforts?: string[] }[] };
+  /**
+   * The Mac's Gemini app and its local driver (protocol 131, ADR 0354). No workbench account: the app thinks with the
+   * Mac's own signed-in Google account. `version` is the driver's; the rest is what the driver read of the app.
+   */
+  gemini_app?: {
+    version: string;
+    appVersion?: string;
+    signedIn?: boolean;
+    account?: string;
+    connectedFolders?: number;
+    slotsFree?: number;
+    connector?: "ready" | "missing" | "stale";
+    axPermission?: boolean;
+  };
   /** A CLI that is there and can't start (`--version` keeps failing), with its own error line; `git_missing`: see `CLI_GIT_MISSING`. */
   broken?: Partial<
     Record<"claude" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "doubao", string>

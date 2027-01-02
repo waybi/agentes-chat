@@ -113,7 +113,8 @@ export const toolOnCommand = (m: Pick<Machine, "mode">, tool: keyof MachineAcces
 export const allowsInApp = (os: string | null | undefined) => os === "darwin" || os === "windows";
 
 /** The switch of the program a brain runs on its computer: Claude Code's is "claude". */
-export const brainTool = (kind: MachineAccountKind): MachineToolName => (kind === "claude_code" ? "claude" : kind);
+export const brainTool = (kind: MachineAccountKind | "gemini_app"): MachineToolName =>
+  kind === "claude_code" ? "claude" : kind;
 
 /**
  * What one click does where a tool is off on `m`, for the person `meId`: `allow` turns it on there (they paired it),
@@ -378,6 +379,7 @@ export const MACHINE_TOOLS: MachineToolName[] = [
   "devin",
   "pi",
   "doubao",
+  "gemini_app",
   "commands",
 ];
 

@@ -688,6 +688,7 @@ test("a coding plan's key: no sign-in page but the plan's key page, the key seal
         devin: expect.any(Boolean),
         pi: expect.any(Boolean),
         doubao: expect.any(Boolean),
+        gemini_app: expect.any(Boolean),
       },
       // Its Claude Code is signed in on its own, with no plan or usage known yet.
       own: { claude_code: {} },

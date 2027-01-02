@@ -137,7 +137,7 @@ export function useBrainLine() {
             t,
             view?.ownSignIn === true && view.canUsePlans,
             computerNameOf(t, org.name, view?.computer?.name ?? "", isPersonal(org)),
-            kind === "model" ? undefined : kind,
+            kind === "model" || kind === "gemini_app" ? undefined : kind,
           );
   // The account by its name whatever the count, on the API what pays: the overview's Conta row while the AI choice's
   // list loads, or lists it nowhere.
@@ -150,11 +150,11 @@ export function useBrainLine() {
             t,
             view?.ownSignIn === true && view.canUsePlans,
             computerNameOf(t, org.name, view?.computer?.name ?? "", isPersonal(org)),
-            kind === "model" ? undefined : kind,
+            kind === "model" || kind === "gemini_app" ? undefined : kind,
           );
   // Near or at its plan's limit: said where the account is.
   const usage =
-    !view || kind === "model"
+    !view || kind === "model" || kind === "gemini_app"
       ? null
       : view.account
         ? view.accounts.find((a) => a.id === view.account)?.usage

@@ -26,7 +26,7 @@ export function ProgramWayOut({ view, line }: { view: AgentBrain; line?: ReactNo
   const { t } = useTranslation();
   const machine = useMachines(org.id).data?.find((m) => m.id === view.computer?.machineId);
   const here = useIsThisMac(org.id, view.computer?.machineId ?? "");
-  const kind = view.brain === "model" ? null : view.brain;
+  const kind = view.brain === "model" || view.brain === "gemini_app" ? null : view.brain;
   const reason = view.options.find((o) => o.kind === kind)?.reason;
   const connected = machine && machine.kind !== "managed" ? machine : null;
   const missing =
@@ -60,9 +60,12 @@ export function ProgramNotes({ view }: { view: AgentBrain }) {
   const edition = useComputerEdition(org.id);
   const setup = useComputerSetup(org.id);
   const machine = useMachines(org.id).data?.find((m) => m.id === view.computer?.machineId);
-  const reason = view.brain === "model" ? undefined : view.options.find((o) => o.kind === view.brain)?.reason;
+  const reason =
+    view.brain === "model" || view.brain === "gemini_app"
+      ? undefined
+      : view.options.find((o) => o.kind === view.brain)?.reason;
   const said =
-    view.brain !== "model" && view.computer && reason
+    view.brain !== "model" && view.brain !== "gemini_app" && view.computer && reason
       ? gateLine(t, {
           gate: unsupportedGate(reason, edition, setupView(setup.data, setup.dataUpdatedAt)),
           edition,

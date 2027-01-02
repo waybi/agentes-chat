@@ -213,7 +213,17 @@ const err = (code: string, message: string, retryable: boolean): BrainEvent => (
 export function accountUnavailable(
   status: { name?: string; protocol?: number; kind?: string; executors?: { mode?: string } } | null,
   account: BrainAccount | undefined,
-  kind: "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "doubao",
+  kind:
+    | "claude_code"
+    | "codex"
+    | "cursor"
+    | "opencode"
+    | "grok"
+    | "antigravity"
+    | "devin"
+    | "pi"
+    | "doubao"
+    | "gemini_app",
 ): { code: string; message: string } | null {
   if (!account) return null;
   const name = BRAIN_PLAN_NAMES[kind];
@@ -379,13 +389,20 @@ export function claudeCodeAvailability(status: MachineStatus | null, account?: B
  */
 export function toolOff(
   status: Pick<MachineStatus, "name" | "execAllowed" | "access">,
-  tool: "claude" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "doubao",
+  tool: "claude" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "doubao" | "gemini_app",
 ): { code: string; message: string } | null {
   const tools = status.access?.tools;
   const name = tool === "claude" ? "Claude Code" : BRAIN_NAMES[tool];
   if (tools) {
     // A runner before Cursor's switch (protocol 36) reports none: Cursor follows Codex's there, as on the runner.
-    return (tool === "claude" || tool === "codex" ? tools[tool] : (tools[tool] ?? tools.codex)) === true
+    // The Gemini App brain has its own switch from protocol 131 on and never follows Codex's.
+    const on =
+      tool === "claude" || tool === "codex"
+        ? tools[tool]
+        : tool === "gemini_app"
+          ? tools.gemini_app === true
+          : (tools[tool] ?? tools.codex);
+    return on === true
       ? null
       : {
           code: "tool_off",

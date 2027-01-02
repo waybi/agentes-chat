@@ -13301,7 +13301,8 @@
         "away": "{{computer}} est absent depuis plus longtemps qu'un redémarrage. Utilisez une clé API pour l'instant et réessayez ce forfait plus tard.",
         "notInstalled": "{{program}} n'est pas installé sur {{computer}}. Cela vient de nous, pas de votre forfait. Utilisez une clé API pour l'instant et réessayez ce forfait plus tard."
       },
-      "doubao": "Doubao"
+      "doubao": "Doubao",
+      "gemini_app": "Gemini App"
     },
     "done": {
       "name": "Tout le monde dans l'espace de travail voit ce nom.",
@@ -15431,7 +15432,8 @@
       "antigravity": "Antigravity CLI",
       "devin": "Devin CLI",
       "pi": "Pi CLI",
-      "doubao": "Doubao CLI"
+      "doubao": "Doubao CLI",
+      "gemini_app": "Gemini App"
     },
     "foot": {
       "api": "Via l'API",
@@ -15464,7 +15466,8 @@
       "system": "{{program}} ne fonctionne pas encore sur le système de {{computer}}.",
       "systemDevin": "{{computer}} est sous Windows, où Devin ne fonctionne pas encore : sa CLI n'y sépare pas la connexion de chaque compte. Utilisez Devin sur un ordinateur Mac ou Linux, ou choisissez une autre IA.",
       "windows_sandbox": "Le Windows de {{computer}} ne peut pas isoler les commandes de {{program}}. Choisissez plutôt Claude ou une clé API, ou mettez cet ordinateur à jour vers Windows 11 24H2 ou plus récent, avec ses dernières mises à jour.",
-      "no_computerCloud": "Prêt dès que {{computer}} l'est."
+      "no_computerCloud": "Prêt dès que {{computer}} l'est.",
+      "not_for_chat": "Le cerveau Gemini App ne peut pas être le bras droit de l'équipe."
     },
     "sandboxPartial": "Sur ce Windows, les commandes de Codex n'écrivent que dans les dossiers des agents, mais internet ne leur est bloqué qu'en partie. Windows 11 24H2 ou plus récent, avec ses dernières mises à jour, le bloque entièrement.",
     "geminiHeld": {
@@ -15525,7 +15528,8 @@
       "saved": "Modèle : {{model}}"
     },
     "piText": "Utilise le compte Pi de la personne qui a connecté l'ordinateur.",
-    "doubaoText": "Utilise le compte Doubao de la personne qui a connecté l'ordinateur."
+    "doubaoText": "Utilise le compte Doubao de la personne qui a connecté l'ordinateur.",
+    "geminiAppNote": "Utilise l’app Gemini du Mac et le compte Google qui y est connecté. Google dit que l’automatisation de l’app Gemini peut suspendre ce compte."
   },
   "computer": {
     "title": "PC de {{name}}",
@@ -20145,7 +20149,8 @@
         "browser": "le navigateur",
         "desktop": "l'écran",
         "terminal": "le terminal",
-        "doubao": "Doubao CLI"
+        "doubao": "Doubao CLI",
+        "gemini_app": "Gemini App"
       },
       "allow": "Activer {{tool}}",
       "ask": "Demander à {{name}}",
@@ -20317,7 +20322,8 @@
         "opencode": "OpenCode",
         "commands": "Commandes",
         "browser": "Navigateur",
-        "doubao": "Doubao CLI"
+        "doubao": "Doubao CLI",
+        "gemini_app": "Gemini App"
       },
       "toolText": {
         "claude": "Écrit et modifie des fichiers, uniquement dans les dossiers autorisés.",
@@ -20329,7 +20335,8 @@
         "pi": "Comme Claude Code, avec votre compte Pi. Uniquement dans les dossiers autorisés.",
         "opencode": "Comme Claude Code, avec les modèles gratuits d'OpenCode ou une clé OpenCode. Uniquement dans les dossiers autorisés.",
         "commands": "Lance des commandes dans le Terminal, comme des tests et des builds.",
-        "doubao": "Comme Claude Code, avec votre compte Doubao. Uniquement dans les dossiers autorisés."
+        "doubao": "Comme Claude Code, avec votre compte Doubao. Uniquement dans les dossiers autorisés.",
+        "gemini_app": "L’app Gemini, avec les outils de l’espace de travail uniquement via les approbations de l’agent."
       },
       "commandsWarn": "Les commandes peuvent atteindre d'autres parties de l'ordinateur, pas seulement les dossiers autorisés.",
       "on": "Activé",

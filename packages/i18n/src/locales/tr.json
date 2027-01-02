@@ -12761,7 +12761,8 @@
         "away": "{{computer}} yeniden başlatmanın süreceğinden daha uzun süredir yok. Şimdilik bir API anahtarı kullan ve bu planı sonra yeniden dene.",
         "notInstalled": "{{program}} {{computer}} üzerinde kurulu değil. Bu bizim tarafımızda, planında değil. Şimdilik bir API anahtarı kullan ve bu planı sonra yeniden dene."
       },
-      "doubao": "Doubao"
+      "doubao": "Doubao",
+      "gemini_app": "Gemini App"
     },
     "done": {
       "name": "Çalışma alanındaki herkes bu adı görür.",
@@ -14809,7 +14810,8 @@
       "antigravity": "Antigravity CLI",
       "devin": "Devin CLI",
       "pi": "Pi CLI",
-      "doubao": "Doubao CLI"
+      "doubao": "Doubao CLI",
+      "gemini_app": "Gemini App"
     },
     "foot": {
       "api": "API üzerinden",
@@ -14842,7 +14844,8 @@
       "system": "{{program}} henüz {{computer}} sisteminde çalışmıyor.",
       "systemDevin": "{{computer}} Windows kullanıyor ve Devin henüz Windows'ta çalışmıyor: orada CLI'ı her hesabın oturumunu ayrı tutamıyor. Devin'i bir Mac ya da Linux bilgisayarda kullanın veya başka bir yapay zekâ seçin.",
       "windows_sandbox": "{{computer}} üzerindeki Windows, {{program}} komutlarını yalıtamıyor. Bunun yerine Claude'u ya da bir API anahtarını seçin veya o bilgisayarı en son güncellemeleriyle Windows 11 24H2 ya da daha yeni bir sürüme güncelleyin.",
-      "no_computerCloud": "{{computer}} hazır olur olmaz hazır."
+      "no_computerCloud": "{{computer}} hazır olur olmaz hazır.",
+      "not_for_chat": "Gemini App beyni ekibin sağ kolu olamaz."
     },
     "sandboxPartial": "Bu Windows'ta Codex'in komutları yalnızca ajanların klasörlerine yazabilir, ancak internet onlar için yalnızca kısmen engellenir. En son güncellemeleri yüklü Windows 11 24H2 ya da daha yenisi onu tamamen engeller.",
     "geminiHeld": {
@@ -14903,7 +14906,8 @@
       "saved": "Model: {{model}}"
     },
     "piText": "Bilgisayarı bağlayan kişinin Pi hesabını kullanır.",
-    "doubaoText": "Bilgisayarı bağlayan kişinin Doubao hesabını kullanır."
+    "doubaoText": "Bilgisayarı bağlayan kişinin Doubao hesabını kullanır.",
+    "geminiAppNote": "Mac'teki Gemini uygulamasını ve oturum açmış Google hesabını kullanır. Google, Gemini uygulamasını otomatikleştirmenin o hesabı askıya alabileceğini söyler."
   },
   "computer": {
     "title": "Bilgisayar: {{name}}",
@@ -19433,7 +19437,8 @@
         "browser": "tarayıcıyı",
         "desktop": "ekranı",
         "terminal": "terminali",
-        "doubao": "Doubao CLI"
+        "doubao": "Doubao CLI",
+        "gemini_app": "Gemini App"
       },
       "allow": "{{tool}} aç",
       "ask": "{{name}} kişisinden iste",
@@ -19603,7 +19608,8 @@
         "opencode": "OpenCode",
         "commands": "Komutlar",
         "browser": "Tarayıcı",
-        "doubao": "Doubao CLI"
+        "doubao": "Doubao CLI",
+        "gemini_app": "Gemini App"
       },
       "toolText": {
         "claude": "Dosya yazar ve değiştirir, yalnızca izin verilen klasörlerde.",
@@ -19615,7 +19621,8 @@
         "pi": "Claude Code gibi, Pi hesabınızla. Yalnızca izin verilen klasörlerde.",
         "opencode": "Claude Code gibi, OpenCode'un ücretsiz modelleri veya bir OpenCode anahtarıyla. Yalnızca izin verilen klasörlerde.",
         "commands": "Test ve derleme gibi Terminal komutları çalıştırır.",
-        "doubao": "Claude Code gibi, Doubao hesabınla. Yalnızca izin verilen klasörlerde."
+        "doubao": "Claude Code gibi, Doubao hesabınla. Yalnızca izin verilen klasörlerde.",
+        "gemini_app": "Gemini uygulaması, çalışma alanı araçları yalnızca ajanın onaylarıyla kullanılır."
       },
       "commandsWarn": "Komutlar yalnızca izin verilen klasörlere değil, bilgisayarın başka yerlerine de erişebilir.",
       "on": "Açık",

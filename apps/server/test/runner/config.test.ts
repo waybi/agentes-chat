@@ -80,6 +80,7 @@ test("config: new fields are read and checked; a home without a token isn't pair
     devin: false,
     pi: false,
     doubao: false,
+    gemini_app: false,
     commands: false,
   });
 
@@ -106,6 +107,7 @@ test("a home paired before protocol 10 keeps its behaviour: every tool follows e
       devin: true,
       pi: true,
       doubao: true,
+      gemini_app: true,
       commands: true,
     },
   });
@@ -119,6 +121,7 @@ test("a home paired before protocol 10 keeps its behaviour: every tool follows e
     devin: false,
     pi: false,
     doubao: false,
+    gemini_app: false,
     commands: false,
   });
   expect(effectiveAccess(null).tools.commands).toBe(false);

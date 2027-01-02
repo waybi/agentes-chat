@@ -13,6 +13,7 @@ import {
   type CursorModelInfo,
   parseExecutors,
   type RunnerExecutorInfo,
+  type RunnerGeminiAppInfo,
   type RunnerInfo,
 } from "@agenteschat/adapters/machine-protocol";
 import {
@@ -537,7 +538,6 @@ export const CURSOR_BIN = "agent";
  */
 export function parseCursorModels(output: string): CursorModelInfo[] {
   const out: CursorModelInfo[] = [];
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: the CLI's colors
   const clean = output.replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g"), "");
   for (const raw of clean.split("\n")) {
     const line = raw.replace(/^[\s*•>-]+/, "").trim();
@@ -576,7 +576,6 @@ export const OPENCODE_BIN = "opencode";
  */
 export function parseOpencodeModels(output: string): CursorModelInfo[] {
   const out: CursorModelInfo[] = [];
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: the CLI's colors
   for (const raw of output.replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g"), "").split("\n")) {
     const id = raw.trim();
     if (!/^[\w.-]{1,40}\/[\w.:-]{1,79}$/.test(id) || id.length > 80 || out.some((x) => x.id === id)) continue;
@@ -798,7 +797,6 @@ export const GROK_BIN = "grok";
  */
 export function parseGrokModels(output: string): CursorModelInfo[] {
   const out: CursorModelInfo[] = [];
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: the CLI's colors
   for (const raw of output.replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g"), "").split("\n")) {
     const id = /^\s*[*-]\s+([a-z0-9][\w.:/-]{0,79})(?:\s|$)/i.exec(raw)?.[1];
     if (!id || out.some((x) => x.id === id)) continue;
@@ -815,7 +813,6 @@ export function parseGrokModels(output: string): CursorModelInfo[] {
  */
 export function parsePiModels(output: string): CursorModelInfo[] {
   const out: CursorModelInfo[] = [];
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: the CLI's colors
   for (const raw of output.replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g"), "").split("\n")) {
     const line = raw.trim();
     // A row: a provider word, then the model's id (spaces inside neither).
@@ -875,7 +872,6 @@ export const AGY_BIN = "agy";
  */
 export function parseAgyModels(output: string): CursorModelInfo[] {
   const out: CursorModelInfo[] = [];
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: the CLI's colors
   for (const raw of output.replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g"), "").split("\n")) {
     const m = /^\s*([a-z0-9][\w.:/-]{0,79})(?:\t\s*| {2,})(\S.{0,79}?)\s*$/i.exec(raw);
     if (!m?.[1] || !m[2] || out.some((x) => x.id === m[1])) continue;
@@ -918,7 +914,6 @@ export function doubaoBinary(env: NodeJS.ProcessEnv = process.env): string {
 /** The models in `doubao model list --json`: a `result` line whose `models` (or top-level `models`) arrays carry each
  *  model's `id`, `name`, `efforts` and `is_default`. Noise lines before and after it (`[cli-chat] …`) are skipped. */
 export function parseDoubaoModels(output: string): CursorModelInfo[] {
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: the CLI's colors
   const clean = output.replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g"), "");
   for (const raw of clean.split(/\r?\n/)) {
     const at = raw.indexOf("{");
@@ -994,6 +989,81 @@ export async function detectDoubao(run: Run): Promise<Probe> {
     entry: { version, loggedIn, ...(models.length ? { models } : {}) },
     ...(!auth.error && auth.status !== 0 && !missing(auth) ? { unsure: true } : {}),
   };
+}
+
+/**
+ * The Gemini App brain's local driver (ADR 0354, protocol 131). Not a coding CLI the pin list serves: the Mac's
+ * `geminidock` drives `/Applications/Gemini.app`. Probed with `check --json`, which reports the app, the Accessibility
+ * permission, the sign-in, connected folders, idle slots and the tool connector.
+ */
+export const GEMINIDOCK_BIN = "geminidock";
+
+/** The driver's binary: `GEMINIDOCK_BIN`, `~/.local/bin/geminidock`, else the command on PATH. */
+export function geminiDockCandidate(env: NodeJS.ProcessEnv = process.env): string {
+  const fromEnv = env.GEMINIDOCK_BIN?.trim();
+  if (fromEnv) return fromEnv;
+  const local = join(homedir(), ".local", "bin", "geminidock");
+  if (isExecutable(local)) return local;
+  return GEMINIDOCK_BIN;
+}
+
+/** The first JSON object in a driver's output (a log line may come before it). */
+function firstJsonObject(text: string): Record<string, unknown> | null {
+  const tryParse = (raw: string): Record<string, unknown> | null => {
+    try {
+      const v = JSON.parse(raw) as unknown;
+      return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+    } catch {
+      return null;
+    }
+  };
+  const whole = tryParse(text.trim());
+  if (whole) return whole;
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  return start >= 0 && end > start ? tryParse(text.slice(start, end + 1)) : null;
+}
+
+type GeminiAppProbe = { entry?: RunnerGeminiAppInfo; unsure?: boolean };
+
+/** Protocol 131 (ADR 0354): the Gemini App brain's driver, as `geminidock check --json` reads the app. */
+export async function detectGeminiApp(run: Run): Promise<GeminiAppProbe> {
+  const r = await run(geminiDockCandidate(), ["check", "--json", "--connector", "agenteschat"]);
+  const answer = firstJsonObject(`${r.stdout}\n${r.stderr ?? ""}`);
+  if (!answer) {
+    if (missing(r)) return {};
+    return { unsure: true };
+  }
+  const text = (v: unknown, max: number) =>
+    typeof v === "string" && v.trim() ? v.replace(/\s+/g, " ").trim().slice(0, max) : undefined;
+  const count = (v: unknown, max: number) =>
+    typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(Math.min(v, max)) : undefined;
+  const version = text(answer.version, 80) ?? text(answer.helperVersion, 80) ?? "unknown";
+  const appVersion = text(answer.appVersion, 40);
+  const account = text(answer.activeUser, 80) ?? text(answer.account, 80);
+  const signedIn =
+    typeof answer.signedIn === "boolean"
+      ? answer.signedIn
+      : typeof answer.activeUser === "string" && answer.activeUser.trim()
+        ? true
+        : undefined;
+  const connectedFolders = count(answer.connectedFolders, 1000);
+  const slotsFree = count(answer.slotsFree, 1000);
+  const connector =
+    answer.connector === "ready" || answer.connector === "missing" || answer.connector === "stale"
+      ? answer.connector
+      : undefined;
+  const entry: RunnerGeminiAppInfo = {
+    version,
+    ...(appVersion ? { appVersion } : {}),
+    ...(signedIn !== undefined ? { signedIn } : {}),
+    ...(account ? { account } : {}),
+    ...(connectedFolders !== undefined ? { connectedFolders } : {}),
+    ...(slotsFree !== undefined ? { slotsFree } : {}),
+    ...(connector ? { connector } : {}),
+    ...(typeof answer.axPermission === "boolean" ? { axPermission: answer.axPermission } : {}),
+  };
+  return { entry };
 }
 
 /** Cognition's Devin CLI (ADR 0253). */
@@ -1532,10 +1602,16 @@ export async function detectExecutors(
     safe(() => detectPi(run)),
     safe(() => detectDoubao(run)),
   ]);
+  const geminiApp = await detectGeminiApp(run).catch((): GeminiAppProbe => ({ unsure: true }));
   const found: Executors = {};
   const broken: NonNullable<Executors["broken"]> = {};
   const gone: NonNullable<ExecutorsLook["gone"]> = {};
   let unsure = false;
+  if (geminiApp.entry) found.gemini_app = geminiApp.entry;
+  else if (geminiApp.unsure) {
+    if (prev.gemini_app) found.gemini_app = prev.gemini_app;
+    unsure = true;
+  }
   names.forEach((name, i) => {
     let p = probes[i] ?? {};
     strikes[name] = p.exited ? (strikes[name] ?? 0) + 1 : 0;
@@ -1637,6 +1713,9 @@ export function cachedExecutors(
         opts.log?.(`${cli} left the programs here (${read ?? broken[cli] ?? "no answer"}; look of ${took} ms)`);
       }
     }
+    // The Gemini App brain is no coding CLI on the PATH: it stays while `geminidock check` reports it.
+    if (rest.gemini_app) out.gemini_app = rest.gemini_app;
+    else if (value.gemini_app && unsure) out.gemini_app = value.gemini_app;
     if (Object.keys(broken).length) out.broken = broken;
     return { found: out, unsure: waits };
   };

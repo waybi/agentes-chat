@@ -51,6 +51,7 @@ import type { CodexAppServers } from "./brain-codex-app";
 import { type CursorBrainTurnRequest, handleCursorBrainTurn } from "./brain-cursor";
 import { type DevinBrainTurnRequest, handleDevinBrainTurn } from "./brain-devin";
 import { type DoubaoBrainTurnRequest, handleDoubaoBrainTurn } from "./brain-doubao";
+import { type GeminiAppBrainTurnRequest, handleGeminiAppBrainTurn } from "./brain-gemini-app";
 import { type GrokBrainTurnRequest, handleGrokBrainTurn } from "./brain-grok";
 import { handleOpencodeBrainTurn, type OpencodeBrainTurnRequest, steerOpencodeTurn } from "./brain-opencode";
 import { handlePiBrainTurn, type PiBrainTurnRequest } from "./brain-pi";
@@ -570,6 +571,7 @@ const TOOL_LABEL: Record<keyof RunnerTools, string> = {
   devin: "Devin CLI",
   pi: "Pi CLI",
   doubao: "Doubao CLI",
+  gemini_app: "Gemini App",
   commands: "Commands",
   browser: "Browser",
   desktop: "The desktop",
@@ -1760,14 +1762,16 @@ async function doBrainTurn(
     req.kind === "antigravity" ||
     req.kind === "devin" ||
     req.kind === "pi" ||
-    req.kind === "doubao"
+    req.kind === "doubao" ||
+    req.kind === "gemini_app"
       ? req.kind
       : null;
   requireTool(ctx, cli ?? "claude");
   if (!req.agent) throw new RunnerError("bad_request", "A brain turn belongs to an agent");
   const runId = requireString(req.runId, "runId");
   // Its CLI where the person's own is too old or missing: the runner's copy, fetched now if it must be (ADR 0228 §6).
-  await ctx.cliEnsure?.(req.kind);
+  // The Gemini App brain has no CLI the pin list fetches (ADR 0354).
+  if (req.kind !== "gemini_app") await ctx.cliEnsure?.(req.kind);
   if (req.voice) return doSpokenTurn(ctx, req, scope, runId);
   // A locked-down turn (protocol 41) gets neither the agent's secrets nor its folders, and stops at the first tool
   // that isn't our bridge's. A `files` one (protocol 102) keeps its folders, never its secrets: it has no shell.
@@ -1845,7 +1849,7 @@ async function doHostedTurn(
  */
 const turnOnlyRuns = new Map<
   string,
-  "Cursor" | "Grok Build" | "Antigravity CLI" | "Devin CLI" | "Pi CLI" | "Doubao CLI"
+  "Cursor" | "Grok Build" | "Antigravity CLI" | "Devin CLI" | "Pi CLI" | "Doubao CLI" | "Gemini App"
 >();
 
 /** OpenCode turns in progress, by run: `no_turn` until the turn can take messages (`steerOpencodeTurn`). */
@@ -1953,6 +1957,7 @@ async function doCodexTurn(
   const devin = req.kind === "devin";
   const pi = req.kind === "pi";
   const doubao = req.kind === "doubao";
+  const geminiApp = req.kind === "gemini_app";
   const name = cursor
     ? "Cursor"
     : opencode
@@ -1967,11 +1972,13 @@ async function doCodexTurn(
               ? "Pi CLI"
               : doubao
                 ? "Doubao CLI"
-                : "Codex";
+                : geminiApp
+                  ? "Gemini App"
+                  : "Codex";
   if (!codex) throw new RunnerError("bad_request", `This runner runs no ${name} brain turns`);
   let final: CodexBrainEvent = {
     type: "error",
-    code: `${cursor ? "cursor" : opencode ? "opencode" : grok ? "grok" : agy ? "antigravity" : devin ? "devin" : pi ? "pi" : doubao ? "doubao" : "codex"}_failed`,
+    code: `${cursor ? "cursor" : opencode ? "opencode" : grok ? "grok" : agy ? "antigravity" : devin ? "devin" : pi ? "pi" : doubao ? "doubao" : geminiApp ? "gemini_app" : "codex"}_failed`,
     message: `${name} ended without an answer.`,
   };
   let ended = false;
@@ -1994,7 +2001,7 @@ async function doCodexTurn(
   // another CLI's would read as a cold start (Antigravity times its own turns).
   // Its thread is kept where it goes with the answer.
   const kept = spoken && new CodexThreads(path.join(spoken.dir, "threads.json"));
-  const timedHere = !cursor && !opencode && !grok && !agy && !devin && !pi && !doubao;
+  const timedHere = !cursor && !opencode && !grok && !agy && !devin && !pi && !doubao && !geminiApp;
   const startedAt = Date.now();
   let firstEventMs: number | undefined;
   let started: CodexTurnStart = { warm: false };
@@ -2009,7 +2016,7 @@ async function doCodexTurn(
     scope.emit?.({ type: "brain.event", runId, event });
   };
   if (opencode) opencodeRuns.add(runId);
-  else if (cursor || grok || agy || devin || pi || doubao)
+  else if (cursor || grok || agy || devin || pi || doubao || geminiApp)
     turnOnlyRuns.set(
       runId,
       cursor
@@ -2022,7 +2029,9 @@ async function doCodexTurn(
               ? "Devin CLI"
               : pi
                 ? "Pi CLI"
-                : "Doubao CLI",
+                : doubao
+                  ? "Doubao CLI"
+                  : "Gemini App",
     );
   try {
     if (doubao) {
@@ -2090,6 +2099,19 @@ async function doCodexTurn(
           ...(ctx.grant ? { grant: ctx.grant } : {}),
         },
         req as unknown as AntigravityBrainTurnRequest,
+        { signal: scope.signal, emit },
+      );
+    } else if (geminiApp) {
+      await handleGeminiAppBrainTurn(
+        {
+          folder,
+          exec: toolOn(ctx, "gemini_app"),
+          runnerHome: codex.runnerHome,
+          ...(codex.mcp ? { mcp: codex.mcp } : {}),
+          ...(ctx.grants && !chat ? { grants: ctx.grants } : {}),
+          ...(codex.spawn ? { spawn: codex.spawn } : {}),
+        },
+        req as unknown as GeminiAppBrainTurnRequest,
         { signal: scope.signal, emit },
       );
     } else if (grok) {

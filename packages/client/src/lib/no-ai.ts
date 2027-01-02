@@ -444,25 +444,27 @@ export const PLAN_BRAIN: Record<
 };
 /** The plan a CLI signs in to by itself (`PLAN_BRAIN` the other way): ChatGPT's for Codex, Claude's for Claude Code. */
 export const planOfKind = (
-  kind: MachineAccountKind,
+  kind: MachineAccountKind | "gemini_app",
 ): "claude" | "chatgpt" | "cursor" | "zen" | "grok" | "gemini" | "devin" | "pi" | "doubao" =>
-  kind === "codex"
-    ? "chatgpt"
-    : kind === "cursor"
-      ? "cursor"
-      : kind === "opencode"
-        ? "zen"
-        : kind === "grok"
-          ? "grok"
-          : kind === "antigravity"
-            ? "gemini"
-            : kind === "devin"
-              ? "devin"
-              : kind === "pi"
-                ? "pi"
-                : kind === "doubao"
-                  ? "doubao"
-                  : "claude";
+  kind === "gemini_app"
+    ? "gemini"
+    : kind === "codex"
+      ? "chatgpt"
+      : kind === "cursor"
+        ? "cursor"
+        : kind === "opencode"
+          ? "zen"
+          : kind === "grok"
+            ? "grok"
+            : kind === "antigravity"
+              ? "gemini"
+              : kind === "devin"
+                ? "devin"
+                : kind === "pi"
+                  ? "pi"
+                  : kind === "doubao"
+                    ? "doubao"
+                    : "claude";
 
 type AiState = AiStatus["agents"][number]["state"];
 
@@ -527,8 +529,9 @@ export const kindOf = (choice: PlanChoice): MachineAccountKind =>
     ? PLAN_BRAIN[choice]
     : PLAN_BRAIN.claude;
 /** The plan an account signs in with: a coding plan's key, ChatGPT's through Codex, Cursor's, else Claude's. */
-export const planOfAccount = (a: Pick<MachineAccount, "kind" | "provider">): PlanChoice =>
-  isPlanId(a.provider) ? a.provider : planOfKind(a.kind);
+export const planOfAccount = (
+  a: Pick<MachineAccount, "provider"> & { kind: MachineAccountKind | "gemini_app" },
+): PlanChoice => (isPlanId(a.provider) ? a.provider : planOfKind(a.kind));
 /**
  * What an agent's brain view thinks with, as the picker's choice: the API key on the model brain, else the plan of the
  * account it thinks with (the computer's own sign-in: Claude's or ChatGPT's).
@@ -921,6 +924,8 @@ const CLOUD_REASON = {
   cant_start: "stuck",
   // The Cloud's programs are updated with its image: said as being updated.
   cli_outdated: "installing",
+  // The Gemini App brain (ADR 0354) never serves as the right hand: nothing to offer for it.
+  not_for_chat: "stuck",
 } as const satisfies Record<BrainUnavailable | "keys", string>;
 
 /** Past the wait on the Cloud: a program still missing is ours to install (`notInstalled`); anything else is stuck. */
@@ -1114,6 +1119,7 @@ export function agentAi(agent: Pick<Agent, "brain"> | undefined, state: AiState 
   if (brain?.kind === "opencode") return "zen";
   if (brain?.kind === "grok") return "grok";
   if (brain?.kind === "antigravity") return "gemini";
+  if (brain?.kind === "gemini_app") return "gemini";
   if (brain?.kind === "devin") return "devin";
   if (brain?.kind === "doubao") return "doubao";
   if (brain?.kind === "claude_code") return isPlanId(brain.provider) ? brain.provider : "claude";

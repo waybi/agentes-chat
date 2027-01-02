@@ -554,7 +554,8 @@ function WhoStep({ agent, mode: at }: { agent: Agent; mode: AudienceMode | undef
   const widen = useWidenAudience(orgId, agent.id);
   const ask = useWidenAsk(agent);
   const g = agentGrammar(agent.name);
-  const planKind = agent.brain && agent.brain.kind !== "model" ? agent.brain.kind : null;
+  const planKind =
+    agent.brain && agent.brain.kind !== "model" && agent.brain.kind !== "gemini_app" ? agent.brain.kind : null;
   const brain = useAgentBrain(orgId, agent.id, planKind !== null).data;
   const saved = audienceOf(agent);
   const [opened] = useState<AgentAudience>(at ? { ...saved, mode: at } : saved);

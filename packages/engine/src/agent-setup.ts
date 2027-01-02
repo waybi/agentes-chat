@@ -646,7 +646,7 @@ function planFor(
     const ownPlan = kind === "claude_code" ? planOf(own?.provider) : undefined;
     if (!modelFits(kind, how.model, ownPlan)) {
       return skip("model_missing", {
-        plan: ownPlan?.label ?? defaultAccountLabel(kind),
+        plan: ownPlan?.label ?? (kind === "gemini_app" ? "Gemini App" : defaultAccountLabel(kind)),
         model: brainModelLabel(kind, how.model, c.sourcePlan) ?? "",
       });
     }

@@ -530,6 +530,7 @@ function NewAgentFlow({ channelId = null }: { channelId?: string | null }) {
   // A key saved there, or OpenCode's free models, is what the agent thinks with, at once; a plan account once its
   // computer lists it.
   const addedHere = (ai: AiChoice) => {
+    if (ai.brain === "gemini_app") return;
     if (ai.account || (ai.brain !== "model" && !ai.machineId)) return;
     setOptionsBefore(null);
     setAiPicked(true);

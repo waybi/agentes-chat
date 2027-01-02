@@ -12873,7 +12873,8 @@
         "away": "{{computer}} is langer weg dan een herstart duurt. Gebruik voorlopig een API-sleutel en probeer dit abonnement later opnieuw.",
         "notInstalled": "{{program}} is niet geïnstalleerd op {{computer}}. Dat ligt aan ons, niet aan je abonnement. Gebruik voorlopig een API-sleutel en probeer dit abonnement later opnieuw."
       },
-      "doubao": "Doubao"
+      "doubao": "Doubao",
+      "gemini_app": "Gemini App"
     },
     "done": {
       "name": "Iedereen in de werkruimte ziet deze naam.",
@@ -14945,7 +14946,8 @@
       "antigravity": "Antigravity CLI",
       "devin": "Devin CLI",
       "pi": "Pi CLI",
-      "doubao": "Doubao CLI"
+      "doubao": "Doubao CLI",
+      "gemini_app": "Gemini App"
     },
     "foot": {
       "api": "Via de API",
@@ -14978,7 +14980,8 @@
       "system": "{{program}} werkt nog niet op het systeem van {{computer}}.",
       "systemDevin": "{{computer}} draait Windows, waar Devin nog niet werkt: daar kan de CLI de aanmelding van elk account niet gescheiden houden. Gebruik Devin op een Mac- of Linux-computer, of kies een andere AI.",
       "windows_sandbox": "Windows op {{computer}} kan de opdrachten van {{program}} niet isoleren. Kies in plaats daarvan Claude of een API-sleutel, of werk die computer bij naar Windows 11 24H2 of nieuwer, met de nieuwste updates.",
-      "no_computerCloud": "Klaar zodra {{computer}} klaar is."
+      "no_computerCloud": "Klaar zodra {{computer}} klaar is.",
+      "not_for_chat": "Het Gemini App-brein kan niet de rechterhand van het team zijn."
     },
     "sandboxPartial": "Op deze Windows schrijven de opdrachten van Codex alleen in de mappen van de agents, maar internet is maar deels voor ze geblokkeerd. Windows 11 24H2 of nieuwer, met de nieuwste updates, blokkeert het helemaal.",
     "geminiHeld": {
@@ -15039,7 +15042,8 @@
       "saved": "Model: {{model}}"
     },
     "piText": "Gebruikt het Pi-account van wie de computer heeft verbonden.",
-    "doubaoText": "Gebruikt het Doubao-account van wie de computer heeft verbonden."
+    "doubaoText": "Gebruikt het Doubao-account van wie de computer heeft verbonden.",
+    "geminiAppNote": "Gebruikt de Gemini-app op de Mac en het aangemelde Google-account. Google zegt dat het automatiseren van de Gemini-app dat account kan opschorten."
   },
   "computer": {
     "title": "Pc van {{name}}",
@@ -19570,7 +19574,8 @@
         "browser": "de browser",
         "desktop": "het scherm",
         "terminal": "de terminal",
-        "doubao": "Doubao CLI"
+        "doubao": "Doubao CLI",
+        "gemini_app": "Gemini App"
       },
       "allow": "{{tool}} aanzetten",
       "ask": "{{name}} vragen",
@@ -19740,7 +19745,8 @@
         "opencode": "OpenCode",
         "commands": "Opdrachten",
         "browser": "Browser",
-        "doubao": "Doubao CLI"
+        "doubao": "Doubao CLI",
+        "gemini_app": "Gemini App"
       },
       "toolText": {
         "claude": "Schrijft en wijzigt bestanden, alleen in de toegestane mappen.",
@@ -19752,7 +19758,8 @@
         "pi": "Zoals Claude Code, met je Pi-account. Alleen in de toegestane mappen.",
         "opencode": "Zoals Claude Code, met de gratis modellen van OpenCode of een OpenCode-sleutel. Alleen in de toegestane mappen.",
         "commands": "Voert Terminal-opdrachten uit, zoals tests en builds.",
-        "doubao": "Zoals Claude Code, met je Doubao-account. Alleen in de toegestane mappen."
+        "doubao": "Zoals Claude Code, met je Doubao-account. Alleen in de toegestane mappen.",
+        "gemini_app": "De Gemini-app, met workspacetools alleen via de goedkeuringen van de agent."
       },
       "commandsWarn": "Opdrachten kunnen ook andere delen van de computer bereiken, niet alleen de toegestane mappen.",
       "on": "Aan",

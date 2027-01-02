@@ -483,6 +483,7 @@ const Routine = z
         "devin",
         "pi",
         "doubao",
+        "gemini_app",
       ]),
       machineName: z.string().nullable().openapi({ description: "The computer a computer brain runs on." }),
     }),

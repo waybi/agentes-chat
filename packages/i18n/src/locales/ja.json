@@ -12302,7 +12302,8 @@
         "away": "{{computer}}は再起動にかかる時間より長く離れています。今はAPIキーを使い、あとでこのプランをもう一度お試しください。",
         "notInstalled": "{{computer}}に{{program}}がインストールされていません。プランではなく、こちら側の問題です。今はAPIキーを使い、あとでこのプランをもう一度お試しください。"
       },
-      "doubao": "Doubao"
+      "doubao": "Doubao",
+      "gemini_app": "Gemini App"
     },
     "done": {
       "name": "ワークスペースの全員にこの名前が表示されます。",
@@ -14273,7 +14274,8 @@
       "antigravity": "Antigravity CLI",
       "devin": "Devin CLI",
       "pi": "Pi CLI",
-      "doubao": "Doubao CLI"
+      "doubao": "Doubao CLI",
+      "gemini_app": "Gemini App"
     },
     "foot": {
       "api": "API経由",
@@ -14306,7 +14308,8 @@
       "system": "{{program}}は{{computer}}のシステムではまだ動きません。",
       "systemDevin": "{{computer}}はWindowsで動いていますが、DevinはまだWindowsでは動きません。WindowsではDevinのCLIがアカウントごとのサインインを分けて保てないためです。DevinはMacかLinuxのコンピューターで使うか、別のAIを選んでください。",
       "windows_sandbox": "{{computer}}のWindowsでは{{program}}のコマンドを隔離できません。代わりにClaudeかAPIキーを選ぶか、そのコンピューターを最新の更新プログラムを適用したWindows 11 24H2以降に更新してください。",
-      "no_computerCloud": "{{computer}}の準備ができ次第使えます。"
+      "no_computerCloud": "{{computer}}の準備ができ次第使えます。",
+      "not_for_chat": "Gemini App のブレインはチームの右腕にはなれません。"
     },
     "sandboxPartial": "このWindowsでは、Codexのコマンドが書き込めるのはエージェントのフォルダーだけですが、インターネットは一部しかブロックされません。最新の更新プログラムを適用したWindows 11 24H2以降なら完全にブロックされます。",
     "geminiHeld": {
@@ -14367,7 +14370,8 @@
       "saved": "モデル: {{model}}"
     },
     "piText": "コンピューターを接続した人の Pi アカウントを使います。",
-    "doubaoText": "このコンピューターを接続した人の Doubao アカウントを使います。"
+    "doubaoText": "このコンピューターを接続した人の Doubao アカウントを使います。",
+    "geminiAppNote": "Mac 上の Gemini アプリとサインイン中の Google アカウントを使います。Google は Gemini アプリの自動化でそのアカウントが停止される可能性があるとしています。"
   },
   "computer": {
     "title": "{{name}}のPC",
@@ -18808,7 +18812,8 @@
         "browser": "ブラウザ",
         "desktop": "画面",
         "terminal": "ターミナル",
-        "doubao": "Doubao CLI"
+        "doubao": "Doubao CLI",
+        "gemini_app": "Gemini App"
       },
       "allow": "{{tool}}をオンにする",
       "ask": "{{name}} に頼む",
@@ -18976,7 +18981,8 @@
         "opencode": "OpenCode",
         "commands": "コマンド",
         "browser": "ブラウザ",
-        "doubao": "Doubao CLI"
+        "doubao": "Doubao CLI",
+        "gemini_app": "Gemini App"
       },
       "toolText": {
         "claude": "許可されたフォルダ内でのみ、ファイルを作成・変更します。",
@@ -18988,7 +18994,8 @@
         "pi": "Claude Code のように、あなたの Pi アカウントで動きます。許可されたフォルダー内だけです。",
         "opencode": "Claude Codeと同様で、OpenCodeの無料モデルかOpenCodeキーを使います。許可されたフォルダ内のみです。",
         "commands": "テストやビルドなど、ターミナルのコマンドを実行します。",
-        "doubao": "Claude Code と同じように、あなたの Doubao アカウントで使います。許可されたフォルダー内のみ。"
+        "doubao": "Claude Code と同じように、あなたの Doubao アカウントで使います。許可されたフォルダー内のみ。",
+        "gemini_app": "Gemini アプリ。ワークスペースのツールはエージェントの承認を通じてのみ使えます。"
       },
       "commandsWarn": "コマンドは、許可されたフォルダ以外の場所にも届く可能性があります。",
       "on": "オン",

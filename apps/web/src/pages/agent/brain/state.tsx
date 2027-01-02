@@ -322,6 +322,33 @@ export function useBrainState(view: AgentBrain, opts: { added: readonly MachineA
     ];
   });
 
+  // The Gemini App brain (ADR 0354): no account row, the app on this Mac holds the Google sign-in. Listed where the
+  // computer's runner offers it (or while it is what the agent thinks with), under the Gemini plan's group.
+  const geminiAppOption = view.options.find((o) => o.kind === "gemini_app");
+  const geminiAppCurrent = kind === "gemini_app";
+  const geminiAppRows: BrainRow[] =
+    geminiAppOption && (geminiAppOption.available || geminiAppCurrent)
+      ? [
+          {
+            id: "own:gemini_app",
+            kind: "own",
+            choice: "gemini",
+            brain: "gemini_app",
+            act: geminiAppCurrent ? "current" : "use",
+            current: geminiAppCurrent,
+            title: t("brain.card.gemini_app"),
+            about: t("brain.geminiAppNote"),
+            whose: ownersWhose,
+            group: ownersGroup,
+            mark: haveMark("gemini"),
+            usage: null,
+            off: !geminiAppCurrent && !geminiAppOption.available,
+            lends: false,
+            moves: null,
+          },
+        ]
+      : [];
+
   // The workspace's keys, for whoever may pick one (admins); anyone else gets the API as the agent has it.
   const all = models.data?.models ?? [];
   const apiProvider = apiProviderOf(saved.model, all);
@@ -398,7 +425,7 @@ export function useBrainState(view: AgentBrain, opts: { added: readonly MachineA
 
   // Its AI, for the switch screen's groups ("Trocar a conta" by AI, not by person): a plan by its name, keys together.
   const apiKeys = { key: "keys", label: t("connectAi.chat.apiKeys") };
-  const every = [...accountRows, ...ownRows, ...keyRows, ...planRows].map(
+  const every = [...accountRows, ...ownRows, ...geminiAppRows, ...keyRows, ...planRows].map(
     (r): BrainRow => ({ ...r, ai: r.choice === "key" ? apiKeys : { key: r.choice, label: planLabel(t, r.choice) } }),
   );
   // What it thinks with now always has its row, even when nothing of that plan is listed (no sign-in there yet).
@@ -463,7 +490,8 @@ export function useBrainState(view: AgentBrain, opts: { added: readonly MachineA
   /** Switching to `row` may take the others on the account in use along: only to one that thinks for all of them. */
   const takesTeam = (row: BrainRow) =>
     team.length > 0 &&
-    ((row.kind === "account" && row.account?.shared === true && row.act === "use") || row.kind === "own");
+    ((row.kind === "account" && row.account?.shared === true && row.act === "use") ||
+      (row.kind === "own" && row.brain !== "gemini_app"));
 
   // ── the model ──
   const option = (homeOf(savedCard)?.options ?? view.options).find((o) => o.kind === kind);

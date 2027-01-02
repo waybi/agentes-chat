@@ -988,7 +988,8 @@ function WhoDialog({ agent, onClose, onSaved }: { agent: Agent; onClose: () => v
   const confirm = useConfirmSetup(org.id, agent.id);
   const admin = managesAgent(agent);
   const g = agentGrammar(agent.name);
-  const planKind = agent.brain && agent.brain.kind !== "model" ? agent.brain.kind : null;
+  const planKind =
+    agent.brain && agent.brain.kind !== "model" && agent.brain.kind !== "gemini_app" ? agent.brain.kind : null;
   const brain = useAgentBrain(org.id, agent.id, planKind !== null).data;
   const saved = audienceOf(agent);
   const [audience, setAudience] = useState<AgentAudience>(saved);

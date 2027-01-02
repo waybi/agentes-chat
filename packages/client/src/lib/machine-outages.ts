@@ -26,7 +26,8 @@ export type ComputerBrain =
   | "antigravity"
   | "devin"
   | "pi"
-  | "doubao";
+  | "doubao"
+  | "gemini_app";
 
 export interface OutageAgentLike {
   agentId: string;
@@ -286,7 +287,8 @@ export function brainUnavailableOf(meta: Record<string, unknown> | null | undefi
       x.brain === "antigravity" ||
       x.brain === "devin" ||
       x.brain === "pi" ||
-      x.brain === "doubao"
+      x.brain === "doubao" ||
+      x.brain === "gemini_app"
         ? x.brain
         : "claude_code",
     code: str(x.code) ?? "",
@@ -319,6 +321,7 @@ const SWITCHES: readonly string[] = [
   "devin",
   "pi",
   "doubao",
+  "gemini_app",
   "commands",
   "browser",
   "desktop",

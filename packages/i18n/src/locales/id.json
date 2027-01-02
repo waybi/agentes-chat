@@ -12352,7 +12352,8 @@
         "away": "{{computer}} sudah pergi lebih lama dari waktu mulai ulang. Pakai kunci API untuk sementara dan coba paket ini lagi nanti.",
         "notInstalled": "{{program}} tidak terpasang di {{computer}}. Itu urusan kami, bukan paket Anda. Pakai kunci API untuk sementara dan coba paket ini lagi nanti."
       },
-      "doubao": "Doubao"
+      "doubao": "Doubao",
+      "gemini_app": "Gemini App"
     },
     "done": {
       "name": "Semua orang di ruang kerja melihat nama ini.",
@@ -14326,7 +14327,8 @@
       "antigravity": "Antigravity CLI",
       "devin": "Devin CLI",
       "pi": "Pi CLI",
-      "doubao": "Doubao CLI"
+      "doubao": "Doubao CLI",
+      "gemini_app": "Gemini App"
     },
     "foot": {
       "api": "Lewat API",
@@ -14359,7 +14361,8 @@
       "system": "{{program}} belum berjalan di sistem {{computer}}.",
       "systemDevin": "{{computer}} memakai Windows, tempat Devin belum berjalan: di sana CLI-nya tidak bisa memisahkan login setiap akun. Gunakan Devin di komputer Mac atau Linux, atau pilih AI lain.",
       "windows_sandbox": "Windows di {{computer}} tidak dapat mengisolasi perintah {{program}}. Pilih Claude atau kunci API sebagai gantinya, atau perbarui komputer itu ke Windows 11 24H2 atau yang lebih baru, dengan pembaruan terbarunya.",
-      "no_computerCloud": "Siap begitu {{computer}} siap."
+      "no_computerCloud": "Siap begitu {{computer}} siap.",
+      "not_for_chat": "Otak Gemini App tidak bisa menjadi tangan kanan tim."
     },
     "sandboxPartial": "Di Windows ini, perintah Codex hanya bisa menulis di folder para agen, tetapi internet hanya diblokir sebagian untuknya. Windows 11 24H2 atau yang lebih baru, dengan pembaruan terbarunya, memblokirnya sepenuhnya.",
     "geminiHeld": {
@@ -14420,7 +14423,8 @@
       "saved": "Model: {{model}}"
     },
     "piText": "Memakai akun Pi orang yang menghubungkan komputer.",
-    "doubaoText": "Memakai akun Doubao milik orang yang menghubungkan komputer."
+    "doubaoText": "Memakai akun Doubao milik orang yang menghubungkan komputer.",
+    "geminiAppNote": "Menggunakan aplikasi Gemini di Mac dan akun Google yang masuk di sana. Google mengatakan mengotomatiskan aplikasi Gemini dapat menangguhkan akun itu."
   },
   "computer": {
     "title": "PC {{name}}",
@@ -18862,7 +18866,8 @@
         "browser": "browser",
         "desktop": "layar",
         "terminal": "terminal",
-        "doubao": "Doubao CLI"
+        "doubao": "Doubao CLI",
+        "gemini_app": "Gemini App"
       },
       "allow": "Nyalakan {{tool}}",
       "ask": "Minta {{name}}",
@@ -19030,7 +19035,8 @@
         "opencode": "OpenCode",
         "commands": "Perintah",
         "browser": "Browser",
-        "doubao": "Doubao CLI"
+        "doubao": "Doubao CLI",
+        "gemini_app": "Gemini App"
       },
       "toolText": {
         "claude": "Menulis dan mengubah file, hanya di folder yang diizinkan.",
@@ -19042,7 +19048,8 @@
         "pi": "Seperti Claude Code, dengan akun Pi Anda. Hanya di folder yang diizinkan.",
         "opencode": "Seperti Claude Code, dengan model gratis OpenCode atau kunci OpenCode. Hanya di folder yang diizinkan.",
         "commands": "Menjalankan perintah Terminal, seperti tes dan build.",
-        "doubao": "Seperti Claude Code, dengan akun Doubao Anda. Hanya di folder yang diizinkan."
+        "doubao": "Seperti Claude Code, dengan akun Doubao Anda. Hanya di folder yang diizinkan.",
+        "gemini_app": "Aplikasi Gemini, dengan alat workspace hanya melalui persetujuan agen."
       },
       "commandsWarn": "Perintah bisa menjangkau bagian lain komputer, tidak hanya folder yang diizinkan.",
       "on": "Aktif",

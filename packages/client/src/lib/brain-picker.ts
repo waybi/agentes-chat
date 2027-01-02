@@ -616,7 +616,7 @@ export function modelPickerTiles(
     add(planOfAccount(a), { id: a.id, label: accountTitle(t, a), usage: a.usage, provider: a.provider });
   }
   for (const o of view.options) {
-    if (o.kind === "model" || !runs(o.kind)) continue;
+    if (o.kind === "model" || o.kind === "gemini_app" || !runs(o.kind)) continue;
     const k = o.kind as MachineAccountKind;
     if (accountOnlyBrain(k)) continue;
     const own = view.brain === k && view.account === null;

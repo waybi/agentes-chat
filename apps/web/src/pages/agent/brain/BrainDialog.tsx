@@ -458,7 +458,8 @@ function BrainFlow({
     const serves =
       row.kind === "key"
         ? row.keyId !== undefined && row.keyId !== DEFAULT_KEY
-        : row.kind === "own" || (row.kind === "account" && row.account?.shared === true && row.act === "use");
+        : (row.kind === "own" && row.brain !== "gemini_app") ||
+          (row.kind === "account" && row.account?.shared === true && row.act === "use");
     if (!empty || !serves || !agent.ownerUserId) return [];
     const roles = directory.rolesOf(me.user.id);
     return directory.agents

@@ -13,6 +13,7 @@ import {
   CURSOR_PROTOCOL,
   DEVIN_PROTOCOL,
   DOUBAO_PROTOCOL,
+  GEMINI_APP_PROTOCOL,
   GROK_PROTOCOL,
   GROK_WINDOWS_PROTOCOL,
   isBrainEffort,
@@ -167,6 +168,7 @@ export const BRAIN_KINDS: readonly BrainKind[] = [
   "devin",
   "pi",
   "doubao",
+  "gemini_app",
 ];
 export const isBrainKind = (v: unknown): v is BrainKind =>
   typeof v === "string" && (BRAIN_KINDS as readonly string[]).includes(v);
@@ -573,7 +575,8 @@ export function defaultBrainModel(kind: BrainKind): string | null {
     kind === "antigravity" ||
     kind === "devin" ||
     kind === "pi" ||
-    kind === "doubao"
+    kind === "doubao" ||
+    kind === "gemini_app"
   )
     return null;
   const options = brainModelOptions(kind);
@@ -698,7 +701,9 @@ export type BrainUnavailable =
   /** It is there at a version agentes.chat holds back (`CLI_FLOORS`): too old, or a blocked one. Updating it helps. */
   | "cli_outdated"
   /** Codex on a Windows computer where no sandbox could hold its commands (`executors.codex.sandbox` is `none`). */
-  | "windows_sandbox";
+  | "windows_sandbox"
+  /** The Gemini App brain can't be the team's right hand: the app keeps tools of its own that we can't lock down. */
+  | "not_for_chat";
 
 export interface BrainOption {
   kind: BrainKind;
@@ -746,6 +751,7 @@ type MachineLike = Parameters<typeof machineExecutors>[0] & {
       devin?: boolean;
       pi?: boolean;
       doubao?: boolean;
+      gemini_app?: boolean;
     };
   } | null;
 } & Parameters<typeof machineOnline>[0];
@@ -826,6 +832,7 @@ export function brainOptions(
     cliOption(machine, "devin"),
     cliOption(machine, "pi"),
     cliOption(machine, "doubao"),
+    cliOption(machine, "gemini_app", chat),
   ];
 }
 
@@ -835,7 +842,7 @@ export function brainOptions(
  */
 function cliOption(
   machine: MachineLike | null,
-  kind: "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "doubao",
+  kind: "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "doubao" | "gemini_app",
   chat = false,
 ): BrainOption {
   const tools = machine?.access?.tools;
@@ -853,6 +860,7 @@ function cliOption(
       devin: DEVIN_PROTOCOL,
       pi: PI_PROTOCOL,
       doubao: DOUBAO_PROTOCOL,
+      gemini_app: GEMINI_APP_PROTOCOL,
     }[kind]
   )
     reason = "runner_old";
@@ -865,12 +873,17 @@ function cliOption(
   // On Windows a runner before the CLI's `WINDOWS_FROM` refuses every sign-in and turn of it (ADR 0228 §7).
   else if (isWindowsLate(kind, machine)) reason = "runner_old";
   else if (!brainRunsOn(kind, machine.os)) reason = "system";
-  else if (!machine.executors?.[kind] && !fetchesCli(machine, kind)) reason = missingCli(machine, kind);
+  else if (kind === "gemini_app") {
+    // ADR 0354: a Mac app and a local driver, not a CLI the pin list fetches; the turn's preflight reports the rest.
+    if (chat) reason = "not_for_chat";
+    else if (!machine.executors?.gemini_app) reason = machine.executors?.detectedAt ? "not_installed" : "not_reported";
+    else if (tools && tools.gemini_app !== true) reason = "tool_off";
+  } else if (!machine.executors?.[kind] && !fetchesCli(machine, kind)) reason = missingCli(machine, kind);
   else if (outdatedCli(machine, kind) && !fetchesCli(machine, kind)) reason = "cli_outdated";
   else if (tools && (tools[kind] ?? tools.codex) !== true) reason = "tool_off";
   const models = brainModelOptions(kind, machine);
   const missing = kind === "antigravity" ? antigravityMissing(models, machine) : undefined;
-  const outdated = reason === "cli_outdated" && machine ? outdatedCli(machine, kind) : null;
+  const outdated = reason === "cli_outdated" && machine && kind !== "gemini_app" ? outdatedCli(machine, kind) : null;
   return {
     kind,
     available: !reason,
@@ -2547,9 +2560,14 @@ export async function agentBrainSummaries(
     const row = kind !== "model" && a.brainAccountId ? accountById.get(a.brainAccountId) : undefined;
     const provider = kind === "claude_code" ? (row?.provider ?? undefined) : undefined;
     const ownPlan = kind === "claude_code" ? machine?.executors?.claude?.plan : undefined;
-    // With no account, the computer's own sign-in thinks only for its pairer's agents (ADR 0059 §3).
+    // With no account, the computer's own sign-in thinks only for its pairer's agents (ADR 0059 §3). The Gemini App
+    // brain (ADR 0354) has no sign-in row of its own: the Mac's app holds the Google sign-in and reports no usage.
     const own =
-      kind !== "model" && !a.brainAccountId && machine?.pairer && machine.pairer === a.ownerUserId
+      kind !== "model" &&
+      kind !== "gemini_app" &&
+      !a.brainAccountId &&
+      machine?.pairer &&
+      machine.pairer === a.ownerUserId
         ? {
             account: ownPlan
               ? `${defaultAccountLabel(kind)} ${ownPlan[0]?.toUpperCase()}${ownPlan.slice(1)}`
@@ -2624,6 +2642,7 @@ export interface AiComputer {
     devin: boolean;
     pi: boolean;
     doubao: boolean;
+    gemini_app: boolean;
   };
   /**
    * "Conta deste computador": each CLI's own sign-in there, on a computer the caller connected (it is theirs, and
@@ -2701,6 +2720,7 @@ export async function listAiAccounts(deps: BrainDeps, userId: string, orgId: str
           devin: can("devin"),
           pi: can("pi"),
           doubao: can("doubao"),
+          gemini_app: can("gemini_app"),
         },
         own: m.pairedByUserId === userId ? ownSignIns(m.executors, can) : {},
       };

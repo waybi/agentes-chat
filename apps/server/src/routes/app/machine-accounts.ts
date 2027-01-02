@@ -368,10 +368,11 @@ export function machineAccountRoutes(deps: AppDeps) {
                       devin: z.boolean(),
                       pi: z.boolean(),
                       doubao: z.boolean(),
+                      gemini_app: z.boolean().optional(),
                     })
                     .openapi({
                       description:
-                        "What it can think with now: Claude Code (Claude, the coding plans), Codex (ChatGPT), Cursor, OpenCode, Grok Build, the Antigravity CLI (Gemini), the Devin CLI (Devin) and the Pi CLI (Pi).",
+                        "What it can think with now: Claude Code (Claude, the coding plans), Codex (ChatGPT), Cursor, OpenCode, Grok Build, the Antigravity CLI (Gemini), the Devin CLI (Devin), the Pi CLI (Pi) and the Gemini App brain.",
                     }),
                   own: z
                     .object({

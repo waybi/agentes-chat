@@ -1054,6 +1054,7 @@ const BRAINS: readonly BrainKind[] = [
   "devin",
   "pi",
   "doubao",
+  "gemini_app",
 ];
 const brainKindOf = (v: unknown): BrainKind => (BRAINS.includes(v as BrainKind) ? (v as BrainKind) : "model");
 

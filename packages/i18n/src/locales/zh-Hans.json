@@ -12350,7 +12350,8 @@
         "stuck": "{{program}} 在 {{computer}} 上仍未就绪，而且不会自动改变。请先使用 API 密钥，稍后再试这个套餐。",
         "away": "{{computer}} 离线的时间已超过一次重启所需。请先使用 API 密钥，稍后再试这个套餐。",
         "notInstalled": "{{computer}} 上没有安装 {{program}}。这是我们这边的问题，不是你的套餐。请先使用 API 密钥，稍后再试这个套餐。"
-      }
+      },
+      "gemini_app": "Gemini App"
     },
     "done": {
       "name": "工作区里的所有人都会看到这个名称。",
@@ -14342,7 +14343,8 @@
       "antigravity": "Antigravity CLI",
       "devin": "Devin CLI",
       "pi": "Pi CLI",
-      "doubao": "豆包 CLI"
+      "doubao": "豆包 CLI",
+      "gemini_app": "Gemini App"
     },
     "foot": {
       "api": "通过 API",
@@ -14375,7 +14377,8 @@
       "system": "{{program}} 暂时还不能在 {{computer}} 的系统上运行。",
       "systemDevin": "{{computer}} 运行的是 Windows，Devin 暂不支持 Windows：在那里它的 CLI 无法把每个账号的登录分开保存。请在 Mac 或 Linux 电脑上使用 Devin，或选择其他 AI。",
       "windows_sandbox": "{{computer}} 的 Windows 无法隔离 {{program}} 的命令。请改选 Claude 或 API 密钥，或把那台电脑更新到 Windows 11 24H2 或更高版本，并装好最新更新。",
-      "no_computerCloud": "{{computer}} 一就绪即可使用。"
+      "no_computerCloud": "{{computer}} 一就绪即可使用。",
+      "not_for_chat": "Gemini App 大脑不能担任团队的右手。"
     },
     "sandboxPartial": "在这个 Windows 上，Codex 的命令只能写入智能体的文件夹，但互联网只被部分屏蔽。装好最新更新的 Windows 11 24H2 或更高版本能完全屏蔽。",
     "geminiHeld": {
@@ -14436,7 +14439,8 @@
       "saved": "模型：{{model}}"
     },
     "piText": "使用连接这台电脑的人的 Pi 账号。",
-    "doubaoText": "使用连接这台电脑的人的豆包账号。"
+    "doubaoText": "使用连接这台电脑的人的豆包账号。",
+    "geminiAppNote": "使用这台 Mac 上的 Gemini 应用及其登录的 Google 账号。谷歌表示自动化操作 Gemini 应用可能导致该账号被停用。"
   },
   "computer": {
     "title": "{{name}} 的电脑",
@@ -18874,7 +18878,8 @@
         "commands": "命令",
         "browser": "浏览器",
         "desktop": "屏幕",
-        "terminal": "终端"
+        "terminal": "终端",
+        "gemini_app": "Gemini App"
       },
       "allow": "打开{{tool}}",
       "ask": "请 {{name}} 打开",
@@ -19042,7 +19047,8 @@
         "doubao": "豆包 CLI",
         "opencode": "OpenCode",
         "commands": "命令",
-        "browser": "浏览器"
+        "browser": "浏览器",
+        "gemini_app": "Gemini App"
       },
       "toolText": {
         "claude": "编写和修改文件，仅限允许的文件夹。",
@@ -19054,7 +19060,8 @@
         "pi": "像 Claude Code 一样，使用你的 Pi 账号。仅在允许的文件夹中。",
         "doubao": "像 Claude Code 一样，使用你的豆包账号。仅在允许的文件夹中。",
         "opencode": "类似 Claude Code，使用 OpenCode 的免费模型或 OpenCode 密钥。仅限允许的文件夹。",
-        "commands": "运行终端命令，比如测试和构建。"
+        "commands": "运行终端命令，比如测试和构建。",
+        "gemini_app": "Gemini 应用，工作台工具只通过 agent 的审批使用。"
       },
       "commandsWarn": "命令可能会访问这台电脑的其他部分，而不只是允许的文件夹。",
       "on": "开启",

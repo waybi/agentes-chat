@@ -24,7 +24,8 @@ export type BrainKind =
   | "antigravity"
   | "devin"
   | "pi"
-  | "doubao";
+  | "doubao"
+  | "gemini_app";
 
 /** A brain that runs on the agent's computer with a person's plan (ADR 0114 adds Cursor). */
 export type ComputerBrainKind = Exclude<BrainKind, "model">;
@@ -40,10 +41,14 @@ export const BRAIN_NAMES: Readonly<Record<ComputerBrainKind, string>> = {
   devin: "Devin CLI",
   pi: "Pi CLI",
   doubao: "Doubao CLI",
+  gemini_app: "Gemini App",
 };
 
-/** The pin list's name for each computer brain's CLI (`CLI_PINS`). */
-const PIN_OF_BRAIN: Readonly<Record<ComputerBrainKind, PinCli>> = {
+/**
+ * The pin list's name for each computer brain's CLI (`CLI_PINS`). The Gemini App brain has none: its local driver is
+ * not a coding CLI the pin list serves, and it runs on macOS alone (`brainRunsOn`).
+ */
+const PIN_OF_BRAIN: Readonly<Partial<Record<ComputerBrainKind, PinCli>>> = {
   claude_code: "claude",
   codex: "codex",
   cursor: "cursor",
@@ -66,9 +71,13 @@ const PIN_SYSTEM: Readonly<Record<string, string>> = { darwin: "darwin-", linux:
  * runner says.
  */
 export function brainRunsOn(kind: ComputerBrainKind, os: string | null | undefined): boolean {
+  // ADR 0354: the Gemini app is a macOS app; the local driver drives it there only.
+  if (kind === "gemini_app") return !os || os === "darwin";
   const prefix = os ? PIN_SYSTEM[os] : undefined;
   if (!prefix) return true;
-  const builds = CLI_PINS[PIN_OF_BRAIN[kind]].builds;
+  const pin = PIN_OF_BRAIN[kind];
+  if (!pin) return true;
+  const builds = CLI_PINS[pin].builds;
   // No pinned build for any system (the Doubao CLI, installed from npm or by hand): runs wherever the runner runs it.
   if (Object.keys(builds).length === 0) return true;
   return Object.keys(builds).some((p) => p.startsWith(prefix));
@@ -88,6 +97,7 @@ export const BRAIN_PLAN_NAMES: Readonly<Record<ComputerBrainKind, string>> = {
   devin: "Devin",
   pi: "Pi",
   doubao: "Doubao",
+  gemini_app: "Gemini App",
 };
 
 /**
@@ -113,7 +123,8 @@ export const isComputerBrain = (v: unknown): v is ComputerBrainKind =>
   v === "antigravity" ||
   v === "devin" ||
   v === "pi" ||
-  v === "doubao";
+  v === "doubao" ||
+  v === "gemini_app";
 
 /**
  * Brains whose shell runs in a sandbox of the CLI's own (ADR 0053 §3, 0114, 0142, 0143), the limit of what their turns

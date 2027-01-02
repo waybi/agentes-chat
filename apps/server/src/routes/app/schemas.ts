@@ -822,6 +822,7 @@ export const Agent = z
           "devin",
           "pi",
           "doubao",
+          "gemini_app",
         ]),
         model: z
           .string()
@@ -1321,7 +1322,19 @@ export const Model = z
 
 /** ADR 0032: who thinks for an agent. */
 export const BrainKind = z
-  .enum(["model", "claude_code", "codex", "cursor", "opencode", "grok", "antigravity", "devin", "pi", "doubao"])
+  .enum([
+    "model",
+    "claude_code",
+    "codex",
+    "cursor",
+    "opencode",
+    "grok",
+    "antigravity",
+    "devin",
+    "pi",
+    "doubao",
+    "gemini_app",
+  ])
   .openapi("BrainKind");
 
 export const BrainUnavailable = z.enum([
@@ -1335,6 +1348,7 @@ export const BrainUnavailable = z.enum([
   "cant_start",
   "cli_outdated",
   "windows_sandbox",
+  "not_for_chat",
 ]);
 
 export const BrainOption = z

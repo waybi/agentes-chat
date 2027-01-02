@@ -13787,7 +13787,8 @@
         "away": "{{computer}} jest niedostępny dłużej, niż trwa restart. Na razie użyj klucza API, a ten plan spróbuj ponownie później.",
         "notInstalled": "{{program}} nie jest zainstalowany na {{computer}}. To po naszej stronie, nie po stronie Twojego planu. Na razie użyj klucza API, a ten plan spróbuj ponownie później."
       },
-      "doubao": "Doubao"
+      "doubao": "Doubao",
+      "gemini_app": "Gemini App"
     },
     "done": {
       "name": "Wszyscy w przestrzeni roboczej widzą tę nazwę.",
@@ -16014,7 +16015,8 @@
       "antigravity": "Antigravity CLI",
       "devin": "Devin CLI",
       "pi": "Pi CLI",
-      "doubao": "Doubao CLI"
+      "doubao": "Doubao CLI",
+      "gemini_app": "Gemini App"
     },
     "foot": {
       "api": "Przez API",
@@ -16047,7 +16049,8 @@
       "system": "{{program}} nie działa jeszcze w systemie komputera {{computer}}.",
       "systemDevin": "Komputer {{computer}} ma Windows, na którym Devin jeszcze nie działa: tam jego CLI nie potrafi trzymać logowania każdego konta osobno. Używaj Devina na komputerze z macOS lub Linuksem albo wybierz inną AI.",
       "windows_sandbox": "Windows na komputerze {{computer}} nie może odizolować poleceń {{program}}. Wybierz zamiast tego Claude albo klucz API lub zaktualizuj ten komputer do Windows 11 24H2 lub nowszego, z najnowszymi aktualizacjami.",
-      "no_computerCloud": "Gotowe, gdy tylko {{computer}} będzie gotowy."
+      "no_computerCloud": "Gotowe, gdy tylko {{computer}} będzie gotowy.",
+      "not_for_chat": "Mózg Gemini App nie może być prawą ręką zespołu."
     },
     "sandboxPartial": "W tym Windows polecenia Codex zapisują tylko w folderach agentów, ale internet jest dla nich zablokowany tylko częściowo. Windows 11 24H2 lub nowszy, z najnowszymi aktualizacjami, blokuje go całkowicie.",
     "geminiHeld": {
@@ -16108,7 +16111,8 @@
       "saved": "Model: {{model}}"
     },
     "piText": "Używa konta Pi osoby, która połączyła komputer.",
-    "doubaoText": "Używa konta Doubao osoby, która połączyła komputer."
+    "doubaoText": "Używa konta Doubao osoby, która połączyła komputer.",
+    "geminiAppNote": "Używa aplikacji Gemini na Macu i zalogowanego tam konta Google. Google mówi, że automatyzowanie aplikacji Gemini może zawiesić to konto."
   },
   "computer": {
     "title": "PC: {{name}}",
@@ -20824,7 +20828,8 @@
         "browser": "przeglądarkę",
         "desktop": "ekran",
         "terminal": "terminal",
-        "doubao": "Doubao CLI"
+        "doubao": "Doubao CLI",
+        "gemini_app": "Gemini App"
       },
       "allow": "Włącz {{tool}}",
       "ask": "Poproś: {{name}}",
@@ -20998,7 +21003,8 @@
         "opencode": "OpenCode",
         "commands": "Polecenia",
         "browser": "Przeglądarka",
-        "doubao": "Doubao CLI"
+        "doubao": "Doubao CLI",
+        "gemini_app": "Gemini App"
       },
       "toolText": {
         "claude": "Tworzy i zmienia pliki, tylko w dozwolonych folderach.",
@@ -21010,7 +21016,8 @@
         "pi": "Jak Claude Code, z Twoim kontem Pi. Tylko w dozwolonych folderach.",
         "opencode": "Jak Claude Code, z darmowymi modelami OpenCode albo kluczem OpenCode. Tylko w dozwolonych folderach.",
         "commands": "Uruchamia polecenia w Terminalu, na przykład testy i buildy.",
-        "doubao": "Jak Claude Code, z Twoim kontem Doubao. Tylko w dozwolonych folderach."
+        "doubao": "Jak Claude Code, z Twoim kontem Doubao. Tylko w dozwolonych folderach.",
+        "gemini_app": "Aplikacja Gemini, z narzędziami przestrzeni roboczej tylko przez zatwierdzenia agenta."
       },
       "commandsWarn": "Polecenia mogą sięgać do innych części komputera, nie tylko do dozwolonych folderów.",
       "on": "Włączone",

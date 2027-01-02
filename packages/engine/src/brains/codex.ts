@@ -13,6 +13,7 @@ import {
   CURSOR_PROTOCOL,
   DEVIN_PROTOCOL,
   DOUBAO_PROTOCOL,
+  GEMINI_APP_PROTOCOL,
   GROK_PROTOCOL,
   GROK_WINDOWS_PROTOCOL,
   LOCKED_BRAIN_PROTOCOL,
@@ -124,6 +125,7 @@ export interface ComputerBrainLink {
       devin?: { version: string };
       pi?: { version: string };
       doubao?: { version: string };
+      gemini_app?: { version: string };
       /** Every agent as its own user (`runnerUpdateWay`). */
       mode?: "system";
     };
@@ -146,6 +148,7 @@ export interface ComputerBrainLink {
         devin?: boolean;
         pi?: boolean;
         doubao?: boolean;
+        gemini_app?: boolean;
         commands: boolean;
       };
     } | null;
@@ -217,7 +220,7 @@ function channel<T>() {
  * protocol 36, no version gate, no live steering). Everything else, from the request to the events, is shared.
  */
 interface CliBrainSpec {
-  kind: "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "doubao";
+  kind: "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "doubao" | "gemini_app";
   name: string;
   /** The runner protocol it needs. */
   protocol: number;
@@ -233,6 +236,7 @@ interface CliBrainSpec {
     devin?: { version: string };
     pi?: { version: string };
     doubao?: { version: string };
+    gemini_app?: { version: string };
   }): BrainEvent | null;
 }
 
@@ -363,6 +367,26 @@ const DOUBAO_CLI: CliBrainSpec = {
           retryable: true,
         },
 };
+
+/**
+ * The Gemini App brain (ADR 0354, protocol 131): the Mac's Gemini app, driven by the local geminidock worker protocol.
+ * `hello.executors.gemini_app` carries the driver's version and what it read of the app; the runner's preflight
+ * reports Accessibility, sign-in, mounts and connector state in its own words.
+ */
+const GEMINI_APP_CLI: CliBrainSpec = {
+  kind: "gemini_app",
+  name: "Gemini App",
+  protocol: GEMINI_APP_PROTOCOL,
+  check: ({ gemini_app }) =>
+    gemini_app
+      ? null
+      : {
+          type: "error",
+          code: "gemini_app_missing",
+          message: "The Gemini App brain isn't ready on this computer (the app and its local driver are needed).",
+          retryable: true,
+        },
+};
 /**
  * What a Windows runner from before #3440 answers when its check of Codex's sandbox gives none, whole and always the
  * same: it asks a Codex on the PATH only, never the copy it fetched itself. A later runner goes on with why, and that
@@ -386,7 +410,7 @@ function fittingArgument(
 }
 
 export class CodexBrain implements Brain {
-  readonly kind: "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "doubao";
+  readonly kind: "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "doubao" | "gemini_app";
 
   constructor(
     private readonly deps: CodexBrainDeps,
@@ -498,13 +522,14 @@ export class CodexBrain implements Brain {
       return;
     }
     // Its runner fetches the pinned CLI itself (ADR 0228 §6): not there yet is no reason to refuse the turn.
-    const missing = turn.reattach || fetchesCli(status, this.kind) ? null : this.cli.check(status.executors);
+    const fetched = this.kind === "gemini_app" ? false : fetchesCli(status, this.kind);
+    const missing = turn.reattach || fetched ? null : this.cli.check(status.executors);
     if (missing) {
       yield missing;
       return;
     }
     // At a version agentes.chat holds back (`CLI_FLOORS`): it waits for an update there instead of failing there.
-    const old = turn.reattach ? null : cliOutdated(status, this.kind, name);
+    const old = turn.reattach || this.kind === "gemini_app" ? null : cliOutdated(status, this.kind, name);
     if (old) {
       yield { type: "error", code: old.code, message: old.message, retryable: true };
       return;
@@ -540,6 +565,17 @@ export class CodexBrain implements Brain {
     // The team's right hand (ADR 0137 §4): only a runner that locks the CLI down to our tools gets the turn, with no
     // checkout.
     const chat = permissions?.mode === "chat";
+    // The Gemini app always keeps its own tools (browser, files, image generation): it cannot be locked to our server's
+    // tools alone, so it never serves as the right hand (ADR 0354 §6).
+    if (chat && this.kind === "gemini_app") {
+      yield {
+        type: "error",
+        code: "gemini_app_mode_unsupported",
+        message: "The Gemini App brain can't serve as the team's right hand: the app keeps tools of its own.",
+        retryable: false,
+      };
+      return;
+    }
     if (chat && (status.protocol ?? 0) < LOCKED_BRAIN_PROTOCOL) {
       yield {
         type: "error",
@@ -820,6 +856,12 @@ export class PiBrain extends CodexBrain {
  * on the runner). Each turn drives an ACP v1 session with our stdio MCP bridge attached (`mcp --run <runId>`), and
  * turns of different agents or sessions run concurrently in parallel. A person's messages wait for the turn's end.
  */
+export class GeminiAppBrain extends CodexBrain {
+  constructor(deps: CodexBrainDeps) {
+    super(deps, GEMINI_APP_CLI);
+  }
+}
+
 export class DoubaoBrain extends CodexBrain {
   constructor(deps: CodexBrainDeps) {
     super(deps, DOUBAO_CLI);

@@ -166,6 +166,8 @@ export function newAgentStart(
     const key = o.keys.some((k) => k.id === s.key) ? s.key : null;
     return { brain: "model", model: s.model, key, contextTokens: s.contextTokens, ...autonomy };
   }
+  // The Gemini App brain (ADR 0354) has no account row and is not a new agent's default: an agent picks it later.
+  if (s.brain === "gemini_app") return null;
   if (!o.ownerIsMe || !s.computer) return null;
   if (s.account ? !(s.account.mine && s.account.free) : !s.ownSignIn) return null;
   return {

@@ -7020,6 +7020,7 @@ export type MachineToolName =
   | "devin"
   | "pi"
   | "doubao"
+  | "gemini_app"
   | "commands";
 
 /** A folder allowed on the machine and the agents (ids) that may use it; empty: allowed, no agent yet. */
@@ -7036,7 +7037,7 @@ export interface MachineAccess {
    * `terminal` (ADR 0058): the agents' desktops and terminals; absent before protocol 18 (off).
    */
   tools: Record<
-    Exclude<MachineToolName, "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "doubao">,
+    Exclude<MachineToolName, "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "doubao" | "gemini_app">,
     boolean
   > & {
     /** Protocol 36 (ADR 0114): Cursor's CLI; absent on older runners, where it follows Codex's. */
@@ -7053,6 +7054,8 @@ export interface MachineAccess {
     pi?: boolean;
     /** Protocol 114: the Doubao CLI; absent on older runners, where it is off. */
     doubao?: boolean;
+    /** Protocol 131 (ADR 0354): the Gemini App brain; absent on older runners, where it is off. */
+    gemini_app?: boolean;
     browser?: boolean;
     desktop?: boolean;
     terminal?: boolean;
@@ -7226,7 +7229,8 @@ export type ComputerBrain =
   | "antigravity"
   | "devin"
   | "pi"
-  | "doubao";
+  | "doubao"
+  | "gemini_app";
 
 /** An agent waiting for an offline computer, and what it has waiting. */
 export interface OutageAgent {
@@ -8328,7 +8332,8 @@ export type BrainKind =
   | "antigravity"
   | "devin"
   | "pi"
-  | "doubao";
+  | "doubao"
+  | "gemini_app";
 
 /** Why a computer brain can't be chosen now. */
 export type BrainUnavailable =
@@ -8346,7 +8351,9 @@ export type BrainUnavailable =
   /** It is there at a version agentes.chat holds back: too old, or a blocked one (`BrainOption.outdated`). */
   | "cli_outdated"
   /** Codex on a Windows computer where no sandbox could hold its commands. */
-  | "windows_sandbox";
+  | "windows_sandbox"
+  /** The Gemini App brain can't serve as the team's right hand (it keeps tools of its own). */
+  | "not_for_chat";
 
 export interface BrainModelOption {
   /** What is stored (`fable`, `opus`, `sonnet`, `haiku`, a Codex model). */
@@ -8720,6 +8727,7 @@ export interface AiComputer {
     devin?: boolean;
     pi?: boolean;
     doubao?: boolean;
+    gemini_app?: boolean;
   };
   /**
    * "Conta deste computador": each CLI's own sign-in there, on a computer the viewer connected (absent: a server

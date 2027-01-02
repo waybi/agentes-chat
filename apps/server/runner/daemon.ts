@@ -1678,6 +1678,7 @@ export class RunnerDaemon implements RequestObserver {
       devin: "Devin CLI",
       pi: "Pi CLI",
       doubao: "Doubao CLI",
+      gemini_app: "Gemini App",
       commands: "commands",
       browser: "the browser",
       desktop: "the agents' desktops",

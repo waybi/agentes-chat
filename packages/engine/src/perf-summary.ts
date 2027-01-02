@@ -28,6 +28,7 @@ export const PERF_SUMMARY_BRAINS = [
   "opencode",
   "pi",
   "doubao",
+  "gemini_app",
   "model",
   "unknown",
 ] as const;

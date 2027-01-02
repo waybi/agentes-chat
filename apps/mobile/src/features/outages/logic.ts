@@ -73,6 +73,7 @@ export const BRAIN_NAME: Record<ComputerBrain, string> = {
   opencode: "OpenCode",
   grok: "Grok Build",
   antigravity: "Antigravity CLI",
+  gemini_app: "Gemini App",
   devin: "Devin CLI",
   pi: "Pi CLI",
   doubao: "Doubao CLI",

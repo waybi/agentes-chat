@@ -25,7 +25,7 @@ const { agentRuns, machines } = schema;
  * in the conversation of a run waiting for it.
  */
 
-/** The CLI each brain thinks with. */
+/** The CLI each brain thinks with. The Gemini App brain (ADR 0354) has none: it drives the Mac app through its own local driver. */
 export const CLI_OF_KIND: Readonly<Record<string, CliName>> = {
   claude_code: "claude",
   codex: "codex",
@@ -36,7 +36,7 @@ export const CLI_OF_KIND: Readonly<Record<string, CliName>> = {
   devin: "devin",
   pi: "pi",
   doubao: "doubao",
-} satisfies Record<ComputerBrainKind, CliName>;
+} satisfies Partial<Record<ComputerBrainKind, CliName>>;
 
 /** The tool name a run's live line carries while its CLI is being fetched (the apps word it `preparingCli`). */
 export const PREPARE_CLI_TOOL = "prepare_cli";

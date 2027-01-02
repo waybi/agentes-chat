@@ -6,6 +6,7 @@ import {
   CURSOR_PROTOCOL,
   DEVIN_PROTOCOL,
   DOUBAO_PROTOCOL,
+  GEMINI_APP_PROTOCOL,
   GROK_OWN_PROTOCOL,
   GROK_PROTOCOL,
   GROK_WINDOWS_PROTOCOL,
@@ -76,6 +77,7 @@ const KIND_MAP: Record<BrainKind, true> = {
   devin: true,
   pi: true,
   doubao: true,
+  gemini_app: true,
 };
 const kindOf = (v: unknown): BrainKind =>
   typeof v === "string" && Object.hasOwn(KIND_MAP, v) ? (v as BrainKind) : "model";
@@ -490,6 +492,7 @@ export async function storedPlanUsage(
       .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.id, accountId)));
     return (row?.usage as PlanUsage | null | undefined) ?? null;
   }
+  if (kind === "gemini_app") return null;
   const [row] = await db
     .select({ executors: machines.executors })
     .from(machines)
@@ -616,7 +619,8 @@ export function computerBrainUnavailable(
     kind === "antigravity" ||
     kind === "devin" ||
     kind === "pi" ||
-    kind === "doubao"
+    kind === "doubao" ||
+    kind === "gemini_app"
   ) {
     const off = toolOff(status, kind);
     if (off) return off;
@@ -630,6 +634,7 @@ export function computerBrainUnavailable(
         devin: DEVIN_PROTOCOL,
         pi: PI_PROTOCOL,
         doubao: DOUBAO_PROTOCOL,
+        gemini_app: GEMINI_APP_PROTOCOL,
       }[kind]
     ) {
       return {
@@ -645,6 +650,17 @@ export function computerBrainUnavailable(
         code: "runner_outdated",
         message: `The agentes.chat program on ${status.name} is too old for ${name} agents on Windows. ${runnerUpdateWay(status)}`,
       };
+    }
+    if (kind === "gemini_app") {
+      // ADR 0354: a Mac app with a local driver, not a CLI the pin list carries. The runner says whether the app, its
+      // driver, the Accessibility permission, the sign-in, the folder mount and the connector are ready at turn time.
+      if (status.executors?.detectedAt && !status.executors.gemini_app) {
+        return {
+          code: "gemini_app_missing",
+          message: `The Gemini App brain isn't ready on ${status.name}: the Gemini app and its local driver are needed there.`,
+        };
+      }
+      return accountUnavailable(status, account, kind);
     }
     if (status.executors?.detectedAt && !status.executors[kind] && !fetchesCli(status, kind)) {
       return { code: `${kind}_missing`, message: cliMissingMessage(`${name}'s CLI`, status, kind) };

@@ -152,6 +152,7 @@ import {
   envSpeechEngines,
   feedbackDestination,
   type GatewayEmbeddings,
+  GeminiAppBrain,
   type GitProxyDeps,
   GrokBrain,
   getAgentCached,
@@ -1114,6 +1115,15 @@ export function buildEngine(o: EngineOptions) {
     // Protocol 114: the Doubao CLI, one process per turn with the computer user's own sign-in.
     doubao: (_agent, _run, setup) =>
       new DoubaoBrain({
+        link: brainLink,
+        mcp: async () => ({ token: setup.mcpToken() }),
+        agent: agentScope,
+        permissions: turnPermissions,
+        prepare: prepareCode,
+      }),
+    // ADR 0354: the Mac's Gemini app, driven by the local geminidock worker protocol; no workbench account.
+    gemini_app: (_agent, _run, setup) =>
+      new GeminiAppBrain({
         link: brainLink,
         mcp: async () => ({ token: setup.mcpToken() }),
         agent: agentScope,

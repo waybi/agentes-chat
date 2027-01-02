@@ -1215,6 +1215,14 @@ export const CAPTCHA_DESCRIPTOR_MAX_BYTES = 4096;
  * turns it on or off. The server never sends any of these to an older runner.
  */
 export const DOUBAO_PROTOCOL = 130;
+/**
+ * From this protocol on: the Gemini App brain. `brain.turn` takes `kind: "gemini_app"` (the Mac's Gemini app,
+ * driven through the local geminidock worker protocol; ADR 0354), `hello.executors.gemini_app` reports the app,
+ * its Accessibility permission, its signed-in state, connected folders, idle slots and the local tool connector, and
+ * `access.tools.gemini_app` turns it on or off. No account kind: the app thinks with the Mac's own signed-in Google
+ * account. The server never sends any of these to an older runner.
+ */
+export const GEMINI_APP_PROTOCOL = 131;
 /** `search`: the most matching lines one call answers, and the most lines of context around each. */
 export const SEARCH_LIMITS = { maxResults: 200, contextLines: 5 } as const;
 /** `browser.picture`: its width, its JPEG quality, and the most bytes it takes (a larger one isn't sent). */
@@ -3147,6 +3155,24 @@ export const FETCH_NAMES = [...CLI_NAMES, "git"] as const;
 export type FetchName = (typeof FETCH_NAMES)[number];
 
 /** A coding CLI on the machine, as `hello` reports it (protocol 7). */
+/**
+ * `hello.executors.gemini_app` (protocol 131, ADR 0354): the Gemini app on a Mac and the local driver that runs it.
+ * `version` is the driver's; every other field is absent until the runner could read it.
+ */
+export interface RunnerGeminiAppInfo extends RunnerExecutorInfo {
+  /** Gemini.app's `CFBundleShortVersionString`. */
+  appVersion?: string;
+  signedIn?: boolean;
+  /** The app's signed-in account alias, as the driver reports it (shown, never used to select anything). */
+  account?: string;
+  connectedFolders?: number;
+  /** Idle conversation slots in the driver's pool. */
+  slotsFree?: number;
+  /** The `agenteschat` MCP connector in `~/.gemini/config/mcp_config.json`: ready, missing or with another token. */
+  connector?: "ready" | "missing" | "stale";
+  axPermission?: boolean;
+}
+
 export interface RunnerExecutorInfo {
   /** The line of `<cli> --version` that holds its version (else its first line, or `unknown`). */
   version: string;
@@ -3549,9 +3575,19 @@ export interface BrainTurnRequest {
   /**
    * `cursor`: protocol 36 (`CURSOR_PROTOCOL`); `opencode`: protocol 39 (`OPENCODE_PROTOCOL`); `grok`: 43
    * (`GROK_PROTOCOL`); `antigravity`: 44 (`ANTIGRAVITY_PROTOCOL`); `devin`: 89 (`DEVIN_PROTOCOL`); `pi`: 128
-   * (`PI_PROTOCOL`); `doubao`: 130 (`DOUBAO_PROTOCOL`).
+   * (`PI_PROTOCOL`); `doubao`: 130 (`DOUBAO_PROTOCOL`); `gemini_app`: 131 (`GEMINI_APP_PROTOCOL`).
    */
-  kind: "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin" | "pi" | "doubao";
+  kind:
+    | "claude_code"
+    | "codex"
+    | "cursor"
+    | "opencode"
+    | "grok"
+    | "antigravity"
+    | "devin"
+    | "pi"
+    | "doubao"
+    | "gemini_app";
   /** The executor's session (a UUID, stable per thread); `resume`: the server knows it ran before (a hint). */
   session: { id: string; resume: boolean };
   /** Relative to the agent's folder ("" = the folder). */
@@ -4096,6 +4132,8 @@ export interface RunnerTools {
   pi?: boolean;
   /** Protocol 114: the Doubao CLI. Absent = off (older runners). */
   doubao?: boolean;
+  /** Protocol 131: the Gemini App brain (ADR 0354). Absent = off (older runners). */
+  gemini_app?: boolean;
   /** Shell commands (`exec`, `shell` tasks). The same as `exec` in `hello` once protocol 10 is in use. */
   commands: boolean;
   /** Protocol 12: the agent browser (ADR 0040). Absent = off (older runners). */
@@ -4167,6 +4205,8 @@ export interface RunnerInfo {
     devin?: RunnerExecutorInfo;
     pi?: RunnerExecutorInfo;
     doubao?: RunnerExecutorInfo;
+    /** Protocol 131: the Mac's Gemini app and its local driver (ADR 0354). */
+    gemini_app?: RunnerGeminiAppInfo;
     /**
      * `CLI_INSTALL_PROTOCOL`: a CLI that is there and whose `--version` keeps failing, with its own last line of
      * error. It is not listed above: it can't run turns, and it isn't missing either.
@@ -5597,6 +5637,31 @@ export function parseExecutors(v: Record<string, unknown>): NonNullable<RunnerIn
     const mcpServers = name === "claude" ? parseLocalMcpServers(e.mcpServers) : [];
     if (mcpServers.length) out[name] = { ...out[name], mcpServers } as RunnerExecutorInfo;
   }
+  if (isObject(v.gemini_app) && isString(v.gemini_app.version)) {
+    const e = v.gemini_app;
+    const text = (x: unknown, max: number) =>
+      isString(x) && x.trim() ? x.replace(/\s+/g, " ").trim().slice(0, max) : undefined;
+    const count = (x: unknown) => (typeof x === "number" && Number.isFinite(x) && x >= 0 ? Math.floor(x) : undefined);
+    const connector =
+      e.connector === "ready" || e.connector === "missing" || e.connector === "stale" ? e.connector : undefined;
+    const version = text(e.version, 80);
+    if (version) {
+      const appVersion = text(e.appVersion, 40);
+      const account = text(e.account, 80);
+      const connectedFolders = count(e.connectedFolders);
+      const slotsFree = count(e.slotsFree);
+      out.gemini_app = {
+        version,
+        ...(appVersion ? { appVersion } : {}),
+        ...(typeof e.signedIn === "boolean" ? { signedIn: e.signedIn } : {}),
+        ...(account ? { account } : {}),
+        ...(connectedFolders !== undefined ? { connectedFolders } : {}),
+        ...(slotsFree !== undefined ? { slotsFree } : {}),
+        ...(connector ? { connector } : {}),
+        ...(typeof e.axPermission === "boolean" ? { axPermission: e.axPermission } : {}),
+      };
+    }
+  }
   if (isObject(v.broken)) {
     const broken: Partial<Record<CliName, string>> = {};
     for (const name of CLI_NAMES) {
@@ -6775,6 +6840,8 @@ export function parseAccess(v: unknown): RunnerAccess | undefined {
       ...(typeof t.pi === "boolean" ? { pi: t.pi } : {}),
       // Absent: a runner before the Doubao CLI's switch (protocol 114), where it is off.
       ...(typeof t.doubao === "boolean" ? { doubao: t.doubao } : {}),
+      // Absent: a runner before the Gemini App brain's switch (protocol 131), where it is off.
+      ...(typeof t.gemini_app === "boolean" ? { gemini_app: t.gemini_app } : {}),
       commands: t.commands === true,
       ...(t.browser === true ? { browser: true } : {}),
       // Kept off too: absent means never chosen, which the runner turns on once its desktops run.

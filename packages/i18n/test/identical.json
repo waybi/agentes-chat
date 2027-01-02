@@ -407,7 +407,11 @@
       "wiki.tags",
       "work.duration.hours",
       "work.duration.hoursMinutes",
-      "work.duration.minutes"
+      "work.duration.minutes",
+      "aiAccounts.connect.gemini_app",
+      "brain.card.gemini_app",
+      "machines.oneClick.tools.gemini_app",
+      "machines.access.tool.gemini_app"
     ],
     "es": [
       "access.area.vault",
@@ -754,7 +758,11 @@
       "wiki.markdown",
       "work.duration.hours",
       "work.duration.hoursMinutes",
-      "work.duration.minutes"
+      "work.duration.minutes",
+      "aiAccounts.connect.gemini_app",
+      "brain.card.gemini_app",
+      "machines.oneClick.tools.gemini_app",
+      "machines.access.tool.gemini_app"
     ],
     "fr": [
       "access.area.vault",
@@ -1369,7 +1377,11 @@
       "wiki.tree",
       "work.duration.hours",
       "work.duration.hoursMinutes",
-      "work.duration.minutes"
+      "work.duration.minutes",
+      "aiAccounts.connect.gemini_app",
+      "brain.card.gemini_app",
+      "machines.oneClick.tools.gemini_app",
+      "machines.access.tool.gemini_app"
     ],
     "de": [
       "access.area.browser",
@@ -1961,7 +1973,11 @@
       "wiki.rich.blocks.code",
       "wiki.scene.graph",
       "wiki.scene.live",
-      "wiki.tags"
+      "wiki.tags",
+      "aiAccounts.connect.gemini_app",
+      "brain.card.gemini_app",
+      "machines.oneClick.tools.gemini_app",
+      "machines.access.tool.gemini_app"
     ],
     "it": [
       "access.area.browser",
@@ -2433,7 +2449,11 @@
       "wiki.props.addTag",
       "work.duration.hours",
       "work.duration.hoursMinutes",
-      "work.duration.minutes"
+      "work.duration.minutes",
+      "aiAccounts.connect.gemini_app",
+      "brain.card.gemini_app",
+      "machines.oneClick.tools.gemini_app",
+      "machines.access.tool.gemini_app"
     ],
     "nl": [
       "access.area.browser",
@@ -3209,7 +3229,11 @@
       "wiki.rich.codeText",
       "wiki.scene.live",
       "wiki.tags",
-      "work.duration.minutes"
+      "work.duration.minutes",
+      "aiAccounts.connect.gemini_app",
+      "brain.card.gemini_app",
+      "machines.oneClick.tools.gemini_app",
+      "machines.access.tool.gemini_app"
     ],
     "ja": [
       "access.area.vault",
@@ -3414,7 +3438,11 @@
       "vault.field.websitePlaceholder",
       "wiki.import.source.obsidian",
       "wiki.legend.obsidian",
-      "wiki.markdown"
+      "wiki.markdown",
+      "aiAccounts.connect.gemini_app",
+      "brain.card.gemini_app",
+      "machines.oneClick.tools.gemini_app",
+      "machines.access.tool.gemini_app"
     ],
     "ko": [
       "access.area.vault",
@@ -3613,7 +3641,11 @@
       "vault.field.websitePlaceholder",
       "wiki.import.source.obsidian",
       "wiki.legend.obsidian",
-      "wiki.markdown"
+      "wiki.markdown",
+      "aiAccounts.connect.gemini_app",
+      "brain.card.gemini_app",
+      "machines.oneClick.tools.gemini_app",
+      "machines.access.tool.gemini_app"
     ],
     "zh-Hans": [
       "access.area.vault",
@@ -3802,7 +3834,11 @@
       "vault.field.websitePlaceholder",
       "wiki.import.source.obsidian",
       "wiki.legend.obsidian",
-      "wiki.markdown"
+      "wiki.markdown",
+      "aiAccounts.connect.gemini_app",
+      "brain.card.gemini_app",
+      "machines.oneClick.tools.gemini_app",
+      "machines.access.tool.gemini_app"
     ],
     "id": [
       "access.area.browser",
@@ -4191,7 +4227,11 @@
       "wiki.import.source.obsidian",
       "wiki.legend.obsidian",
       "wiki.markdown",
-      "wiki.props.addTag"
+      "wiki.props.addTag",
+      "aiAccounts.connect.gemini_app",
+      "brain.card.gemini_app",
+      "machines.oneClick.tools.gemini_app",
+      "machines.access.tool.gemini_app"
     ],
     "tr": [
       "access.area.vault",
@@ -4440,7 +4480,11 @@
       "widgets.look.voices.sans",
       "wiki.import.source.obsidian",
       "wiki.legend.obsidian",
-      "wiki.markdown"
+      "wiki.markdown",
+      "aiAccounts.connect.gemini_app",
+      "brain.card.gemini_app",
+      "machines.oneClick.tools.gemini_app",
+      "machines.access.tool.gemini_app"
     ],
     "pl": [
       "access.area.vault",
@@ -4819,7 +4863,11 @@
       "wiki.legend.obsidian",
       "wiki.markdown",
       "wiki.props.addTag",
-      "work.duration.minutes"
+      "work.duration.minutes",
+      "aiAccounts.connect.gemini_app",
+      "brain.card.gemini_app",
+      "machines.oneClick.tools.gemini_app",
+      "machines.access.tool.gemini_app"
     ],
     "ru": [
       "access.area.vault",
@@ -5019,43 +5067,21 @@
       "widgets.look.voices.sans",
       "wiki.import.source.obsidian",
       "wiki.legend.obsidian",
-      "wiki.markdown"
+      "wiki.markdown",
+      "aiAccounts.connect.gemini_app",
+      "brain.card.gemini_app",
+      "machines.oneClick.tools.gemini_app",
+      "machines.access.tool.gemini_app"
     ]
   },
   "mobile-base": {
-    "de": [
-      "a11y.agentPlain",
-      "auth.connect.on",
-      "auth.server.line",
-      "auth.server.placeholder"
-    ],
-    "es": [
-      "auth.server.placeholder",
-      "push.ask.minutes"
-    ],
-    "fr": [
-      "a11y.agent",
-      "a11y.agentPlain",
-      "auth.server.placeholder",
-      "push.ask.minutes"
-    ],
-    "id": [
-      "auth.connect.on",
-      "auth.server.line",
-      "auth.server.placeholder"
-    ],
-    "it": [
-      "auth.connect.on",
-      "auth.server.line",
-      "auth.server.placeholder",
-      "push.ask.minutes"
-    ],
-    "ja": [
-      "auth.server.placeholder"
-    ],
-    "ko": [
-      "auth.server.placeholder"
-    ],
+    "de": ["a11y.agentPlain", "auth.connect.on", "auth.server.line", "auth.server.placeholder"],
+    "es": ["auth.server.placeholder", "push.ask.minutes"],
+    "fr": ["a11y.agent", "a11y.agentPlain", "auth.server.placeholder", "push.ask.minutes"],
+    "id": ["auth.connect.on", "auth.server.line", "auth.server.placeholder"],
+    "it": ["auth.connect.on", "auth.server.line", "auth.server.placeholder", "push.ask.minutes"],
+    "ja": ["auth.server.placeholder"],
+    "ko": ["auth.server.placeholder"],
     "nl": [
       "a11y.agent",
       "a11y.agentPlain",
@@ -5064,25 +5090,11 @@
       "auth.server.placeholder",
       "push.ask.minutes"
     ],
-    "pl": [
-      "a11y.agent",
-      "a11y.agentPlain",
-      "auth.server.placeholder",
-      "push.ask.minutes"
-    ],
-    "pt-BR": [
-      "auth.server.placeholder",
-      "push.ask.minutes"
-    ],
-    "ru": [
-      "auth.server.placeholder"
-    ],
-    "tr": [
-      "auth.server.placeholder"
-    ],
-    "zh-Hans": [
-      "auth.server.placeholder"
-    ]
+    "pl": ["a11y.agent", "a11y.agentPlain", "auth.server.placeholder", "push.ask.minutes"],
+    "pt-BR": ["auth.server.placeholder", "push.ask.minutes"],
+    "ru": ["auth.server.placeholder"],
+    "tr": ["auth.server.placeholder"],
+    "zh-Hans": ["auth.server.placeholder"]
   },
   "mobile-features": {
     "pt-BR": [

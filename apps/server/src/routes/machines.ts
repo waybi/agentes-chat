@@ -137,6 +137,10 @@ export const MachineAccess = z
         .boolean()
         .optional()
         .openapi({ description: "The Doubao CLI (protocol 114); absent = follows `codex`." }),
+      gemini_app: z
+        .boolean()
+        .optional()
+        .openapi({ description: "The Gemini App brain (protocol 131, ADR 0354); absent = off." }),
       commands: z.boolean(),
       browser: z
         .boolean()
@@ -549,6 +553,7 @@ const ComputerBrain = z.enum([
   "devin",
   "pi",
   "doubao",
+  "gemini_app",
 ]);
 const Platform = z.string().openapi({
   description: "`mac`, `windows`, `linux`, `other` (the workspace's own computer), or the runner's `os` as reported.",

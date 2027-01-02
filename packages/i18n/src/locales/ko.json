@@ -12296,7 +12296,8 @@
         "away": "{{computer}}이(가) 재시작에 걸리는 시간보다 오래 자리를 비웠어요. 지금은 API 키를 쓰고 나중에 이 플랜을 다시 시도하세요.",
         "notInstalled": "{{computer}}에 {{program}}이(가) 설치되어 있지 않아요. 플랜이 아니라 저희 쪽 문제예요. 지금은 API 키를 쓰고 나중에 이 플랜을 다시 시도하세요."
       },
-      "doubao": "Doubao"
+      "doubao": "Doubao",
+      "gemini_app": "Gemini App"
     },
     "done": {
       "name": "워크스페이스의 모든 사람이 이 이름을 봐요.",
@@ -14267,7 +14268,8 @@
       "antigravity": "Antigravity CLI",
       "devin": "Devin CLI",
       "pi": "Pi CLI",
-      "doubao": "Doubao CLI"
+      "doubao": "Doubao CLI",
+      "gemini_app": "Gemini App"
     },
     "foot": {
       "api": "API 사용",
@@ -14300,7 +14302,8 @@
       "system": "{{program}}은(는) 아직 {{computer}}의 시스템에서 실행되지 않아요.",
       "systemDevin": "{{computer}}은(는) Windows를 쓰는데, Devin은 아직 Windows에서 실행되지 않아요. Windows에서는 Devin CLI가 계정마다 로그인을 따로 보관하지 못하기 때문이에요. Mac이나 Linux 컴퓨터에서 Devin을 쓰거나 다른 AI를 선택하세요.",
       "windows_sandbox": "{{computer}}의 Windows에서는 {{program}}의 명령을 격리할 수 없어요. 대신 Claude나 API 키를 선택하거나, 그 컴퓨터를 최신 업데이트가 적용된 Windows 11 24H2 이상으로 업데이트하세요.",
-      "no_computerCloud": "{{computer}}이(가) 준비되면 바로 쓸 수 있어요."
+      "no_computerCloud": "{{computer}}이(가) 준비되면 바로 쓸 수 있어요.",
+      "not_for_chat": "Gemini App 두뇌는 팀의 오른팔이 될 수 없습니다."
     },
     "sandboxPartial": "이 Windows에서는 Codex의 명령이 에이전트 폴더에만 쓸 수 있지만, 인터넷은 일부만 차단돼요. 최신 업데이트가 적용된 Windows 11 24H2 이상에서는 완전히 차단돼요.",
     "geminiHeld": {
@@ -14361,7 +14364,8 @@
       "saved": "모델: {{model}}"
     },
     "piText": "컴퓨터를 연결한 사람의 Pi 계정을 사용합니다.",
-    "doubaoText": "컴퓨터를 연결한 사람의 Doubao 계정을 사용합니다."
+    "doubaoText": "컴퓨터를 연결한 사람의 Doubao 계정을 사용합니다.",
+    "geminiAppNote": "Mac의 Gemini 앱과 로그인된 Google 계정을 사용합니다. Google은 Gemini 앱을 자동화하면 해당 계정이 정지될 수 있다고 합니다."
   },
   "computer": {
     "title": "{{name}}의 PC",
@@ -18802,7 +18806,8 @@
         "browser": "브라우저",
         "desktop": "화면",
         "terminal": "터미널",
-        "doubao": "Doubao CLI"
+        "doubao": "Doubao CLI",
+        "gemini_app": "Gemini App"
       },
       "allow": "{{tool}} 켜기",
       "ask": "{{name}}님께 요청",
@@ -18968,7 +18973,8 @@
         "opencode": "OpenCode",
         "commands": "명령",
         "browser": "브라우저",
-        "doubao": "Doubao CLI"
+        "doubao": "Doubao CLI",
+        "gemini_app": "Gemini App"
       },
       "toolText": {
         "claude": "허용된 폴더에서만 파일을 작성하고 수정해요.",
@@ -18980,7 +18986,8 @@
         "pi": "Claude Code처럼 내 Pi 계정으로 동작합니다. 허용된 폴더에서만 사용합니다.",
         "opencode": "Claude Code와 같지만 OpenCode의 무료 모델이나 OpenCode 키를 사용해요. 허용된 폴더에서만 작동해요.",
         "commands": "테스트나 빌드 같은 터미널 명령을 실행해요.",
-        "doubao": "Claude Code처럼 내 Doubao 계정으로 사용합니다. 허용된 폴더에서만."
+        "doubao": "Claude Code처럼 내 Doubao 계정으로 사용합니다. 허용된 폴더에서만.",
+        "gemini_app": "Gemini 앱이며, 워크스페이스 도구는 에이전트의 승인을 통해서만 사용합니다."
       },
       "commandsWarn": "명령은 허용된 폴더뿐 아니라 컴퓨터의 다른 부분에도 접근할 수 있어요.",
       "on": "켜짐",
